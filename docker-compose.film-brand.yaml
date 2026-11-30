@@ -1,0 +1,14 @@
+# The white-label film's LOCAL stage (owner decision 2026-11-30): the invented Aventerra pack (brand-packs/) mounted where the
+# runtime brand store reads packs, so the local stack can wear it for the film. Not for the kiosk, not for
+# production — `tools/film-brand/README.md` says what it is.
+services:
+  api:
+    environment:
+      Brand__PacksDirectory: /brand-packs
+    volumes:
+      - ./tools/kiosk/brand-packs:/brand-packs:ro
+  api-b:
+    environment:
+      Brand__PacksDirectory: /brand-packs
+    volumes:
+      - ./tools/kiosk/brand-packs:/brand-packs:ro
