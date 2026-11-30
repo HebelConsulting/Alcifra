@@ -16,7 +16,7 @@ namespace Alcifra.UnitTests;
 // (its YAML is authored compose/chart/workflow files, not generated), and its indentation-based syntax makes a
 // line-pattern ratchet inadequate — the principle covers it, the ratchet does not pretend to.
 //
-// WHAT IS ALLOWED TO STAY. The eight files below, with the reason beside each — a pin may only FALL. A new file, or a
+// WHAT IS ALLOWED TO STAY. The files below, with the reason beside each — a pin may only FALL. A new file, or a
 // higher number in a pinned one, is new hand-built XML: generate it from a typed model (the provisioning
 // repository's shared value model, ADR 0012, is the worked example), or route every inserted value through the
 // surface's ONE escape helper and raise the pin in review deliberately.
@@ -38,14 +38,9 @@ public class HandBuiltFormatsRatchetTests
         // The WebDAV/CalDAV emitters (ADR 1114; end state tracked in #2510): one escape helper each, deliberately
         // consistent — and the LOCK response's raw token is the reason this debt is capped rather than trusted.
         ["src/Alcifra.Api/WebDav/WebDavReads.cs"] = 22,
-        ["src/Alcifra.Api/WebDav/WebDavXml.cs"] = 9,
-        ["src/Alcifra.Api/WebDav/WebDavLockHandling.cs"] = 1,   // the LOCK body; `owner` escaped, `lockInfo.Token` NOT — #2510
+        ["src/Alcifra.Api/WebDav/WebDavXml.cs"] = 10,   // the multistatus and the LOCK body (every inserted value escaped — #2510)
         ["src/Alcifra.Api/CalDav/DavPushNotifier.cs"] = 1,      // push message; only a numeric sync token is inserted
         ["src/Alcifra.Api/CalDav/DavEndpoints.cs"] = 1,         // one constant error body
-
-        // The profile envelope (ADR 1114; end state tracked in #2509): raw string skeleton + a private Escape; the
-        // embedded payload bodies are ABI strings from modules and stay that way by contract.
-        ["src/Alcifra.Presentation/ConfigurationProfile.cs"] = 1,
 
         // Not generation: a wrapper built only to PARSE a PROPFIND's property names with XElement.
         ["src/Alcifra.Api/WebDav/WebDavPropFind.cs"] = 1,

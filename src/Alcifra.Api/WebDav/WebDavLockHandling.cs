@@ -77,8 +77,8 @@ internal static partial class WebDavLockHandling
         }
 
         var seconds = (int)Math.Max(1, (lockInfo.ExpiresAt - DateTimeOffset.UtcNow).TotalSeconds);
-        var owner = WebDavXml.Xml(user.Email);
-        var xml = $"""<?xml version="1.0" encoding="utf-8"?><D:prop xmlns:D="DAV:"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth><D:owner>{owner}</D:owner><D:timeout>Second-{seconds}</D:timeout><D:locktoken><D:href>{lockInfo.Token}</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>""";
+        // Built by the one WebDavXml seam: owner AND token go through its escaper there (#2510).
+        var xml = WebDavXml.LockResponse(user.Email, lockInfo.Token, seconds);
         context.Response.Headers["Lock-Token"] = $"<{lockInfo.Token}>";
         // 201 when the lock CREATED the resource (RFC 4918 §9.10.4), 200 when it locked one that was already
         // there. The difference is not cosmetic: 200 on an unmapped URL claims the resource exists, which the

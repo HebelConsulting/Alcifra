@@ -52,4 +52,12 @@ internal static class WebDavXml
 
     internal static string Xml(string value) => new XmlDocument().CreateTextNode(value).OuterXml;
 
+    /// <summary>
+    /// The LOCK response body (RFC 4918 §9.10.4's lockdiscovery). The lock's owner and token are text the response
+    /// carries, so both go through <see cref="Xml"/> — the token is server-generated today, and this seam is what
+    /// keeps the response correct when it stops being one day (#2510).
+    /// </summary>
+    internal static string LockResponse(string owner, string token, int seconds) =>
+        $"""<?xml version="1.0" encoding="utf-8"?><D:prop xmlns:D="DAV:"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth><D:owner>{Xml(owner)}</D:owner><D:timeout>Second-{seconds}</D:timeout><D:locktoken><D:href>{Xml(token)}</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>""";
+
 }

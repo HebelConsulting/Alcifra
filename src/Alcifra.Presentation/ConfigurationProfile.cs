@@ -1,4 +1,3 @@
-using System.Security;
 using System.Text;
 
 namespace Alcifra.Presentation;
@@ -34,121 +33,98 @@ public static class ConfigurationProfile
         Guid deviceId, string deviceName, string productName, string email, string password, bool mail, bool calendars, bool contacts,
         ProfileServers servers, string? ingestCertificatePem = null, IReadOnlyList<ExtraPayload>? extra = null)
     {
-        var payloads = new StringBuilder();
+        var payloads = new List<PlistValue>();
         // What a module adds (ABI 1.27, ADR 1036): wrapped like the core's own payloads, so a module writes none of the
-        // Payload* keys and its UUIDs are the core's.
+        // Payload* keys and its UUIDs are the core's. The body is re-read through an XmlReader (PlistXmlFragment), so a
+        // malformed body fails here instead of producing a broken profile.
         foreach (var payload in extra ?? [])
         {
-            payloads.Append(Payload(payload.Type, deviceId, payload.Part, payload.DisplayName, payload.BodyXml));
+            payloads.Add(new PayloadDict
+            {
+                Type = payload.Type,
+                DisplayName = payload.DisplayName,
+                Identifier = $"{WireNames.DeviceProfileIdentifierPrefix}.{deviceId}.{payload.Part}",
+                Uuid = Uuid(deviceId, payload.Part),
+                RawBody = payload.BodyXml,
+            });
         }
 
         if (mail && servers.ImapHost is not null)
         {
-            payloads.Append(Payload("com.apple.mail.managed", deviceId, "mail", $"{deviceName}: mail", [
-                ("EmailAccountType", "string", "EmailTypeIMAP"),
-                ("EmailAccountDescription", "string", $"{productName} ({deviceName})"),
-                ("EmailAddress", "string", email),
-                ("IncomingMailServerHostName", "string", servers.ImapHost),
-                ("IncomingMailServerPortNumber", "integer", servers.ImapPort.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                ("IncomingMailServerUseSSL", servers.ImapTls ? "true" : "false", string.Empty),
-                ("IncomingMailServerAuthentication", "string", "EmailAuthPassword"),
-                ("IncomingMailServerUsername", "string", email),
-                ("IncomingPassword", "string", password),
-                ("OutgoingMailServerHostName", "string", servers.OutgoingHost),
-                ("OutgoingMailServerPortNumber", "integer", "25"),
-                ("OutgoingMailServerUseSSL", "false", string.Empty),
-                ("OutgoingMailServerAuthentication", "string", "EmailAuthNone"),
-                ("OutgoingMailServerUsername", "string", email),
+            payloads.Add(Payload("com.apple.mail.managed", deviceId, "mail", $"{deviceName}: mail", [
+                ("EmailAccountType", "EmailTypeIMAP"),
+                ("EmailAccountDescription", $"{productName} ({deviceName})"),
+                ("EmailAddress", email),
+                ("IncomingMailServerHostName", servers.ImapHost),
+                ("IncomingMailServerPortNumber", servers.ImapPort),
+                ("IncomingMailServerUseSSL", servers.ImapTls),
+                ("IncomingMailServerAuthentication", "EmailAuthPassword"),
+                ("IncomingMailServerUsername", email),
+                ("IncomingPassword", password),
+                ("OutgoingMailServerHostName", servers.OutgoingHost),
+                ("OutgoingMailServerPortNumber", 25),
+                ("OutgoingMailServerUseSSL", false),
+                ("OutgoingMailServerAuthentication", "EmailAuthNone"),
+                ("OutgoingMailServerUsername", email),
             ]));
         }
 
         if (mail && servers.ImapHost is not null && ingestCertificatePem is { Length: > 0 })
         {
             using var ingest = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(ingestCertificatePem);
-            payloads.Append($"""
-
-                    <dict>
-                        <key>PayloadContent</key>
-                        <data>{Convert.ToBase64String(ingest.RawData)}</data>
-                        <key>PayloadDisplayName</key><string>{Escape($"{productName} mail-in certificate")}</string>
-                        <key>PayloadIdentifier</key><string>{WireNames.DeviceProfileIdentifierPrefix}.{deviceId}.ingest</string>
-                        <key>PayloadType</key><string>com.apple.security.root</string>
-                        <key>PayloadUUID</key><string>{Uuid(deviceId, "ingest")}</string>
-                        <key>PayloadVersion</key><integer>1</integer>
-                    </dict>
-            """);
+            payloads.Add(new PayloadDict
+            {
+                Type = "com.apple.security.root",
+                DisplayName = $"{productName} mail-in certificate",
+                Identifier = $"{WireNames.DeviceProfileIdentifierPrefix}.{deviceId}.ingest",
+                Uuid = Uuid(deviceId, "ingest"),
+                Body = [("PayloadContent", new PlistData(ingest.RawData))],
+            });
         }
 
         if (calendars)
         {
-            payloads.Append(Payload("com.apple.caldav.account", deviceId, "caldav", $"{deviceName}: calendars", [
-                ("CalDAVAccountDescription", "string", $"{productName} ({deviceName})"),
-                ("CalDAVHostName", "string", servers.WebHost),
-                ("CalDAVPort", "integer", servers.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                ("CalDAVUseSSL", servers.WebTls ? "true" : "false", string.Empty),
-                ("CalDAVUsername", "string", email),
-                ("CalDAVPassword", "string", password),
+            payloads.Add(Payload("com.apple.caldav.account", deviceId, "caldav", $"{deviceName}: calendars", [
+                ("CalDAVAccountDescription", $"{productName} ({deviceName})"),
+                ("CalDAVHostName", servers.WebHost),
+                ("CalDAVPort", servers.WebPort),
+                ("CalDAVUseSSL", servers.WebTls),
+                ("CalDAVUsername", email),
+                ("CalDAVPassword", password),
             ]));
         }
 
         if (contacts)
         {
-            payloads.Append(Payload("com.apple.carddav.account", deviceId, "carddav", $"{deviceName}: contacts", [
-                ("CardDAVAccountDescription", "string", $"{productName} ({deviceName})"),
-                ("CardDAVHostName", "string", servers.WebHost),
-                ("CardDAVPort", "integer", servers.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                ("CardDAVUseSSL", servers.WebTls ? "true" : "false", string.Empty),
-                ("CardDAVUsername", "string", email),
-                ("CardDAVPassword", "string", password),
+            payloads.Add(Payload("com.apple.carddav.account", deviceId, "carddav", $"{deviceName}: contacts", [
+                ("CardDAVAccountDescription", $"{productName} ({deviceName})"),
+                ("CardDAVHostName", servers.WebHost),
+                ("CardDAVPort", servers.WebPort),
+                ("CardDAVUseSSL", servers.WebTls),
+                ("CardDAVUsername", email),
+                ("CardDAVPassword", password),
             ]));
         }
 
-        return $"""
-            <?xml version="1.0" encoding="UTF-8"?>
-            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-            <plist version="1.0">
-            <dict>
-                <key>PayloadContent</key>
-                <array>{payloads}</array>
-                <key>PayloadDisplayName</key><string>{Escape($"{productName}: {deviceName}")}</string>
-                <key>PayloadIdentifier</key><string>{WireNames.DeviceProfileIdentifierPrefix}.{deviceId}</string>
-                <key>PayloadType</key><string>Configuration</string>
-                <key>PayloadUUID</key><string>{Uuid(deviceId, "profile")}</string>
-                <key>PayloadVersion</key><integer>1</integer>
-            </dict>
-            </plist>
-            """;
+        return PlistXml.Document(new PlistDict()
+            .Add("PayloadContent", new PlistArray(payloads))
+            .Add("PayloadDisplayName", $"{productName}: {deviceName}")
+            .Add("PayloadIdentifier", $"{WireNames.DeviceProfileIdentifierPrefix}.{deviceId}")
+            .Add("PayloadType", "Configuration")
+            .Add("PayloadUUID", Uuid(deviceId, "profile"))
+            .Add("PayloadVersion", 1));
     }
 
-    // A value is (key, type, text): type "string" or "integer" carries the text; "true"/"false" is a boolean element.
-    private static string Payload(string type, Guid deviceId, string part, string displayName, (string Key, string Type, string Value)[] values)
-    {
-        var body = new StringBuilder();
-        foreach (var (key, kind, value) in values)
+    // One of the core's own payloads: its body as typed plist values, then the five Payload* keys (PayloadDict).
+    private static PayloadDict Payload(string type, Guid deviceId, string part, string displayName, (string Key, PlistValue Value)[] body) =>
+        new()
         {
-            body.Append($"<key>{key}</key>");
-            body.Append(kind is "true" or "false" ? $"<{kind}/>" : $"<{kind}>{Escape(value)}</{kind}>");
-        }
-
-        return Payload(type, deviceId, part, displayName, body.ToString());
-    }
-
-    // The payload's own keys as plist XML, wrapped with the five Payload* keys every payload carries.
-    private static string Payload(string type, Guid deviceId, string part, string displayName, string body)
-    {
-        return $"""
-
-                    <dict>{body}
-                        <key>PayloadDisplayName</key><string>{Escape(displayName)}</string>
-                        <key>PayloadIdentifier</key><string>{WireNames.DeviceProfileIdentifierPrefix}.{deviceId}.{part}</string>
-                        <key>PayloadType</key><string>{type}</string>
-                        <key>PayloadUUID</key><string>{Uuid(deviceId, part)}</string>
-                        <key>PayloadVersion</key><integer>1</integer>
-                    </dict>
-            """;
-    }
-
-    private static string Escape(string text) => SecurityElement.Escape(text) ?? string.Empty;
+            Type = type,
+            DisplayName = displayName,
+            Identifier = $"{WireNames.DeviceProfileIdentifierPrefix}.{deviceId}.{part}",
+            Uuid = Uuid(deviceId, part),
+            Body = body,
+        };
 
     /// <summary>The UUID of a device's payload part: stable per device and part, so installing a device's profile
     /// again replaces it rather than adding a second, and a payload can reference another's.</summary>
