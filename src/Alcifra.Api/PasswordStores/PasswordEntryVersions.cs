@@ -43,7 +43,13 @@ public sealed class PasswordEntryVersions(
     public async Task<SealedVersionFinalize?> GuardAsync(
         DocumentVersion version, int? commentKind, HttpRequest request, CancellationToken cancellationToken)
     {
-        var document = await dbContext.Documents.SingleAsync(d => d.Id == version.DocumentId, cancellationToken);
+        // UNTRACKED on purpose (ADR 1116): this guard runs BEFORE the finalize's transaction takes the document's
+        // advisory lock, and a document tracked here would carry a pre-lock concurrency token into the saves behind
+        // the lock — the previous holder's auto-classification regenerates it, and the save then matches no rows and
+        // answers a false "optimistic concurrency" 500 (two of four concurrent finalizes failed exactly so, 2026-11-30).
+        // Only the branches that HAND BACK the document re-read it tracked, because the gated verb contract commits
+        // through the tracked instance.
+        var document = await dbContext.Documents.AsNoTracking().SingleAsync(d => d.Id == version.DocumentId, cancellationToken);
         var maskId = await dbContext.MaskVersions.Where(v => v.Id == document.MaskVersionId)
             .Select(v => (Guid?)v.MaskId).FirstOrDefaultAsync(cancellationToken);
         // A bookmark file (ADR 1062) takes the same precondition and none of the rest: it is not sealed.
@@ -64,7 +70,7 @@ public sealed class PasswordEntryVersions(
                 }
             }
 
-            return new SealedVersionFinalize(document, firstFile, Reseal: false);
+            return new SealedVersionFinalize(await TrackedAsync(document.Id, cancellationToken), firstFile, Reseal: false);
         }
 
         if (maskId is not { } sealedMask || !WellKnownMaskIds.SealedContentMasks.ContainsKey(sealedMask))
@@ -141,8 +147,14 @@ public sealed class PasswordEntryVersions(
 
         // The store's family names the audit and opts the entry into the history rules; a Sealed document has none (#2281).
         var family = SealedStoreFamily.Of(sealedMask) is { } of && of.EntryMask == sealedMask ? of : null;
-        return new SealedVersionFinalize(document, firstVersion, reseal, family);
+        return new SealedVersionFinalize(await TrackedAsync(document.Id, cancellationToken), firstVersion, reseal, family);
     }
+
+    /// <summary>The document, TRACKED, for the branches whose contract commits through it (ADR 1116): the guard's own
+    /// read is untracked so nothing carries a pre-lock token; this re-read happens only where the document is handed
+    /// back to a gated finalize.</summary>
+    private Task<Document> TrackedAsync(Guid documentId, CancellationToken cancellationToken) =>
+        dbContext.Documents.SingleAsync(d => d.Id == documentId, cancellationToken);
 
     /// <summary>
     /// Removes a refused pending version and its uploaded object, committed before the refusal surfaces — a caller

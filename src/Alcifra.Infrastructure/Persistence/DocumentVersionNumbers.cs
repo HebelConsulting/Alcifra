@@ -48,6 +48,8 @@ public static class DocumentVersionNumbers
 
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT pg_advisory_xact_lock({LockKey(documentId)})", cancellationToken);
+
+            await RefreshTrackedDocumentAsync(dbContext, documentId, cancellationToken);
         }
 
         var highest = await dbContext.DocumentVersions
@@ -55,6 +57,26 @@ public static class DocumentVersionNumbers
             .Select(v => v.VersionNumber)
             .MaxAsync(cancellationToken);
         return 1 + (highest ?? 0);
+    }
+
+    /// <summary>
+    /// A serialization point is also a REFRESH (ADR 1116): a request that read the document before this transaction
+    /// holds an older concurrency token, and the lock's previous holder may have written the row — the finalize's own
+    /// auto-classification regenerates it — so the next save would match no rows and answer a false "optimistic
+    /// concurrency" 500. Found live: two of four concurrent finalizes of one unclassified document failed exactly so
+    /// (VersionNumberConcurrencyTests, main's red run 2026-11-30). An entry with UNSAVED changes is left alone: there
+    /// is nothing to lose in re-reading an unchanged one, and discarding a pending edit here would be a worse bug.
+    /// </summary>
+    private static async Task RefreshTrackedDocumentAsync(AlcifraDbContext dbContext, Guid documentId, CancellationToken cancellationToken)
+    {
+        foreach (var entry in dbContext.ChangeTracker.Entries<Domain.Documents.Document>().ToList())
+        {
+            if (entry.Entity.Id == documentId && entry.State == EntityState.Unchanged)
+            {
+                // Reads on the transaction's own connection, so it sees exactly what the lock just made visible.
+                await entry.ReloadAsync(cancellationToken);
+            }
+        }
     }
 
     /// <summary>
