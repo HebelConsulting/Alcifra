@@ -465,8 +465,8 @@ internal static class Program
         var liveShotIndex = Array.IndexOf(args, "--live-screenshot");
         if (liveShotIndex >= 0 && liveShotIndex + 4 < args.Length)
         {
-            Views.ScreenshotRenderer.RenderLive(
-                args[liveShotIndex + 1], args[liveShotIndex + 2], args[liveShotIndex + 3], args[liveShotIndex + 4]);
+            Views.ScreenshotRenderer.RenderLiveOrFrames(
+                args[liveShotIndex + 1], args[liveShotIndex + 2], args[liveShotIndex + 3], args[liveShotIndex + 4], args);
             return;
         }
 

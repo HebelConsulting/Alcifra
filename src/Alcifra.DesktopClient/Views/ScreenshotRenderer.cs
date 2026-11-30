@@ -57,6 +57,67 @@ internal static class ScreenshotRenderer
     /// </remarks>
     internal static void RenderLive(string path, string baseUrl, string accessToken, string screen)
     {
+        if (screen is "sealed-audience" or "sealed-inspect")
+        {
+            RenderSealedLive(path, baseUrl, accessToken, screen);
+            return;
+        }
+
+        var window = OpenLive(baseUrl, accessToken, screen);
+        var frame = window.CaptureRenderedFrame()
+            ?? throw new InvalidOperationException(
+                "The headless platform produced no frame, so no figure was written. A capture that silently "
+                + "wrote nothing is how a stale PNG ships (the skipped-capture lesson).");
+
+        frame.Save(path);
+        DesktopLog.Info("live capture → {Path}", path);
+    }
+
+    /// <summary>
+    /// Renders FRAMES of a live screen for the video pipeline (owner decision 2026-11-30: the desktop is filmed
+    /// too): <c>--live-screenshot &lt;dir&gt; … --frames &lt;seconds&gt; &lt;fps&gt;</c> writes frame-0001.png… into
+    /// the directory, the render timer advanced between frames so transitions move.
+    /// </summary>
+    internal static void RenderLiveFrames(
+        string dir, string baseUrl, string accessToken, string screen, int seconds, int fps)
+    {
+        Directory.CreateDirectory(dir);
+        var window = OpenLive(baseUrl, accessToken, screen);
+        var total = Math.Max(1, seconds * fps);
+        for (var i = 0; i < total; i++)
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(60);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var frame = window.CaptureRenderedFrame()
+                ?? throw new InvalidOperationException(
+                    "The headless platform produced no frame, so no frames were written.");
+
+            frame.Save(Path.Combine(dir, $"frame-{i + 1:0000}.png"));
+            Thread.Sleep(Math.Max(1, 1000 / Math.Max(1, fps)));
+        }
+
+        DesktopLog.Info("live frames → {Dir} ({Count} frames)", dir, total);
+    }
+
+    /// <summary>The <c>--live-screenshot</c> dispatcher: a frame sequence when <c>--frames</c> rides along.</summary>
+    internal static void RenderLiveOrFrames(
+        string output, string baseUrl, string accessToken, string screen, string[] args)
+    {
+        var frames = Array.IndexOf(args, "--frames");
+        if (frames >= 0 && frames + 2 < args.Length
+            && int.TryParse(args[frames + 1], out var seconds) && int.TryParse(args[frames + 2], out var fps))
+        {
+            RenderLiveFrames(output, baseUrl, accessToken, screen, seconds, fps);
+            return;
+        }
+
+        RenderLive(output, baseUrl, accessToken, screen);
+    }
+
+    /// <summary>Boots the app headlessly, navigates a NON-sealed live screen, and shows its window frame-ready.</summary>
+    private static MainWindow OpenLive(string baseUrl, string accessToken, string screen)
+    {
         AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .UseSkia()
@@ -86,11 +147,6 @@ internal static class ScreenshotRenderer
             "contacts" => (viewModel.PopulateContactsFromLiveAppAsync(accessToken),
                 () => viewModel.LiveShotContactsArrived,
                 "the contact list and the selected contact's detail"),
-            // The sealed document's two dialogs (#2314): both select the same document, and what they show comes from
-            // its details' own links — rendered by the calls below once the details have arrived.
-            "sealed-audience" or "sealed-inspect" => (viewModel.PopulateSealedDocumentFromLiveAppAsync(accessToken),
-                () => viewModel.LiveShotSealedDocumentArrived,
-                $"the details of '{MainWindowViewModel.LiveShotSealedDocument}'"),
             _ => throw new ArgumentException(
                 $"No live capture is defined for the screen '{screen}'. A screen classified Capture.Live in "
                 + "Screens.cs needs its navigate/ready pair here — the classification and this switch move "
@@ -100,13 +156,6 @@ internal static class ScreenshotRenderer
 
         PumpUntil(navigate, TimeSpan.FromMinutes(2), $"signing in and reaching the {screen} screen");
 
-        if (screen is "sealed-audience" or "sealed-inspect")
-        {
-            PumpUntil(ready, TimeSpan.FromMinutes(2), what);
-            CaptureSealedDialog(viewModel, screen, path);
-            return;
-        }
-
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         Dispatcher.UIThread.RunJobs();
@@ -114,14 +163,29 @@ internal static class ScreenshotRenderer
         // The selection's own loads land after the first arrange, so the wait is here rather than before Show():
         // the panes have to be populated AND laid out before the frame is worth anything.
         PumpUntil(ready, TimeSpan.FromMinutes(2), what);
+        return window;
+    }
 
-        var frame = window.CaptureRenderedFrame()
-            ?? throw new InvalidOperationException(
-                "The headless platform produced no frame, so no figure was written. A capture that silently "
-                + "wrote nothing is how a stale PNG ships (the skipped-capture lesson).");
+    /// <summary>Renders one of the sealed document's dialogs from the live app: boot, the one navigation, the dialog.</summary>
+    private static void RenderSealedLive(string path, string baseUrl, string accessToken, string screen)
+    {
+        AppBuilder.Configure<App>()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .UseSkia()
+            .WithBrandFont()
+            .SetupWithoutStarting();
 
-        frame.Save(path);
-        DesktopLog.Info("live capture → {Path}", path);
+        DesktopClientOptions.ApiBaseUrl = baseUrl.TrimEnd('/');
+        var viewModel = new MainWindowViewModel();
+
+        // Both dialogs select the same document; what they show comes from its details' own links.
+        var (navigate, ready, what) = (viewModel.PopulateSealedDocumentFromLiveAppAsync(accessToken),
+            (Func<bool>)(() => viewModel.LiveShotSealedDocumentArrived),
+            $"the details of '{MainWindowViewModel.LiveShotSealedDocument}'");
+
+        PumpUntil(navigate, TimeSpan.FromMinutes(2), $"signing in and reaching the {screen} screen");
+        PumpUntil(ready, TimeSpan.FromMinutes(2), what);
+        CaptureSealedDialog(viewModel, screen, path);
     }
 
     /// <summary>
