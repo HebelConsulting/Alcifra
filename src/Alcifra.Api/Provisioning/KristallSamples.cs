@@ -199,6 +199,16 @@ internal static class KristallSamples
                 content, "application/pdf");
         }
 
+        // The same note waits in the ADMINISTRATOR'S OWN intray (owner decision 2026-11-30): the phone lists only
+        // the caller's items, so the group's note alone leaves the phone's Intray — and the picture the mobile
+        // manual shows — empty. The intray film files from here.
+        using (var personal = new MemoryStream(note))
+        {
+            await seed.Storage.PutObjectAsync(
+                $"{ObjectKeyPrefixes.UserInbox(seed.TenantId, seed.AdminId)}scan-2026-04-delivery-note.pdf",
+                personal, "application/pdf");
+        }
+
         await EnsureMailboxesAsync(seed, ("admin", seed.AdminId), ("lukas", lukas.Id), ("sofia", sofia.Id));
         return new KristallTeam(lukas.Id, sofia.Id, accounting.Id);
     }
