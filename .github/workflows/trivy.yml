@@ -25,6 +25,10 @@ jobs:
   scan:
     timeout-minutes: 20
     name: Trivy image scan
+    # HOSTED on purpose (2026-11-30): this was moved to the pool with the rest of the CI-cost pass, and the first
+    # run there failed with `trivy: command not found` — the action's own setup installs the binary in a way that
+    # does not reach its entrypoint step on the self-hosted runner. The other three workflows moved fine; this one
+    # stays where its installer works until the action supports it.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

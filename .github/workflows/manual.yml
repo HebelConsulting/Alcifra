@@ -16,6 +16,21 @@ name: User manual
 
 on:
   pull_request:
+    # PATH-FILTERED (owner's CI-cost pass, 2026-11-30): the gate takes ~6 minutes on every PR, and it can only
+    # fail through what it CAPTURES — the desktop client's headless screens and the manual's own sources. A
+    # server-only, docs-only or video-only PR spent those minutes rebuilding screens it cannot affect. Every
+    # dependency of the capture is named, so a screen change cannot slip past by omission; if the capture harness
+    # grows a new input, it is added HERE with it. The push-to-main job (web screenshots + commit) stays unfiltered.
+    paths:
+      - 'manual/**'
+      - 'src/Alcifra.DesktopClient/**'
+      - 'src/Alcifra.ApiClient/**'
+      - 'src/Alcifra.Presentation/**'
+      - 'src/Alcifra.Localization/**'
+      - 'src/Alcifra.Theming/**'
+      - 'tests/Alcifra.ManualCapture/**'
+      - 'scripts/generate-manual.sh'
+      - '.github/workflows/manual.yml'
   push:
     branches: [main]
   # Dispatched on main, the same run as a push: a repository whose push events start no workflow (Alcifra Bund,

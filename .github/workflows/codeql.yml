@@ -33,7 +33,9 @@ jobs:
   analyze:
     timeout-minutes: 20
     name: CodeQL analyze (C#)
-    runs-on: ubuntu-latest
+    # Runs where CI runs (owner's CI-cost pass, 2026-11-30): this is the heaviest side workflow, and the pool
+    # runners support the action; clearing the variable returns it to GitHub-hosted.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # On the public repo (HebelConsulting/Alcifra), and only while it is actually public, GitHub Advanced
     # Security code-scanning is free → upload natively to the Security tab. On the private canonical, fall back to
     # the SARIF-artifact + jq gate. This job runs on push/PR only, so the inline visibility context is populated.
