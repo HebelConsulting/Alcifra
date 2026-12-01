@@ -524,7 +524,7 @@ public class ExternalLinkApiTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("shared content")))).EnsureSuccessStatusCode();
         }
 
-        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { }))
+        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true }))
             .EnsureSuccessStatusCode();
 
         return (api, tenantId, docId);

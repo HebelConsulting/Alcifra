@@ -751,7 +751,7 @@ public class ModuleControllerTests
                 (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();
             }
 
-            await TestJson.Put(rig.Owner, $"/api/documents/{granted}/versions/{version.GetProperty("id").GetGuid()}", new { });
+            await TestJson.Put(rig.Owner, $"/api/documents/{granted}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
             var issued = await TestJson.Get(rig.Admin, $"/api/test-module/documents/{granted}/content-url?ttlSeconds=3600");
             var url = new Uri(issued.GetProperty("url").GetString()!);

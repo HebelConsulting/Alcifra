@@ -23,7 +23,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
             <Button Content="{loc:Tr Cancel}" Click="OnCancel" IsCancel="True" />
             <Button Content="{loc:Tr DupFileAnyway}" Click="OnFileAnyway" />
-            <Button Content="{loc:Tr DupReference}" Click="OnReference" IsDefault="True" />
+            <Button x:Name="ReferenceButton" Content="{loc:Tr DupReference}" Click="OnReference" IsDefault="True" />
         </StackPanel>
     </StackPanel>
 </Window>

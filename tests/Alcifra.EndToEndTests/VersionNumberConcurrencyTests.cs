@@ -49,7 +49,7 @@ public class VersionNumberConcurrencyTests
                 .EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return versionId;
     }
 }

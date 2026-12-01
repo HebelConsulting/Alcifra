@@ -45,7 +45,7 @@ public class DesktopGoToRevealsInTheTreeTests
         var home = (await api.Documents.GetChildrenAsync(branchA.Href("children"))).Single(n => n.Name == $"gt-home-{tag}");
 
         var fileName = $"gt-doc-{tag}.txt";
-        await api.Documents.UploadFileAsync(home.Href("children"), fileName, Encoding.UTF8.GetBytes("body"));
+        await api.Documents.UploadFileAsync(home.Href("children"), fileName, Encoding.UTF8.GetBytes("body"), allowDuplicate: true);
         var document = (await api.Documents.GetChildrenAsync(home.Href("children")))
             .Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
 

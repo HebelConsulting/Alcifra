@@ -126,7 +126,7 @@ public class WorkflowReassignmentTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"content {label}")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         var a = await SeedReviewerAsync(tenantId, repoId, owner, "Alpha");
         return new Setup(owner, tenantId, repoId, docId, versionId, a.Id, a.Token);

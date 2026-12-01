@@ -145,7 +145,7 @@ public class ExportInTheCallersDayTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes($"marker {docName}")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         (await owner.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}/document-date",
             new { documentDate, documentTime })).EnsureSuccessStatusCode();
     }

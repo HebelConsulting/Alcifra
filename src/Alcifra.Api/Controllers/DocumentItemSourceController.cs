@@ -263,7 +263,8 @@ public partial class DocumentItemSourceController : ControllerBase
             {
                 _dbContext.DocumentVersions.Add(version);
                 await _dbContext.SaveChangesAsync(cancellationToken);
-                await _finalizer.FinalizeAsync(version, cancellationToken);
+                // Core-generated (ADR 1118): exempt — see BookingsController.
+                await _finalizer.FinalizeAsync(version, cancellationToken, duplicates: DuplicatePolicy.Exempt);
             },
             gateBeforeApply: true,
             cancellationToken: cancellationToken);

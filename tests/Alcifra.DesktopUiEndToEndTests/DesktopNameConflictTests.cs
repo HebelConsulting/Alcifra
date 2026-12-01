@@ -148,7 +148,7 @@ public class DesktopNameConflictTests
         var childrenHref = folderRow.Href("children");
 
         var fileName = $"invoice-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(childrenHref, fileName, Encoding.UTF8.GetBytes("first revision"));
+        await api.Documents.UploadFileAsync(childrenHref, fileName, Encoding.UTF8.GetBytes("first revision"), allowDuplicate: true);
         return (api, folderRow.Id, childrenHref, fileName);
     }
 }

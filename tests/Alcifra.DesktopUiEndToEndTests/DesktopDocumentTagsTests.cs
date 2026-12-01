@@ -22,7 +22,7 @@ public class DesktopDocumentTagsTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var name = $"tags-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("tagged"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("tagged"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(name));
 
         Assert.Empty(await api.Tags.GetTagsAsync((await api.Documents.GetDocumentDetailAsync(doc.Href("self"))).Href("tags"))); // none by default

@@ -300,7 +300,9 @@ internal static class WebDavWrites
         // been reclassified — a half-filed state that reads as success to the client.
         try
         {
-            await finalizer.FileAsync(version, context.RequestAborted);
+            // WebDAV (ADR 1118): exempt — an OS file manager cannot render a candidates 409; the mirrored tree
+            // must keep working (ADR 0509).
+            await finalizer.FileAsync(version, context.RequestAborted, duplicates: DuplicatePolicy.Exempt);
         }
         catch (Domain.Masks.ContentExtensionNotAcceptedException refused)
         {

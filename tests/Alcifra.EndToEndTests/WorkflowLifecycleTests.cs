@@ -113,7 +113,7 @@ public class WorkflowLifecycleTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"content {label}")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         var reviewerToken = await _factory.GetUserTokenAsync(email, password);
         return new Setup(owner, docId, versionId, reviewerId, reviewerToken);

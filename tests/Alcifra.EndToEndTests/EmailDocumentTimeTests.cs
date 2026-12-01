@@ -63,7 +63,7 @@ public class EmailDocumentTimeTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("no instant here")))).EnsureSuccessStatusCode();
         }
 
-        var finalized = await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        var finalized = await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // Null is a REAL answer, not a gap waiting to be filled (DocumentInstant): a document dated to the day
         // never was an instant, and giving it a notional midnight would make it drift a day west of the
@@ -106,6 +106,6 @@ public class EmailDocumentTimeTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes(rfc822)))).EnsureSuccessStatusCode();
         }
 
-        return await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        return await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
     }
 }

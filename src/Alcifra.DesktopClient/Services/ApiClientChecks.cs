@@ -126,7 +126,7 @@ internal static class ApiClientChecks
         var name = $"saveas-test-{Guid.NewGuid():N}.txt";
         var content = System.Text.Encoding.UTF8.GetBytes("save-as round-trip test\n");
         DesktopLog.Info("uploading '{Name}' to '{Root}'…", name, root.Name);
-        await api.Documents.UploadFileAsync(root.Href("children"), name, content);
+        await api.Documents.UploadFileAsync(root.Href("children"), name, content, allowDuplicate: true);
         var document = (await api.Documents.GetChildrenAsync(root.Href("children"))).First(c => c.Name == name);
 
         var preview = await api.Documents.GetPreviewAsync(document.Href("versions"));
@@ -234,7 +234,7 @@ internal static class ApiClientChecks
         var name = Path.GetFileName(filePath);
         DesktopLog.Info("uploading '{Name}' into '{Root}'…", name, root.Name);
 
-        await api.Documents.UploadFileAsync(root.Href("children"), name, await File.ReadAllBytesAsync(filePath));
+        await api.Documents.UploadFileAsync(root.Href("children"), name, await File.ReadAllBytesAsync(filePath), allowDuplicate: true);
 
         var match = (await api.Documents.GetChildrenAsync(root.Href("children"))).FirstOrDefault(c => c.Name == name);
         Outcome(match is not null, "OK: '{Name}' present, hasVersions={HasVersions}",
@@ -248,7 +248,7 @@ internal static class ApiClientChecks
         var repo = (await api.Documents.GetRepositoriesAsync()).First();
         DesktopLog.Info("repo '{Repository}', me {UserId}", repo.Name, me.UserId);
 
-        await api.Documents.UploadFileAsync(repo.Href("children"), "wf-desktop-test.txt", System.Text.Encoding.UTF8.GetBytes("workflow desktop test"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), "wf-desktop-test.txt", System.Text.Encoding.UTF8.GetBytes("workflow desktop test"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(c => c.Name == "wf-desktop-test");
         DesktopLog.Info("created doc {Name} ({DocumentId})", doc.Name, doc.Id);
 

@@ -24,7 +24,7 @@ public class DesktopCheckoutTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var fileName = $"co-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("original content"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("original content"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
 
         await api.Checkout.CheckOutViaDocumentAsync(doc.Href("self"));
@@ -66,7 +66,7 @@ public class DesktopCheckoutTests
         using var http = new HttpClient();
         var pdf = await http.GetByteArrayAsync($"{_app.BaseUrl}/download/samples/Patch3-Sample-Batch.pdf");
         var fileName = $"rs-{Guid.NewGuid():N}.pdf";
-        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, pdf);
+        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, pdf, allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
 
         await api.Checkout.CheckOutViaDocumentAsync(doc.Href("self"));
@@ -101,7 +101,7 @@ public class DesktopCheckoutTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var fileName = $"cmp-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("line one\nline two\nline three\n"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("line one\nline two\nline three\n"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
 
         await api.Checkout.CheckOutViaDocumentAsync(doc.Href("self"));
@@ -134,7 +134,7 @@ public class DesktopCheckoutTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var fileName = $"un-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("v1"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("v1"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
         await api.Checkout.CheckOutViaDocumentAsync(doc.Href("self"));
 
@@ -158,7 +158,7 @@ public class DesktopCheckoutTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var fileName = $"ext-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("v1"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("v1"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
         await api.Checkout.CheckOutViaDocumentAsync(doc.Href("self"));
 

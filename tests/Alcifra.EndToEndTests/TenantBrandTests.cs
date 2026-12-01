@@ -177,7 +177,7 @@ public class TenantBrandTests(E2EApiFactory factory)
                     new ByteArrayContent(Encoding.UTF8.GetBytes("kiosk content")))).EnsureSuccessStatusCode();
             }
 
-            (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { }))
+            (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true }))
                 .EnsureSuccessStatusCode();
         }
 

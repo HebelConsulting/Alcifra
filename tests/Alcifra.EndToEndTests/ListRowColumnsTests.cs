@@ -29,7 +29,7 @@ public class ListRowColumnsTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         await TestJson.Put(owner, $"/api/documents/{docId}/tags", new { tags = new[] { "Blue", "green" } });
 

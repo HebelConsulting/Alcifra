@@ -127,7 +127,7 @@ public sealed partial class PasswordStoreTests
                 new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(license, new JsonSerializerOptions(JsonSerializerDefaults.Web))))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{licenseId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{licenseId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         await TestJson.Put(admin, "/api/modules/test-module/license", new { licenseDocumentId = licenseId });
 
         // Self-service on, hardware without attestation allowed: the attestation rules are the enrolment tests' subject.

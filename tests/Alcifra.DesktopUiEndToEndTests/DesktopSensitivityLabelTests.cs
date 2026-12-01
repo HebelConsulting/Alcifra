@@ -27,7 +27,7 @@ public class DesktopSensitivityLabelTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var name = $"sens-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("classified"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("classified"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(name));
 
         Assert.Null((await api.Documents.GetDocumentDetailAsync(doc.Href("self"))).Sensitivity.LabelId); // None by default

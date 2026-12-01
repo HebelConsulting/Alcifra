@@ -26,7 +26,7 @@ public class DesktopTagCatalogTests
         // A document tagged with 'alpha' (populates the catalog + gives rename/merge something to re-tag).
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var docName = $"tagcat-{suffix}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), docName, Encoding.UTF8.GetBytes("body"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), docName, Encoding.UTF8.GetBytes("body"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(docName));
         await api.Tags.SetTagsAsync((await api.Documents.GetDocumentDetailAsync(doc.Href("self"))).Href("tags"), [alpha]);
 

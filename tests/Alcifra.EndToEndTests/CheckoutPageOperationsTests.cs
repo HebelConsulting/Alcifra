@@ -102,7 +102,7 @@ public class CheckoutPageOperationsTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Pdf(pageWidths)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         var (_, holder) = await SeedAdminAsync(tenantId);
         (await holder.PutAsync($"/api/documents/{docId}/checkout", null)).EnsureSuccessStatusCode();

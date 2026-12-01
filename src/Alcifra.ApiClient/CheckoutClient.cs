@@ -129,9 +129,18 @@ public sealed class CheckoutClient(ApiCore core)
     // The same check-in carrying the user's "why this version" note, which becomes the new version's comment (ADR
     // 0952); null or blank means none. An overload, not an optional parameter, so callers compiled against the
     // two-argument form keep binding (an optional parameter changes the method's binary signature).
-    public async Task CheckInFromStashAsync(CheckoutItem checkout, string? comment, CancellationToken cancellationToken = default)
+    public Task CheckInFromStashAsync(CheckoutItem checkout, string? comment, CancellationToken cancellationToken = default) =>
+        CheckInCoreAsync(checkout, comment, allowDuplicate: false, cancellationToken);
+
+    // The retry after the duplicate dialog (ADR 1118): the user answered "file anyway" to the server's 409
+    // DUPLICATE_CONTENT for the stash's content. The refused check-in rolled back, so the stash is still there and
+    // this is the same act, decided — which is why check-in needs no preflight (the client never holds the bytes).
+    public Task CheckInFromStashAsync(CheckoutItem checkout, string? comment, bool allowDuplicate, CancellationToken cancellationToken = default) =>
+        CheckInCoreAsync(checkout, comment, allowDuplicate, cancellationToken);
+
+    private async Task CheckInCoreAsync(CheckoutItem checkout, string? comment, bool allowDuplicate, CancellationToken cancellationToken)
     {
-        using var response = await _core.SendRelAsync(checkout.Links, "checkin", new { comment }, cancellationToken);
+        using var response = await _core.SendRelAsync(checkout.Links, "checkin", new { comment, allowDuplicate }, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Forbidden)
         {
             throw new ApiActionException("You don't have permission to check in this document.");
@@ -142,7 +151,37 @@ public sealed class CheckoutClient(ApiCore core)
             throw new ApiActionException("There are no changes to check in.");
         }
 
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            // DUPLICATE_CONTENT is the one 409 the caller can ANSWER with its dialog (ADR 1118); anything else
+            // (not checked out, stale) stays a plain failure.
+            if (await DuplicateCandidatesAsync(response, cancellationToken) is { } candidates)
+            {
+                throw new DuplicateContentException(candidates);
+            }
+        }
+
         response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>The candidates of a 409 DUPLICATE_CONTENT, or null for any other problem.</summary>
+    private static async Task<List<DocumentsClient.DuplicateInfo>?> DuplicateCandidatesAsync(
+        HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        if (problem.RootElement.ValueKind != JsonValueKind.Object
+            || !problem.RootElement.TryGetProperty("errorCode", out var code)
+            || code.GetString() != "DUPLICATE_CONTENT"
+            || !problem.RootElement.TryGetProperty("duplicates", out var duplicates)
+            || duplicates.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        return [.. duplicates.EnumerateArray().Select(d => new DocumentsClient.DuplicateInfo(
+            d.GetProperty("id").GetGuid(),
+            d.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
+            Path: ""))];   // the refusal carries no path; the preflight lookup is what adds one
     }
 
     // "Extend my check-out" (ADR "Self-service check-out extension") — resets the auto-release idle timer. The

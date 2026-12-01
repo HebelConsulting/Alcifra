@@ -375,7 +375,8 @@ public class LmtpDelivery
                 };
                 // ONE unit of work for one delivery (#1171) — the version and its classification commit
                 // together. A half-delivered message is one nobody can see and nobody can retry.
-                await _finalizer.FileAsync(version, cancellationToken);
+                // Mail IMPORT (ADR 1118): exempt — the same message re-delivered is the everyday case.
+                await _finalizer.FileAsync(version, cancellationToken, duplicates: DuplicatePolicy.Exempt);
 
                 _logger.LogInformation(
                     "Delivered a message from {Sender} to {Address} as document {DocumentId} ({Bytes} bytes)",

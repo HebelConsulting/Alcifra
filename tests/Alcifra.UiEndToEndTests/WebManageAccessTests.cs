@@ -37,7 +37,7 @@ public class WebManageAccessTests
         {
             (await storage.PutAsync(v.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("acl content")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         // A fresh active user to grant access to — it shows up in the grantable-principals picker by display name.
         (await http.PostAsJsonAsync("/api/users", new { email = $"grantee-{suffix}@alcifra.local", displayName = granteeName })).EnsureSuccessStatusCode();
@@ -89,7 +89,7 @@ public class WebManageAccessTests
         {
             (await storage.PutAsync(v.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("inh content")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         var page = await Ui.LoginAsync(_app);
         await page.GetByText("Demo Repository").First.ClickAsync();
@@ -125,7 +125,7 @@ public class WebManageAccessTests
         {
             (await storage.PutAsync(v.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("eff content")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         var page = await Ui.LoginAsync(_app);
         await page.GetByText("Demo Repository").First.ClickAsync();

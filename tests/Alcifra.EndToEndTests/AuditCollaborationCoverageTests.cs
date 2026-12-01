@@ -35,7 +35,7 @@ public class AuditCollaborationCoverageTests
         {
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("body")))).EnsureSuccessStatusCode();
         }
-        await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // Comment.
         await PostJson(api, $"/api/documents/{docId}/chat", new { body = "A comment" });

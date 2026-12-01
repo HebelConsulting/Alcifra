@@ -313,7 +313,9 @@ public class BookingsController : ControllerBase
         };
         _dbContext.DocumentVersions.Add(version);
         await _dbContext.SaveChangesAsync(cancellationToken);
-        await _finalizer.FinalizeAsync(version, cancellationToken);
+        // Core-generated .ics (ADR 1118): exempt from duplicate enforcement — nobody is at a dialog, and two
+        // bookings may legitimately produce identical payloads.
+        await _finalizer.FinalizeAsync(version, cancellationToken, duplicates: DuplicatePolicy.Exempt);
 
         if (transaction is not null)
         {

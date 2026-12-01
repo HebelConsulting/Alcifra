@@ -22,6 +22,7 @@ public partial class DuplicateUploadDialog : Window
             + (request.Duplicates.Count == 1 ? "an existing document:" : $"{request.Duplicates.Count} existing documents:");
         DuplicatesList.ItemsSource = request.Duplicates;
         DuplicatesList.SelectedIndex = 0;
+        ReferenceButton.IsVisible = request.AllowReference;
     }
 
     private void OnReference(object? sender, RoutedEventArgs e)

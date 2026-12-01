@@ -102,7 +102,7 @@ public class WebWorkflowPaneTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("workflow subject\n")))).EnsureSuccessStatusCode();
         }
 
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         return versionId;
     }
 }

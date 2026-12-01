@@ -23,11 +23,11 @@ public class DesktopVersionRestoreTests
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var name = $"restore-{Guid.NewGuid():N}.txt";
         var contentA = $"A-{Guid.NewGuid():N}";
-        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes(contentA));
+        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes(contentA), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(name));
 
         // A second version of the same document, with different content.
-        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes($"B-{Guid.NewGuid():N}"), ".txt");
+        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes($"B-{Guid.NewGuid():N}"), ".txt", allowDuplicate: true);
 
         var versions = await api.Versions.GetVersionsAsync(doc.Href("versions"));
         Assert.Equal(2, versions.Count);
@@ -47,7 +47,7 @@ public class DesktopVersionRestoreTests
         Assert.Equal(contentA, Encoding.UTF8.GetString(bytes));
 
         // Uploading a new version takes over as current.
-        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes($"C-{Guid.NewGuid():N}"), ".txt");
+        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes($"C-{Guid.NewGuid():N}"), ".txt", allowDuplicate: true);
         var final = await api.Versions.GetVersionsAsync(doc.Href("versions"));
         Assert.Equal(3, final.Count);
         Assert.Equal(3, final.Single(v => v.IsCurrent).VersionNumber);

@@ -28,7 +28,7 @@ public class ExclusiveFolderTypingTests(E2EApiFactory factory)
                 new ByteArrayContent(Encoding.UTF8.GetBytes($"not really a {extension}")))).EnsureSuccessStatusCode();
         }
 
-        var finalize = await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        var finalize = await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return (docId, finalize);
     }
 

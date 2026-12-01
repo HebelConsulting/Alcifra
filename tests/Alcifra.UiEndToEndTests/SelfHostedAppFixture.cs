@@ -121,7 +121,7 @@ public sealed class ModuleAppFixture : SelfHostedAppFixture
                 new ByteArrayContent(Encoding.UTF8.GetBytes(SignTestModuleLicence(tenantId))))).EnsureSuccessStatusCode();
         }
 
-        (await http.PutAsJsonAsync($"/api/documents/{licenceDoc}/versions/{version.GetProperty("id").GetGuid()}", new { }))
+        (await http.PutAsJsonAsync($"/api/documents/{licenceDoc}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true }))
             .EnsureSuccessStatusCode();
         (await http.PutAsJsonAsync("/api/modules/test-module/license", new { licenseDocumentId = licenceDoc }))
             .EnsureSuccessStatusCode();

@@ -21,7 +21,7 @@ public class DesktopReminderTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var name = $"rem-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("remind me"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("remind me"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(name));
 
         // The target catalog includes at least the demo admin.

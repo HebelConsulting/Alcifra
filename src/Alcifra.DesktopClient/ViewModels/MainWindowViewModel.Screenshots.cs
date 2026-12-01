@@ -344,7 +344,7 @@ public partial class MainWindowViewModel
         await LoadFolderContentsAsync(repo.Id, repo.Links);
         var sub = Items.First(n => n.IsFolder && !n.IsReference && n.Name == subName);
         var docName = "reveal-doc-" + Guid.NewGuid().ToString("N")[..8] + ".txt";
-        var docId = await _api.Documents.UploadFileAsync(sub.Href("children"), docName, System.Text.Encoding.UTF8.GetBytes("reveal me"));
+        var docId = await _api.Documents.UploadFileAsync(sub.Href("children"), docName, System.Text.Encoding.UTF8.GetBytes("reveal me"), allowDuplicate: true);
 
         // Start from a clean slate: nothing selected in the tree, the list showing the repo root (not the subfolder).
         await LoadFolderContentsAsync(repo.Id, repo.Links);
@@ -387,7 +387,7 @@ public partial class MainWindowViewModel
         await LoadFolderContentsAsync(repo.Id, repo.Links);
         var refFolder = Items.First(n => n.IsFolder && !n.IsReference && n.Name == refFolderName);
         var docName = "refopen-doc-" + Guid.NewGuid().ToString("N")[..8] + ".txt";
-        var docId = await _api.Documents.UploadFileAsync(repo.Href("children"), docName, System.Text.Encoding.UTF8.GetBytes("body"));
+        var docId = await _api.Documents.UploadFileAsync(repo.Href("children"), docName, System.Text.Encoding.UTF8.GetBytes("body"), allowDuplicate: true);
         await _api.References.CreateReferenceAsync(refFolder.Href("references"), docId);
 
         // Open the primary location selecting the doc → its real (non-reference) row is selected.
@@ -419,7 +419,7 @@ public partial class MainWindowViewModel
         await _api.Documents.CreateFolderAsync(parent.Href("children"), "Zebra");
         await _api.Documents.CreateFolderAsync(parent.Href("children"), "Apple");
         await _api.Documents.CreateFolderAsync(parent.Href("children"), "Mango");
-        await _api.Documents.UploadFileAsync(parent.Href("children"), "a-document.txt", System.Text.Encoding.UTF8.GetBytes("doc"));
+        await _api.Documents.UploadFileAsync(parent.Href("children"), "a-document.txt", System.Text.Encoding.UTF8.GetBytes("doc"), allowDuplicate: true);
 
         // List: folders first (alphabetical), then the document — regardless of creation order.
         await LoadFolderContentsAsync(parent.Id, parent.Links);
@@ -549,7 +549,7 @@ public partial class MainWindowViewModel
         var emptyWhenNew = root.Children.First(c => c.Name == name).IsEmptyFolder;
 
         var child = root.Children.First(c => c.Name == name);
-        await _api!.Documents.UploadFileAsync(child.Href("children"), "a-document.txt", System.Text.Encoding.UTF8.GetBytes("doc"));
+        await _api!.Documents.UploadFileAsync(child.Href("children"), "a-document.txt", System.Text.Encoding.UTF8.GetBytes("doc"), allowDuplicate: true);
         await root.ReloadChildrenAsync();
         var notEmptyWithADocument = !root.Children.First(c => c.Name == name).IsEmptyFolder;
 

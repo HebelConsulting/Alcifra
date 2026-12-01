@@ -32,7 +32,7 @@ public class WorkflowCheckoutTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("check me out")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // An editor User (CanEditContent — can both check out and submit) and a reviewer target.
         var editor = await SeedUserAsync(tenantId, repoId, owner, "Editor", canEditContent: true);

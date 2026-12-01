@@ -33,7 +33,7 @@ public class WebMyWorkTests
         {
             (await storage.PutAsync(v.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("x")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         // A due-soon reminder + follow the document.
         (await http.PostAsJsonAsync($"/api/documents/{docId}/reminders", new { remindAt = DateTimeOffset.UtcNow.AddDays(1), note = "Check", recurrence = 0 })).EnsureSuccessStatusCode();
         (await http.PutAsync($"/api/documents/{docId}/subscription", null)).EnsureSuccessStatusCode();

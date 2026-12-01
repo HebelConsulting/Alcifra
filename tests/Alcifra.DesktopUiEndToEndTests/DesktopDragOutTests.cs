@@ -26,7 +26,7 @@ public class DesktopDragOutTests
         // A standalone document.
         var docName = $"dragout-{Guid.NewGuid():N}.txt";
         var docBytes = Encoding.UTF8.GetBytes($"doc-{Guid.NewGuid():N}");
-        var docId = await api.Documents.UploadFileAsync(repo.Href("children"), docName, docBytes);
+        var docId = await api.Documents.UploadFileAsync(repo.Href("children"), docName, docBytes, allowDuplicate: true);
         var docStem = Path.GetFileNameWithoutExtension(docName); // Document.Name is a bare stem (ADR 0277)
 
         // A folder with one document inside.
@@ -35,7 +35,7 @@ public class DesktopDragOutTests
         var folder = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == folderName);
         var childName = $"child-{Guid.NewGuid():N}.txt";
         var childBytes = Encoding.UTF8.GetBytes($"child-{Guid.NewGuid():N}");
-        await api.Documents.UploadFileAsync(folder.Href("children"), childName, childBytes);
+        await api.Documents.UploadFileAsync(folder.Href("children"), childName, childBytes, allowDuplicate: true);
         var childStem = Path.GetFileNameWithoutExtension(childName);
 
         // Stage both for a drag-out — each item carries the addresses its ROW advertised (ADR 0555).

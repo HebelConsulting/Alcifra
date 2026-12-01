@@ -133,7 +133,7 @@ public class ChatSystemEntriesTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes($"body {Guid.NewGuid():N}")))).EnsureSuccessStatusCode();
         }
 
-        var confirm = await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { });
+        var confirm = await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         confirm.EnsureSuccessStatusCode();
         return versionId;
     }

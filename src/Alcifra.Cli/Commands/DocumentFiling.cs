@@ -48,7 +48,8 @@ public static class DocumentFiling
         string? mask,
         IReadOnlyList<FieldValue> fields,
         CancellationToken cancellationToken,
-        string? idSlug = null)
+        string? idSlug = null,
+        bool allowDuplicate = false)
     {
         if (mask is null && fields.Count > 0)
         {
@@ -102,7 +103,7 @@ public static class DocumentFiling
             return (documentId, LicenceFiling.Outcome.Unchanged);
         }
 
-        await LicenceFiling.FileVersionAsync(api, versionsHref, content, fileExtension, cancellationToken);
+        await LicenceFiling.FileVersionAsync(api, versionsHref, content, fileExtension, cancellationToken, allowDuplicate);
         return (documentId, existing is null ? LicenceFiling.Outcome.Filed : LicenceFiling.Outcome.NewVersion);
     }
 

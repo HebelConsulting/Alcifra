@@ -39,7 +39,7 @@ public class WebReminderTests
         {
             (await storage.PutAsync(v.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("content")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         async Task<JsonElement> RemindersAsync() =>
             (await http.GetFromJsonAsync<JsonElement>($"/api/documents/{docId}/reminders")).GetProperty("reminders");

@@ -62,7 +62,7 @@ public class DesktopCalendarTabTests
         var ics = $"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//{(global::Alcifra.Presentation.WireNames.Product)}//desktop//EN\r\nBEGIN:VEVENT\r\n"
             + $"UID:{suffix}\r\nDTSTAMP:20260817T090000Z\r\nDTSTART:20260901T090000Z\r\nDTEND:20260901T100000Z\r\n"
             + $"SUMMARY:Sprint planning\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        await api.Documents.UploadFileAsync(calendar.Href("children"), $"evt-{suffix}.ics", Encoding.UTF8.GetBytes(ics));
+        await api.Documents.UploadFileAsync(calendar.Href("children"), $"evt-{suffix}.ics", Encoding.UTF8.GetBytes(ics), allowDuplicate: true);
 
         var vm = new CalendarTabViewModel(new TestShell());
         vm.SetApi(api);

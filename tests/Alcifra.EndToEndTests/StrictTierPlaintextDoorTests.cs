@@ -92,7 +92,9 @@ public class StrictTierPlaintextDoorTests
         var encryption = version.GetProperty("encryption");
         var kekGeneration = encryption.GetProperty("kekGeneration").GetString()!;
 
-        var plaintext = System.Text.Encoding.ASCII.GetBytes("the bytes a strict tenant will not hand out\n");
+        // Unique per upload (ADR 0884): the named tenant is shared by the whole leg, and identical content is
+        // refused at finalize by default since ADR 1118.
+        var plaintext = System.Text.Encoding.ASCII.GetBytes($"the bytes a strict tenant will not hand out {Guid.NewGuid():N}\n");
         var dek = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
         var blob = new byte[12 + plaintext.Length + 16];
         System.Security.Cryptography.RandomNumberGenerator.Fill(blob.AsSpan(0, 12));
@@ -112,7 +114,7 @@ public class StrictTierPlaintextDoorTests
 
         var self = version.GetProperty("links").EnumerateArray()
             .First(l => l.GetProperty("rel").GetString() == "self").GetProperty("href").GetString()!;
-        await TestJson.Put(api, self, new { wrappedDek, kekGeneration });
+        await TestJson.Put(api, self, new { wrappedDek, kekGeneration, allowDuplicate = true });
 
         return await TestJson.Get(api, self);
     }

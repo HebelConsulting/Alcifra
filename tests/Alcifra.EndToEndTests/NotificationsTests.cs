@@ -36,7 +36,7 @@ public class NotificationsTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("x")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // Submitting for review, assigning the reviewer → a ReviewAssigned notification for them.
         await TestJson.Post(owner, $"/api/documents/{docId}/versions/{versionId}/workflow/submit", new { reviewerId });

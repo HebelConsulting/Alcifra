@@ -132,7 +132,7 @@ public class SearchInTheCallersDayTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"marker {term}")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // The date is set AFTER the version is confirmed, and this PUT enqueues its own reindex — so the
         // indexed document carries the stamp rather than the filing default.

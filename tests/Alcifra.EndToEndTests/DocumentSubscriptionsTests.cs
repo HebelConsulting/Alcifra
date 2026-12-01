@@ -88,6 +88,6 @@ public class DocumentSubscriptionsTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"v-{Guid.NewGuid():N}")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(client, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(client, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
     }
 }

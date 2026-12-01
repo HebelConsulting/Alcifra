@@ -18,7 +18,9 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-1")]
 public class StrictOfflineExportTests
 {
-    private const string Marker = "STRICT-OFFLINE-MARKER";
+    // Unique per test process (ADR 0884: a mutating fixture creates its own data): the tenant is a NAMED one shared
+    // by every test in the leg, and byte-identical content is refused at finalize by default since ADR 1118.
+    private static readonly string Marker = $"STRICT-OFFLINE-MARKER-{Guid.NewGuid():N}";
     private readonly E2EApiFactory _factory;
 
     public StrictOfflineExportTests(E2EApiFactory factory) => _factory = factory;
@@ -54,7 +56,7 @@ public class StrictOfflineExportTests
     {
         var version = await TestJson.Post(api, $"/api/documents/{documentId}/versions", new { fileExtension = ".txt" });
         var body = plaintext;
-        object finalize = new { };
+        object finalize = new { allowDuplicate = true };
         if (version.TryGetProperty("encryption", out var encryption) && encryption.ValueKind == JsonValueKind.Object)
         {
             var dek = RandomNumberGenerator.GetBytes(32);
@@ -72,6 +74,7 @@ public class StrictOfflineExportTests
             {
                 wrappedDek = Convert.ToBase64String(kek.Encrypt(dek, RSAEncryptionPadding.OaepSHA256)),
                 kekGeneration = encryption.GetProperty("kekGeneration").GetString()!,
+                allowDuplicate = true,
             };
         }
 

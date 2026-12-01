@@ -107,7 +107,7 @@ public class VersionComparisonTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return versionId;
     }
 }

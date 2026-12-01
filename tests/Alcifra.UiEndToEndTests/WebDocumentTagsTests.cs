@@ -34,7 +34,7 @@ public class WebDocumentTagsTests
         {
             (await storage.PutAsync(v.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("tagged content")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         var page = await Ui.LoginAsync(_app);
         await page.GetByText("Demo Repository").First.ClickAsync();

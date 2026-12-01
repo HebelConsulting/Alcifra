@@ -40,6 +40,18 @@ public sealed class ReviewerHasPendingReviewsException(string message) : Excepti
 public sealed class DuplicateAddressClaimException(string message) : Exception(message);
 
 /// <summary>
+/// 409 <c>DUPLICATE_CONTENT</c> (ADR 1118, core #2476): the finalize found bytes identical to an existing
+/// document and refused without the user's explicit "file anyway". Its own type because it is a QUESTION — the
+/// caller shows the same duplicate dialog its preflight shows, using the candidates carried here, and retries
+/// with <c>allowDuplicate</c> (the check-in endpoint is retryable: the refusal rolls back, the stash stays).
+/// </summary>
+public sealed class DuplicateContentException(IReadOnlyList<DocumentsClient.DuplicateInfo> candidates)
+    : Exception("This content already exists in the archive.")
+{
+    public IReadOnlyList<DocumentsClient.DuplicateInfo> Candidates { get; } = candidates;
+}
+
+/// <summary>
 /// Somebody else wrote the document while this form was open — the 412 the combined detail save can now
 /// actually raise (ADR 0794), because its precondition is the tag the form was LOADED with.
 /// </summary>

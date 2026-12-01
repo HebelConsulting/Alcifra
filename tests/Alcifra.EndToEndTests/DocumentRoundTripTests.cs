@@ -33,7 +33,7 @@ public class DocumentRoundTripTests
         (await storage.PutAsync(uploadUrl, new ByteArrayContent(content))).EnsureSuccessStatusCode();
 
         // Finalize (server re-fetches + hashes the object) → Confirmed with a version number.
-        var finalized = await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        var finalized = await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         Assert.Equal("Confirmed", finalized.GetProperty("status").GetString());
         Assert.Equal(1, finalized.GetProperty("versionNumber").GetInt32());
 
@@ -58,8 +58,8 @@ public class DocumentRoundTripTests
         using var storage = new HttpClient();
         (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("x")))).EnsureSuccessStatusCode();
 
-        var first = await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { });
-        var second = await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        var first = await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
+        var second = await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         Assert.Equal(first.GetProperty("versionNumber").GetInt32(), second.GetProperty("versionNumber").GetInt32());
         Assert.Equal(first.GetProperty("sha256Hash").GetString(), second.GetProperty("sha256Hash").GetString());

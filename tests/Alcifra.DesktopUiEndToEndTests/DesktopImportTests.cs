@@ -22,7 +22,7 @@ public class DesktopImportTests
         var repoName = $"Desktop import {Guid.NewGuid():N}";
         await api.Documents.CreateRepositoryAsync(repoName);
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(r => r.Name == repoName);
-        await api.Documents.UploadFileAsync(repo.Href("children"), "report.txt", System.Text.Encoding.UTF8.GetBytes($"import-{Guid.NewGuid():N}"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), "report.txt", System.Text.Encoding.UTF8.GetBytes($"import-{Guid.NewGuid():N}"), allowDuplicate: true);
 
         var zip = await api.RepositoryArchive.ExportRepositoryAsync(await api.Documents.RelViaSelfAsync(repo.Href("document"), "export"), new RepositoryArchiveClient.RepositoryExportOptions(false, null, null, null, null, null));
 

@@ -59,7 +59,7 @@ public class WebApiErrorLocalizationTests
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!,
                 new ByteArrayContent(Encoding.UTF8.GetBytes("workflow i18n")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         var page = await Ui.LoginAsync(_app);
         await page.Locator(".wb-langbtn").ClickAsync();

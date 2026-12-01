@@ -48,7 +48,7 @@ public class DesktopContentsColumnsTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("column contents")))).EnsureSuccessStatusCode();
         }
 
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         (await http.PostAsJsonAsync($"/api/documents/{elsewhereId}/references", new { targetId = docId })).EnsureSuccessStatusCode();
 
         var vm = new MainWindowViewModel();

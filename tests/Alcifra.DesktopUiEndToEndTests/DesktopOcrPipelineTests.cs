@@ -35,7 +35,7 @@ public class DesktopOcrPipelineTests : IAsyncLifetime
         {
             (await storage.PutAsync(v.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(pdfBytes))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{v.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         return (http, docId);
     }
 

@@ -135,7 +135,7 @@ public class EmailVersionRefreshTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes(rfc822)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return docId;
     }
 }

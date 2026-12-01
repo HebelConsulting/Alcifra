@@ -204,7 +204,7 @@ public class WebDavPropertyParityTests
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("original")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(ctx.Owner, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(ctx.Owner, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return stem + ".docx";
     }
 

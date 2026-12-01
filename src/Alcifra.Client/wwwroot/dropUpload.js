@@ -290,10 +290,13 @@ async function uploadFiles(dotNetRef, folderId, files) {
             // it so byte-different copies of one message still meet in the dialog (#704). The slice is a few
             // KB; the whole file never crosses the interop boundary.
             const headerText = file.name.toLowerCase().endsWith('.eml') ? await file.slice(0, 8192).text() : null;
-            const decision = await dotNetRef.invokeMethodAsync('PrepareUploadAsync', folderId, hash, file.name, headerText);
-            if (decision !== 'file') {
+            const decision = await dotNetRef.invokeMethodAsync('PrepareUploadAsync', folderId, hash, file.name, headerText, null);
+            if (decision !== 'file' && decision !== 'file-anyway') {
                 continue;
             }
+            // The user already answered the duplicate dialog; the server ENFORCES the check at finalize (ADR 1118),
+            // so the decision must travel or a second copy would be refused after the bytes were stored.
+            const allowDuplicate = decision === 'file-anyway';
 
             // .NET creates the document + a pending version and returns the presigned PUT URL.
             const target = await dotNetRef.invokeMethodAsync('CreateUploadTargetAsync', folderId, file.name);
@@ -311,7 +314,7 @@ async function uploadFiles(dotNetRef, folderId, files) {
             // .NET finalizes (server-side hash), sets index data, and assigns the default mask — at the
             // address the create response advertised, which rode through on the target (ADR 0543, #416).
             await dotNetRef.invokeMethodAsync('FinalizeUploadAsync', target.finalizeHref, file.name, target.comment ?? null,
-                target.wrappedDek ?? null, target.encryption?.kekGeneration ?? null);
+                target.wrappedDek ?? null, target.encryption?.kekGeneration ?? null, allowDuplicate);
         } catch (err) {
             await dotNetRef.invokeMethodAsync('ReportUploadFailureAsync', file.name, String(err));
         }
@@ -338,6 +341,15 @@ async function uploadFilesToDocument(dotNetRef, docId, files) {
         // File each dropped file as a new version of the target document.
         for (const file of files) {
             try {
+                // The duplicate question, asked as for a new document (ADR 1118 — the server enforces it): the
+                // "reference instead" choice is hidden, because the user asked for a version OF this document.
+                const hash = await sha256Hex(file);
+                const dup = await dotNetRef.invokeMethodAsync('PrepareUploadAsync', docId, hash, file.name, null, 'version');
+                if (dup !== 'file' && dup !== 'file-anyway') {
+                    continue;
+                }
+                const allowDuplicate = dup === 'file-anyway';
+
                 const target = await dotNetRef.invokeMethodAsync('CreateVersionTargetAsync', docId, file.name);
                 if (!target) {
                     continue;
@@ -348,7 +360,7 @@ async function uploadFilesToDocument(dotNetRef, docId, files) {
                     continue;
                 }
                 await dotNetRef.invokeMethodAsync('FinalizeVersionAsync', target.finalizeHref, file.name, decision.comment,
-                    target.wrappedDek ?? null, target.encryption?.kekGeneration ?? null);
+                    target.wrappedDek ?? null, target.encryption?.kekGeneration ?? null, allowDuplicate);
             } catch (err) {
                 await dotNetRef.invokeMethodAsync('ReportUploadFailureAsync', file.name, String(err));
             }
@@ -362,10 +374,11 @@ async function uploadFilesToDocument(dotNetRef, docId, files) {
     for (const file of files) {
         try {
             const hash = await sha256Hex(file);
-            const dupDecision = await dotNetRef.invokeMethodAsync('PrepareUploadAsync', folderId, hash, file.name);
-            if (dupDecision !== 'file') {
+            const dupDecision = await dotNetRef.invokeMethodAsync('PrepareUploadAsync', folderId, hash, file.name, null, null);
+            if (dupDecision !== 'file' && dupDecision !== 'file-anyway') {
                 continue;
             }
+            const allowDuplicate = dupDecision === 'file-anyway';
             const target = await dotNetRef.invokeMethodAsync('CreateUploadTargetAsync', folderId, file.name);
             if (!target) {
                 continue;
@@ -376,7 +389,7 @@ async function uploadFilesToDocument(dotNetRef, docId, files) {
                 continue;
             }
             await dotNetRef.invokeMethodAsync('FinalizeUploadAsync', target.finalizeHref, file.name, decision.comment,
-                target.wrappedDek ?? null, target.encryption?.kekGeneration ?? null);
+                target.wrappedDek ?? null, target.encryption?.kekGeneration ?? null, allowDuplicate);
         } catch (err) {
             await dotNetRef.invokeMethodAsync('ReportUploadFailureAsync', file.name, String(err));
         }

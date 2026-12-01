@@ -87,7 +87,7 @@ public class ConcurrentEscalationSweepTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("x")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{documentId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{documentId}/versions/{versionId}", new { allowDuplicate = true });
         await TestJson.Post(owner, $"/api/documents/{documentId}/versions/{versionId}/workflow/submit", new { reviewerId });
 
         return new Review(

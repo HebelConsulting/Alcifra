@@ -274,7 +274,7 @@ public class DavGatewayTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("v1")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         (await api.PutAsync($"/api/documents/{docId}/checkout", null)).EnsureSuccessStatusCode();
 
         Assert.Contains("codoc.txt", await (await DavAsync("PROPFIND", $"/{(global::Alcifra.Presentation.WireNames.WebDavSegment)}/{Personal}/Check-out", headers: [("Depth", "1")])).Content.ReadAsStringAsync());

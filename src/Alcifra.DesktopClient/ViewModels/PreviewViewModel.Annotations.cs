@@ -497,7 +497,9 @@ public sealed partial class PreviewViewModel
             var comment = AnnotationBaking.HasSignature(_annotations)
                 ? Alcifra.Presentation.VersionComments.SignaturesCompletedToken
                 : Alcifra.Presentation.VersionComments.AnnotationsEmbeddedToken;
-            await Api.Documents.UploadNewVersionAsync(versionsHref, baked, ".pdf", comment);
+            // A version the client GENERATES from an editing act (ADR 1118): nothing to ask — the bake is the user's act —
+            // so it states the duplicate decision itself.
+            await Api.Documents.UploadNewVersionAsync(versionsHref, baked, ".pdf", comment, allowDuplicate: true);
             _status.Report(Strings.Get("PhoneCompleteSignaturesDone"));
 
             // The pane must show the NEW current version's page — the baked one — not the one the marks lived on.

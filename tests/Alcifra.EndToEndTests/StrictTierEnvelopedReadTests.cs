@@ -30,7 +30,9 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-1")]
 public class StrictTierEnvelopedReadTests
 {
-    private const string Marker = "STRICT-TIER-PLAINTEXT-MARKER";
+    // Unique per test process (ADR 0884): the named tenant is shared by the whole leg, and identical content is
+    // refused at finalize by default since ADR 1118.
+    private static readonly string Marker = $"STRICT-TIER-PLAINTEXT-MARKER-{Guid.NewGuid():N}";
 
     private readonly E2EApiFactory _factory;
 
@@ -388,7 +390,7 @@ public class StrictTierEnvelopedReadTests
         // instruction and the same code path uploads plaintext. One helper, both tenants — which is what lets
         // the ordinary-tenant contrast above be the same read against a different mode.
         var body = plaintext;
-        object finalize = new { };
+        object finalize = new { allowDuplicate = true };
         if (version.TryGetProperty("encryption", out var encryption) && encryption.ValueKind == JsonValueKind.Object)
         {
             var dek = RandomNumberGenerator.GetBytes(32);
@@ -406,6 +408,7 @@ public class StrictTierEnvelopedReadTests
             {
                 wrappedDek = Convert.ToBase64String(kek.Encrypt(dek, RSAEncryptionPadding.OaepSHA256)),
                 kekGeneration = encryption.GetProperty("kekGeneration").GetString()!,
+                allowDuplicate = true,
             };
         }
 

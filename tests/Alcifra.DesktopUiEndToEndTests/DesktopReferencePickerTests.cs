@@ -25,6 +25,11 @@ public class DesktopReferencePickerTests(SelfHostedAppFixture app)
     private static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
+    // A SECOND 1×1 PNG — the picked FILE's content, deliberately not Png's: this test files both into one tenant, and
+    // byte-identical content is refused by default since ADR 1118 (the picker's upload has no dialog to ask).
+    private static readonly byte[] DawnPng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOoZ2AAAAGBAIA6MJ2kAAAAAElFTkSuQmCC");
+
     [Fact]
     public async Task A_picture_field_offers_pictures_by_name_and_files_one_from_a_file()
     {
@@ -36,7 +41,7 @@ public class DesktopReferencePickerTests(SelfHostedAppFixture app)
         var api = new AlcifraApiClient(token);
         var children = $"/api/documents/{repoId}/children";
         var run = Guid.NewGuid().ToString("N")[..8];
-        var existing = await api.Documents.UploadFileAsync(children, $"Sunset {run}.png", Png, maskId: PictureMaskId);
+        var existing = await api.Documents.UploadFileAsync(children, $"Sunset {run}.png", Png, maskId: PictureMaskId, allowDuplicate: true);
 
         var definition = (await api.Masks.GetMaskFieldsAsync($"/api/masks/{PosterMaskId}")).Single(f => f.Name == "Picture");
         Assert.NotNull(definition.TargetsHref);
@@ -58,7 +63,7 @@ public class DesktopReferencePickerTests(SelfHostedAppFixture app)
         Assert.Equal([existing.ToString()], editor.ToValues());
 
         // From a file: filed as the one accepted kind, in the folder given, and picked.
-        await editor.FileAsync($"Dawn {run}.png", Png);
+        await editor.FileAsync($"Dawn {run}.png", DawnPng);
         Assert.Null(editor.FileProblem);
         var filed = editor.Chosen!.Target.Id;
         Assert.NotEqual(existing, filed);
@@ -67,7 +72,7 @@ public class DesktopReferencePickerTests(SelfHostedAppFixture app)
         Assert.Contains((await editor.TargetSource!($"Dawn {run}", CancellationToken.None)).Cast<ReferenceChoice>(), c => c.Target.Id == filed);
 
         // The same name again is refused, and said beside the field rather than lost.
-        await editor.FileAsync($"Dawn {run}.png", Png);
+        await editor.FileAsync($"Dawn {run}.png", DawnPng);
         Assert.NotNull(editor.FileProblem);
         Assert.Equal(filed, editor.Chosen!.Target.Id);
     }

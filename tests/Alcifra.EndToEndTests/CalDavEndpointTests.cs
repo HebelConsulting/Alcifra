@@ -335,7 +335,7 @@ public class CalDavEndpointTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes(seededCard)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // ---- Path 2: the client's shape — a CardDAV PUT, as DAVx⁵ files a new contact ----------------------
         var putCard = string.Join("\r\n",

@@ -611,7 +611,10 @@ public class CheckoutsController : ControllerBase
         // reaches this — but a scripted caller that composes URLs does, and it deserves the 409 rather than
         // the bare failure.
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
-        await _finalizer.FinalizeAsync(version, cancellationToken); // no staged draft — the existing document keeps its mask
+        // Check-in is INTERACTIVE and enforced (owner 2026-12-01, ADR 1118): the client ran its duplicate dialog and
+        // states the user's 'file anyway' as allowDuplicate; absent it, identical content 409s with the candidates.
+        await _finalizer.FinalizeAsync(version, cancellationToken,
+            duplicates: new DuplicatePolicy(Requires: null, Allow: request?.AllowDuplicate));
 
         // Release the lock + clear the stash (it became the new version).
         document.CheckedOutByUserId = null;
@@ -647,6 +650,10 @@ public class CheckoutsController : ControllerBase
     {
         // The "why this version" note the new version carries (ADR 0528); null or blank means none.
         public string? Comment { get; set; }
+
+        // The user's explicit "file anyway" after the duplicate dialog (ADR 1118): without it, content identical to
+        // an existing document is refused with 409 DUPLICATE_CONTENT and the candidates as data.
+        public bool? AllowDuplicate { get; set; }
     }
 
     // The containing-folder path ("Repositories / Contracts / 2026") — the ancestor chain, like the recycle bin.

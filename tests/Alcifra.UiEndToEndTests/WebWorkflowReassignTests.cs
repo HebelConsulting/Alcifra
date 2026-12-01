@@ -44,7 +44,7 @@ public class WebWorkflowReassignTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("reassign me")))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         (await http.PostAsJsonAsync($"/api/documents/{docId}/versions/{versionId}/workflow/submit", new { reviewerId = r1 })).EnsureSuccessStatusCode();
 
         // --- Browser: deactivate R1 → the replacement dialog → pick R2 → R1 is deactivated. ---

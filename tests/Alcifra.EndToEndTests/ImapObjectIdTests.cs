@@ -259,7 +259,7 @@ public class ImapObjectIdTests
                 new ByteArrayContent(Encoding.ASCII.GetBytes("content")))).EnsureSuccessStatusCode();
         }
 
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         return docId;
     }
 

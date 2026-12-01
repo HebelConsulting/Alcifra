@@ -23,7 +23,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"noted-{suffix}.txt", Encoding.UTF8.GetBytes("some content"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"noted-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"noted-{suffix}");
 
         var preview = await api.Documents.GetPreviewAsync(doc.Href("versions"));
@@ -70,7 +70,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"sized-{suffix}.txt", Encoding.UTF8.GetBytes("some content"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"sized-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"sized-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -102,7 +102,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"multi-{suffix}.txt", Encoding.UTF8.GetBytes("some content"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"multi-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"multi-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -153,7 +153,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"hl-{suffix}.txt", Encoding.UTF8.GetBytes("some content"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"hl-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"hl-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -195,7 +195,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"tool-{suffix}.txt", Encoding.UTF8.GetBytes("some content"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"tool-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"tool-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -220,7 +220,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"markup-{suffix}.txt", Encoding.UTF8.GetBytes("some content"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"markup-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"markup-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 

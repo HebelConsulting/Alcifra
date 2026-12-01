@@ -107,7 +107,7 @@ public class DesktopTreeMarkTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("hello")))).EnsureSuccessStatusCode();
         }
 
-        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         var vm = new MainWindowViewModel();
         await vm.InitializeSessionAsync(new AlcifraApiClient(token), SelfHostedAppFixture.AdminEmail);

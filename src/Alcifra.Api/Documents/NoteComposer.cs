@@ -128,7 +128,8 @@ public sealed class NoteComposer
         // save above and then RE-FETCHED, which meant the row was separately durable before anything confirmed
         // it — so a failure in finalization left a Pending version nothing would ever complete. Building it
         // here and handing it to FileAsync removes both the extra save and the re-read.
-        await _finalizer.FileAsync(version, cancellationToken);
+        // Server-composed note document (ADR 1118): exempt — machine-written by construction.
+        await _finalizer.FileAsync(version, cancellationToken, duplicates: DuplicatePolicy.Exempt);
         return document;
     }
 

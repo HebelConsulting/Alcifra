@@ -26,7 +26,7 @@ public class DesktopWorkflowReassignTests
         // A repository with one confirmed-version document.
         await client.Documents.CreateRepositoryAsync($"dt-wf-{suffix}");
         var repo = (await client.Documents.GetRepositoriesAsync()).First(r => r.Name == $"dt-wf-{suffix}");
-        await client.Documents.UploadFileAsync(repo.Href("children"), $"dt-wf-{suffix}.txt", Encoding.UTF8.GetBytes("reassign me"));
+        await client.Documents.UploadFileAsync(repo.Href("children"), $"dt-wf-{suffix}.txt", Encoding.UTF8.GetBytes("reassign me"), allowDuplicate: true);
         var doc = (await client.Documents.GetChildrenAsync(repo.Href("children"))).First(c => c.HasVersions);
 
         // Two reviewers — tenant admins so they can read the content (valid reviewer targets).

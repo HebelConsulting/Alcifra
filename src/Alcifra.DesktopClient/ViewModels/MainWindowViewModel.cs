@@ -1251,7 +1251,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
     // and the filing that follows live in Services.UploadConflictResolver — only the window is the view's job.
     public Func<Services.UploadConflictResolver.NameConflictRequest, Task<Services.UploadConflictResolver.NameConflictChoice?>>? NameConflictDialog { get; set; }
 
-    public sealed record DuplicatePromptRequest(string FileName, IReadOnlyList<DocumentsClient.DuplicateInfo> Duplicates);
+    // AllowReference = false hides the "reference instead" choice (ADR 1118): a check-in or a new version has no
+    // folder context in which referencing the duplicate would mean anything.
+    public sealed record DuplicatePromptRequest(string FileName, IReadOnlyList<DocumentsClient.DuplicateInfo> Duplicates, bool AllowReference = true);
     public sealed record DuplicatePromptResult(string Action, Guid TargetId);
 
     // ---- Create a repository -------------------------------------------------------------------

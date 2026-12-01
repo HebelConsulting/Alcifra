@@ -421,7 +421,7 @@ public class ModuleSettingsTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes(json)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(rig.Owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(rig.Owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         await TestJson.Put(rig.Admin, "/api/modules/test-module/license", new { licenseDocumentId = docId });
     }
 }

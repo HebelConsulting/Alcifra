@@ -22,9 +22,9 @@ public class DesktopVersionComparisonTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var fileName = $"cmp-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("one\ntwo\nthree\n"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("one\ntwo\nthree\n"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
-        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes("one\nTWO edited\nthree\nfour\n"), ".txt");
+        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes("one\nTWO edited\nthree\nfour\n"), ".txt", allowDuplicate: true);
 
         var versions = await api.Versions.GetVersionsAsync(doc.Href("versions"));
         Assert.Equal(2, versions.Count); // both confirmed, newest first

@@ -52,7 +52,7 @@ public class ImapSyntheticDetailsTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("LSZH 200520Z 24006KT CAVOK 12/08 Q1018")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // 05:20, not a round hour and not midnight — a time that cannot be produced by the bug. Midnight would
         // have passed a naive assertion, which is how this survived the ADR that was supposed to fix it.

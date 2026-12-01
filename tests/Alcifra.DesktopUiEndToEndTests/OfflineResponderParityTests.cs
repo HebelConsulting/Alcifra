@@ -27,10 +27,10 @@ public class OfflineResponderParityTests
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(r => r.Name == repoName);
         await api.Documents.CreateFolderAsync(repo.Href("children"), "Contracts");
         var payload = Encoding.UTF8.GetBytes($"offline-parity-{Guid.NewGuid():N}");
-        await api.Documents.UploadFileAsync(repo.Href("children"), "report.txt", payload);
+        await api.Documents.UploadFileAsync(repo.Href("children"), "report.txt", payload, allowDuplicate: true);
         var (onlineRoot, _, _) = await api.Documents.GetFolderContentsAsync(repo.Href("children"));
         var contracts = onlineRoot.Single(n => n.Name == "Contracts");
-        await api.Documents.UploadFileAsync(contracts.Href("children"), "deal.txt", Encoding.UTF8.GetBytes("deal"));
+        await api.Documents.UploadFileAsync(contracts.Href("children"), "deal.txt", Encoding.UTF8.GetBytes("deal"), allowDuplicate: true);
 
         var (beforeExport, _, _) = await api.Documents.GetFolderContentsAsync(repo.Href("children"));
         var reportOnline = beforeExport.Single(n => n.Name == "report");
@@ -100,7 +100,7 @@ public class OfflineResponderParityTests
         var elsewhere = repositories.Single(r => r.Name == elsewhereName);
         await api.Documents.CreateFolderAsync(home.Href("children"), "My documents");
         var myDocuments = (await api.Documents.GetFolderContentsAsync(home.Href("children"))).Children.Single(n => n.Name == "My documents");
-        await api.Documents.UploadFileAsync(elsewhere.Href("children"), "agreement.txt", Encoding.UTF8.GetBytes("agreement"));
+        await api.Documents.UploadFileAsync(elsewhere.Href("children"), "agreement.txt", Encoding.UTF8.GetBytes("agreement"), allowDuplicate: true);
         var agreement = (await api.Documents.GetFolderContentsAsync(elsewhere.Href("children"))).Children.Single(n => n.Name == "agreement");
         await api.References.CreateReferenceAsync(myDocuments.Href("references"), agreement.Id);
 

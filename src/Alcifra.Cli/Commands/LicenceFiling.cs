@@ -68,7 +68,7 @@ public static class LicenceFiling
                 return (existingId, Outcome.Unchanged);
             }
 
-            await FileVersionAsync(api, versionsHref, licence, ".json", cancellationToken);
+            await FileVersionAsync(api, versionsHref, licence, ".json", cancellationToken, allowDuplicate: true);
             return (existingId, Outcome.NewVersion);
         }
 
@@ -99,7 +99,7 @@ public static class LicenceFiling
                 Links(await ResolveAsync(api, hypermedia, documentId, cancellationToken)),
                 "versions", $"Document {documentId:D}");
 
-        await FileVersionAsync(api, createdVersionsHref, licence, ".json", cancellationToken);
+        await FileVersionAsync(api, createdVersionsHref, licence, ".json", cancellationToken, allowDuplicate: true);
         return (documentId, Outcome.Filed);
     }
 
@@ -154,7 +154,7 @@ public static class LicenceFiling
     /// version. The shared client's <see cref="Alcifra.ApiClient.UploadEncryption"/> does that for every filing path.
     /// </remarks>
     internal static async Task FileVersionAsync(
-        AlcifraApi api, string versionsHref, byte[] content, string fileExtension, CancellationToken cancellationToken)
+        AlcifraApi api, string versionsHref, byte[] content, string fileExtension, CancellationToken cancellationToken, bool allowDuplicate = false)
     {
         var version = await api.PostAsync(versionsHref, new { fileExtension }, cancellationToken);
         var versionId = version.GetProperty("id").GetGuid();
@@ -175,7 +175,9 @@ public static class LicenceFiling
         // activation then refuses as "no confirmed content version", so a failure here is worth telling
         // apart from a failed upload.
         var versionHref = Hypermedia.Href(Links(version), "self", $"The new version {versionId:D}");
-        await api.PutAsync(versionHref, new { wrappedDek = encrypted?.WrappedDek, kekGeneration = encrypted?.KekGeneration }, cancellationToken);
+        // The duplicate decision (ADR 1118): the caller states it — this tool's own licence filings are scripted
+        // admin acts and pass true; `document file` exposes it as a flag.
+        await api.PutAsync(versionHref, new { wrappedDek = encrypted?.WrappedDek, kekGeneration = encrypted?.KekGeneration, allowDuplicate }, cancellationToken);
     }
 
     /// <summary>

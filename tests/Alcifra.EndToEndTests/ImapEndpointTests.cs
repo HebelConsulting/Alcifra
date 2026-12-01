@@ -506,7 +506,7 @@ public class ImapEndpointTests
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         var port = ((ImapServer)_factory.Services.GetService(typeof(ImapServer))!).BoundPort!.Value;
         using var tcp = new System.Net.Sockets.TcpClient("127.0.0.1", port);

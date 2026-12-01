@@ -257,11 +257,12 @@ public partial class DocumentFinalizer
         // isn't double-added. Enforcement (the pre-check) happens at the upload entry point before the blob lands.
         var sizeBytes = await _objectStorageClient.GetObjectSizeAsync(version.ObjectKey, cancellationToken);
 
-        // Duplicate enforcement (core #2476, owner 2026-11-25): a caller that REQUIRES the confirmation (the interactive
-        // clients, once they adopt it) has its arriving content hashed against the archive and is answered with the
-        // candidates unless it brought the user's explicit 'file anyway'. Absent the requirement the finalize stays
-        // lenient — every already-shipped client and every machine path (IMAP/LMTP, modules) files as before.
-        if (duplicates.Requires == true && duplicates.Allow != true
+        // Duplicate enforcement (core #2476; owner 2026-12-01, ADR 1118): ENFORCED BY DEFAULT. The arriving content is
+        // hashed against the archive and refused with the candidates unless the caller brought the user's explicit
+        // 'file anyway' (allowDuplicate). The interactive clients run their duplicate dialog before uploading and
+        // state its decision; a machine path states DuplicatePolicy.Exempt at its OWN entry point, where each use is
+        // a claim that nobody is at a dialog there.
+        if (duplicates.Allow != true
             && await FindDuplicateDocumentsAsync(version.DocumentId, sha256Hash, cancellationToken) is { Count: > 0 } candidates)
         {
             _logger.LogWarning(

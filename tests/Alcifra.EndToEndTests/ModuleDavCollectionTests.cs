@@ -224,7 +224,7 @@ public class ModuleDavCollectionTests
         // PUT on the version's own address, exactly as ModuleControllerTests.FileLicenseAsync does — the
         // confirm is a PUT to `/versions/{id}`, and the id is `id`, not `versionId`. Copied rather than
         // reconstructed: a replay built by analogy replays the author's assumptions, not the real call.
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         await TestJson.Put(admin, "/api/modules/test-module/license", new { licenseDocumentId = docId });
     }
 }

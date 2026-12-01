@@ -580,18 +580,97 @@
     {
         try
         {
-            var resp = await Links.SendAsync(Http, c.Links, "checkin", CheckInBody(comment));
-            if (resp.StatusCode == System.Net.HttpStatusCode.BadRequest) { Snackbar.Add(Strings.Get("CoErrUploadFirst"), Severity.Warning); return; }
-            resp.EnsureSuccessStatusCode();
-            Snackbar.Add(string.Format(Strings.Get("CoOkCheckedIn"), c.Name), Severity.Success);
-            await Refresh.InvokeAsync();
-            await Refresh.InvokeAsync();
+            switch (await TryCheckInAsync(c, comment))
+            {
+                case CheckInOutcome.CheckedIn:
+                    Snackbar.Add(string.Format(Strings.Get("CoOkCheckedIn"), c.Name), Severity.Success);
+                    await Refresh.InvokeAsync();
+                    await Refresh.InvokeAsync();
+                    break;
+                case CheckInOutcome.NoStash:
+                    Snackbar.Add(Strings.Get("CoErrUploadFirst"), Severity.Warning);
+                    break;
+                case CheckInOutcome.Cancelled:
+                    break;   // the duplicate dialog was dismissed: nothing happened, nothing to report
+                default:
+                    Snackbar.Add(Strings.Get("CoErrCheckIn"), Severity.Error);
+                    break;
+            }
         }
         catch (Exception) { Snackbar.Add(Strings.Get("CoErrCheckIn"), Severity.Error); }
     }
 
-    // The check-in body: the comment, or none when the user left it empty.
-    private static object CheckInBody(string comment) => new { comment = comment.Length == 0 ? null : comment };
+    private enum CheckInOutcome { CheckedIn, NoStash, Cancelled, Failed }
+
+    /// <summary>
+    /// One row's check-in, answering a duplicate refusal (ADR 1118): the server hashes the stash's content and
+    /// refuses bytes identical to an existing document with the candidates as data. "File anyway" retries the SAME
+    /// check-in with the decision — the refusal rolled back, so the stash and the lock are untouched. Referencing
+    /// is not offered: the user asked for a version of THIS document.
+    /// </summary>
+    private async Task<CheckInOutcome> TryCheckInAsync(CheckoutDto c, string comment, bool allowDuplicate = false)
+    {
+        var resp = await Links.SendAsync(Http, c.Links, "checkin", CheckInBody(comment, allowDuplicate));
+        if (resp.StatusCode == System.Net.HttpStatusCode.BadRequest)
+        {
+            return CheckInOutcome.NoStash;
+        }
+
+        if (resp.StatusCode == System.Net.HttpStatusCode.Conflict
+            && await DuplicateCandidatesAsync(resp) is { Count: > 0 } candidates)
+        {
+            var parameters = new DialogParameters
+            {
+                ["FileName"] = c.Name,
+                ["Duplicates"] = candidates,
+                ["AllowReference"] = false,
+            };
+            var result = await (await DialogService.ShowAsync<Dialogs.DuplicateUploadDialog>(
+                Strings.Get("DupDlgTitle"), parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })).Result;
+            if (result is { Canceled: false } && result.Data is Dialogs.DuplicateUploadDialog.DuplicateUploadChoice { Action: "file" })
+            {
+                return await TryCheckInAsync(c, comment, allowDuplicate: true);
+            }
+
+            return CheckInOutcome.Cancelled;
+        }
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            return CheckInOutcome.Failed;
+        }
+
+        return CheckInOutcome.CheckedIn;
+    }
+
+    /// <summary>The candidates of a 409 DUPLICATE_CONTENT, or null for any other problem.</summary>
+    private static async Task<List<(Guid Id, string Name, string Path)>?> DuplicateCandidatesAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            using var problem = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (!problem.RootElement.TryGetProperty("errorCode", out var code)
+                || code.GetString() != "DUPLICATE_CONTENT"
+                || !problem.RootElement.TryGetProperty("duplicates", out var duplicates)
+                || duplicates.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            return [.. duplicates.EnumerateArray().Select(d => (
+                d.GetProperty("id").GetGuid(),
+                d.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
+                Path: ""))];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    // The check-in body: the comment, or none when the user left it empty, and the duplicate decision (ADR 1118).
+    private static object CheckInBody(string comment, bool allowDuplicate = false) =>
+        new { comment = comment.Length == 0 ? null : comment, allowDuplicate };
 
     // Rotate/Sort the working copy (ADR 0593): thumbnails from pdf.js where the copy is a PDF (numbered tiles
     // otherwise), the shared dialog, then ONE request that writes the whole arrangement into the stash. The
@@ -721,8 +800,9 @@
         {
             try
             {
-                var resp = await Links.SendAsync(Http, row.Links, "checkin", CheckInBody(comment));
-                if (resp.IsSuccessStatusCode)
+                // The duplicate question is asked PER ROW here (ADR 1118): each row's stash is different content,
+                // and a dismissal simply leaves that row checked out.
+                if (await TryCheckInAsync(row, comment) == CheckInOutcome.CheckedIn)
                 {
                     succeeded++;
                 }

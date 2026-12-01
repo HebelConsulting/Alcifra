@@ -58,7 +58,7 @@ public class WebDavReferencedDocumentTests
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.ASCII.GetBytes("original")))).EnsureSuccessStatusCode();
         }
 
-        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         await TestJson.Post(api, $"/api/documents/{workingId}/references", new { targetId = docId });
 
         var path = $"/{(global::Alcifra.Presentation.WireNames.WebDavSegment)}/{repoName}/{workingName}/{docName}.txt";
@@ -215,7 +215,7 @@ public class WebDavReferencedDocumentTests
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.ASCII.GetBytes("the spec")))).EnsureSuccessStatusCode();
         }
 
-        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         await TestJson.Post(api, $"/api/documents/{yearId}/references", new { targetId = projectId });
 
         // LISTED as a collection in the year folder…
@@ -304,7 +304,7 @@ public class WebDavReferencedDocumentTests
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.ASCII.GetBytes(content)))).EnsureSuccessStatusCode();
         }
 
-        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         return docId;
     }
 }

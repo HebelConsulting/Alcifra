@@ -26,7 +26,7 @@ public class DesktopListColumnsTests
         var folder = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == folderName);
 
         var docName = $"coldoc-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(folder.Href("children"), docName, Encoding.UTF8.GetBytes(new string('y', 2048)));
+        await api.Documents.UploadFileAsync(folder.Href("children"), docName, Encoding.UTF8.GetBytes(new string('y', 2048)), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(folder.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(docName));
         await api.Tags.SetTagsAsync((await api.Documents.GetDocumentDetailAsync(doc.Href("self"))).Href("tags"), ["Red"]);
 

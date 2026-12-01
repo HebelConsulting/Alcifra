@@ -94,7 +94,7 @@ public class StaleCheckoutTests
         var versionId = created.GetProperty("id").GetGuid();
         using var storage = new HttpClient();
         (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
-        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
     }
 
     private static System.Text.Json.JsonElement? GetCheckedOut(System.Text.Json.JsonElement document) =>

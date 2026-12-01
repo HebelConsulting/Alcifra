@@ -111,7 +111,7 @@ public class DesktopSearchWorkbenchTests
 
     private static async Task<Guid> UploadAsync(AlcifraApiClient api, Node repo, string name, string content)
     {
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"{name}.txt", Encoding.UTF8.GetBytes($"body {content} end"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"{name}.txt", Encoding.UTF8.GetBytes($"body {content} end"), allowDuplicate: true);
         return (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(c => c.Name == name).Id;
     }
 

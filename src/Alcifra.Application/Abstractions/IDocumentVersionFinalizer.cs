@@ -24,7 +24,10 @@ public interface IDocumentVersionFinalizer
 {
     /// <summary>Finalizes <paramref name="version"/> — the same work the upload path does after the bytes
     /// land, including classification of the formats the core interprets.</summary>
-    Task FinalizeAsync(DocumentVersion version, CancellationToken cancellationToken = default);
+    /// <param name="allowDuplicate">File content identical to an existing document without the dialog a person
+    /// would answer (ADR 1118). False — the interactive default — refuses with the candidates; a MACHINE path
+    /// states true at its own entry point, and only there.</param>
+    Task FinalizeAsync(DocumentVersion version, CancellationToken cancellationToken = default, bool allowDuplicate = false);
 
     /// <summary>
     /// Files a version end to end — adding it when new, saving, confirming and classifying — as ONE unit of
@@ -37,5 +40,5 @@ public interface IDocumentVersionFinalizer
     /// controller has no engine-owned transaction around it, so the plain finalize would throw where it used
     /// to warn (#1223).
     /// </remarks>
-    Task FileAsync(DocumentVersion version, CancellationToken cancellationToken = default);
+    Task FileAsync(DocumentVersion version, CancellationToken cancellationToken = default, bool allowDuplicate = false);
 }

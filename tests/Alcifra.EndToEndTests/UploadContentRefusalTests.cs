@@ -42,7 +42,7 @@ public class UploadContentRefusalTests
                 .EnsureSuccessStatusCode();
         }
 
-        return await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        return await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class UploadContentRefusalTests
                 .EnsureSuccessStatusCode();
         }
 
-        var finalize = await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        var finalize = await api.PutAsJsonAsync($"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // The MESSAGE is archived. Refusing the whole email would lose a business record because of one
         // attachment, and the sender gets no useful signal from it either.

@@ -27,7 +27,7 @@ public class DesktopBulkActionsTests
         var prefix = $"bulk-{Guid.NewGuid():N}";
         for (var i = 0; i < 3; i++)
         {
-            await api.Documents.UploadFileAsync(repo.Href("children"), $"{prefix}-{i}.txt", Encoding.UTF8.GetBytes("x"));
+            await api.Documents.UploadFileAsync(repo.Href("children"), $"{prefix}-{i}.txt", Encoding.UTF8.GetBytes("x"), allowDuplicate: true);
         }
         var children = await api.Documents.GetChildrenAsync(repo.Href("children"));
         var target = children.Single(n => n.Name == targetName);
@@ -72,7 +72,7 @@ public class DesktopBulkActionsTests
         var prefix = $"ref-{Guid.NewGuid():N}";
         for (var i = 0; i < 2; i++)
         {
-            await api.Documents.UploadFileAsync(repo.Href("children"), $"{prefix}-{i}.txt", Encoding.UTF8.GetBytes("x"));
+            await api.Documents.UploadFileAsync(repo.Href("children"), $"{prefix}-{i}.txt", Encoding.UTF8.GetBytes("x"), allowDuplicate: true);
         }
         var children = await api.Documents.GetChildrenAsync(repo.Href("children"));
         var target = children.Single(n => n.Name == targetName);

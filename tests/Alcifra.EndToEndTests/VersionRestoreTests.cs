@@ -49,7 +49,7 @@ public class VersionRestoreTests
         Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsync($"/api/documents/{docId}/versions/{v1Id}/restore", null)).StatusCode);
 
         // The admin makes v1 current → the SAME v1 (no new version), its document date intact.
-        var restored = await TestJson.Post(admin, $"/api/documents/{docId}/versions/{v1Id}/restore", new { });
+        var restored = await TestJson.Post(admin, $"/api/documents/{docId}/versions/{v1Id}/restore", new { allowDuplicate = true });
         Assert.Equal(v1Id, restored.GetProperty("id").GetGuid());          // pinned the existing version, not a copy
         Assert.Equal("Confirmed", restored.GetProperty("status").GetString());
         Assert.Equal("2020-01-15", restored.GetProperty("documentDate").GetString());
@@ -93,7 +93,7 @@ public class VersionRestoreTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
         }
         var versionId = created.GetProperty("id").GetGuid();
-        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return versionId;
     }
 }

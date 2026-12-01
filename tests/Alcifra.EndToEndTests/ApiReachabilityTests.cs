@@ -391,7 +391,7 @@ public class ApiReachabilityTests(E2EApiFactory factory)
             (await storage.PutAsync(mailVersion.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(mime)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{mail}/versions/{mailVersion.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{mail}/versions/{mailVersion.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // The user may read the repository (an ACL entry, and a notification), and reviews one version.
         await TestJson.Put(owner, $"/api/documents/{repo}/acl-entries/users/{userId}", new { canSee = true, canReadContent = true });
@@ -520,7 +520,7 @@ public class ApiReachabilityTests(E2EApiFactory factory)
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(name)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{doc}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{doc}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return doc;
     }
 }

@@ -38,7 +38,7 @@ public class FolderContentsSortTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("x")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // The children envelope defaults to DocumentDate (1) and projects each child's versionCreatedAt.
         var listing = await owner.GetFromJsonAsync<JsonElement>($"/api/documents/{folderId}/children");

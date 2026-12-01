@@ -69,7 +69,7 @@ public class SensitivityLabelTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
     }
 
     private static async Task<HashSet<Guid>> SearchIdsAsync(HttpClient api, string query)

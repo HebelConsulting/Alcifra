@@ -184,7 +184,7 @@ public class AtRestEncryptionTests
 
         var finalizeHref = version.GetProperty("links").EnumerateArray()
             .First(l => l.GetProperty("rel").GetString() == "self").GetProperty("href").GetString()!;
-        await TestJson.Put(api, finalizeHref, new { wrappedDek, kekGeneration });
+        await TestJson.Put(api, finalizeHref, new { wrappedDek, kekGeneration, allowDuplicate = true });
 
         // The document serves plaintext through the swapped download door...
         var finalized = await TestJson.Get(api, finalizeHref);

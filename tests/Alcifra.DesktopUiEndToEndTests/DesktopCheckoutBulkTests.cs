@@ -29,7 +29,7 @@ public class DesktopCheckoutBulkTests
         var versionsHrefs = new List<string>();
         foreach (var fileName in names)
         {
-            await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("original"));
+            await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("original"), allowDuplicate: true);
             var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
             ids.Add(doc.Id);
             versionsHrefs.Add(doc.Href("versions"));
@@ -93,7 +93,7 @@ public class DesktopCheckoutBulkTests
         for (var i = 0; i < 2; i++)
         {
             var fileName = $"codisc-{Guid.NewGuid():N}.txt";
-            await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("original"));
+            await api.Documents.UploadFileAsync(repo.Href("children"), fileName, Encoding.UTF8.GetBytes("original"), allowDuplicate: true);
             var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(fileName));
             ids.Add(doc.Id);
             await api.Checkout.CheckOutViaDocumentAsync(doc.Href("self"));

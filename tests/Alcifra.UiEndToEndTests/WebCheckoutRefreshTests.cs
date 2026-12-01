@@ -51,7 +51,7 @@ public class WebCheckoutRefreshTests
                 new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("checked out elsewhere")))).EnsureSuccessStatusCode();
         }
 
-        (await http.PutAsJsonAsync($"/api/documents/{documentId}/versions/{version.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{documentId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         (await http.PutAsync($"/api/documents/{documentId}/checkout", null)).EnsureSuccessStatusCode();
 
         // Leave and come back. Entering the tab must re-ask; the component renders the shell's list and has no

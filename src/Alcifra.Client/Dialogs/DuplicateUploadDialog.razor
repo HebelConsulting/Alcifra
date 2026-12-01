@@ -18,15 +18,21 @@
                     </MudListItem>
                 }
             </MudList>
-            <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                @Strings.Get("DupRefHint")
-            </MudText>
+            @if (AllowReference)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @Strings.Get("DupRefHint")
+                </MudText>
+            }
         </div>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="@(() => Dialog.Cancel())">@Strings.Get("Cancel")</MudButton>
         <MudButton Color="Color.Warning" OnClick="FileAnyway">@Strings.Get("DupFileAnyway")</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Link" OnClick="Reference">@Strings.Get("DupReference")</MudButton>
+        @if (AllowReference)
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Link" OnClick="Reference">@Strings.Get("DupReference")</MudButton>
+        }
     </DialogActions>
 </MudDialog>
 
@@ -35,6 +41,10 @@
 
     [Parameter] public string FileName { get; set; } = string.Empty;
     [Parameter] public List<(Guid Id, string Name, string Path)> Duplicates { get; set; } = [];
+
+    /// <summary>False hides "reference instead" (ADR 1118): a new version of a document, or a check-in, has no
+    /// folder context in which referencing the duplicate would mean anything.</summary>
+    [Parameter] public bool AllowReference { get; set; } = true;
 
     private Guid _selectedId;
 

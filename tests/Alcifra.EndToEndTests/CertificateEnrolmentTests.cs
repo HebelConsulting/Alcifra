@@ -823,7 +823,7 @@ public partial class CertificateEnrolmentTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes(json)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         await TestJson.Put(admin, "/api/modules/test-module/license", new { licenseDocumentId = docId });
         return new Rig(owner, admin, member, tenantId, repoId) { MemberEmail = memberEmail, AdminEmail = adminEmail };
     }

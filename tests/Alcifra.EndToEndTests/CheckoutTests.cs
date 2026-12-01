@@ -148,13 +148,13 @@ public class CheckoutTests
         await holder.PutAsync($"/api/documents/{docId}/checkout", null);
 
         // Check in with no stash → 400 NO_STASH.
-        Assert.Equal(HttpStatusCode.BadRequest, (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { allowDuplicate = true })).StatusCode);
 
         // Upload the edited working copy to the stash, then check in from it.
         var uploadUrl = (await TestJson.Put(holder, $"/api/documents/{docId}/checkout/working-copy", new { })).GetProperty("uploadUrl").GetString()!;
         using var storage = new HttpClient();
         (await storage.PutAsync(uploadUrl, new ByteArrayContent(Encoding.UTF8.GetBytes("web-edited v2")))).EnsureSuccessStatusCode();
-        (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { })).EnsureSuccessStatusCode();
+        (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         // The lock is released, the stash is gone (no litter), and the latest version is the edited content.
         Assert.Null(GetCheckedOut(await TestJson.Get(owner, $"/api/documents/{docId}")));
@@ -183,7 +183,7 @@ public class CheckoutTests
 
         // With a comment: padded on purpose, so the trim is what is asserted.
         await CheckOutAndStashAsync(holder, docId, "v2");
-        (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { comment = "  Fixed the totals  " })).EnsureSuccessStatusCode();
+        (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { comment = "  Fixed the totals  ", allowDuplicate = true })).EnsureSuccessStatusCode();
         Assert.Equal("Fixed the totals", LatestComment(await TestJson.Get(owner, $"/api/documents/{docId}/versions")));
 
         // No body at all: still a check-in, with no comment.
@@ -193,7 +193,7 @@ public class CheckoutTests
 
         // A blank comment is no comment.
         await CheckOutAndStashAsync(holder, docId, "v4");
-        (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { comment = "   " })).EnsureSuccessStatusCode();
+        (await holder.PostAsJsonAsync($"/api/documents/{docId}/checkout/checkin", new { comment = "   ", allowDuplicate = true })).EnsureSuccessStatusCode();
         Assert.Null(LatestComment(await TestJson.Get(owner, $"/api/documents/{docId}/versions")));
     }
 
@@ -342,7 +342,7 @@ public class CheckoutTests
         var versionId = created.GetProperty("id").GetGuid();
         using var storage = new HttpClient();
         (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
-        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
     }
 
     // The document resource's `checkedOut` block, or null when the property is JSON null (not checked out).

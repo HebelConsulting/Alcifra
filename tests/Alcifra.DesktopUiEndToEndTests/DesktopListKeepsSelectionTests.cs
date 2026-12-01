@@ -79,7 +79,7 @@ public class DesktopListKeepsSelectionTests
         string[] names = [$"a-{tag}", $"b-{tag}", $"c-{tag}"];
         foreach (var name in names)
         {
-            await api.Documents.UploadFileAsync(folder.Href("children"), $"{name}.txt", Encoding.UTF8.GetBytes(name));
+            await api.Documents.UploadFileAsync(folder.Href("children"), $"{name}.txt", Encoding.UTF8.GetBytes(name), allowDuplicate: true);
         }
 
         var vm = new MainWindowViewModel();

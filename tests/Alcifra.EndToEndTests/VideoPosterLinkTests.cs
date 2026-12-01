@@ -63,7 +63,7 @@ public class VideoPosterLinkTests
                 .EnsureSuccessStatusCode();
         }
 
-        (await api.PutAsJsonAsync($"/api/documents/{document}/versions/{id}", new { })).EnsureSuccessStatusCode();
+        (await api.PutAsJsonAsync($"/api/documents/{document}/versions/{id}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         return await TestJson.Get(api, $"/api/documents/{document}/versions/{id}");
     }
 

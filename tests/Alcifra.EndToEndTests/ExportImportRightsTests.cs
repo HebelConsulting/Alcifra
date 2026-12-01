@@ -44,7 +44,7 @@ public class ExportImportRightsTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"eir-{Guid.NewGuid():N}")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // Export: the CanExport holder succeeds; the importer (no CanExport) and the no-rights user are refused.
         var exportResponse = await exporter.GetAsync($"/api/documents/{repoId}/export?versions=all");

@@ -38,7 +38,7 @@ public class WorkflowEscalationTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("x")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         await TestJson.Post(owner, $"/api/documents/{docId}/versions/{versionId}/workflow/submit", new { reviewerId });
 

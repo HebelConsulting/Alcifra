@@ -38,7 +38,7 @@ public class RepositoryExportTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(payload))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // A non-tenant-admin (the service-account owner) is refused.
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync($"/api/documents/{repoId}/export?versions=all")).StatusCode);
@@ -102,7 +102,7 @@ public class RepositoryExportTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!,
                 new ByteArrayContent(Encoding.UTF8.GetBytes("chat-export")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         const string typed = "a person wrote this one";
         await TestJson.Post(owner, $"/api/documents/{docId}/chat", new { body = typed });

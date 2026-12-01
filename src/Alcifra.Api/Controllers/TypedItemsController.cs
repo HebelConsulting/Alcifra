@@ -648,7 +648,8 @@ public class TypedItemsController : ControllerBase
         };
         _dbContext.DocumentVersions.Add(version);
         await _dbContext.SaveChangesAsync(cancellationToken);
-        await _finalizer.FinalizeAsync(version, cancellationToken);
+        // Core-generated (ADR 1118): exempt — see BookingsController.
+        await _finalizer.FinalizeAsync(version, cancellationToken, duplicates: DuplicatePolicy.Exempt);
 
         if (transaction is not null)
         {

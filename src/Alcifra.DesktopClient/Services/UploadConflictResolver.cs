@@ -95,7 +95,9 @@ public sealed class UploadConflictResolver(AlcifraApiClient api)
             return false;
         }
 
-        await api.Documents.UploadNewVersionAsync(versionsHref, bytes, extension, comment, cancellationToken);
+        // The user's resolved choice IS the decision (ADR 1118): they asked for a version of this document with
+        // these exact bytes, after the name conflict — so the duplicate check would only strand the recovery.
+        await api.Documents.UploadNewVersionAsync(versionsHref, bytes, extension, comment, cancellationToken, allowDuplicate: true);
         return true;
     }
 
@@ -109,7 +111,9 @@ public sealed class UploadConflictResolver(AlcifraApiClient api)
     {
         try
         {
-            await api.Documents.UploadFileAsync(childrenHref, fileName, bytes, comment, cancellationToken);
+            // The user's resolved choice is the decision (ADR 1118), as on the version path: they chose to file these
+            // bytes under a new name after the conflict, so the duplicate check would only strand the recovery.
+            await api.Documents.UploadFileAsync(childrenHref, fileName, bytes, comment, cancellationToken, allowDuplicate: true);
             return true;
         }
         catch (DocumentNameTakenException)

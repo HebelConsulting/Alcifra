@@ -165,7 +165,7 @@ public class WormObjectLockTests
         var versionId = created.GetProperty("id").GetGuid();
         using var storage = new HttpClient();
         (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
-        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(client, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
     }
 
     private static async Task<HttpResponseMessage> SendDeleteAsync(HttpClient client, Guid documentId)

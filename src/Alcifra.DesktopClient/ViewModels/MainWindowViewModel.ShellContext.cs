@@ -73,6 +73,9 @@ public sealed partial class MainWindowViewModel
     /// A tab changed a document on the server. Whether the detail pane happens to be showing that document is
     /// this window's question, not the tab's — the tab does not know what is selected, and should not.
     /// </summary>
+    Task<DuplicatePromptResult?> IShellContext.AskDuplicateAsync(DuplicatePromptRequest request) =>
+        DuplicateUploadDialog is { } show ? show(request) : Task.FromResult<DuplicatePromptResult?>(null);
+
     async Task IShellContext.DocumentChangedOnServerAsync(Guid documentId)
     {
         // Filing posts a feed comment and adds a version. If that document is the one open on the Repositories

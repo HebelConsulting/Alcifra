@@ -36,7 +36,7 @@ public class WebDuplicateDetectionTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
         }
-        (await http.PutAsJsonAsync($"/api/documents/{srcId}/versions/{versionId}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{srcId}/versions/{versionId}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
         // In the UI, upload a file with the SAME content → the duplicate modal appears.
         var page = await Ui.LoginAsync(_app);

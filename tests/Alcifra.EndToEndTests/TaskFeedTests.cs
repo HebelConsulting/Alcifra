@@ -60,7 +60,7 @@ public class TaskFeedTests
                 .EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{documentId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{documentId}/versions/{versionId}", new { allowDuplicate = true });
         return (documentId, versionId);
     }
 
@@ -209,7 +209,7 @@ public class TaskFeedTests
             await PropfindAsync(dav, basic, $"{CalDavRoot}/calendars/", depth: 1), "My tasks"), depth: 0));
 
         // Approving it takes the review out of "in review", so the item leaves the feed.
-        (await api.PostAsJsonAsync($"/api/documents/{documentId}/versions/{versionId}/workflow/approve", new { }))
+        (await api.PostAsJsonAsync($"/api/documents/{documentId}/versions/{versionId}/workflow/approve", new { allowDuplicate = true }))
             .EnsureSuccessStatusCode();
 
         var feedHref = HrefOfFeed(await PropfindAsync(dav, basic, $"{CalDavRoot}/calendars/", depth: 1), "My tasks");

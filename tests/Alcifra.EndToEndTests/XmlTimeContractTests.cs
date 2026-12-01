@@ -107,7 +107,7 @@ public class XmlTimeContractTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("shared content")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return (api, docId);
     }
 }

@@ -67,7 +67,7 @@ public class StorageQuotaTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.ASCII.GetBytes(content)))).EnsureSuccessStatusCode();
         }
-        var finalize = await client.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { });
+        var finalize = await client.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return (docId, finalize);
     }
 }

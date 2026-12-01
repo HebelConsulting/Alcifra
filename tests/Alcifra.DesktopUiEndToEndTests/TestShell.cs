@@ -32,6 +32,18 @@ internal sealed class TestShell : IShellContext
 
     public Task DocumentChangedOnServerAsync(Guid documentId) => Task.CompletedTask;
 
+    /// <summary>The duplicate prompt a test's check-in received (ADR 1118); null means none was shown.</summary>
+    public MainWindowViewModel.DuplicatePromptRequest? DuplicatePrompt { get; private set; }
+
+    public Task<MainWindowViewModel.DuplicatePromptResult?> AskDuplicateAsync(MainWindowViewModel.DuplicatePromptRequest request)
+    {
+        // The scripted user's answer (ADR 1118): the suites' fixtures repeat content across tests in one shared
+        // tenant, and their intent is always "file it" — a real user would see this dialog and answer the same.
+        DuplicatePrompt = request;
+        return Task.FromResult<MainWindowViewModel.DuplicatePromptResult?>(
+            new MainWindowViewModel.DuplicatePromptResult("file", Guid.Empty));
+    }
+
     /// <summary>What "Go to" asked the shell to reveal, so a test can assert it without a window (#1122).</summary>
     public (Guid DocumentId, string DocumentHref, string? ParentHref)? Revealed { get; private set; }
 

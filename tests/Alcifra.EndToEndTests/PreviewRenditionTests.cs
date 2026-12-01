@@ -119,7 +119,7 @@ public class PreviewRenditionTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(content))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         // GETting the single-version resource triggers on-demand rendition generation.
         return await TestJson.Get(owner, $"/api/documents/{docId}/versions/{versionId}");
     }

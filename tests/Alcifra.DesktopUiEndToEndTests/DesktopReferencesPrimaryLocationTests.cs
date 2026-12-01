@@ -29,7 +29,7 @@ public class DesktopReferencesPrimaryLocationTests
         var folderB = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == nameB);
 
         var docName = $"pl-doc-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(folderA.Href("children"), docName, Encoding.UTF8.GetBytes("body"));
+        await api.Documents.UploadFileAsync(folderA.Href("children"), docName, Encoding.UTF8.GetBytes("body"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(folderA.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(docName));
 
         // A pre-existing reference to the doc in Folder B — promotion should drop it as redundant.

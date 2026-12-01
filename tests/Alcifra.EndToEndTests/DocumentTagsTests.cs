@@ -36,7 +36,7 @@ public class DocumentTagsTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(word)))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // Set tags: mixed case + a duplicate + blank → normalized (trimmed lowercase), deduped, sorted.
         var set = await TestJson.Put(owner, $"/api/documents/{docId}/tags", new { tags = new[] { "Urgent", "  Q3-2026 ", "urgent", "" } });

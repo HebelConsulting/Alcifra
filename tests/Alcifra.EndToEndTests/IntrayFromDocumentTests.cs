@@ -41,7 +41,7 @@ public class IntrayFromDocumentTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("the template body")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         (await owner.PutAsJsonAsync($"/api/documents/{docId}/mask", new { maskId })).EnsureSuccessStatusCode();
         (await owner.PutAsJsonAsync($"/api/documents/{docId}/index-data",
             new { fields = new[] { new { fieldDefinitionId = fieldId, fieldName = "Vendor", values = new[] { "Acme" } } } })).EnsureSuccessStatusCode();

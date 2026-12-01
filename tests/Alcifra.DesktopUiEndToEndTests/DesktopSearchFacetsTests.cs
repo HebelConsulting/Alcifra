@@ -79,7 +79,7 @@ public class DesktopSearchFacetsTests
 
     private static async Task<Guid> UploadClassifiedAsync(AlcifraApiClient api, Node repo, string name, string content, Guid maskId)
     {
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"{name}.txt", Encoding.UTF8.GetBytes(content));
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"{name}.txt", Encoding.UTF8.GetBytes(content), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(c => c.Name == name);
         await api.Masks.SetMaskAsync(doc.Href("mask"), maskId);
         return doc.Id;

@@ -37,7 +37,7 @@ public class PurgeTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("bytes")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         var stem = objectKey[..^Path.GetExtension(objectKey).Length];
         Assert.NotEmpty(await _factory.ListObjectKeysAsync(stem)); // the blob exists

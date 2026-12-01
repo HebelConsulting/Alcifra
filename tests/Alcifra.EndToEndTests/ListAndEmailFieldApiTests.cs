@@ -71,7 +71,7 @@ public class ListAndEmailFieldApiTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"lists-{Guid.NewGuid():N}")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         await TestJson.Put(api, $"/api/documents/{docId}/mask", new { maskId = mask.GetProperty("id").GetGuid() });
 
         return (repoId, docId, many.GetProperty("id").GetGuid(), one.GetProperty("id").GetGuid(), maskName);

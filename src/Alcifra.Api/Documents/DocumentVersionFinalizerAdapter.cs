@@ -22,9 +22,11 @@ public sealed class DocumentVersionFinalizerAdapter : IDocumentVersionFinalizer
 
     public DocumentVersionFinalizerAdapter(IServiceProvider services) => _services = services;
 
-    public Task FinalizeAsync(DocumentVersion version, CancellationToken cancellationToken = default) =>
-        ((DocumentFinalizer)_services.GetService(typeof(DocumentFinalizer))!).FinalizeAsync(version, cancellationToken);
+    public Task FinalizeAsync(DocumentVersion version, CancellationToken cancellationToken = default, bool allowDuplicate = false) =>
+        ((DocumentFinalizer)_services.GetService(typeof(DocumentFinalizer))!)
+            .FinalizeAsync(version, cancellationToken, duplicates: allowDuplicate ? DuplicatePolicy.Exempt : default);
 
-    public Task FileAsync(DocumentVersion version, CancellationToken cancellationToken = default) =>
-        ((DocumentFinalizer)_services.GetService(typeof(DocumentFinalizer))!).FileAsync(version, cancellationToken);
+    public Task FileAsync(DocumentVersion version, CancellationToken cancellationToken = default, bool allowDuplicate = false) =>
+        ((DocumentFinalizer)_services.GetService(typeof(DocumentFinalizer))!)
+            .FileAsync(version, cancellationToken, duplicates: allowDuplicate ? DuplicatePolicy.Exempt : default);
 }

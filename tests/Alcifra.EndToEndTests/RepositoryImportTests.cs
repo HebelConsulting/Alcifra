@@ -40,7 +40,7 @@ public class RepositoryImportTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(payload))).EnsureSuccessStatusCode();
         }
         var versionId = created.GetProperty("id").GetGuid();
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // A markup annotation (a highlight shape) on the version travels with the archive (ADR "Annotations in
         // export/import").
@@ -111,7 +111,7 @@ public class RepositoryImportTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("x")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         var zip = await (await admin.GetAsync($"/api/documents/{repoId}/export?versions=all")).Content.ReadAsByteArrayAsync();
 
@@ -190,7 +190,7 @@ public class RepositoryImportTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("s")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{srcDocId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{srcDocId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // Export the source "Shared" folder, then merge it into the destination.
         var zip = await (await admin.GetAsync($"/api/documents/{srcSharedId}/export?versions=all")).Content.ReadAsByteArrayAsync();
@@ -228,7 +228,7 @@ public class RepositoryImportTests
             {
                 (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
             }
-            await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+            await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
             return docId;
         }
 
@@ -284,7 +284,7 @@ public class RepositoryImportTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("classified")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         (await owner.PutAsJsonAsync($"/api/documents/{docId}/sensitivity", new { labelId = confidentialId })).EnsureSuccessStatusCode();
 
         var zip = await (await admin.GetAsync($"/api/documents/{repoId}/export?versions=all")).Content.ReadAsByteArrayAsync();

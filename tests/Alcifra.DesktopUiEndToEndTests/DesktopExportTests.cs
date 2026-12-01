@@ -27,7 +27,7 @@ public class DesktopExportTests
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(r => r.Name == repoName);
 
         var payload = Encoding.UTF8.GetBytes($"desktop-export-{Guid.NewGuid():N}");
-        await api.Documents.UploadFileAsync(repo.Href("children"), "report.txt", payload);
+        await api.Documents.UploadFileAsync(repo.Href("children"), "report.txt", payload, allowDuplicate: true);
 
         var options = new RepositoryArchiveClient.RepositoryExportOptions(ActiveOnly: false, null, null, null, null, null);
         var zipBytes = await api.RepositoryArchive.ExportRepositoryAsync(await api.Documents.RelViaSelfAsync(repo.Href("document"), "export"), options);

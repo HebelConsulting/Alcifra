@@ -62,7 +62,7 @@ public class ModuleAdministrationByServiceAccountTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes(json)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(filer, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(filer, $"/api/documents/{docId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return docId;
     }
 

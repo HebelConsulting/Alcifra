@@ -97,7 +97,7 @@ public class WebCheckoutCommentTests
             .Content.ReadFromJsonAsync<JsonElement>();
         using var storage = new HttpClient();
         (await storage.PutAsync(version.GetProperty("uploadUrl").GetString(), new ByteArrayContent(Encoding.UTF8.GetBytes("v1")))).EnsureSuccessStatusCode();
-        (await http.PutAsJsonAsync($"/api/documents/{documentId}/versions/{version.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{documentId}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         (await http.PutAsync($"/api/documents/{documentId}/checkout", null)).EnsureSuccessStatusCode();
 
         var workingCopy = await (await http.PutAsJsonAsync($"/api/documents/{documentId}/checkout/working-copy", new { }))

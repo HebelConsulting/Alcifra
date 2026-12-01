@@ -272,7 +272,7 @@ public class DocumentAnnotationApiTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("body")))).EnsureSuccessStatusCode();
         }
-        await PutJson(admin, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await PutJson(admin, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         var annotationsUrl = $"/api/documents/{docId}/versions/{versionId}/annotations";
         var noteId = (await PostJson(admin, annotationsUrl, new { pageIndex = 0, positionX = 0.2, positionY = 0.2, text = "admin note", color = "#FFEB3B" })).GetProperty("id").GetGuid();
 
@@ -313,7 +313,7 @@ public class DocumentAnnotationApiTests
 
         using var storage = new HttpClient();
         (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("body")))).EnsureSuccessStatusCode();
-        await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return (docId, versionId);
     }
 

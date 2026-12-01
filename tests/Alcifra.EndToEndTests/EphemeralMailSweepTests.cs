@@ -68,8 +68,10 @@ public class EphemeralMailSweepTests
         // FileAsync, not FinalizeAsync: this helper files a version exactly as the product does, and the
         // product no longer has a path that finalizes outside a transaction (#1171). A test that kept the old
         // shape would be the only caller left proving the refusal below can fire.
+        // Exempt like every other machine path (ADR 1118): the staged mail is fixture content, and the same
+        // 'staged' bytes recur across tests in one named tenant.
         await scope.ServiceProvider.GetRequiredService<Alcifra.Api.Documents.DocumentFinalizer>()
-            .FileAsync(version, CancellationToken.None);
+            .FileAsync(version, CancellationToken.None, duplicates: Alcifra.Api.Documents.DuplicatePolicy.Exempt);
 
         return (document.Id, key);
     }

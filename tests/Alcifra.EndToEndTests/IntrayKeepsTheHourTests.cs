@@ -43,7 +43,7 @@ public class IntrayKeepsTheHourTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("LSZH 200520Z 24006KT CAVOK")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // 05:20 — not midnight and not a round hour, so the bug's output cannot pass as the fix's.
         (await owner.PutAsJsonAsync($"/api/documents/{docId}/versions/{versionId}/document-date",

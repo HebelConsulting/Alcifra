@@ -80,7 +80,7 @@ public class OriginKeyAndFilingDateTests
         var versionId = created.GetProperty("id").GetGuid();
         using var storage = new HttpClient();
         (await storage.PutAsync(uploadUrl, new ByteArrayContent(Encoding.UTF8.GetBytes("filed in 2003")))).EnsureSuccessStatusCode();
-        await TestJson.Put(importer, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(importer, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         var version = (await TestJson.Get(importer, $"/api/documents/{docId}/versions")).GetProperty("versions").EnumerateArray()
             .Single(v => v.GetProperty("id").GetGuid() == versionId);
         Assert.Equal(2003, version.GetProperty("createdAt").GetDateTimeOffset().Year);

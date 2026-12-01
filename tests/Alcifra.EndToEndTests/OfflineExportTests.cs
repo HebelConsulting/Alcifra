@@ -47,7 +47,7 @@ public class OfflineExportTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"{name}-{Guid.NewGuid():N}")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(client, $"/api/documents/{id}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(client, $"/api/documents/{id}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return id;
     }
 

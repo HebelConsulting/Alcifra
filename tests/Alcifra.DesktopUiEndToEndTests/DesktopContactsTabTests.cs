@@ -74,7 +74,7 @@ public class DesktopContactsTabTests
         var book = (await api.DavCollections.ListAsync("addressbook")).Single(b => b.IsPersonalDefault);
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var card = $"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{suffix}\r\nFN:Zora Zimmer\r\nN:Zimmer;Zora;;;\r\nEND:VCARD\r\n";
-        await api.Documents.UploadFileAsync(book.Href("children"), $"zora-{suffix}.vcf", Encoding.UTF8.GetBytes(card));
+        await api.Documents.UploadFileAsync(book.Href("children"), $"zora-{suffix}.vcf", Encoding.UTF8.GetBytes(card), allowDuplicate: true);
 
         var vm = new ContactsTabViewModel(new TestShell());
         vm.SetApi(api);

@@ -52,7 +52,11 @@ public partial class Home
     // Checks for an identical existing document; if found, shows the reference/file-anyway/cancel modal. Returns
     // "file" (upload normally), "referenced" (a shortcut was created instead — skip), or "cancel" (skip).
     [JSInvokable]
-    public async Task<string> PrepareUploadAsync(string folderId, string hash, string fileName, string? headerText = null)
+    // Returns 'file' (no duplicate seen), 'file-anyway' (the dialog ran and the user chose to file a second copy),
+    // 'referenced' or 'cancel'. Since ADR 1118 the server ENFORCES the duplicate check at finalize, so the JS must
+    // carry the 'file-anyway' decision through as allowDuplicate — and a version or a check-in hides the
+    // "reference instead" choice (`mode` = "version"), where referencing makes no sense.
+    public async Task<string> PrepareUploadAsync(string folderId, string hash, string fileName, string? headerText = null, string? mode = null)
     {
         try
         {
@@ -76,6 +80,7 @@ public partial class Home
             {
                 ["FileName"] = fileName,
                 ["Duplicates"] = dups.Select(d => (d.Id, d.Name, d.Path)).ToList(),
+                ["AllowReference"] = mode != "version",
             };
             var result = await (await DialogService.ShowAsync<Dialogs.DuplicateUploadDialog>(Strings.Get("DupDlgTitle"), parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })).Result;
             if (result is not { Canceled: false } || result.Data is not Dialogs.DuplicateUploadDialog.DuplicateUploadChoice choice)
@@ -104,7 +109,7 @@ public partial class Home
                 return "referenced";
             }
 
-            return choice.Action == "file" ? "file" : "cancel";
+            return choice.Action == "file" ? "file-anyway" : "cancel";
         }
         catch (Exception)
         {
@@ -165,7 +170,7 @@ public partial class Home
 
     [JSInvokable]
     public async Task FinalizeUploadAsync(string finalizeHref, string fileName, string? comment,
-        string? wrappedDek = null, string? kekGeneration = null)
+        string? wrappedDek = null, string? kekGeneration = null, bool allowDuplicate = false)
     {
         try
         {
@@ -175,7 +180,7 @@ public partial class Home
             // wrappedDek/kekGeneration: the client-side encryption's other half (ADR 0818/B2), present only
             // when the create response instructed the uploader to encrypt.
             var versionComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
-            (await Http.PutAsJsonAsync(finalizeHref, new { comment = versionComment, wrappedDek, kekGeneration })).EnsureSuccessStatusCode();
+            (await Http.PutAsJsonAsync(finalizeHref, new { comment = versionComment, wrappedDek, kekGeneration, allowDuplicate })).EnsureSuccessStatusCode();
 
             // The server assigns the mask at finalize (eMail for .eml/.msg, else Basic Entry) — see ADR
             // "Email auto-classification"; the client no longer classifies.
@@ -379,14 +384,14 @@ public partial class Home
 
     [JSInvokable]
     public async Task FinalizeVersionAsync(string finalizeHref, string fileName, string? comment,
-        string? wrappedDek = null, string? kekGeneration = null)
+        string? wrappedDek = null, string? kekGeneration = null, bool allowDuplicate = false)
     {
         try
         {
             // The check-in comment is the new version's "why this revision" note (ADR 0528) — set on the version
             // at finalize, not posted to the chat feed. Address + encryption fields as in FinalizeUploadAsync.
             var versionComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
-            (await Http.PutAsJsonAsync(finalizeHref, new { comment = versionComment, wrappedDek, kekGeneration })).EnsureSuccessStatusCode();
+            (await Http.PutAsJsonAsync(finalizeHref, new { comment = versionComment, wrappedDek, kekGeneration, allowDuplicate })).EnsureSuccessStatusCode();
 
             Snackbar.Add(string.Format(Strings.Get("StFiledVersion"), fileName), Severity.Success);
         }

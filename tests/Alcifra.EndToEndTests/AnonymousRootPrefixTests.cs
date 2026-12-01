@@ -52,7 +52,7 @@ public class AnonymousRootPrefixTests
                 (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.ASCII.GetBytes("not really a video")))).EnsureSuccessStatusCode();
             }
 
-            await TestJson.Put(rig.Owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+            await TestJson.Put(rig.Owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
             var link = await AsHostAsync(anyone, host, $"/peertube/test-tube/{docId:D}/link");
             Assert.Equal(HttpStatusCode.OK, link.StatusCode);
             var url = JsonDocument.Parse(await link.Content.ReadAsStringAsync()).RootElement.GetProperty("url").GetString()!;

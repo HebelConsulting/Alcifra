@@ -60,7 +60,7 @@ public class SegmentedContentKeysTests(E2EApiFactory factory)
             (await dav.SendAsync(put)).EnsureSuccessStatusCode();
 
             // 204, no body — TestJson reads JSON, so the check-in's status is asserted directly.
-            using var checkin = await rig.Admin.PostAsJsonAsync($"/api/documents/{documentId}/checkout/checkin", new { });
+            using var checkin = await rig.Admin.PostAsJsonAsync($"/api/documents/{documentId}/checkout/checkin", new { allowDuplicate = true });
             Assert.True(checkin.IsSuccessStatusCode, $"checkin: {checkin.StatusCode} {await checkin.Content.ReadAsStringAsync()}");
 
             var current = await CurrentVersionAsync(rig.Admin, documentId);
@@ -185,7 +185,7 @@ public class SegmentedContentKeysTests(E2EApiFactory factory)
                 .EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{documentId}/versions/{pending.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(api, $"/api/documents/{documentId}/versions/{pending.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return pending.GetProperty("id").GetGuid();
     }
 

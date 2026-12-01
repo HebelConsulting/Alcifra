@@ -709,7 +709,10 @@ public sealed partial class ModuleArchiveFacade : IModuleArchiveFacade
         // Any refusal the classification raises — a taken slot, a grounded resource, another module's vetting
         // refusal — propagates to the module unchanged, which is what makes this the same door as every other
         // booking write rather than a quieter one beside it.
-        await _finalizer.FileAsync(version, cancellationToken);
+        //
+        // allowDuplicate: module-created documents are a MACHINE path (ADR 1118) — nobody is at a dialog, and a
+        // module regenerating identical derived content must file it.
+        await _finalizer.FileAsync(version, cancellationToken, allowDuplicate: true);
         await AuditWriteAsync(ModuleWriteAudit.VersionAdded, document.TenantId, documentId, document.Name, null, cancellationToken);
     }
 

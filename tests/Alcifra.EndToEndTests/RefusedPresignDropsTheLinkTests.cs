@@ -42,7 +42,7 @@ public class RefusedPresignDropsTheLinkTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("this stands in for ciphertext")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         var versionUrl = $"/api/documents/{docId}/versions/{versionId}";
 
         // Anti-vacuous: before the object is marked, the resource DOES carry both links.
@@ -131,7 +131,7 @@ public class RefusedPresignDropsTheLinkTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("this stands in for ciphertext")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         var versionUrl = $"/api/documents/{docId}/versions/{versionId}";
 
         var objectKey = await VersionObjectKeyAsync(versionId);
@@ -181,7 +181,7 @@ public class RefusedPresignDropsTheLinkTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes("original")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(holder, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(holder, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         (await holder.PutAsync($"/api/documents/{docId}/checkout", null)).EnsureSuccessStatusCode();
         var uploadUrl = (await TestJson.Put(holder, $"/api/documents/{docId}/checkout/working-copy", new { })).GetProperty("uploadUrl").GetString()!;
         using (var storage = new HttpClient())

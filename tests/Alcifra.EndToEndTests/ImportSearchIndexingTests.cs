@@ -33,7 +33,7 @@ public class ImportSearchIndexingTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("body")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // Export the repo to a zip (with permissions, so the creator's ACL travels and the imported copy is visible).
         var exportResponse = await api.GetAsync($"/api/documents/{repoId}/export?versions=all&includePermissions=true");

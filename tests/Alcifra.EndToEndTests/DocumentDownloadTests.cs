@@ -32,7 +32,7 @@ public class DocumentDownloadTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(content))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         var version = await TestJson.Get(api, $"/api/documents/{docId}/versions/{versionId}");
         var downloadUrl = version.GetProperty("links").EnumerateArray()

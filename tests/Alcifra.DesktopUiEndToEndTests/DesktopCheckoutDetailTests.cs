@@ -27,7 +27,7 @@ public class DesktopCheckoutDetailTests
     {
         var api = await ApiAsync();
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
-        var docId = await api.Documents.UploadFileAsync(repo.Href("children"), $"wc-{Guid.NewGuid():N}.txt", Encoding.UTF8.GetBytes("ARCHIVED BODY"));
+        var docId = await api.Documents.UploadFileAsync(repo.Href("children"), $"wc-{Guid.NewGuid():N}.txt", Encoding.UTF8.GetBytes("ARCHIVED BODY"), allowDuplicate: true);
         await api.Checkout.CheckOutViaDocumentAsync(await TestRels.DocumentSelfAsync(api, repo, docId));
 
         // Nothing saved yet: the row advertises no `preview` rel, and asking anyway yields nothing rather than

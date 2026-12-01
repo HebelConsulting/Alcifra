@@ -33,6 +33,10 @@ public sealed class DocumentFileSettings : TenantSessionSettings
     [Description("The document's identity, derived from the tenant and this slug (#2501): the same slug is the same document on every run and across resets, so a seed needs no lookup. Omitted: a new document each run.")]
     public string? IdSlug { get; init; }
 
+    [CommandOption("--allow-duplicate")]
+    [Description("File the content even when a byte-identical document already exists (ADR 1118): the server refuses duplicates by default with 409 DUPLICATE_CONTENT, naming the candidates.")]
+    public bool AllowDuplicate { get; init; }
+
     public override ValidationResult Validate()
     {
         var baseResult = base.Validate();
@@ -78,7 +82,8 @@ public sealed class DocumentFileCommand(ILogger<DocumentFileCommand> logger) : A
             string.IsNullOrWhiteSpace(settings.Mask) ? null : settings.Mask.Trim(),
             [.. settings.Fields.Select(DocumentFiling.ParseField)],
             cancellationToken,
-            settings.IdSlug);
+            settings.IdSlug,
+            settings.AllowDuplicate);
         logger.LogInformation("{Name}: {Outcome}.", name, outcome switch
         {
             LicenceFiling.Outcome.Filed => "filed",

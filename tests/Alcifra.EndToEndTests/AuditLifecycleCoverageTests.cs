@@ -33,7 +33,7 @@ public class AuditLifecycleCoverageTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("audit me")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         var etag = (await owner.GetAsync($"/api/documents/{docId}")).Headers.ETag!.Tag;
         using (var rename = new HttpRequestMessage(HttpMethod.Put, $"/api/documents/{docId}") { Content = JsonContent.Create(new { name = "audit-doc-renamed" }) })

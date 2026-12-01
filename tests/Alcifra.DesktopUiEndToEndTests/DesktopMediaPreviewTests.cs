@@ -91,7 +91,7 @@ public class DesktopMediaStreamingTests(SelfHostedAppFixture app)
         var video = new byte[3 * 1024 * 1024 + 17];
         Random.Shared.NextBytes(video);
         "\0\0\0\x18ftypisom"u8.CopyTo(video);
-        var id = await api.Documents.UploadFileAsync(repo.Href("children"), $"clip-{Guid.NewGuid():N}.mp4", video);
+        var id = await api.Documents.UploadFileAsync(repo.Href("children"), $"clip-{Guid.NewGuid():N}.mp4", video, allowDuplicate: true);
         var row = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Id == id);
         var preview = await api.Documents.GetPreviewAsync(row.Href("versions"));
 

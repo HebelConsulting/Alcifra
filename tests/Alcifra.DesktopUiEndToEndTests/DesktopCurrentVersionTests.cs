@@ -26,14 +26,14 @@ public class DesktopCurrentVersionTests
         var folder = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == folderName);
 
         var docName = $"curverdoc-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(folder.Href("children"), docName, Encoding.UTF8.GetBytes("v1"));
+        await api.Documents.UploadFileAsync(folder.Href("children"), docName, Encoding.UTF8.GetBytes("v1"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(folder.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(docName));
 
         var v1 = await api.Documents.GetSystemFieldsAsync(doc.Href("versions"));
         Assert.NotNull(v1);
         Assert.Equal(1, v1!.CurrentVersionNumber);
 
-        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes("v2"), ".txt");
+        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes("v2"), ".txt", allowDuplicate: true);
         var v2 = await api.Documents.GetSystemFieldsAsync(doc.Href("versions"));
         Assert.Equal(2, v2!.CurrentVersionNumber);
     }

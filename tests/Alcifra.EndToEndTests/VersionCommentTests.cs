@@ -30,7 +30,7 @@ public class VersionCommentTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("v1")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         // The comment comes back on the version in the list.
         var version = (await TestJson.Get(api, $"/api/documents/{docId}/versions")).GetProperty("versions").EnumerateArray()
@@ -83,7 +83,7 @@ public class VersionCommentTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("v")))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(client, $"/api/documents/{documentId}/versions/{id}", new { });
+        await TestJson.Put(client, $"/api/documents/{documentId}/versions/{id}", new { allowDuplicate = true });
         return id;
     }
 }

@@ -19,6 +19,11 @@ public class WebReferencePickerTests(ModuleAppFixture app)
     private static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
+    // A SECOND 1×1 PNG — the file PICKED through the dialog, deliberately not Png's bytes: the picker's upload has no
+    // duplicate dialog to ask, and byte-identical content is refused by default since ADR 1118.
+    private static readonly byte[] DawnPng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOoZ2AAAAGBAIA6MJ2kAAAAAElFTkSuQmCC");
+
     [Fact]
     public async Task A_picture_field_is_picked_by_name_and_takes_a_file()
     {
@@ -58,7 +63,7 @@ public class WebReferencePickerTests(ModuleAppFixture app)
 
         // From a file: filed as a Test Picture beside the poster, picked, and stored on Save.
         await index.GetByRole(AriaRole.Button, new() { Name = "Edit" }).ClickAsync();
-        await picker.Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = $"Dawn-{run}.png", MimeType = "image/png", Buffer = Png });
+        await picker.Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = $"Dawn-{run}.png", MimeType = "image/png", Buffer = DawnPng });
         await Expect(picker.Locator("input:not([type=file])")).ToHaveValueAsync($"Dawn-{run}");
         await index.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
         var stored = Assert.Single(await PictureValueAsync(poster));
@@ -105,7 +110,7 @@ public class WebReferencePickerTests(ModuleAppFixture app)
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();
         }
 
-        (await http.PutAsJsonAsync($"/api/documents/{id}/versions/{version.GetProperty("id").GetGuid()}", new { })).EnsureSuccessStatusCode();
+        (await http.PutAsJsonAsync($"/api/documents/{id}/versions/{version.GetProperty("id").GetGuid()}", new { allowDuplicate = true })).EnsureSuccessStatusCode();
         return id;
     }
 }

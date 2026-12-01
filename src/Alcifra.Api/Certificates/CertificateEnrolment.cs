@@ -623,6 +623,10 @@ public sealed class CertificateEnrolment(
 
         // PENDING and confirmed by the finalizer, never a hand-written Confirmed row: it hashes the stored bytes, numbers
         // the version and joins our transaction.
+        //
+        // Exempt from duplicate enforcement (ADR 1118): THIS is the core generating a document — the certificate's own
+        // bytes at enrolment, and the same certificate again after a revoke or on another enrolment. Nobody is at a
+        // dialog, and refusing the second enrolment would make re-enrolment impossible.
         await finalizer.FileAsync(new DocumentVersion
         {
             Id = versionId,
@@ -634,7 +638,7 @@ public sealed class CertificateEnrolment(
             CreatedByServiceAccountId = userId is null ? serviceAccountId : null,
             DocumentDate = DateOnly.FromDateTime(DateTime.UtcNow),
             CreatedAt = DateTimeOffset.UtcNow,
-        }, cancellationToken);
+        }, cancellationToken, duplicates: DuplicatePolicy.Exempt);
 
         if (document.CurrentVersionId is not null)
         {

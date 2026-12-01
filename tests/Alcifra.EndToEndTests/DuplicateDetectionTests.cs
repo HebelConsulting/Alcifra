@@ -67,7 +67,7 @@ public class DuplicateDetectionTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
         }
 
-        var finalized = await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        var finalized = await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return finalized.GetProperty("sha256Hash").GetString()!;
     }
 
@@ -158,7 +158,7 @@ public class DuplicateDetectionTests
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(rfc822)))).EnsureSuccessStatusCode();
         }
 
-        var finalized = await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        var finalized = await TestJson.Put(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return (docId, finalized.GetProperty("sha256Hash").GetString()!);
     }
 }

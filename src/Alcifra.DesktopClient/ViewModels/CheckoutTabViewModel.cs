@@ -423,7 +423,12 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
 
         try
         {
-            await _api.Checkout.CheckInFromStashAsync(checkout, comment);
+            if (!await CheckInRowAsync(row, comment))
+            {
+                Report($"Check-in of '{row.Name}' cancelled.");
+                return;
+            }
+
             Report($"Checked in '{row.Name}'.");
             await ReloadAllAsync();
         }
@@ -532,7 +537,12 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
         await ReloadAllAsync();
     }
 
-    private async Task<bool> TryCheckInAsync(CheckoutRowViewModel row, string? comment)
+    /// <summary>One row's check-in with the duplicate question answered (ADR 1118) — the ONE implementation both the
+    /// single-row and the bulk path use. A DUPLICATE_CONTENT refusal asks the user through the shell (reference hidden:
+    /// the user asked for a version of THIS document) and, on "file anyway", retries the SAME check-in with the
+    /// decision — the refusal rolled back, so the lock and the stash are untouched. False when the dialog was
+    /// dismissed; anything else propagates to the caller's own reporting.</summary>
+    private async Task<bool> CheckInRowAsync(CheckoutRowViewModel row, string? comment)
     {
         if (_api is null || row.Item is not { } checkout)
         {
@@ -543,6 +553,28 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
         {
             await _api.Checkout.CheckInFromStashAsync(checkout, comment);
             return true;
+        }
+        catch (Alcifra.ApiClient.DuplicateContentException duplicate) when (duplicate.Candidates.Count > 0)
+        {
+            var choice = await _shell.AskDuplicateAsync(new MainWindowViewModel.DuplicatePromptRequest(
+                row.Name, duplicate.Candidates, AllowReference: false));
+            if (choice is not { Action: "file" })
+            {
+                return false;
+            }
+
+            await _api.Checkout.CheckInFromStashAsync(checkout, comment, allowDuplicate: true);
+            return true;
+        }
+    }
+
+    /// <summary>The bulk path's per-row guard: a dismissal or a failure counts the row as not checked in, and the
+    /// remaining rows are not hostages of it.</summary>
+    private async Task<bool> TryCheckInAsync(CheckoutRowViewModel row, string? comment)
+    {
+        try
+        {
+            return await CheckInRowAsync(row, comment);
         }
         catch (Exception)
         {

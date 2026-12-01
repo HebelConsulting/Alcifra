@@ -91,7 +91,7 @@ public class AnnotatedPdfExportApiTests(E2EApiFactory factory)
 
         using var storage = new HttpClient();
         (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(content))).EnsureSuccessStatusCode();
-        await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return (docId, versionId);
     }
 

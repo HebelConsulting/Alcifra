@@ -100,7 +100,7 @@ public class CheckoutPreviewTests
                 new ByteArrayContent(Encoding.UTF8.GetBytes(archivedContent)))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
 
         var holder = await SeedAdminAsync(tenantId);
         (await holder.PutAsync($"/api/documents/{docId}/checkout", null)).EnsureSuccessStatusCode();

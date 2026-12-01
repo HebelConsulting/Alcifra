@@ -685,7 +685,8 @@ public class IntrayController : ControllerBase
         // nothing on this path knew to map it.
         try
         {
-            await _finalizer.FinalizeAsync(version, cancellationToken, staged);
+            // Intray INGEST (ADR 1118): exempt — scanner re-scans and page splits reproduce content by nature.
+            await _finalizer.FinalizeAsync(version, cancellationToken, staged, duplicates: DuplicatePolicy.Exempt);
         }
         catch (Domain.Documents.PersonalSpaceStructureException e)
         {
@@ -774,7 +775,8 @@ public class IntrayController : ControllerBase
             {
                 _dbContext.DocumentVersions.Add(version);
                 await _dbContext.SaveChangesAsync(cancellationToken);
-                await _finalizer.FinalizeAsync(version, cancellationToken); // no staged draft — it keeps its mask
+                // Intray INGEST (ADR 1118): exempt — see above; no staged draft, it keeps its mask.
+                await _finalizer.FinalizeAsync(version, cancellationToken, duplicates: DuplicatePolicy.Exempt);
             },
             touchEntity: false, gateBeforeApply: true, cancellationToken: cancellationToken);
 

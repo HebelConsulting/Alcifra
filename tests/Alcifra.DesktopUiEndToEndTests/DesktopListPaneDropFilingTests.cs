@@ -23,10 +23,10 @@ public class DesktopListPaneDropFilingTests
 
         var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
         var name = $"dropver-{Guid.NewGuid():N}.txt";
-        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("v1"));
+        await api.Documents.UploadFileAsync(repo.Href("children"), name, Encoding.UTF8.GetBytes("v1"), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == Path.GetFileNameWithoutExtension(name));
 
-        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes("v2 dropped"), ".txt", "dropped as a new version");
+        await api.Documents.UploadNewVersionAsync(doc.Href("versions"), Encoding.UTF8.GetBytes("v2 dropped"), ".txt", "dropped as a new version", allowDuplicate: true);
 
         var fields = await api.Documents.GetSystemFieldsAsync(doc.Href("versions"));
         Assert.Equal(2, fields!.CurrentVersionNumber);
@@ -48,7 +48,7 @@ public class DesktopListPaneDropFilingTests
         var folder = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == folderName);
 
         var docName = $"dropped-{Guid.NewGuid():N}.txt";
-        var newId = await api.Documents.UploadFileAsync(folder.Href("children"), docName, Encoding.UTF8.GetBytes("body"), "filed via drop");
+        var newId = await api.Documents.UploadFileAsync(folder.Href("children"), docName, Encoding.UTF8.GetBytes("body"), "filed via drop", allowDuplicate: true);
 
         // Find the created row and follow ITS advertised versions rel — upload returns an id, and an id is not
         // an address (ADR 0543).

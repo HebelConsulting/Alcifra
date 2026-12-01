@@ -73,7 +73,7 @@ public class SensitivityLabelAdminTests
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("body")))).EnsureSuccessStatusCode();
         }
-        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(owner, $"/api/documents/{docId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
         // The finalized document, auto-classified as Basic Entry, inherited the mask's default label.
         var doc = await TestJson.Get(owner, $"/api/documents/{docId}");

@@ -84,7 +84,7 @@ public class EmailCardTests(E2EApiFactory factory)
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();
         }
 
-        await TestJson.Put(api, $"/api/documents/{id}/versions/{created.GetProperty("id").GetGuid()}", new { });
+        await TestJson.Put(api, $"/api/documents/{id}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
         return id;
     }
 }

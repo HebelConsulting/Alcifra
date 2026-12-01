@@ -71,6 +71,13 @@ public interface IShellContext : IStatusReporter
     Task DocumentChangedOnServerAsync(Guid documentId);
 
     /// <summary>
+    /// The upload duplicate question (ADR 1118): shows the modal for these candidates and returns the user's
+    /// choice — reference / file anyway / cancel, or null when dismissed. Here rather than on one tab because
+    /// TWO tabs ask it now (filing and check-in), which is this interface's own test for what belongs in it.
+    /// </summary>
+    Task<MainWindowViewModel.DuplicatePromptResult?> AskDuplicateAsync(MainWindowViewModel.DuplicatePromptRequest request);
+
+    /// <summary>
     /// Brings Repositories to the front and reveals a document there: its parent expanded and selected in the
     /// tree, the folder loaded into the list, and the document selected in it.
     /// </summary>

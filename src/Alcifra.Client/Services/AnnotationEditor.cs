@@ -452,7 +452,9 @@ public sealed class AnnotationEditor(HttpClient http, IDialogService dialogs, IS
 
             var self = version.GetProperty("links").EnumerateArray()
                 .First(l => l.GetProperty("rel").GetString() == "self").GetProperty("href").GetString()!;
-            (await http.PutAsJsonAsync(self.TrimStart('/'), new { })).EnsureSuccessStatusCode();
+            // A version the CLIENT generates from an editing act (ADR 1118): identical bytes mean nothing changed,
+            // and there is nothing to ask about — the bake is the user's act, so it states the decision itself.
+            (await http.PutAsJsonAsync(self.TrimStart('/'), new { allowDuplicate = true })).EnsureSuccessStatusCode();
 
             snackbar.Add(Strings.Get("PhoneCompleteSignaturesDone"), Severity.Success);
 

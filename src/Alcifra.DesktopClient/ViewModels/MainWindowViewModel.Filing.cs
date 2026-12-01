@@ -61,7 +61,10 @@ public sealed partial class MainWindowViewModel
                 }
 
                 // Duplicate detection (ADR "Duplicate document detection"): if an identical document already exists,
-                // offer to reference it / file anyway / cancel before uploading a second copy.
+                // offer to reference it / file anyway / cancel before uploading a second copy. Since ADR 1118 the
+                // server ENFORCES this by default, so the dialog's decision travels as allowDuplicate — without it a
+                // byte-identical upload would 409 after the file was already stored.
+                var allowDuplicate = false;
                 if (DuplicateUploadDialog is { } prompt)
                 {
                     var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
@@ -86,11 +89,12 @@ public sealed partial class MainWindowViewModel
                             uploaded++;
                             continue;
                         }
-                        // "file" → fall through and upload a second copy.
+                        // "file" → fall through and upload a second copy, the user's explicit decision.
+                        allowDuplicate = true;
                     }
                 }
 
-                await _api.Documents.UploadFileAsync(childrenHref, file.Name, bytes);
+                await _api.Documents.UploadFileAsync(childrenHref, file.Name, bytes, allowDuplicate: allowDuplicate);
                 uploaded++;
             }
             catch (Alcifra.ApiClient.DocumentNameTakenException) when (NameConflictDialog is not null)
@@ -178,13 +182,46 @@ public sealed partial class MainWindowViewModel
                     bytes = buffer.ToArray();
                 }
 
+                // The duplicate question BEFORE the upload (ADR 1118 — the server now enforces it): for a version
+                // the "reference instead" choice is meaningless (the user asked for a version OF this document),
+                // so the dialog offers only file-anyway and cancel there.
+                var allowDuplicate = false;
+                if (DuplicateUploadDialog is { } prompt)
+                {
+                    var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+                    var entryId = file.Name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase)
+                        ? Alcifra.Presentation.MessageIdHeader.Extract(bytes)
+                        : null;
+                    var dups = await _api.Documents.FindDuplicatesAsync(hash, entryId);
+                    if (dups.Count > 0)
+                    {
+                        var choice = await prompt(new DuplicatePromptRequest(
+                            file.Name, dups, AllowReference: result.Mode != FilingMode.AsVersion));
+                        if (choice is null || choice.Action == "cancel")
+                        {
+                            failed++;
+                            continue;
+                        }
+
+                        if (choice.Action == "reference")
+                        {
+                            await _api.References.CreateReferenceAsync(
+                                await TargetHrefAsync(result, "references"), choice.TargetId);
+                            done++;
+                            continue;
+                        }
+
+                        allowDuplicate = true;
+                    }
+                }
+
                 if (result.Mode == FilingMode.AsVersion)
                 {
-                    await _api.Documents.UploadNewVersionAsync(await TargetHrefAsync(result, "versions"), bytes, Path.GetExtension(file.Name), result.Comment);
+                    await _api.Documents.UploadNewVersionAsync(await TargetHrefAsync(result, "versions"), bytes, Path.GetExtension(file.Name), result.Comment, allowDuplicate: allowDuplicate);
                 }
                 else
                 {
-                    await _api.Documents.UploadFileAsync(await TargetHrefAsync(result, "children"), file.Name, bytes, result.Comment);
+                    await _api.Documents.UploadFileAsync(await TargetHrefAsync(result, "children"), file.Name, bytes, result.Comment, allowDuplicate: allowDuplicate);
                 }
 
                 done++;

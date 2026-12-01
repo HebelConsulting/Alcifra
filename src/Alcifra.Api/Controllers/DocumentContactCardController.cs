@@ -282,7 +282,8 @@ public class DocumentContactCardController : ControllerBase
 
                 // Pending + the shared finalizer, never a hand-written Confirmed version: the status is guarded
                 // by a CHECK constraint, and the finalizer re-extracts the index fields from the merged card.
-                await _finalizer.FinalizeAsync(newVersion, cancellationToken);
+                // Core-generated (ADR 1118): exempt — see BookingsController.
+                await _finalizer.FinalizeAsync(newVersion, cancellationToken, duplicates: DuplicatePolicy.Exempt);
             },
             gateBeforeApply: true,
             cancellationToken: cancellationToken);

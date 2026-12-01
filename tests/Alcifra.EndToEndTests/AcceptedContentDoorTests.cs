@@ -40,7 +40,7 @@ public class AcceptedContentDoorTests(E2EApiFactory factory)
                 (await storage.PutAsync(accepted.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.ASCII.GetBytes("a clip")))).EnsureSuccessStatusCode();
             }
 
-            await TestJson.Put(rig.Owner, $"/api/documents/{clip}/versions/{accepted.GetProperty("id").GetGuid()}", new { });
+            await TestJson.Put(rig.Owner, $"/api/documents/{clip}/versions/{accepted.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
 
             // The mask arriving over content it does not hold is the same refusal.
             var pdf = (await TestJson.Post(rig.Owner, $"/api/documents/{rig.RepoId}/children", new { name = $"Paper {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();

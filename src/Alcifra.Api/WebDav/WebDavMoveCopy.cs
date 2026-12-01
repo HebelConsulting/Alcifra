@@ -441,6 +441,8 @@ internal static class WebDavMoveCopy
             DocumentTime = version.DocumentTime,
         };
         // ONE unit of work for one MOVE/COPY (#1171) — see DocumentFinalizer.FileAsync.
-        await finalizer.FileAsync(newVersion, ct);
+        // WebDAV (ADR 1118): a COPY duplicates the source's bytes BY DEFINITION — exempt like every other WebDAV
+        // write (an OS file manager cannot render a candidates 409), or copying anything identical would fail.
+        await finalizer.FileAsync(newVersion, ct, duplicates: DuplicatePolicy.Exempt);
     }
 }

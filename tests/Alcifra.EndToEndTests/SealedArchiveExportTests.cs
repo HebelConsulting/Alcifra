@@ -102,7 +102,7 @@ public class SealedArchiveExportTests
                 (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();
             }
 
-            await TestJson.Put(owner, $"/api/documents/{reportId}/versions/{created.GetProperty("id").GetGuid()}", new { });
+            await TestJson.Put(owner, $"/api/documents/{reportId}/versions/{created.GetProperty("id").GetGuid()}", new { allowDuplicate = true });
             contents.Add(content);
         }
 
