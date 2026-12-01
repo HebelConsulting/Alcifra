@@ -70,6 +70,40 @@ internal static class KeyAgreementCrypto
     }
 
     /// <summary>
+    /// HKDF-SHA256 (RFC 5869), the derivation an RFC 8418 X25519 recipient names (core #1905): the KEK is
+    /// <c>HKDF-Expand(HKDF-Extract(salt, K), DER(ECC-CMS-SharedInfo), size)</c>, with an absent salt meaning
+    /// HashLen zero octets — HMAC pads a shorter key with zeros either way, so the empty key is that salt.
+    /// </summary>
+    /// <remarks>
+    /// Hand-rolled beside the X9.63 KDF above and for the same reasons: the composition uses primitives .NET
+    /// already has, RFC 5869 publishes test vectors, and the RFC 3394 unwrap still verifies the result, so a
+    /// mistake fails loudly instead of decrypting to noise.
+    /// </remarks>
+    internal static byte[] HkdfSha256(byte[] ikm, byte[]? salt, byte[] info, int length)
+    {
+        using var extract = new HMACSHA256(salt is { Length: > 0 } ? salt : []);
+        var prk = extract.ComputeHash(ikm);
+
+        using var expand = new HMACSHA256(prk);
+        var derived = new byte[length];
+        var written = 0;
+        var previous = Array.Empty<byte>();
+        for (var counter = 1; written < length; counter++)
+        {
+            var block = new byte[previous.Length + info.Length + 1];
+            previous.CopyTo(block, 0);
+            info.CopyTo(block, previous.Length);
+            block[^1] = (byte)counter;
+            previous = expand.ComputeHash(block);
+            var take = Math.Min(previous.Length, length - written);
+            previous.AsSpan(0, take).CopyTo(derived.AsSpan(written));
+            written += take;
+        }
+
+        return derived;
+    }
+
+    /// <summary>
     /// RFC 3394 AES key unwrap: recovers the wrapped key, or throws when the integrity check fails.
     /// </summary>
     /// <exception cref="CryptographicException">The unwrap did not verify — a wrong KEK, or a corrupted or

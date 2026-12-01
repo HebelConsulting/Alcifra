@@ -444,6 +444,10 @@ public static class CardEnvelopeOpener
     /// for a Montgomery key. Refusing by name beats deriving with the wrong mechanism.
     /// </para>
     /// </remarks>
+    /// <summary><c>dhSinglePass-stdDH-hkdf-sha256-scheme</c> (RFC 8418 §7): an X25519 recipient's HKDF-SHA256
+    /// derivation (core #1905). Handled BEFORE the X9.63 table, because its shared info and derivation differ.</summary>
+    private const string HkdfSha256SchemeOid = "1.2.840.113549.1.9.16.3.19";
+
     private static readonly Dictionary<string, HashAlgorithmName> KdfSchemes = new(StringComparer.Ordinal)
     {
         ["1.3.133.16.840.63.0.2"] = HashAlgorithmName.SHA1,      // dhSinglePass-stdDH-sha1kdf-scheme
@@ -454,8 +458,33 @@ public static class CardEnvelopeOpener
         ["1.3.132.1.11.3"] = HashAlgorithmName.SHA512,
     };
 
+    /// <summary>The key-wrap algorithm's KEK length in bytes, or a named refusal.</summary>
+    private static int WrapLength(string wrapOid) => wrapOid switch
+    {
+        Aes128WrapOid => 16,
+        Aes192WrapOid => 24,
+        Aes256WrapOid => 32,
+        _ => throw new EnvelopeNotOpenedException(
+            $"the document wraps its content key with an algorithm this client does not implement ({wrapOid})"),
+    };
+
+    /// <summary>The OCTET STRING inside the originator key's BIT STRING (RFC 8418 §3.2): the raw X25519 public key.</summary>
+    private static byte[] UnwrapOriginatorOctetString(byte[] bitStringContent)
+    {
+        try
+        {
+            return new AsnReader(bitStringContent, AsnEncodingRules.DER).ReadOctetString();
+        }
+        catch (AsnContentException e)
+        {
+            throw new EnvelopeNotOpenedException("its X25519 originator key is not an OCTET STRING", e);
+        }
+    }
+
     /// <summary>
     /// The content-encryption key of an elliptic-curve recipient: agree a shared secret on the card, derive a
+    /// key-encryption key from it, and unwrap the content key with that.
+    /// </summary>
     /// key-encryption key from it, and unwrap the content key with that.
     /// </summary>
     /// <remarks>
@@ -478,20 +507,47 @@ public static class CardEnvelopeOpener
     {
         var (originatorPoint, ukm, kdfSchemeOid, wrapOid) = ReadKeyAgreement(raw, recipientIndex);
 
+        var kekLength = WrapLength(wrapOid);
+
+        // RFC 8418 (core #1905): an X25519 recipient. The originator's key travels as an OCTET STRING inside the
+        // BIT STRING, and the derivation is HKDF-SHA256 rather than X9.63; everything after the agreement — the
+        // both-spellings keyInfo, the wrap, the integrity check — is the same machinery as the NIST curves.
+        if (kdfSchemeOid is HkdfSha256SchemeOid)
+        {
+            var rawPoint = UnwrapOriginatorOctetString(originatorPoint);
+            var xShared = deriveSharedSecret(rawPoint);
+            if (xShared.Length == 0 || Array.TrueForAll(xShared, static b => b == 0))
+            {
+                // RFC 7748 §6: the all-zero shared secret MUST be rejected (a low-order originator key).
+                throw new EnvelopeNotOpenedException("the X25519 agreement produced the all-zero shared secret; the originator key is not usable");
+            }
+
+            foreach (var (spelling, sharedInfo) in SharedInfoSpellings(wrapOid, ukm, kekLength * 8))
+            {
+                var kek = KeyAgreementCrypto.HkdfSha256(xShared, ukm, sharedInfo, kekLength);
+                try
+                {
+                    var contentKey = KeyAgreementCrypto.UnwrapKey(kek, encryptedKey);
+                    ApiClientSettings.Logger.LogDebug("The envelope's HKDF key agreement used the {Spelling} keyInfo encoding.", spelling);
+                    return contentKey;
+                }
+                catch (CryptographicException)
+                {
+                    // Not this spelling; the shared refusal below reports it.
+                }
+            }
+
+            throw new EnvelopeNotOpenedException(
+                "the content key did not unwrap under either encoding of the key-agreement shared info, so the "
+                + "key this agreement derived is not the one it was wrapped with");
+        }
+
         if (!KdfSchemes.TryGetValue(kdfSchemeOid, out var kdfHash))
         {
             throw new EnvelopeNotOpenedException(
                 $"the document derives its key with a scheme this client does not implement ({kdfSchemeOid})");
         }
 
-        var kekLength = wrapOid switch
-        {
-            Aes128WrapOid => 16,
-            Aes192WrapOid => 24,
-            Aes256WrapOid => 32,
-            _ => throw new EnvelopeNotOpenedException(
-                $"the document wraps its content key with an algorithm this client does not implement ({wrapOid})"),
-        };
 
         // The card does the one thing only it can: the private half of the agreement. Everything after this is
         // managed code, which is what keeps it testable against published vectors — and it happens ONCE,
