@@ -6273,6 +6273,21 @@
   <data name="MobEnrolAttestationAdded" xml:space="preserve">
     <value>This certificate was already enrolled for you. Its attestation has now been added, so documents are addressed to it again.</value>
   </data>
+  <data name="MobEnrolThisPhone" xml:space="preserve">
+    <value>Use this phone as a key</value>
+  </data>
+  <data name="MobEnrolPhoneLabel" xml:space="preserve">
+    <value>This phone</value>
+  </data>
+  <data name="MobEnrolPhoneCreating" xml:space="preserve">
+    <value>Creating a key in this phone's secure hardware…</value>
+  </data>
+  <data name="MobEnrolPhoneCreated" xml:space="preserve">
+    <value>The key was generated in this phone's secure hardware, and the phone attested it. Enrolling files its certificate for you.</value>
+  </data>
+  <data name="MobEnrolPhoneUnsupported" xml:space="preserve">
+    <value>This phone cannot yet prove that a key lives in its secure hardware.</value>
+  </data>
   <data name="ApiErrCertificateAlreadyEnrolled" xml:space="preserve">
     <value>This certificate is already enrolled here. Enrolling it again changes nothing; an existing enrolment has to be revoked before the certificate can be enrolled anew.</value>
   </data>

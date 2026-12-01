@@ -6273,6 +6273,21 @@
   <data name="MobEnrolAttestationAdded" xml:space="preserve">
     <value>Dieses Zertifikat war bereits für Sie hinterlegt. Seine Bestätigung wurde jetzt ergänzt, sodass Dokumente wieder daran adressiert werden.</value>
   </data>
+  <data name="MobEnrolThisPhone" xml:space="preserve">
+    <value>Dieses Telefon als Schlüssel verwenden</value>
+  </data>
+  <data name="MobEnrolPhoneLabel" xml:space="preserve">
+    <value>Dieses Telefon</value>
+  </data>
+  <data name="MobEnrolPhoneCreating" xml:space="preserve">
+    <value>Schlüssel wird in der sicheren Hardware dieses Telefons erzeugt…</value>
+  </data>
+  <data name="MobEnrolPhoneCreated" xml:space="preserve">
+    <value>Der Schlüssel wurde in der sicheren Hardware dieses Telefons erzeugt und vom Telefon bestätigt (Attestierung). Beim Eintragen wird sein Zertifikat für Sie hinterlegt.</value>
+  </data>
+  <data name="MobEnrolPhoneUnsupported" xml:space="preserve">
+    <value>Dieses Telefon kann noch nicht belegen, dass ein Schlüssel in seiner sicheren Hardware liegt.</value>
+  </data>
   <data name="ApiErrCertificateAlreadyEnrolled" xml:space="preserve">
     <value>Dieses Zertifikat ist hier bereits hinterlegt. Ein erneutes Hinterlegen ändert nichts; eine bestehende Hinterlegung muss widerrufen werden, bevor das Zertifikat neu hinterlegt werden kann.</value>
   </data>

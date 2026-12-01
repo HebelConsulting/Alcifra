@@ -6273,6 +6273,21 @@
   <data name="MobEnrolAttestationAdded" xml:space="preserve">
     <value>Este certificado ya estaba registrado para usted. Ahora se ha añadido su atestación, así que los documentos vuelven a dirigirse a él.</value>
   </data>
+  <data name="MobEnrolThisPhone" xml:space="preserve">
+    <value>Usar este teléfono como clave</value>
+  </data>
+  <data name="MobEnrolPhoneLabel" xml:space="preserve">
+    <value>Este teléfono</value>
+  </data>
+  <data name="MobEnrolPhoneCreating" xml:space="preserve">
+    <value>Creando una clave en el hardware seguro de este teléfono…</value>
+  </data>
+  <data name="MobEnrolPhoneCreated" xml:space="preserve">
+    <value>La clave se generó en el hardware seguro de este teléfono y el teléfono la atestiguó. La inscripción registra su certificado.</value>
+  </data>
+  <data name="MobEnrolPhoneUnsupported" xml:space="preserve">
+    <value>Este teléfono aún no puede demostrar que una clave resida en su hardware seguro.</value>
+  </data>
   <data name="ApiErrCertificateAlreadyEnrolled" xml:space="preserve">
     <value>Este certificado ya está registrado aquí. Registrarlo de nuevo no cambia nada; hay que revocar el registro existente antes de poder registrar el certificado de nuevo.</value>
   </data>
