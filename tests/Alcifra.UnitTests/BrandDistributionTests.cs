@@ -121,13 +121,14 @@ public partial class BrandDistributionTests
         Assert.Contains("gh release upload \"$GITHUB_REF_NAME\" \"$package\"", text);
     }
 
-    // Only a white-label edition builds on the owner's Mac, and amd64 only (ADR 1056): the public mirror cannot reach a
-    // private runner group, so it must keep its hosted runner and both architectures.
+    // Every image builds on the hosted runner — the self-hosted Mac runner ADR 1056 routed white-label editions to is
+    // RETIRED (owner, 2026-12-01; ADR 1119). The edition's amd64-only platform choice stands as its own policy.
     [Fact]
-    public void Only_a_white_label_edition_builds_its_image_on_the_mac()
+    public void Every_editions_image_builds_on_the_hosted_runner()
     {
         var text = File.ReadAllText(Path.Combine(RepoPaths.Root(), ".github", "workflows", "docker-publish.yml"));
-        Assert.Contains("needs.gate.outputs.white_label == 'true' && fromJSON('[\"self-hosted\", \"simplarchive-mac\"]') || 'ubuntu-latest'", text);
+        Assert.Contains("runs-on: ubuntu-latest", text);
+        Assert.DoesNotContain("\"self-hosted\", \"simplarchive-mac\"", text);   // the retired runner's routing
         Assert.Contains("needs.gate.outputs.white_label == 'true' && 'linux/amd64' || 'linux/amd64,linux/arm64'", text);
     }
 

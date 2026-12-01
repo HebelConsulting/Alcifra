@@ -5,3 +5,8 @@
 #
 # Example:
 #   CVE-2024-XXXXX  # not reachable — the affected code path is never invoked by the API.
+
+# The .NET aspnet base image (alpine 3.24.4) still carries openssl 3.5.9-r1; the fixed 3.5.9-r2 is already in the
+# Alpine repository but not yet in the Microsoft image tag. Accepted, time-boxed: the expiry makes a forgotten
+# entry fail the scan again, and the next base-image bump drops it. (ADR 0435.)
+CVE-2026-124709  # openssl libcrypto3/libssl3 3.5.9-r1 awaiting the base-image refresh. expired-at: 2026-12-15

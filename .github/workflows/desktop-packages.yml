@@ -67,7 +67,7 @@ jobs:
     # NOT `macos-latest`: that image is macOS 26 with Xcode 26.6 as its newest, and GitHub's policy (one Xcode major
     # per OS image) means it will never carry Xcode 27 — v0.62.5 failed every package at the .app step there.
     # Override MACOS_RUNNER with the JSON array of another machine's labels, e.g.
-    #   ["self-hosted","macOS","ARM64","simplarchive-mac"]
+    #   ["self-hosted","macOS","ARM64","xcode-27"]
     # and set MACOS_XCODE to its Xcode's developer directory (the hosted path exists only on the hosted image); clear
     # both to return to GitHub-hosted. A tag's tree decides its own workflow, so flip this BEFORE tagging a release.
     runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["xcode-27"]') }}

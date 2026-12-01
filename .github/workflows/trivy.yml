@@ -38,19 +38,42 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Runner diagnostics
+        run: |
+          # Recorded BEFORE the build so a failing run carries its own cause: the pool's BuildKit drops the
+          # client session mid-build ("failed to receive status: rpc error: code = Unavailable ... EOF") at a
+          # random stage, while the PVE host is demonstrably NOT under load (owner, 2026-12-01) and short-lived
+          # docker work on the same runners — Testcontainers — passes. That shape points at the long streaming
+          # session being cut (a socket proxy's timeout, or the embedded builder dying), not at resources, and
+          # these lines are what settle it on the next failure.
+          echo "--- docker version"
+          docker version || true
+          echo "--- docker info (storage, root, builder)"
+          docker info 2>/dev/null | grep -iE "storage driver|docker root dir|server version|cgroup|memory|processors" || true
+          echo "--- disk"
+          df -h / /var/lib/docker 2>/dev/null || df -h / || true
+          echo "--- builders"
+          docker buildx ls || true
+
       - name: Build image
         run: |
           set -euo pipefail
           # The pool's BuildKit drops the client session mid-build now and then — "failed to receive status:
-          # rpc error: code = Unavailable ... EOF" — killing the build at a random stage (three consecutive
-          # runs on 2026-12-01, three different ephemeral runners, three different stages, while the same pool
-          # ran every other job green). This is the ONLY full image build on the pool, and a build that dies
-          # at a random point is retried rather than debugged into the workflow.
+          # rpc error: code = Unavailable ... EOF" — killing the build at a random stage (several runs on
+          # 2026-12-01, different ephemeral runners, different stages, the PVE host NOT loaded per the owner).
+          # This is the ONLY full image build on the pool. Attempts 1-2 use the default (BuildKit); attempt 3
+          # falls back to the LEGACY builder, which shares no gRPC session with BuildKit — so a run where the
+          # fallback succeeds is itself the diagnosis (the session is what dies, not the build).
           #
-          # This retry is DEBT: delete it when the pool's builder stops dropping sessions (the EOF signature
-          # above never appears in a fresh run for a week). Owner informed 2026-12-01.
+          # This fallback is DEBT: delete it when the pool's builder stops dropping sessions (the EOF signature
+          # never appears in a fresh run for a week). Owner informed 2026-12-01.
           for attempt in 1 2 3; do
-            if docker build -t simplarchive:scan .; then
+            if [ "$attempt" = "3" ]; then
+              echo "Build attempt $attempt: legacy builder (DOCKER_BUILDKIT=0)." >&2
+              if DOCKER_BUILDKIT=0 docker build -t alcifra:scan .; then
+                exit 0
+              fi
+            elif docker build -t alcifra:scan .; then
               exit 0
             fi
             echo "Build attempt $attempt failed; retrying in 15 s." >&2
@@ -68,7 +91,7 @@ jobs:
             -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
             aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image \
             --scanners vuln --format table --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
-            simplarchive:scan
+            alcifra:scan
           # The flags mirror the action's inputs this step replaced (its default trivy, v0.70.0, is the image's
           # version): CVEs only — the ADR's purpose is OS-package + runtime-.NET vulnerabilities; Trivy's default
           # secret scanner flags the dev certs / test fixtures baked into the image (image-secret false
