@@ -24,6 +24,12 @@ public class PivAttestationVerifierTests
             leaf, [Anchor(anchorOf)], helpers ?? []);
     }
 
+    /// <summary>Verification of a certificate from another factory — an X25519 one, whose key has no private half.</summary>
+    private static AttestationVerdict Verify(X509Certificate2 certificate, TestAttestationHierarchy anchorOf, string attestationPem) =>
+        PivAttestationVerifier.Verify(
+            new AttestationEvidence("piv", attestationPem, anchorOf.IntermediatePem, "9d"),
+            certificate, [Anchor(anchorOf)], []);
+
     [Fact]
     public void The_older_shape_slot_to_F9_to_root_verifies_and_names_root_serial_and_firmware()
     {
@@ -63,6 +69,32 @@ public class PivAttestationVerifierTests
         var enrolled = hierarchy.NewKey("alice");
         var another = hierarchy.NewKey("other");
         Assert.Equal(AttestationOutcome.KeyMismatch, Verify(enrolled, hierarchy, attestationPem: another.AttestationPem).Outcome);
+    }
+
+    [Fact]
+    public void An_X25519_key_is_attested_like_any_other()
+    {
+        // The key a PIV key's firmware 5.7+ generates (#1905, ADR 1120): the token attests it as it attests an RSA key,
+        // and the key comparison runs over the SubjectPublicKeyInfo BYTES — which the platform rebuilds for an
+        // algorithm it has no key type for, with the parameters absent (RFC 8410).
+        using var hierarchy = TestAttestationHierarchy.Direct();
+        using var certificate = TestX25519Certificate.Create(email: "alice@acme.test");
+
+        var verdict = Verify(certificate, hierarchy, hierarchy.AttestPem(certificate.PublicKey));
+
+        Assert.Equal(AttestationOutcome.Verified, verdict.Outcome);
+        Assert.Equal("5.7.4", verdict.FirmwareVersion);
+    }
+
+    [Fact]
+    public void An_X25519_attestation_of_another_key_is_a_key_mismatch()
+    {
+        using var hierarchy = TestAttestationHierarchy.Direct();
+        using var certificate = TestX25519Certificate.Create();
+        using var another = TestX25519Certificate.Create();
+
+        Assert.Equal(AttestationOutcome.KeyMismatch,
+            Verify(certificate, hierarchy, hierarchy.AttestPem(another.PublicKey)).Outcome);
     }
 
     [Fact]

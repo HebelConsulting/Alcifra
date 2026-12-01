@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.Api.Documents;
+using Alcifra.TestSupport;
 
 namespace Alcifra.UnitTests;
 
@@ -59,6 +60,20 @@ public class RecipientCertificateTests
         var described = RecipientCertificate.Validate(Pem(certificate));
 
         Assert.Equal(certificate.GetCertHashString(HashAlgorithmName.SHA256), described.Fingerprint);
+    }
+
+    [Fact]
+    public void An_X25519_card_certificate_is_accepted()
+    {
+        // The THIRD kind (#1905, ADR 1120): addressed through RFC 8418 key agreement, and invisible to all three
+        // platform getters — the algorithm identifier answers, or this repeats #1498's silent refusal for the newest
+        // card firmware. The refusal it replaces did exactly that: "neither RSA nor elliptic-curve".
+        using var certificate = TestX25519Certificate.Create("CN=x25519@example.test");
+
+        var described = RecipientCertificate.Validate(Pem(certificate));
+
+        Assert.Equal(certificate.GetCertHashString(HashAlgorithmName.SHA256), described.Fingerprint);
+        Assert.Contains("x25519@example.test", described.Subject, StringComparison.Ordinal);
     }
 
     [Fact]

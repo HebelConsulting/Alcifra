@@ -172,7 +172,7 @@ public sealed record KeyTestKey(
 
 /// <summary>One certificate on a key — public data, readable without the PIN.</summary>
 /// <param name="Label">The object's label on the key (which slot it sits in).</param>
-/// <param name="KeyType">The key's type and size: <c>RSA 2048</c>, <c>EC P-256</c>.</param>
+/// <param name="KeyType">The key's type and size: <c>RSA 2048</c>, <c>EC P-256</c> or <c>X25519</c>.</param>
 /// <param name="ThumbprintSha256">SHA-256 of the certificate, lower-case hex — the form the archive enrols it by.</param>
 /// <param name="Tested">Whether this is the certificate the test sealed to.</param>
 public sealed record KeyTestCertificate(
@@ -185,6 +185,9 @@ public sealed record KeyTestCertificate(
     string ThumbprintSha256,
     bool Tested)
 {
+    /// <summary>id-X25519 (RFC 8410 §4), the algorithm identifier an X25519 certificate carries.</summary>
+    private const string X25519Oid = "1.3.101.110";
+
     /// <summary>Describes <paramref name="certificate"/> the way the report prints it.</summary>
     public static KeyTestCertificate From(string label, X509Certificate2 certificate, bool tested) => new(
         label,
@@ -200,7 +203,7 @@ public sealed record KeyTestCertificate(
     public static string ThumbprintOf(X509Certificate2 certificate) =>
         Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
 
-    /// <summary>The key's type and size, e.g. <c>RSA 2048</c> or <c>EC P-256</c>; the algorithm's OID when neither.</summary>
+    /// <summary>The key's type and size, e.g. <c>RSA 2048</c>, <c>EC P-256</c> or <c>X25519</c>; the algorithm's OID when none of those.</summary>
     public static string KeyTypeOf(X509Certificate2 certificate)
     {
         try
@@ -226,6 +229,13 @@ public sealed record KeyTestCertificate(
         catch (CryptographicException)
         {
             // A key the runtime cannot load (an X25519 certificate, say) is still named by its OID below.
+        }
+
+        // X25519 (RFC 8410) is the key a PIV key's firmware 5.7+ generates in slot 9D (#1905, ADR 1120): no platform
+        // getter loads it, and the report must not call the key it is testing "unknown".
+        if (string.Equals(certificate.PublicKey.Oid.Value, X25519Oid, StringComparison.Ordinal))
+        {
+            return "X25519";
         }
 
         var oid = certificate.PublicKey.Oid;

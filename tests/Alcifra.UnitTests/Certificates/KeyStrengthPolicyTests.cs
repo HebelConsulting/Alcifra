@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.Infrastructure.Certificates.Policy;
+using Alcifra.TestSupport;
 
 namespace Alcifra.UnitTests.Certificates;
 
@@ -103,6 +104,52 @@ public class KeyStrengthPolicyTests
             certificate,
             "anna@acme.test",
             certificate.ExportCertificatePem()));
+    }
+
+    [Fact]
+    public void An_X25519_key_passes_the_default_floor()
+    {
+        // The key a PIV key's firmware 5.7+ generates in slot 9D (#1905, ADR 1120): admitted by the DEFAULT list, because
+        // every writer (RFC 8418 recipients) and every opener exists. Before ADR 1120 it was admitted by accident — no
+        // platform getter answers for it, so the curve read as unknown and every policy let it through, including one
+        // that named only NIST curves.
+        using var certificate = TestX25519Certificate.Create(email: "anna@acme.test");
+
+        Assert.Null(PolicyEnforcement.Refusal(
+            CertificatePolicy.Unset, certificate, "anna@acme.test", certificate.ExportCertificatePem()));
+    }
+
+    [Theory]
+    [InlineData("x25519")]          // RFC 7748's and every tool's spelling
+    [InlineData("curve25519")]      // the name the curve has carried since its Curve25519 paper
+    [InlineData("1.3.101.110")]     // what a certificate reports
+    public void A_tenant_may_name_the_X25519_key_in_any_accepted_spelling(string spelling)
+    {
+        using var certificate = TestX25519Certificate.Create(email: "anna@acme.test");
+
+        Assert.Null(PolicyEnforcement.Refusal(
+            new CertificatePolicy { PermittedCurves = [spelling] },
+            certificate,
+            "anna@acme.test",
+            certificate.ExportCertificatePem()));
+    }
+
+    [Fact]
+    public void A_tenant_naming_only_the_NIST_curves_refuses_an_X25519_key_cleanly()
+    {
+        // "Refused cleanly where a tenant does not permit it" (#1905): the refusal names the key AND the list it has to
+        // be added to, so an administrator can act on it.
+        using var certificate = TestX25519Certificate.Create(email: "anna@acme.test");
+
+        var refusal = PolicyEnforcement.Refusal(
+            new CertificatePolicy { PermittedCurves = ["secp256r1", "secp384r1"] },
+            certificate,
+            "anna@acme.test",
+            certificate.ExportCertificatePem());
+
+        Assert.NotNull(refusal);
+        Assert.Contains("X25519", refusal, StringComparison.Ordinal);
+        Assert.Contains("secp256r1", refusal, StringComparison.Ordinal);
     }
 
     [Fact]

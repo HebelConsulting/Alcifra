@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.ApiClient;
 using Alcifra.ApiClient.KeyTest;
+using Alcifra.TestSupport;
 
 namespace Alcifra.UnitTests.ApiClient;
 
@@ -122,6 +123,16 @@ public sealed class KeyTestReportTests : ApiClientSettingsTest
 
         Assert.Equal(expected, KeyTestCertificate.KeyTypeOf(certificate));
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)), KeyTestCertificate.ThumbprintOf(certificate));
+    }
+
+    [Fact]
+    public void An_X25519_key_is_named_rather_than_an_anonymous_OID()
+    {
+        // The key a PIV key's firmware 5.7+ generates in slot 9D (#1905, ADR 1120): no platform getter loads it, and the
+        // report must not describe the key it is testing as "unknown (1.3.101.110)".
+        using var certificate = TestX25519Certificate.Create();
+
+        Assert.Equal("X25519", KeyTestCertificate.KeyTypeOf(certificate));
     }
 
     [Fact]

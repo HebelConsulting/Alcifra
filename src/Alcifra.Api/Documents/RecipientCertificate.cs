@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.Api.Errors.Exceptions.ExternalLinks;
+using Alcifra.Infrastructure.Certificates;
 
 namespace Alcifra.Api.Documents;
 
@@ -41,6 +42,12 @@ public static class RecipientCertificate
     /// the one certificate kind the product exists to serve was the one this refused.
     /// </para>
     /// <para>
+    /// <b>X25519 is the third kind, and the getters cannot see it</b> (#1905, ADR 1120): a certificate carrying
+    /// id-X25519 is addressed through RFC 8418 key agreement, but the platform has no key type for it, so all three
+    /// getters answer null — asking only them would repeat the #1498 refusal for the newest PIV key. Its algorithm
+    /// identifier answers (see <see cref="EnvelopeKeys"/>).
+    /// </para>
+    /// <para>
     /// And it failed in the worst available direction. The refusal is swallowed by
     /// <c>StrictEnvelopeDelivery.Usable</c> — deliberately, so an unreadable certificate makes the rel
     /// disappear rather than fail on click — so the reader's certificate set came back EMPTY, the strict
@@ -68,18 +75,18 @@ public static class RecipientCertificate
 
         using (certificate)
         {
-            // Both recipient kinds CMS can address, asked in the same way — load the key or refuse. RSA is
-            // key transport, EC is key agreement; which one this is decides how the envelope is built, and
-            // neither this method nor its callers have to know, because the enveloper asks the same question
-            // of the same certificate.
+            // Every recipient kind CMS can address here — RSA key transport, an elliptic curve's or X25519's key
+            // agreement — asked the same way: load the key, or for X25519 read the algorithm identifier it has
+            // instead of a platform key type. Which one this is decides how the envelope is built, and neither
+            // this method nor its callers have to know, because the enveloper asks the same question of the same
+            // certificate.
             using var rsa = certificate.GetRSAPublicKey();
             using var ecdsa = certificate.GetECDsaPublicKey();
             using var ecdh = certificate.GetECDiffieHellmanPublicKey();
-            if (rsa is null && ecdsa is null && ecdh is null)
+            if (rsa is null && ecdsa is null && ecdh is null && !EnvelopeKeys.IsX25519(certificate))
             {
                 throw new InvalidRecipientCertificateException(
-                    "its public key is neither RSA nor elliptic-curve, so no CMS envelope can be addressed "
-                    + "to it");
+                    "its public key is not one an envelope can be addressed to (RSA, an elliptic curve, or X25519)");
             }
 
             return new Described(

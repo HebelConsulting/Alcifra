@@ -125,7 +125,7 @@ public sealed record CertificatePolicy
     public int? MinimumKeySizeBits { get; init; }
 
     /// <summary>
-    /// The elliptic curves this tenant accepts, by name or OID — empty means
+    /// The elliptic curves (and X25519) this tenant accepts, by name or OID — empty means
     /// <see cref="DefaultPermittedCurves"/>.
     /// </summary>
     /// <remarks>
@@ -136,6 +136,12 @@ public sealed record CertificatePolicy
     /// secp256r1) and the NIST <c>P-256</c> form are accepted too, as are raw OIDs, because a certificate
     /// tool may print any of them and refusing a correct curve over its spelling is a refusal nobody can act
     /// on.
+    /// </para>
+    /// <para>
+    /// X25519 — the key-agreement curve a PIV key's firmware 5.7+ generates (#1905, ADR 1120) — is policed by this
+    /// same list, spelled <c>x25519</c>, <c>curve25519</c> or its OID <c>1.3.101.110</c>. It is a key type of its
+    /// own rather than an alias of a NIST curve, but the question the list answers is the same one: which keys may
+    /// receive this tenant's sealed documents.
     /// </para>
     /// <para>
     /// A LIST rather than a minimum size: curves are not ordered by strength in a way a number captures, and
@@ -154,11 +160,13 @@ public sealed record CertificatePolicy
 
     /// <summary>The curves an installation accepts when its tenant has named none.</summary>
     /// <remarks>
-    /// The three NIST prime curves, which is what PIV issues and what .NET and every card can agree on.
-    /// Curve25519 is deliberately absent: the service's ADR 0016 prefers it for identity keys and defers it
-    /// on the card, and admitting it here would advertise a path the delivery leg cannot yet complete.
+    /// The three NIST prime curves, which is what PIV issues and what .NET and every card can agree on, and
+    /// <c>x25519</c> — the key a PIV key's firmware 5.7+ generates in slot 9D, which CMS addresses through RFC 8418
+    /// since #1905 (the service and the messenger client write the recipient; the desktop, the phone and the messenger
+    /// open it). X25519 used to be deliberately absent because the delivery leg could not complete it; the owner
+    /// admitted it once every writer and opener existed (ADR 1120, owner-decided 2026-12-01).
     /// </remarks>
-    public static IReadOnlyList<string> DefaultPermittedCurves { get; } = ["secp256r1", "secp384r1", "secp521r1"];
+    public static IReadOnlyList<string> DefaultPermittedCurves { get; } = ["secp256r1", "secp384r1", "secp521r1", "x25519"];
 
     /// <summary>Extended key usages the certificate must carry, by OID.</summary>
     public IReadOnlyList<string> RequiredExtendedKeyUsages { get; init; } = [];

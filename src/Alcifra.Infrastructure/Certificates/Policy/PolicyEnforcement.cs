@@ -220,9 +220,10 @@ public static class PolicyEnforcement
     /// recipient look perfectly healthy, and nothing reports it.
     /// </para>
     /// <para>
-    /// A key this cannot measure at all is PERMITTED rather than refused: the algorithm is neither RSA nor
-    /// EC, Encryption Module ADR 0004's own checks have already passed it, and refusing it here would be refusing something
-    /// this rule has no opinion about.
+    /// A key this cannot measure at all — not RSA, not a curve the platform can read, not X25519, whose algorithm
+    /// identifier is the only reading there is (ADR 1120) — is PERMITTED rather than refused: Encryption Module
+    /// ADR 0004's own checks have already passed it, and refusing it here would be refusing something this rule has no
+    /// opinion about.
     /// </para>
     /// </remarks>
     private static string? KeyStrengthRefusal(CertificatePolicy policy, X509Certificate2 certificate)
@@ -250,21 +251,37 @@ public static class PolicyEnforcement
         // Matched on the OID *or* any accepted spelling of the name, in both directions: a certificate may
         // report a curve as an OID on one platform and a friendly name on another, and a tenant may have
         // written either. Refusing a correct curve over its spelling is a refusal nobody can act on.
-        return permitted.Any(p => Names(p).Any(n => curve.Contains(n, StringComparer.OrdinalIgnoreCase)))
-            ? null
-            : $"This certificate's elliptic curve ({curve.First()}) is not one this installation accepts. "
-                + $"Permitted: {string.Join(", ", permitted)}.";
+        if (permitted.Any(p => Names(p).Any(n => curve.Contains(n, StringComparer.OrdinalIgnoreCase))))
+        {
+            return null;
+        }
+
+        var kind = EnvelopeKeys.IsX25519(certificate) ? "X25519 key" : $"elliptic curve ({curve.First()})";
+        return $"This certificate's {kind} is not one this installation accepts. "
+            + $"Permitted: {string.Join(", ", permitted)}.";
     }
 
     /// <summary>Every spelling of the certificate's curve — its OID and its friendly name, where known.</summary>
     /// <remarks>
+    /// <para>
     /// Read through whichever key getter answers, and <b>ECDsa answers for a <c>keyAgreement</c>-only
     /// certificate too</b>: .NET hands back the key for any <c>id-ecPublicKey</c> certificate regardless of
     /// the usage it declares, which is what makes asking in this order safe. An explicit (non-named) curve
     /// reports no OID and no name, and is treated as unknown rather than guessed at.
+    /// </para>
+    /// <para>
+    /// <b>X25519 is read from its algorithm identifier</b> (#1905, ADR 1120): no platform key getter answers for it, so
+    /// asking for the key would have kept it out of the tenant's list altogether — permitted by every policy and
+    /// listed by none, which is the silent direction this rule exists to close.
+    /// </para>
     /// </remarks>
     private static IReadOnlyList<string>? CurveOf(X509Certificate2 certificate)
     {
+        if (EnvelopeKeys.IsX25519(certificate))
+        {
+            return Names(EnvelopeKeys.X25519Oid);
+        }
+
         ECParameters parameters;
         using (var ecdsa = certificate.GetECDsaPublicKey())
         using (var ecdh = certificate.GetECDiffieHellmanPublicKey())
@@ -307,7 +324,7 @@ public static class PolicyEnforcement
     /// write; <c>prime256v1</c> is its documented alias for secp256r1 and the NIST <c>P-NNN</c> forms are
     /// what .NET and most tools print. Pinned here rather than read from BouncyCastle at runtime because a
     /// module ships as its OWN assembly alone (core ADR 0741) — a dependency it cannot deploy would be a
-    /// TypeLoadException at load, and these three curves' identifiers are not going to change.
+    /// TypeLoadException at load, and these identifiers are not going to change.
     /// </remarks>
     private static IReadOnlyList<string> Names(string spelling) => spelling.ToLowerInvariant() switch
     {
@@ -317,6 +334,8 @@ public static class PolicyEnforcement
             => ["1.3.132.0.34", "secp384r1", "p-384", "nistp384", "ecdsa_p384"],
         "1.3.132.0.35" or "secp521r1" or "p-521" or "nistp521" or "ecdsa_p521"
             => ["1.3.132.0.35", "secp521r1", "p-521", "nistp521", "ecdsa_p521"],
+        // Key agreement only (RFC 8410): the spelling RFC 7748 and every tool print, plus the OID.
+        "1.3.101.110" or "x25519" or "curve25519" => ["1.3.101.110", "x25519", "curve25519"],
         _ => [spelling],
     };
 
