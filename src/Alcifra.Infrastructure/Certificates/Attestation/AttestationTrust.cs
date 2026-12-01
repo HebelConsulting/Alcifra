@@ -80,7 +80,7 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
 
         try
         {
-            return PivAttestationVerifier.Verify(evidence, leaf, anchors, AttestationCatalogue.Intermediates);
+            return VerifyAgainst(evidence, leaf, anchors);
         }
         finally
         {
@@ -89,6 +89,28 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
                 anchor.Certificate.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// Verifies evidence against the given roots, switching to the verifier the evidence's format names (#2097, ADR 1121:
+    /// <c>piv</c> and <c>android-key</c> today).
+    /// </summary>
+    public static AttestationVerdict VerifyAgainst(AttestationEvidence evidence, X509Certificate2 leaf, IReadOnlyList<AttestationAnchor> anchors)
+    {
+        var format = evidence.Format.ToLowerInvariant();
+        if (format == PivAttestationVerifier.Format)
+        {
+            return PivAttestationVerifier.Verify(evidence, leaf, anchors, AttestationCatalogue.Intermediates);
+        }
+
+        if (format == AndroidKeyAttestationVerifier.Format)
+        {
+            return AndroidKeyAttestationVerifier.Verify(evidence, leaf, anchors, helpers: []);
+        }
+
+        return new AttestationVerdict(AttestationOutcome.Malformed,
+            $"The attestation format '{evidence.Format}' is not one this installation verifies; it verifies "
+            + $"'{PivAttestationVerifier.Format}' and '{AndroidKeyAttestationVerifier.Format}'.");
     }
 }
 

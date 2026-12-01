@@ -39,7 +39,8 @@ public sealed class EnrolmentAttestation(AlcifraDbContext dbContext, ICurrentTen
         var row = new CertificateAttestation
         {
             TenantId = tenantId,
-            Format = PivAttestationVerifier.Format,
+            // The evidence's own format, which is what the re-verification dispatches on — never a fixed one (#2097).
+            Format = evidence.Format.ToLowerInvariant(),
             AttestationCertificatePem = evidence.AttestationCertificatePem,
             IntermediateCertificatePem = evidence.IntermediateCertificatePem,
             DeviceSerial = verdict.DeviceSerial,

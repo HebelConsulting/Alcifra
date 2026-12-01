@@ -37,9 +37,6 @@ public static class PivAttestationVerifier
     private const string FirmwareOid = "1.3.6.1.4.1.41482.3.3";
     private const string SerialOid = "1.3.6.1.4.1.41482.3.7";
 
-    // A token's chain is three or four certificates; anything longer is not one, and the walk must end.
-    private const int MaximumDepth = 6;
-
     public static AttestationVerdict Verify(
         AttestationEvidence evidence, X509Certificate2 enrolled, IReadOnlyList<AttestationAnchor> roots, IReadOnlyList<X509Certificate2> helpers)
     {
@@ -74,7 +71,7 @@ public static class PivAttestationVerifier
                 return new(AttestationOutcome.SignatureInvalid, "The slot's attestation certificate was not signed by the token's attestation certificate sent with it.");
             }
 
-            var walk = Walk(device, [.. supplied.Skip(1), .. helpers], roots);
+            var walk = AttestationChain.Walk(device, [.. supplied.Skip(1), .. helpers], roots);
             if (walk.Outcome != AttestationOutcome.Verified)
             {
                 return walk;
@@ -91,40 +88,6 @@ public static class PivAttestationVerifier
                 FirmwareVersion = Firmware(slot) ?? Firmware(device) ?? string.Empty,
             };
         }
-    }
-
-    // From the token's certificate up: a root that signed the current certificate ends it; otherwise an intermediate that
-    // did continues it. A certificate NAMING a known issuer whose signature does not verify is tampering, not an unknown root.
-    private static AttestationVerdict Walk(X509Certificate2 current, IReadOnlyList<X509Certificate2> pool, IReadOnlyList<AttestationAnchor> roots)
-    {
-        for (var depth = 0; depth < MaximumDepth; depth++)
-        {
-            var named = false;
-            foreach (var root in roots)
-            {
-                if (current.IssuerName.RawData.AsSpan().SequenceEqual(root.Certificate.SubjectName.RawData))
-                {
-                    named = true;
-                    if (CertificateSignature.IsSignedBy(current, root.Certificate))
-                    {
-                        return new(AttestationOutcome.Verified, $"Attested to {root.Certificate.Subject}.", root.Thumbprint);
-                    }
-                }
-            }
-
-            var next = pool.FirstOrDefault(c => !ReferenceEquals(c, current) && CertificateSignature.IsSignedBy(current, c));
-            if (next is null)
-            {
-                named |= pool.Any(c => current.IssuerName.RawData.AsSpan().SequenceEqual(c.SubjectName.RawData));
-                return named
-                    ? new(AttestationOutcome.SignatureInvalid, $"The certificate '{current.Subject}' names its issuer, but the issuer's key did not sign it.")
-                    : new(AttestationOutcome.RootUnknown, $"The attestation chain ends at '{current.Issuer}', which is not an attestation root this installation knows.");
-            }
-
-            current = next;
-        }
-
-        return new(AttestationOutcome.Malformed, "The attestation chain is longer than any token's.");
     }
 
     private static string? Firmware(X509Certificate2 certificate) =>

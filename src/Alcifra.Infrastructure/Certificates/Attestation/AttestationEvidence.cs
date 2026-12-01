@@ -1,13 +1,17 @@
 namespace Alcifra.Infrastructure.Certificates.Attestation;
 
 /// <summary>
-/// What an enrolling client hands over to prove a key was generated on a hardware token (#1790, ADR 0963), as it
-/// arrives: the format names the verifier.
+/// What an enrolling client hands over to prove a key lives in hardware (#1790/#2097, ADRs 0963/1121), as it arrives:
+/// the format names the verifier.
 /// </summary>
-/// <param name="Format">The attestation format; <see cref="PivAttestationVerifier.Format"/> is the one verified today.</param>
-/// <param name="AttestationCertificatePem">The token's certificate for the key slot, carrying that slot's public key.</param>
+/// <param name="Format">The attestation format; <see cref="PivAttestationVerifier.Format"/> and
+/// <see cref="AndroidKeyAttestationVerifier.Format"/> are the ones verified today, and it is what the verifier dispatch reads.</param>
+/// <param name="AttestationCertificatePem">
+/// The manufacturer's (or keystore's) certificate carrying the attested key — the PIV slot's attestation certificate, or
+/// the Android chain's leaf, which holds the key-description extension.
+/// </param>
 /// <param name="IntermediateCertificatePem">
-/// The token's attestation certificate that signed it, followed by any further certificates up to the root, concatenated.
+/// The attestation certificate that signed it, followed by any further certificates up to the root, concatenated.
 /// </param>
 /// <param name="Slot">The key slot the client read it from ("9d"); informational.</param>
 public sealed record AttestationEvidence(string Format, string AttestationCertificatePem, string IntermediateCertificatePem, string? Slot);

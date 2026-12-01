@@ -151,13 +151,21 @@ public class PivAttestationVerifierTests
     }
 
     [Fact]
-    public void The_catalogue_ships_both_manufacturer_roots_with_their_published_fingerprints_and_the_PIV_intermediates()
+    public void The_catalogue_ships_the_manufacturers_roots_with_their_published_fingerprints_and_the_PIV_intermediates()
     {
         var thumbprints = AttestationCatalogue.Roots
             .Select(e => { using var c = X509Certificate2.CreateFromPem(AttestationCatalogue.Pem(e.Resource)); return AttestationCatalogue.Thumbprint(c); })
             .ToList();
         Assert.Equal(
-            ["63ECE914E54DD87915F34033C85AF4C0696BA1512F8ADD66CED738331207B546", "62760C6A6EF91679F454C8902B80FD009825B3F25DA90F1FBACE2EC6586CD5A8"],
+            [
+                // The PIV attestation roots (ADR 0963).
+                "63ECE914E54DD87915F34033C85AF4C0696BA1512F8ADD66CED738331207B546",
+                "62760C6A6EF91679F454C8902B80FD009825B3F25DA90F1FBACE2EC6586CD5A8",
+                // Google's key-attestation roots (#2097, ADR 1121): the RSA root every factory-provisioned device
+                // chains to, and its Remote-Key-Provisioning successor (P-384, signing since 2026-02-01).
+                "CEDB1CB6DC896AE5EC797348BCE9286753C2B38EE71CE0FBE34A9A1248800DFC",
+                "6D9DB4CE6C5C0B293166D08986E05774A8776CEB525D9E4329520DE12BA4BCC0",
+            ],
             thumbprints);
         Assert.Equal(5, AttestationCatalogue.Intermediates.Count);
         Assert.DoesNotContain(AttestationCatalogue.Roots, e => e.Key == AttestationCatalogue.TestRootKey);

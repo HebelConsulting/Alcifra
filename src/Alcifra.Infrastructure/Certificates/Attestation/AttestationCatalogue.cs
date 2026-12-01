@@ -29,6 +29,13 @@ public static class AttestationCatalogue
         new("piv-attestation-root-2016", "piv-root-2016"),
         // Its successor hierarchy (2024), which newer firmware chains to through the published intermediates.
         new("attestation-root-2024", "attestation-root-2024"),
+        // Google's key-attestation root (RSA, 2022-2042), whose key every factory-provisioned device chains to since
+        // Android 8 — the 2016, 2019 and 2021 vintages share this key and subject name, so this one anchor verifies
+        // them all (#2097, ADR 1121).
+        new("android-hardware-attestation-root", "android-hardware-attestation-root"),
+        // Its successor root for Remote Key Provisioning (P-384, signing since 2026-02-01), which devices launching
+        // with Android 16 chain to.
+        new("android-key-attestation-ca1", "android-key-attestation-ca1"),
     ];
 
     private static readonly Lazy<IReadOnlyList<X509Certificate2>> LazyIntermediates = new(() =>

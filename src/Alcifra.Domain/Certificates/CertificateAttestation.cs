@@ -27,7 +27,7 @@ public sealed class CertificateAttestation : ITenantScoped
 
     public Guid TenantId { get; set; }
 
-    /// <summary>The attestation format, which names the verifier ("piv").</summary>
+    /// <summary>The attestation format, which names the verifier ("piv", "android-key").</summary>
     public string Format { get; set; } = string.Empty;
 
     /// <summary>The key slot's attestation certificate, PEM-encoded.</summary>
