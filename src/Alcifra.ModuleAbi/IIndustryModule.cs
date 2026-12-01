@@ -379,4 +379,22 @@ public interface IIndustryModule
     /// currently serve the action should return nothing rather than an affordance that then refuses.
     /// </remarks>
     Func<ModuleDocumentActionContext, Task<IReadOnlyList<ModuleDocumentAction>>>? DocumentActions => null;
+
+    /// <summary>
+    /// The background jobs this module contributes for the core to host and run (ABI 2.4, core ADR 1117):
+    /// recurring work that must not hang off a request — the publisher's upload queue, a mail sweep, a
+    /// re-seal retry. Each runs once per interval on every app instance, for every tenant where the module
+    /// is ACTIVE, and its items are claimed before they are acted on, so two instances are safe by
+    /// construction. Default: none — a module with no background work declares none and costs nothing.
+    /// </summary>
+    /// <remarks>
+    /// The contract carries the platform's rules so they cannot be got wrong silently: claim before act
+    /// (<see cref="IModuleJobContext.TryClaimAsync"/>), one transaction per item
+    /// (<see cref="IModuleJobContext.InTransactionAsync"/>), a throw is contained and retried, and a hung
+    /// run is cancelled at the declared timeout. The last run is readable back through
+    /// <see cref="IModuleJobStatus"/>, so the module can report its own background work as a fact rather
+    /// than leave it to the host's log. A DEFAULT-IMPLEMENTED property, so a module built against 2.3 or
+    /// earlier compiles and runs unchanged.
+    /// </remarks>
+    IReadOnlyList<ModuleJob> Jobs => [];
 }

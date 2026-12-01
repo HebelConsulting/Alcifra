@@ -114,3 +114,6 @@ loadtest-results/
 
 # Python bytecode (a script imported to test it writes one)
 __pycache__/
+
+# Session working logs (long-run reports; never committed)
+.work-logs/

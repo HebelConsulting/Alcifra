@@ -221,6 +221,14 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     // Per-tenant industry-module activations (ADR 0740) — the row a verified license upserts.
     public DbSet<ModuleActivation> ModuleActivations => Set<ModuleActivation>();
 
+    /// <summary>Claims of module background-job items (ABI 2.4, ADR 1117) — coordination state between host
+    /// instances, not a read model: an item claimed here is acted on by exactly one instance per lease.</summary>
+    public DbSet<ModuleJobClaim> ModuleJobClaims => Set<ModuleJobClaim>();
+
+    /// <summary>The last recorded run of each module background job, per tenant (ABI 2.4, ADR 1117) — what a
+    /// module reports its own background work from.</summary>
+    public DbSet<ModuleJobRun> ModuleJobRuns => Set<ModuleJobRun>();
+
     public DbSet<ModuleSettingValue> ModuleSettingValues => Set<ModuleSettingValue>();
 
     /// <summary>Module content sources that are currently failing to refresh (ADR 0811). Present only while

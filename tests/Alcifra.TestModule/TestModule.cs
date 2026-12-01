@@ -416,6 +416,20 @@ public sealed class TestModule : IIndustryModule
     ];
 
     /// <summary>
+    /// A background job that proves the platform path without doing anything (ABI 2.4, ADR 1117): the host
+    /// accepts the declaration, and a test that drives the executor itself reuses this job's shape. The
+    /// fixture does nothing on its own — the worker's first run is two minutes after boot.
+    /// </summary>
+    public IReadOnlyList<ModuleJob> Jobs { get; } =
+    [
+        new ModuleJob(
+            NoopJobKey, "No-op", TimeSpan.FromHours(24), TimeSpan.FromSeconds(30),
+            (_, _) => Task.FromResult(new ModuleJobReport(0, 0, 0))),
+    ];
+
+    public const string NoopJobKey = "noop";
+
+    /// <summary>
     /// The per-user enrolment surface (ABI 1.3, ADR 0864) — declared here because the host's rendering of it
     /// can only be proved against a module that declares one.
     /// </summary>

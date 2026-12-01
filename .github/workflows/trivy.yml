@@ -39,7 +39,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build image
-        run: docker build -t simplarchive:scan .
+        run: |
+          set -euo pipefail
+          # The pool's BuildKit drops the client session mid-build now and then — "failed to receive status:
+          # rpc error: code = Unavailable ... EOF" — killing the build at a random stage (three consecutive
+          # runs on 2026-12-01, three different ephemeral runners, three different stages, while the same pool
+          # ran every other job green). This is the ONLY full image build on the pool, and a build that dies
+          # at a random point is retried rather than debugged into the workflow.
+          #
+          # This retry is DEBT: delete it when the pool's builder stops dropping sessions (the EOF signature
+          # above never appears in a fresh run for a week). Owner informed 2026-12-01.
+          for attempt in 1 2 3; do
+            if docker build -t simplarchive:scan .; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed; retrying in 15 s." >&2
+            sleep 15
+          done
+          echo "The image build failed three times; see the attempt logs above." >&2
+          exit 1
 
       - name: Scan image
         run: |

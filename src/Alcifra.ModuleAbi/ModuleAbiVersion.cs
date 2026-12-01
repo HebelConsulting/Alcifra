@@ -191,5 +191,12 @@ public static class ModuleAbiVersion
     /// and starts the access list empty (core ADR 1097, core #2381). The signature is unchanged, so a 2.2 module
     /// compiles and runs; a module that relied on the repository's readers keeping access to its rooms must grant them.
     /// </para>
-    public const int Minor = 3;
+    /// <para>
+    /// 2.4 adds <see cref="IIndustryModule.Jobs"/> with <see cref="ModuleJob"/>, <see cref="IModuleJobContext"/> and
+    /// <see cref="ModuleJobReport"/> — background jobs the core hosts per active tenant and per instance, each item
+    /// claimed before it is acted on, one transaction per item — and <see cref="IModuleJobStatus"/> /
+    /// <see cref="ModuleJobLastRun"/>, so a module reports its background work as its own fact (core ADR 1117, core
+    /// #2490). A default member and new types only, so a 2.3 module is unaffected.
+    /// </para>
+    public const int Minor = 4;
 }

@@ -172,6 +172,14 @@ public static class DependencyInjection
         // from ModuleEscalationService above, which escalates a module's LICENCE lifecycle (ADR 0740).
         services.AddScoped<Modules.ModuleStatusEscalationService>();
         services.AddHostedService<Modules.ModuleStatusEscalationWorker>();
+
+        // The module background-job host (ABI 2.4, ADR 1117): every loaded module's declared jobs, once per
+        // interval per active tenant on EVERY instance — each item is claimed before it is acted on, which is
+        // what makes the duplicate hosting safe. A module with no jobs costs one dictionary lookup per tick.
+        services.AddScoped<Alcifra.ModuleAbi.IModuleJobStatus, Modules.ModuleJobStatusReader>();
+        services.AddScoped<Modules.ModuleJobExecutor>();
+        services.AddSingleton<Modules.ModuleJobWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<Modules.ModuleJobWorker>());
         services.AddScoped<IStorageQuotaService, Storage.StorageQuotaService>();
         services.AddScoped<ILegalHoldService, LegalHolds.LegalHoldService>();
         services.AddScoped<IRetentionService, Retention.RetentionService>();

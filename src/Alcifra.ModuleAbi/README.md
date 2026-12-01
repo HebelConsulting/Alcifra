@@ -29,6 +29,10 @@ core stays free to change. It contains:
 - **Content**: content goes in by presigned upload and out by redirect, never as a byte array or a proxy.
 - **Signals and live events**: a signal tells a user "something new here". A live event is ephemeral (for example
   "is typing") and travels over the core's notifications hub.
+- **Background work**: jobs the core hosts — once per interval, for every tenant where the module is active, on
+  every app instance — with each item claimed before it is acted on and each item's write in one transaction. A
+  throwing or hung run is contained and recorded, and the last run is readable back through `IModuleJobStatus`,
+  so the module reports its own background work as a fact.
 - **Licences**: signed tenant and mobile-app licence records, verified offline.
 
 ## Versions
