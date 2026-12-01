@@ -2153,7 +2153,7 @@ The location by operating system:
 - macOS — `~/Library/Application Support/Alcifra/logs`
 - Linux — `~/.config/Alcifra/logs`
 
-Files are named `simplarchive-YYYYMMDD.log`; the newest one is today's. The log is small by design (it rolls at
+Files are named `alcifra-YYYYMMDD.log`; the newest one is today's. The log is small by design (it rolls at
 4 MB and keeps seven files) and never contains a password or a token, so it is safe to attach to a support
 request as it is.
 

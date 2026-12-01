@@ -2264,7 +2264,7 @@ Der Speicherort je nach Betriebssystem:
 - macOS — `~/Library/Application Support/Alcifra/logs`
 - Linux — `~/.config/Alcifra/logs`
 
-Die Dateien heissen `simplarchive-YYYYMMDD.log`; die neueste ist die von heute. Das Protokoll ist bewusst klein (es wechselt bei
+Die Dateien heissen `alcifra-YYYYMMDD.log`; die neueste ist die von heute. Das Protokoll ist bewusst klein (es wechselt bei
 4 MB die Datei und behält sieben Dateien) und enthält nie ein Passwort oder ein Token; Sie können es deshalb unverändert einer
 Supportanfrage beilegen.
 
