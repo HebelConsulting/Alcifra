@@ -37,6 +37,15 @@ public interface IAnnotationSurface
     Task ReloadAsync(string previewUrl, string? textLayoutUrl);
 
     /// <summary>
+    /// The document this pane shows gained a VERSION on the server (the completion gate filed the baked one): the
+    /// shell re-reads what it derives from the document — the ROW, whose <c>versionCount</c> gates
+    /// Versions…/Compare, and the details — because a mutation refreshes the row and its actions, not just the
+    /// details (the standing principle, CLAUDE.md, #2527). The pane cannot do it itself: it does not know what is
+    /// selected, and should not.
+    /// </summary>
+    Task DocumentChangedAsync();
+
+    /// <summary>
     /// Outlines exactly these markers as selected. Toggles the outline on the EXISTING elements rather than
     /// rebuilding them, which is what keeps double-click-to-edit working.
     /// </summary>

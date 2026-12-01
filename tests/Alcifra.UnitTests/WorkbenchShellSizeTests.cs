@@ -205,7 +205,11 @@ public class WorkbenchShellSizeTests
     // (the ribbon IS the shell), and the BEHAVIOUR was moved out first — the fetch-and-save lives in
     // DocumentActions, so the shell is charged only for the field, the button and a one-line forwarder, exactly
     // as the #564 notebook affordances were.
-    private const int Ceiling = 1_709;
+    // 1,709 -> 1,710 for #2527: the PREVIEW pane gains one parameter that tells the SHELL its document gained a
+    // version (<c>DocumentChanged="RefreshAsync"</c>). It cannot go anywhere else by the report's own shape: the
+    // pane does not know what is selected, and should not — the refresh is the shell's own work, and the line is
+    // the shell's charge for being told. The behaviour (re-list, reselect) already lives in Home's RefreshAsync.
+    private const int Ceiling = 1_710;
 
     [Fact]
     public void The_workbench_shell_does_not_grow()

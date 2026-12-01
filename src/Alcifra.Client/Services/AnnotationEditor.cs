@@ -473,6 +473,22 @@ public sealed class AnnotationEditor(HttpClient http, IDialogService dialogs, IS
             }
 
             await LoadAsync();
+
+            // The ROW follows the filed version (standing principle, #2527): the shell re-lists the folder and
+            // reselects this document, so Versions…/Compare appear at once instead of after leaving the folder.
+            // Guarded: the version IS filed, so a refresh that fails must never word the bake as failed — the
+            // row heals on the next selection.
+            if (_surface is not null)
+            {
+                try
+                {
+                    await _surface.DocumentChangedAsync();
+                }
+                catch (Exception)
+                {
+                    // the version is filed; the next selection re-reads the row.
+                }
+            }
         }
         catch (Exception)
         {

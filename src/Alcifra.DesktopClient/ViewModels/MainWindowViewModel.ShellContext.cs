@@ -57,16 +57,7 @@ public sealed partial class MainWindowViewModel
     // the Check-out tab count.
     private async Task RefreshAfterCheckoutChangeAsync()
     {
-        if (_currentFolderId is { } folderId && _archiveDocumentId is null)
-        {
-            var selectedId = SelectedItem?.Id;
-            await LoadFolderContentsAsync(folderId);
-            if (selectedId is { } id && Items.FirstOrDefault(n => n.Id == id) is { } fresh)
-            {
-                SelectedItem = fresh;
-            }
-        }
-
+        await RefreshOpenFolderRowsAsync();
         OnPropertyChanged(nameof(CheckoutCount));
         OnPropertyChanged(nameof(HasCheckouts));
     }
@@ -86,14 +77,43 @@ public sealed partial class MainWindowViewModel
     {
         // Filing posts a feed comment and adds a version. If that document is the one open on the Repositories
         // tab, refresh its detail so the comment + the new version's preview show without a manual reselect.
-        if (_selectedDocumentId != documentId)
+        if (_selectedDocumentId == documentId)
         {
-            return;
+            await LoadCommentsAsync(DetailHref("chat"));
+            await LoadPreviewAsync(DetailHref("versions"));
+            await LoadSystemFieldsAsync(DetailHref("self"), DetailHref("versions"), DetailTitle);
         }
 
-        await LoadCommentsAsync(DetailHref("chat"));
-        await LoadPreviewAsync(DetailHref("versions"));
-        await LoadSystemFieldsAsync(DetailHref("self"), DetailHref("versions"), DetailTitle);
+        // …and the ROWS follow (the standing principle "a mutation refreshes the row and its actions, not just the
+        // details", #2527): VersionCount gates Versions…/Compare and only a LISTING answers it, so the open folder
+        // is re-read with the selection kept. Before this, the preview's completion gate left the row stale and the
+        // two entries away until the folder was left and re-entered.
+        await RefreshOpenFolderRowsAsync();
+    }
+
+    /// <summary>The preview gate filed a version for the selected document: the shell's refresh path is
+    /// <see cref="IShellContext.DocumentChangedOnServerAsync"/>; a pane on an archive entry has no document.</summary>
+    private async Task OnPreviewVersionFiledAsync()
+    {
+        if (SelectedItem is { IsArchiveEntry: false, IsArchiveBack: false } document)
+        {
+            await ((IShellContext)this).DocumentChangedOnServerAsync(document.Id);
+        }
+    }
+
+    // Re-reads the open Repositories folder's list with the selection kept — the row half of every server-side
+    // change that reaches this window (a version filed, a check-out, a document filed from the intray).
+    private async Task RefreshOpenFolderRowsAsync()
+    {
+        if (_currentFolderId is { } folderId && _archiveDocumentId is null)
+        {
+            var selectedId = SelectedItem?.Id;
+            await LoadFolderContentsAsync(folderId);
+            if (selectedId is { } id && Items.FirstOrDefault(n => n.Id == id) is { } fresh)
+            {
+                SelectedItem = fresh;
+            }
+        }
     }
 
     // --- headless verification hooks, split at the boundary --------------------------------------------

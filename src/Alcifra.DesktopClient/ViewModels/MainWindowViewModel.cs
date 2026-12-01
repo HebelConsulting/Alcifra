@@ -65,7 +65,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
     {
         // Everything the window owns is constructed FIRST: each takes this as its context, and LoadLayout
         // below asks a tab to restore its own pane rows, so a tab built after it would be null (#517).
-        Preview = new PreviewViewModel(this);
+        // versionFiled (#2527): the preview's completion gate files a version, and the ROW — whose versionCount
+        // gates Versions…/Compare — plus the details are this window's to refresh; the pane does not know what is
+        // selected (the standing principle "a mutation refreshes the row and its actions, not just the details").
+        Preview = new PreviewViewModel(this, OnPreviewVersionFiledAsync);
         Intray = new IntrayTabViewModel(this);
         RecycleBin = new RecycleBinTabViewModel(this);
         Search = new SearchTabViewModel(this);

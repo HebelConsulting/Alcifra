@@ -502,6 +502,21 @@ public sealed partial class PreviewViewModel
 
             // The pane must show the NEW current version's page — the baked one — not the one the marks lived on.
             await RenderAsync(await Api.Documents.GetPreviewAsync(versionsHref));
+
+            // The ROW follows the filed version (#2527, the standing principle): the shell re-lists the open folder
+            // and reselects this document, so Versions…/Compare appear at once. Guarded — the version IS filed, so
+            // a refresh that fails must never word the bake as failed; the row heals on the next selection.
+            if (_versionFiled is not null)
+            {
+                try
+                {
+                    await _versionFiled();
+                }
+                catch (Exception)
+                {
+                    // the version is filed; the next selection re-reads the row.
+                }
+            }
         }
         catch (Exception e)
         {

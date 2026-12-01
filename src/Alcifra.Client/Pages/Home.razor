@@ -786,6 +786,7 @@
                                IPreviewAnnotationHost, because acting on one writes to the version's
                                annotation collection — document state this pane deliberately does not hold. *@
                             <PreviewPane @ref="_repoPreview" Opened="OnRepoPreviewOpenedAsync" DataPane="preview" DataTour="pane-preview" CollapseGutter="true"
+                                         DocumentChanged="RefreshAsync"
                                          EmptyText="@PreviewEmptyText"
                                          ConvertedBadgeTooltip="@Strings.Get("ConvertedPreviewTooltip")"
                                          AnnotationHost="Annotations">

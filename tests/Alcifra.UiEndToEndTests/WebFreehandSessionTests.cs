@@ -94,7 +94,8 @@ public class WebFreehandSessionTests
     [Fact]
     public async Task A_signature_closes_its_session_through_the_gate()
     {
-        var page = await OpenPdfAsync("sign-" + Guid.NewGuid().ToString("N")[..8]);
+        var name = "sign-" + Guid.NewGuid().ToString("N")[..8];
+        var page = await OpenPdfAsync(name);
 
         await page.Locator(".wb-pv-tool-sign").ClickAsync();
 
@@ -137,6 +138,15 @@ public class WebFreehandSessionTests
             async () => await confirm.GetByRole(AriaRole.Button, new() { Name = "Embed annotations…" }).ClickAsync(),   // ADR 1108 renamed the gate
             r => r.Request.Method == "POST" && r.Url.Contains("/versions") && r.Status == 201);
         await page.WaitForResponseAsync(r => r.Request.Method == "PUT" && r.Url.Contains("/versions/") && r.Status == 200);
+
+        // The ROW follows the filed version (#2527, the standing principle): the row's own menu offers Versions…
+        // and Compare versions… at once — before this they appeared only after leaving the folder and coming
+        // back, because the embed refreshed the details but never the row those entries gate on. EXACT text:
+        // a substring filter for "Versions…" also matches "Compare versions…" (the ambiguity that failed this
+        // assertion on the runner's first labelled run), and exact matching is what tells the two apart.
+        var items = await DocumentActionsUi.OpenRowMenuAsync(page, name);
+        await Expect(items.GetByText("Versions…", new() { Exact = true })).ToHaveCountAsync(1);
+        await Expect(items.GetByText("Compare versions…", new() { Exact = true })).ToHaveCountAsync(1);
     }
 
     // Cancelling the name prompt leaves the drawing open — a cancelled name files nothing — and cancelling THAT

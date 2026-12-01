@@ -24,7 +24,12 @@ public sealed partial class PreviewViewModel : ObservableObject
     // Optional status sink (the owner's status bar) — used for the "copied to clipboard" confirmation.
     private readonly IStatusReporter _status;
 
-    public PreviewViewModel(IStatusReporter status) => _status = status;
+    // The shell's refresh when this pane's document gained a version (the completion gate filed a baked one): the
+    // ROW's versionCount gates Versions…/Compare and only the shell can re-read it — a mutation refreshes the row
+    // and its actions, not just the details (the standing principle, CLAUDE.md, #2527). Null in the headless hooks.
+    private readonly Func<Task>? _versionFiled;
+
+    public PreviewViewModel(IStatusReporter status, Func<Task>? versionFiled = null) => (_status, _versionFiled) = (status, versionFiled);
 
     // Preview: exactly one of pages/text is shown; otherwise the placeholder. PreviewPages holds one page per
     // image, or one per PDF page (all pages, stacked) — each carrying its bitmap plus the search hit-overlay.

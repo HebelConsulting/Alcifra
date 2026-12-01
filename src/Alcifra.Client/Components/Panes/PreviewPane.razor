@@ -342,6 +342,15 @@
     /// <summary>Told when Open has rendered, for whoever draws on the pages (the annotations).</summary>
     [Parameter] public EventCallback Opened { get; set; }
 
+    /// <summary>
+    /// Told when this pane's document gained a version on the server (the completion gate filed a baked one), so
+    /// the SHELL refreshes the row and the details — the pane does not know what is selected (#2527).
+    /// </summary>
+    [Parameter] public EventCallback DocumentChanged { get; set; }
+
+    /// <inheritdoc />
+    public Task DocumentChangedAsync() => DocumentChanged.InvokeAsync();
+
     private async Task OpenWaitingAsync()
     {
         if (_waiting is { } render)
