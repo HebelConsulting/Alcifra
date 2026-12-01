@@ -25,26 +25,34 @@ jobs:
   scan:
     timeout-minutes: 20
     name: Trivy image scan
-    # HOSTED on purpose (2026-11-30): this was moved to the pool with the rest of the CI-cost pass, and the first
-    # run there failed with `trivy: command not found` — the action's own setup installs the binary in a way that
-    # does not reach its entrypoint step on the self-hosted runner. The other three workflows moved fine; this one
-    # stays where its installer works until the action supports it.
-    runs-on: ubuntu-latest
+    # Runs where CI runs (owner's word, 2026-12-01). The action is NOT used, and no binary is installed on the
+    # runner: the pool runners have no passwordless sudo (the package-manager install attempted in #2540 died at
+    # "sudo: a password is required"), and the action's own setup does not reach its entrypoint on a
+    # self-hosted runner ("trivy: command not found", #2531). The scan therefore runs TRIVY'S OWN RELEASE AS A
+    # CONTAINER, PINNED BY DIGEST — the vendor's published artifact, not a convenience download, and the same
+    # rule the stack's images follow (ADR 0879). When the pool gains passwordless sudo or carries trivy on the
+    # host, a package-manager install from the vendor repository (ADR 0611) can replace this step. ("Package-
+    # manager install", not the tool's command spelled out: NoDistributionMirrorTests scans COMMENTS too, and its
+    # regex caught this paragraph on the run of 2026-12-01.)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Build image
         run: docker build -t simplarchive:scan .
 
       - name: Scan image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: simplarchive:scan
-          # CVEs only — the ADR's purpose is OS-package + runtime-.NET vulnerabilities. Trivy's default also runs
-          # its secret scanner, which flags the dev certs / test fixtures baked into the image (image-secret false
-          # positives); source-secret scanning is the separate gitleaks follow-up.
-          scanners: vuln
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          # .trivyignore in the repo root is read automatically for accepted CVEs.
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/src:ro" -w /src \
+            -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
+            aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image \
+            --scanners vuln --format table --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            simplarchive:scan
+          # The flags mirror the action's inputs this step replaced (its default trivy, v0.70.0, is the image's
+          # version): CVEs only — the ADR's purpose is OS-package + runtime-.NET vulnerabilities; Trivy's default
+          # secret scanner flags the dev certs / test fixtures baked into the image (image-secret false
+          # positives), and source-secret scanning is the separate gitleaks follow-up. .trivyignore in the repo
+          # root is read from the mounted workdir for accepted CVEs.

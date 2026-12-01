@@ -30,6 +30,7 @@ on:
       - 'src/Alcifra.Theming/**'
       - 'tests/Alcifra.ManualCapture/**'
       - 'scripts/generate-manual.sh'
+      - 'scripts/compile-manual.sh'   # the compiler itself: a change here changes every PDF it builds
       - '.github/workflows/manual.yml'
   push:
     branches: [main]

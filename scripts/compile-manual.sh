@@ -38,9 +38,13 @@ if [[ -n "$variant" ]]; then
 fi
 mkdir -p "$(dirname "$pdf")"
 
-# Date only, never the time of day: same-day regenerations stay byte-identical (ADR 0817). Each manual says it in its
-# own language; the version and the date are the same in both.
-today="$(date -u +%F)"
+# Date only, never the time of day (ADR 0817), and — since #2537 — the date of the manual's LAST TEXT CHANGE rather
+# than the clock: so a rebuild on any later day is byte-identical, the push-to-main job commits nothing unless the
+# manual actually changed, and a branch that touches the PDFs stops colliding with the bot's daily regeneration.
+# The bot's own commits touch the screenshots and the PDFs, NEVER these files — deriving the date from them would
+# feed each regeneration into the next.
+today="$(git log -1 --format=%cs -- manual/manual.typ manual/manual.de.typ manual/template.typ 2>/dev/null || true)"
+today="${today:-$(date -u +%F)}"
 stamp_en="${release:+$release · }generated $today"
 stamp_de="${release:+$release · }erstellt am $today"
 
