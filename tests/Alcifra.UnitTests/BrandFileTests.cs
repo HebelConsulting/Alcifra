@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Alcifra.Theming;
+using Json.Schema;
 
 namespace Alcifra.UnitTests;
 
@@ -56,6 +57,29 @@ public class BrandFileTests
     }
 
     private static string Shipped() => File.ReadAllText(Path.Combine(RepoPaths.Root(), "brand", "brand.json"));
+
+    // A real JSON-Schema run over the SHIPPED file (core #2516, survey 2026-12-01, owner-approved): the field-set
+    // test above proves the schema matches what Brand reads, and System.Text.Json refuses unknown fields — but the
+    // schema's types, patterns and lengths were unenforced assertions until this.
+    private static JsonSchema ReadSchema() =>
+        JsonSchema.FromText(File.ReadAllText(Path.Combine(RepoPaths.Root(), "brand", "brand.schema.json")));
+
+    [Fact]
+    public void The_shipped_brand_file_validates_against_its_schema()
+    {
+        using var document = JsonDocument.Parse(Shipped());
+        var evaluation = ReadSchema().Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, "brand/brand.json violates brand/brand.schema.json:\n" + evaluation);
+    }
+
+    [Fact]
+    public void The_validator_sees_what_the_field_set_comparison_cannot()
+    {
+        // Without this half, a schema that matched everything would make the test above pass vacuously: a wrong
+        // TYPE keeps the same key set (the comparison cannot see it) and must not validate.
+        using var mutated = JsonDocument.Parse(Regex.Replace(Shipped(), "\"fileStem\"\\s*:\\s*\"[^\"]*\"", "\"fileStem\": 5"));
+        Assert.False(ReadSchema().Evaluate(mutated.RootElement, new EvaluationOptions()).IsValid);
+    }
 
     private static Brand Read(string json) => Brand.Read(new MemoryStream(Encoding.UTF8.GetBytes(json)));
 
