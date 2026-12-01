@@ -4,6 +4,11 @@ using CAManagement.Pkcs11;
 using CAManagement.Pkcs11.DataStructures;
 using Alcifra.ApiClient.KeyTest;
 using Alcifra.DesktopClient.Services;
+using Alcifra.TestSupport;
+using Org.BouncyCastle.Crypto.Agreement;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Security;
 
 namespace Alcifra.DesktopUiEndToEndTests;
 
@@ -15,11 +20,14 @@ public class HardwareKeyTestTests
 {
     private const string Pin = "482915";
 
+
+
     [Theory]
     [InlineData("rsa2048", "RSA 2048", "RSA key transport")]
     [InlineData("rsa3072", "RSA 3072", "RSA key transport")]
     [InlineData("p256", "EC P-256", "Elliptic-curve key agreement")]
     [InlineData("p384", "EC P-384", "Elliptic-curve key agreement")]
+    [InlineData("x25519", "X25519", "X25519 key agreement (RFC 8418)")]
     public async Task Any_key_our_rules_allow_opens_a_message_sealed_to_its_own_certificate(string kind, string keyType, string scheme)
     {
         using var key = SoftwareKey.Create(kind, "X.509 Certificate for Key Management");
@@ -235,18 +243,36 @@ public class HardwareKeyTestTests
     /// <summary>A key in software: its certificate as the token shows it (public only) and its private half.</summary>
     private sealed class SoftwareKey : IDisposable
     {
-        private SoftwareKey(CardCertificates.Found found, AsymmetricAlgorithm privateKey)
+        private SoftwareKey(CardCertificates.Found found, AsymmetricAlgorithm? privateKey, X25519PrivateKeyParameters? x25519Key = null)
         {
             Found = found;
             PrivateKey = privateKey;
+            X25519Key = x25519Key;
         }
 
         public CardCertificates.Found Found { get; }
 
-        public AsymmetricAlgorithm PrivateKey { get; }
+        public AsymmetricAlgorithm? PrivateKey { get; }
+
+        public X25519PrivateKeyParameters? X25519Key { get; }
 
         public static SoftwareKey Create(string kind, string label)
         {
+            if (kind == "x25519")
+            {
+                // The key a PIV key's firmware 5.7+ generates in slot 9D (#1905): agreement only, no platform key type —
+                // so the certificate is built from the raw point (TestX25519Certificate) and the agreement is Bouncy
+                // Castle's, exactly as the shared opener expects the card to do it.
+                var pair = new X25519KeyPairGenerator();
+                pair.Init(new X25519KeyGenerationParameters(new SecureRandom()));
+                var generated = pair.GenerateKeyPair();
+                using var certificate = TestX25519Certificate.Create(
+                    publicKey: TestX25519Certificate.PublicKey(((X25519PublicKeyParameters)generated.Public).GetEncoded()));
+                return new SoftwareKey(
+                    new CardCertificates.Found("Software key", "36771502", label, X509CertificateLoader.LoadCertificate(certificate.RawData), [0x03]),
+                    privateKey: null, x25519Key: (X25519PrivateKeyParameters)generated.Private);
+            }
+
             AsymmetricAlgorithm key = kind switch
             {
                 "rsa2048" => RSA.Create(2048),
@@ -264,16 +290,31 @@ public class HardwareKeyTestTests
             return new SoftwareKey(new CardCertificates.Found("Software key", "36771502", label, publicOnly, [0x03]), key);
         }
 
-        public byte[] Open(byte[] sealedMessage) => CardEnvelopeOpener.OpenWith(
-            sealedMessage,
-            Found.Certificate,
-            wrapped => ((RSA)PrivateKey).Decrypt(wrapped, RSAEncryptionPadding.Pkcs1),
-            point => SharedSecret(point, ((ECDsa)PrivateKey).ExportParameters(includePrivateParameters: true)));
+        public byte[] Open(byte[] sealedMessage) => X25519Key is { } x25519
+            ? CardEnvelopeOpener.OpenWith(
+                sealedMessage,
+                Found.Certificate,
+                _ => throw new NotSupportedException("an X25519 key does no key transport."),
+                point => X25519SharedSecret(x25519, point))
+            : CardEnvelopeOpener.OpenWith(
+                sealedMessage,
+                Found.Certificate,
+                wrapped => ((RSA)PrivateKey!).Decrypt(wrapped, RSAEncryptionPadding.Pkcs1),
+                point => SharedSecret(point, ((ECDsa)PrivateKey!).ExportParameters(includePrivateParameters: true)));
 
         public void Dispose()
         {
-            PrivateKey.Dispose();
+            PrivateKey?.Dispose();
             Found.Certificate.Dispose();
+        }
+
+        private static byte[] X25519SharedSecret(X25519PrivateKeyParameters key, byte[] originatorPoint)
+        {
+            var agreement = new X25519Agreement();
+            agreement.Init(key);
+            var shared = new byte[agreement.AgreementSize];
+            agreement.CalculateAgreement(new X25519PublicKeyParameters(originatorPoint), shared, 0);
+            return shared;
         }
 
         private static byte[] SharedSecret(byte[] originatorPoint, ECParameters privateKey)

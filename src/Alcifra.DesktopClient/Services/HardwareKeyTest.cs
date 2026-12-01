@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Pkcs;
 using CAManagement.Pkcs11;
 using Alcifra.ApiClient.KeyTest;
@@ -181,7 +182,7 @@ public sealed class HardwareKeyTest(
                 return;
             }
 
-            Record(KeyTestStepKind.Seal, KeyTestOutcome.Passed, $"{RecipientKind(sealedMessage)}, {message.Length} random bytes.", name);
+            Record(KeyTestStepKind.Seal, KeyTestOutcome.Passed, $"{RecipientKind(sealedMessage, chosen.Certificate)}, {message.Length} random bytes.", name);
 
             var pin = await askPin(new CardBeingUnlocked(key.Label, key.SerialNumber, chosen.ObjectLabel));
             if (pin is not { Length: > 0 })
@@ -262,8 +263,18 @@ public sealed class HardwareKeyTest(
             _ => "The key could not be unlocked.",
         };
 
-    private static string RecipientKind(byte[] sealedMessage)
+    /// <summary>id-X25519 (RFC 8410): the key a PIV key's firmware 5.7+ generates in slot 9D (#1905, ADR 1120).</summary>
+    private const string X25519Oid = "1.3.101.110";
+
+    private static string RecipientKind(byte[] sealedMessage, X509Certificate2 certificate)
     {
+        // An X25519 key (#1905) is addressed through RFC 8418, a recipient shape the platform's decoder does not take —
+        // and the certificate names it exactly, where waiting for the decoder to fail would also hide a real failure.
+        if (string.Equals(certificate.PublicKey.Oid.Value, X25519Oid, StringComparison.Ordinal))
+        {
+            return "X25519 key agreement (RFC 8418)";
+        }
+
         var envelope = new EnvelopedCms();
         envelope.Decode(sealedMessage);
         return envelope.RecipientInfos[0].Type == RecipientInfoType.KeyAgreement
