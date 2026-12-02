@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://alcifra.dev/brand/brand-runtime.schema.json",
+  "title": "A runtime-only brand identity (ADR 1124)",
+  "description": "The brand source of an installation or tenant with no build of its own (the kiosk's showcase tenants beyond the editions). It carries what a runtime pack is projected from — the name, the palettes and the assets — and nothing a BUILD alone needs (file stems, distribution, imprint). The kiosk pack (pack.json) is generated from it by scripts/generate-brand-packs.py, as it is from a full build brand.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "colors",
+    "wordmark"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The product name the chrome shows (the pack's productName)."
+    },
+    "colors": {
+      "$ref": "./brand.schema.json#/properties/colors"
+    },
+    "colorVariants": {
+      "$ref": "./brand.schema.json#/properties/colorVariants"
+    },
+    "wordmark": {
+      "$ref": "./brand.schema.json#/$defs/assets"
+    },
+    "mark": {
+      "$ref": "./brand.schema.json#/$defs/assets",
+      "description": "The bare mark the runtime chrome draws beside the product name (ADR 1105); the pack's wordmarkLight/Dark come from it, falling back to the wordmark."
+    },
+    "icon": {
+      "type": "string",
+      "pattern": "^[^/\\\\]+\\.(svg|png)$",
+      "description": "A file name under the source assets/ directory; the pack's favicon comes from it when present (a runtime identity may favicon a raster, where a build brand's app icon is an SVG)."
+    }
+  }
+}

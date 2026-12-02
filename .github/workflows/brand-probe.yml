@@ -23,7 +23,7 @@ jobs:
         id: probe
         env:
           PROBE_BASE_URL: ${{ vars.BRAND_PROBE_URL || 'https://demo.alcifra.dev' }}
-          BRAND_PROBE_TOKENS: ${{ vars.BRAND_PROBE_TOKENS || 'easyname,bund' }}
+          BRAND_PROBE_TOKENS: ${{ vars.BRAND_PROBE_TOKENS || 'easyname,bund,pfeiffer-textil,axpo,aventerra' }}
         run: scripts/probe-brand-anonymous.sh
       - name: Report as an issue
         if: ${{ always() && steps.probe.outcome == 'failure' }}

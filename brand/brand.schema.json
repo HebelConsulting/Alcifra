@@ -193,36 +193,15 @@
       }
     },
     "colorVariants": {
-      "description": "Named palettes an installation may wear instead of `colors` (#2319): the operator selects one with Branding__Variant. Each is held to the same contrast rules.",
       "type": "object",
+      "description": "Named palettes beside the brand's own colours (#2319), keyed by variant id.",
       "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "name",
-          "light",
-          "dark"
-        ],
-        "properties": {
-          "name": {
-            "description": "What the palette is called, by language.",
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": [
-              "en"
-            ]
-          },
-          "light": {
-            "$ref": "#/$defs/palette"
-          },
-          "dark": {
-            "$ref": "#/$defs/palette"
-          }
-        }
+        "$ref": "#/$defs/variant"
       }
+    },
+    "mark": {
+      "$ref": "#/$defs/assets",
+      "description": "The bare MARK the runtime chrome draws beside the product name (ADR 1105): the kiosk pack is generated from it. Optional: a brand without one falls back to its wordmark, which may then read as a lockup beside the name."
     }
   },
   "$defs": {
@@ -332,6 +311,49 @@
           }
         }
       }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "light",
+        "dark"
+      ],
+      "properties": {
+        "name": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "light": {
+          "$ref": "#/$defs/palette"
+        },
+        "dark": {
+          "$ref": "#/$defs/palette"
+        }
+      }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "light",
+        "dark"
+      ],
+      "properties": {
+        "light": {
+          "type": "string",
+          "pattern": "^[^/\\\\]+\\.(svg|png)$",
+          "description": "A file name under the source assets/ directory; outlined SVG (never a <text>) or a raster mark."
+        },
+        "dark": {
+          "type": "string",
+          "pattern": "^[^/\\\\]+\\.(svg|png)$"
+        }
+      }
     }
-  }
+  },
+  "$id": "https://alcifra.dev/brand/brand.schema.json"
 }

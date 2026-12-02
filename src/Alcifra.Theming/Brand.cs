@@ -24,7 +24,8 @@ public sealed record Brand(
     [property: JsonPropertyName("icon")] string? Icon,
     [property: JsonPropertyName("distribution")] BrandDistribution Distribution,
     [property: JsonPropertyName("imprint")] BrandImprint Imprint,
-    [property: JsonPropertyName("colorVariants")] IReadOnlyDictionary<string, BrandColorVariant>? ColorVariants = null)
+    [property: JsonPropertyName("colorVariants")] IReadOnlyDictionary<string, BrandColorVariant>? ColorVariants = null,
+    [property: JsonPropertyName("mark")] BrandWordmark? Mark = null)
 {
     /// <summary>
     /// The palette an installation wears (#2319): the brand's <see cref="Colors"/>, or the named variant an operator
