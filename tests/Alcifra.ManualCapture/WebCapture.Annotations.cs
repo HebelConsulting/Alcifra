@@ -130,7 +130,7 @@ public static partial class WebCapture
             return;
         }
 
-        Log.LogWarning("[web] the client error bar is up after the annotation figures (renderer crash, #2465) — "
+        Log.LogWarning("[web] the client error bar is up after the dialog captures (renderer crash, #2465) — "
             + "reloading the page for the remaining captures");
         await page.GotoAsync(page.Url, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         await page.Locator(".wb-tab").First.WaitForAsync(new() { Timeout = 60000 });

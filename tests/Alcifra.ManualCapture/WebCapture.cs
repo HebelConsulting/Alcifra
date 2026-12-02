@@ -157,6 +157,13 @@ public static partial class WebCapture
         await CaptureChatAsync(page, outDir);
         await CaptureAnnotationsAsync(page, outDir);
         await CaptureVersionCompareAsync(page, outDir);
+
+        // The same renderer wedge the annotation figures guard against (#2465) strikes this dialog's close too: in
+        // the 2026-12-02 regeneration a "removeChild of null" console error landed right after the version-compare
+        // shot and left the Blazor error bar up, which intercepts every click — so the NEXT captures
+        // (sealed-audience, sealed-inspect) were skipped on 60 s timeouts with no cause of their own. A fresh page
+        // before the sealed figures photographs a working app; the crash stays logged and named in #2465.
+        await RecoverFromRendererCrashAsync(page);
         await CaptureSealedDialogsAsync(page, outDir);
         await CaptureWebDavAsync(page, outDir);
         await CaptureExternalLinksAsync(context, page, outDir);
