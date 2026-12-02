@@ -10,3 +10,10 @@
 # Alpine repository but not yet in the Microsoft image tag. Accepted, time-boxed: the expiry makes a forgotten
 # entry fail the scan again, and the next base-image bump drops it. (ADR 0435.)
 CVE-2026-124709  # openssl libcrypto3/libssl3 3.5.9-r1 awaiting the base-image refresh. expired-at: 2026-12-15
+
+# Advisories against the Alpine base packages of the SAME pinned base image (busybox 1.37.0-r31, openssl 3.5.9-r1),
+# fixed in the Alpine repository (busybox -r32, openssl 3.5.10-r0) and therefore cleared by the next base-image build —
+# the weekly one on the public mirror, or on demand. Accepted, time-boxed: a forgotten entry fails the scan again, and
+# the digest-bump PR that follows the refresh removes all three. (ADR 0435, ADR 1088.)
+CVE-2026-140044  # busybox: information disclosure; awaiting the base-image refresh. expired-at: 2026-12-16
+CVE-2026-107494  # openssl: QUIC denial of service; fixed by 3.5.10-r0 in the next base-image refresh. expired-at: 2026-12-16
