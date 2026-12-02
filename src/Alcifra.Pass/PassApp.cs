@@ -111,7 +111,7 @@ public static class PassApp
                 cicd.AddCommand<CiCdLsCommand>("ls")
                     .WithDescription("Name the stores you can read, or list one store's secrets, keys and targets. Needs no key.");
                 cicd.AddCommand<CiCdApplyCommand>("apply")
-                    .WithDescription("Set what is missing or stale on each target. --dry-run reports it and needs no key.");
+                    .WithDescription("List what is missing or stale; apply with <entry> or --all-entries, and --target or --all-targets. Needs no key to list.");
                 cicd.AddCommand<CiCdShowCommand>("show")
                     .WithDescription("Print one value of a secret, or --save it as the file it was.");
                 cicd.AddCommand<CiCdSetCommand>("set")
