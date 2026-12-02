@@ -34,12 +34,14 @@ bundle that carries a NON_PORTABLE section in its extract, or one whose pdf is m
 public mirror (ADR 0484), so nothing describing it may be published outward either.
 """
 import argparse
+import atexit
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 SCHEMA = "alcifra-site-bundle"
@@ -56,6 +58,16 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 def squash(text):
     return re.sub(r"\s+", " ", text or "").strip()
+
+
+def resolved_brand(root):
+    """The brand's SOURCE directory (ADR 1124): brand/brand.json is a POINTER, and scripts/brand.sh is the one
+    authoritative resolver — so ask it rather than reading the pointer here a second way."""
+    out = subprocess.run(["bash", "-c", "source scripts/brand.sh && printf '%s' \"$BRAND_DIR\""],
+                         cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+    if not out:
+        sys.exit("scripts/brand.sh did not name a brand directory")
+    return out
 
 
 def typst_query(typ, label, product_name, root):
@@ -77,18 +89,30 @@ def build(args):
     lang = args.lang
     os.makedirs(os.path.join(out, lang, "figures"), exist_ok=True)
 
+    # The typst sources read /brand/brand.json and /brand/assets/... from their ROOT, and brand/brand.json is a
+    # POINTER (ADR 1124) — so the queries run against a staged root holding the manual tree and the RESOLVED brand
+    # source as brand/; scripts/brand.sh stays the one resolver.
+    relative = os.path.relpath(typ, root)
+    if relative.startswith(".."):
+        sys.exit(f"The manual source {typ} is outside the repository root {root}.")
+    stage = tempfile.mkdtemp(prefix="site-bundle-")
+    atexit.register(shutil.rmtree, stage, ignore_errors=True)
+    shutil.copytree(os.path.join(root, "manual"), os.path.join(stage, "manual"))
+    shutil.copytree(resolved_brand(root), os.path.join(stage, "brand"))
+    query_typ = os.path.join(stage, relative)
+
     figures = []
-    for entry in typst_query(typ, "site-figure", args.product_name, root):
+    for entry in typst_query(query_typ, "site-figure", args.product_name, stage):
         files = []
         for rel in entry["files"]:
-            source = os.path.join(os.path.dirname(typ), rel)
+            source = os.path.join(os.path.dirname(query_typ), rel)
             target = f"{lang}/figures/{os.path.basename(rel)}"
             shutil.copyfile(source, os.path.join(out, target))
             files.append(target)
         figures.append({"id": stem(entry["files"][0]), "files": files, "caption": squash(entry["caption"])})
 
     features = [{"id": f["id"], "title": f["title"], "summary": squash(f["summary"]), "figure": f.get("figure")}
-                for f in typst_query(typ, "site-feature", args.product_name, root)]
+                for f in typst_query(query_typ, "site-feature", args.product_name, stage)]
 
     shutil.copyfile(args.pdf, os.path.join(out, lang, "manual.pdf"))
 

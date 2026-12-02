@@ -78,7 +78,22 @@ public static class BrandAssetFiles
             return published;
         }
 
-        return FindUp(environment, Path.Combine("brand", "assets"));
+        // A source tree (ADR 1124): brand/brand.json is a POINTER to the brand's source directory — brand/alcifra/ in
+        // the product, tools/brands/<slug>/ in an edition — so walk up to it and serve the RESOLVED assets. A broken
+        // pointer throws from the resolver: loudly at start, where the person running the tree can fix it.
+        foreach (var start in new[] { environment.ContentRootPath, AppContext.BaseDirectory })
+        {
+            for (var directory = new DirectoryInfo(start); directory is not null; directory = directory.Parent)
+            {
+                var pointer = Path.Combine(directory.FullName, "brand", "brand.json");
+                if (File.Exists(pointer))
+                {
+                    return Alcifra.Theming.BrandSource.Resolve(pointer, directory.FullName).AssetsDirectory;
+                }
+            }
+        }
+
+        return null;
     }
 
     // A source tree: walk up from wherever the app was started until the relative folder appears.

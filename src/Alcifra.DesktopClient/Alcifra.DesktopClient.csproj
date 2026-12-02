@@ -72,11 +72,12 @@
          (ADR 0993); the packaging scripts take the .icns and the Linux sizes from the same folder. -->
     <AvaloniaResource Include="$(BrandIconsDir)icon.png" Link="Assets\icon.png" />
     <AvaloniaResource Include="Themes/Workbench.axaml" />
-    <!-- The brand's static faces (ADR 0991), linked from brand/ so a white-label build changes brand/ alone.
-         BrandFont registers them as the app's font collection. -->
-    <AvaloniaResource Include="..\..\brand\assets\fonts\*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" />
-    <!-- The brand's wordmark (ADR 0992), linked from brand/ likewise; BrandWordmarkImages loads the files brand.json names. -->
-    <AvaloniaResource Include="..\..\brand\assets\*.svg" Link="Assets\Brand\%(Filename)%(Extension)" />
+    <!-- The brand's static faces (ADR 0991), linked from the resolved brand source (ADR 1124) so a white-label build
+         changes the brand alone. BrandFont registers them as the app's font collection. Conditioned because the
+         Dockerfile's restore layer evaluates this file without Directory.Build.props and without brand/. -->
+    <AvaloniaResource Include="$(BrandAssetsDir)fonts/*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" Condition="Exists('$(BrandAssetsDir)')" />
+    <!-- The brand's wordmark (ADR 0992), linked from the brand source likewise; BrandWordmarkImages loads the files brand.json names. -->
+    <AvaloniaResource Include="$(BrandAssetsDir)*.svg" Link="Assets\Brand\%(Filename)%(Extension)" Condition="Exists('$(BrandAssetsDir)')" />
     <!-- Sample scanned invoice used only by the hit-overlay screenshot mode (ADR "Search hit overlay"). -->
     <None Include="Assets/hitoverlay-sample.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

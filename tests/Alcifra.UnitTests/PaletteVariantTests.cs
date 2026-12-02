@@ -14,7 +14,7 @@ public class PaletteVariantTests
     // The shipped brand with a "blue" variant added, so the core's tests do not depend on an edition's brand file.
     private static Brand WithBlue()
     {
-        var brand = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoPaths.Root(), "brand", "brand.json")))!.AsObject();
+        var brand = JsonNode.Parse(File.ReadAllText(BrandPaths.File))!.AsObject();
         var blue = JsonNode.Parse(brand["colors"]!.ToJsonString())!.AsObject();
         blue["light"]!["accent"]!["primary"] = "#1F5FAD";
         blue["name"] = new JsonObject { ["en"] = "Blue", ["de"] = "Blau" };

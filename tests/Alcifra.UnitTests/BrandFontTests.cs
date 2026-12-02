@@ -10,7 +10,7 @@ public class BrandFontTests
     // Only licences that allow bundling the font into an Apache-2.0 product and its packages.
     private static readonly string[] PermittedLicences = ["SIL Open Font License", "Apache License"];
 
-    private static string FontsDirectory => Path.Combine(RepoPaths.Root(), "brand", "assets", "fonts");
+    private static string FontsDirectory => Path.Combine(BrandPaths.Directory, "assets", "fonts");
 
     private static IReadOnlyList<string> FamilyNames =>
         [.. new[] { Brand.Shipped.Fonts.Ui, Brand.Shipped.Fonts.Document }.Distinct()];

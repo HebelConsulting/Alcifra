@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://alcifra.dev/brand/brand-pointer.schema.json",
+  "title": "Alcifra brand pointer",
+  "description": "brand/brand.json as a POINTER (ADR 1124): it names the ONE directory the brand's document and assets live in, relative to brand/ — brand/alcifra/ in the product, tools/brands/<slug>/ in an edition. The pointed-to brand.json validates against brand.schema.json (a build brand) or brand-runtime.schema.json (a runtime-only identity for a tenant with no edition). The resolvers refuse an absolute value, a value that leaves the repository, and a pointer to another pointer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["brand"],
+  "properties": {
+    "brand": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/]"
+    }
+  }
+}

@@ -128,12 +128,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The brand's assets for the web (ADRs 0991, 0992): fonts, wordmark and licences, copied into the published
+    <!-- The brand's assets for the web (ADRs 0991, 0992, 1124): fonts, wordmark and licences, copied into the published
          wwwroot/brand and served at /brand by BrandAssetFiles. The static .ttf faces are the desktop's and the
-         manual's, not the web's. Taken from brand/, so a white-label build changes brand/ and nothing here.
+         manual's, not the web's. Taken from the RESOLVED brand source, so a white-label build changes the brand alone.
          Deliberately None, not Content: as a static web asset a linked file is mapped, under `dotnet run`, to
-         this project's wwwroot, where it does not exist. -->
-    <None Include="..\..\brand\assets\**\*" Exclude="..\..\brand\assets\**\*.ttf" Link="wwwroot\brand\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+         this project's wwwroot, where it does not exist. Conditioned because the Dockerfile's restore layer
+         evaluates this file without Directory.Build.props and without brand/. -->
+    <None Include="$(BrandAssetsDir)**/*" Exclude="$(BrandAssetsDir)**/*.ttf" Link="wwwroot\brand\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(BrandAssetsDir)')" />
   </ItemGroup>
 
   <!-- The brand's web icons (ADR 0993): favicons and the per-style tab icons, generated at build time into

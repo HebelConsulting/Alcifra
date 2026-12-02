@@ -25,7 +25,10 @@
        The build-time generator and the runtime override loader then read the very same document, which is what
        stops "what we generate" and "what we validate an override against" drifting apart. -->
   <ItemGroup>
-    <EmbeddedResource Include="..\..\brand\brand.json" LogicalName="Alcifra.Theming.brand.json" />
+    <!-- The brand SOURCE (ADR 1124): $(BrandFile) is the resolved brand/brand.json — the product's own document at
+         brand/alcifra/, or the edition's under tools/brands/<slug>/ through brand/brand.json's pointer. Guarded by
+         Exists because the Dockerfile's restore layer has neither Directory.Build.props nor brand/. -->
+    <EmbeddedResource Include="$(BrandFile)" LogicalName="Alcifra.Theming.brand.json" Condition="Exists('$(BrandFile)')" />
     <!-- The bundled alternatives the style picker offers (ADR 0578). Embedded for the same reason as
          the tokens: a style that ships with the application must be pickable on a machine where nobody
          has copied a folder anywhere. Styles found beside the executable are read from disk instead. -->

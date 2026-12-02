@@ -29,7 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <BrandIconInput Include="$(BrandFile);$(BrandAssetsDir)**\*.svg" />
+    <!-- The brand SOURCE (ADR 1124), resolved through brand/brand.json's pointer; conditioned because the Dockerfile's
+         restore layer evaluates this file without Directory.Build.props and without brand/. -->
+    <BrandIconInput Include="$(BrandFile)" Condition="Exists('$(BrandFile)')" />
+    <BrandIconInput Include="$(BrandAssetsDir)**/*.svg" Condition="Exists('$(BrandAssetsDir)')" />
   </ItemGroup>
 
   <!-- Only when a consumer asks (BrandIconsPhase=Generate), so building the solution does not generate a second time

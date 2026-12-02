@@ -17,7 +17,7 @@ public class BrandIconTests
 
         BrandWordmarkTests.AssertSelfContainedSvg(file);
 
-        var viewBox = ((string)XDocument.Load(Path.Combine(RepoPaths.Root(), "brand", "assets", file)).Root!.Attribute("viewBox")!)
+        var viewBox = ((string)XDocument.Load(BrandPaths.Asset(file)).Root!.Attribute("viewBox")!)
             .Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         Assert.True(Math.Abs(viewBox[2] - viewBox[3]) < 0.01, $"{file} is {viewBox[2]}x{viewBox[3]}; an app icon must be square.");
     }

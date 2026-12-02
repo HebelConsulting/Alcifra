@@ -19,7 +19,15 @@ src=docs/harnesses/harnesses.typ
 SOURCE_DATE_EPOCH="$(git log -1 --format=%ct -- "$src" 2>/dev/null || true)"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
 
-common=(--root . --font-path brand/assets/fonts --input "product=$BRAND_NAME")
+# The typst source reads /brand/brand.json from its root, and brand/brand.json is a POINTER (ADR 1124) — so every
+# compile stages the source and the RESOLVED brand source as the root's brand/.
+stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT
+mkdir -p "$stage/docs"
+cp -R docs/harnesses "$stage/docs/"
+cp -R "$BRAND_DIR" "$stage/brand"
+src="$stage/docs/harnesses/harnesses.typ"
+
+common=(--root "$stage" --font-path "$stage/brand/assets/fonts" --input "product=$BRAND_NAME")
 
 if [[ "${1:-}" == --site ]]; then
   out="${2:?--site needs the output PDF path}"
@@ -27,8 +35,8 @@ if [[ "${1:-}" == --site ]]; then
   typst compile "${common[@]}" --input site=true "$src" "$out" >&2
   # What the extract actually rendered, asked of the same source: site-bundle.py refuses to attach an extract that
   # carries a non-portable section, and a bundle carrying one fails validation.
-  typst eval 'query(<harness-section>).map(it => it.value.id)' --in "$src" --root . \
-    --font-path brand/assets/fonts --input "product=$BRAND_NAME" --input site=true > "$out.sections.json"
+  typst eval 'query(<harness-section>).map(it => it.value.id)' --in "$src" --root "$stage" \
+    --font-path "$stage/brand/assets/fonts" --input "product=$BRAND_NAME" --input site=true > "$out.sections.json"
 else
   out=docs/harnesses/harnesses.pdf
   typst compile "${common[@]}" "$src" "$out" >&2

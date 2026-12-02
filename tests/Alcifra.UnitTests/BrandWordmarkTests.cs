@@ -18,8 +18,8 @@ public class BrandWordmarkTests
     /// <summary>The rules every SVG of the brand keeps (ADRs 0992, 0993): the wordmark's and the icon's.</summary>
     internal static void AssertSelfContainedSvg(string file)
     {
-        var path = Path.Combine(RepoPaths.Root(), "brand", "assets", file);
-        Assert.True(File.Exists(path), $"brand.json names brand/assets/{file}, which does not exist.");
+        var path = BrandPaths.Asset(file);
+        Assert.True(File.Exists(path), $"brand.json names assets/{file}, which does not exist in the brand source {BrandPaths.Directory}.");
 
         var svg = XDocument.Load(path).Root!;
         XNamespace ns = "http://www.w3.org/2000/svg";

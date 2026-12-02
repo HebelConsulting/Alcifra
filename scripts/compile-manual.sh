@@ -29,11 +29,15 @@ done
 source scripts/brand.sh
 default_pdf="src/Alcifra.Api/wwwroot/download/manual/$BRAND_FILE_STEM-Manual${variant:+-$variant}.pdf"
 pdf="${1:-$default_pdf}"
-root="."
+# The typst sources read /brand/brand.json and /brand/assets/... from their root, and brand/brand.json is a POINTER
+# (ADR 1124) — so EVERY compile stages the manual and the RESOLVED brand source as $root/brand. The variant path
+# swaps the screenshots in the staged copy.
+root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT
+mkdir -p "$root/docs"
+cp -R manual "$root/"
+cp -R "$BRAND_DIR" "$root/brand"
 if [[ -n "$variant" ]]; then
   [[ -d "$screenshots" ]] || { echo "--variant needs --screenshots <dir> with that palette's captures" >&2; exit 1; }
-  root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT
-  cp -R manual brand "$root/"
   rm -rf "$root/manual/screenshots"; cp -R "$screenshots" "$root/manual/screenshots"
 fi
 mkdir -p "$(dirname "$pdf")"
@@ -55,7 +59,7 @@ for lang in en de; do
   # --ignore-system-fonts: what prints is decided by the fonts this repository carries — the brand's typeface plus the
   # two vendored symbol faces (manual/fonts, OFL; #2331) — never by what the build machine happens to have installed.
   # Without it a runner image chose the glyphs for ⟲⟳☰⋮▸⌘, and one build printed boxes.
-  SOURCE_DATE_EPOCH=1780304400 typst compile "$root/$source_typ" "$out" --root "$root" --font-path brand/assets/fonts --font-path manual/fonts --ignore-system-fonts \
+  SOURCE_DATE_EPOCH=1780304400 typst compile "$root/$source_typ" "$out" --root "$root" --font-path "$root/brand/assets/fonts" --font-path "$root/manual/fonts" --ignore-system-fonts \
     --input generated="$stamp" --input product="$BRAND_NAME" ${variant:+--input variant="$variant"}
 done
 

@@ -56,7 +56,7 @@ public class BrandFileTests
         Assert.Subset(described, fields.Select(f => f.Json!).ToHashSet());
     }
 
-    private static string Shipped() => File.ReadAllText(Path.Combine(RepoPaths.Root(), "brand", "brand.json"));
+    private static string Shipped() => File.ReadAllText(BrandPaths.File);
 
     // A real JSON-Schema run over the SHIPPED file (core #2516, survey 2026-12-01, owner-approved): the field-set
     // test above proves the schema matches what Brand reads, and System.Text.Json refuses unknown fields — but the
@@ -70,6 +70,27 @@ public class BrandFileTests
         using var document = JsonDocument.Parse(Shipped());
         var evaluation = ReadSchema().Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
         Assert.True(evaluation.IsValid, "brand/brand.json violates brand/brand.schema.json:\n" + evaluation);
+    }
+
+    // The pointer (ADR 1124): brand/brand.json names the ONE directory the brand's document lives in, and nothing else.
+    [Fact]
+    public void The_pointer_file_validates_against_the_pointer_schema()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoPaths.Root(), "brand", "brand.json")));
+        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(RepoPaths.Root(), "brand", "brand-pointer.schema.json")));
+        var evaluation = schema.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(evaluation.IsValid, "brand/brand.json violates brand/brand-pointer.schema.json:\n" + evaluation);
+    }
+
+    [Fact]
+    public void The_pointer_schema_refuses_extra_keys_absolute_values_and_an_empty_pointer()
+    {
+        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(RepoPaths.Root(), "brand", "brand-pointer.schema.json")));
+        foreach (var json in new[] { """{"brand": "./alcifra", "name": "X"}""", """{"brand": "/etc/x"}""", """{}""" })
+        {
+            using var document = JsonDocument.Parse(json);
+            Assert.False(schema.Evaluate(document.RootElement, new EvaluationOptions()).IsValid, json);
+        }
     }
 
     [Fact]

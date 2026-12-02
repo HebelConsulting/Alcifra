@@ -221,13 +221,16 @@ jobs:
       contents: read
     steps:
       # The asset names come from the brand (ADR 0994), so this job reads scripts/brand.sh and the file it reads.
-      # Without the checkout, v0.55.0's verify died on `scripts/brand.sh: No such file or directory` with every
+      # brand/brand.json is a POINTER (ADR 1124): the whole brand/ tree carries the pointer and the product's source
+      # (brand/alcifra/), and tools/brands/** carries an edition's source (harmless on the public mirror, where tools/
+      # does not exist). Without the checkout, v0.55.0's verify died on `scripts/brand.sh: No such file or directory` with every
       # asset attached: the same red as a missing package, for a reason of its own.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             scripts/brand.sh
-            brand/brand.json
+            brand/**
+            tools/brands/**
           sparse-checkout-cone-mode: false
       - name: Every expected package is attached
         env:

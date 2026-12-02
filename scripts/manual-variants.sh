@@ -9,8 +9,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 surfaces=("$@"); [[ ${#surfaces[@]} -gt 0 ]] || surfaces=(--desktop --web)
-variants="$(python3 -c 'import json,sys; print(" ".join(json.load(open("brand/brand.json")).get("colorVariants", {}).keys()))')"
 source scripts/brand.sh
+# The resolved brand SOURCE (ADR 1124): brand/brand.json is a pointer, so the document is read where brand.sh resolved it.
+variants="$(BRAND_FILE="$BRAND_FILE" python3 -c 'import json,os; print(" ".join(json.load(open(os.environ["BRAND_FILE"])).get("colorVariants", {}).keys()))')"
 for variant in $variants; do
   work="$(mktemp -d)"
   cp -R manual/screenshots "$work/screenshots"
