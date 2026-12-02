@@ -19,10 +19,11 @@ public class PassWhoAmITests
             new EnrolledCertificatesClient.Enrolled("Spare key", "02", null, Usable: true, "attested", null, null) { RevokedAt = DateTimeOffset.UtcNow },
         };
 
-        var text = WhoAmICommand.Describe(new WhoAmICommand.Identity("https://demo.alcifra.dev", Me, keys, ["My Passwords", "Team"]));
+        var text = WhoAmICommand.Describe(new WhoAmICommand.Identity("https://demo.alcifra.dev", Me, keys, ["My Passwords", "Team"], "0.64.1"));
 
         Assert.Equal(
             "Installation    https://demo.alcifra.dev\n"
+            + "Server version  0.64.1\n"
             + "Signed in as    Anna Muster\n"
             + "Tenant          Kristall Holding AG\n"
             + "Hardware keys   2 enrolled, 1 usable (YubiKey 5C, Spare key)\n"
@@ -32,9 +33,11 @@ public class PassWhoAmITests
     [Fact]
     public void Without_a_key_it_says_entries_cannot_be_opened()
     {
-        var text = WhoAmICommand.Describe(new WhoAmICommand.Identity("https://demo.alcifra.dev", Me, [], ["My Passwords"]));
+        var text = WhoAmICommand.Describe(new WhoAmICommand.Identity("https://demo.alcifra.dev", Me, [], ["My Passwords"], null));
 
         Assert.Contains("Hardware keys   none enrolled: a store's entries cannot be opened", text);
+        // An older server that does not advertise its version says so rather than leaving the row out (issue #2556).
+        Assert.Contains("Server version  not advertised", text);
     }
 
     // `apass ls` with no --store on an empty My Passwords names the stores that hold something, instead of printing nothing.

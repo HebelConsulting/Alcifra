@@ -61,19 +61,9 @@ public static class ClientUpdate
     /// <summary>What an UNSTAMPED build reports — deliberately below every release, so it never looks current.</summary>
     internal const string DevVersion = "0.0.0-dev";
 
-    public static string RunningVersion
-    {
-        get
-        {
-            var informational = typeof(DesktopClientOptions).Assembly
-                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            var raw = informational
-                ?? typeof(DesktopClientOptions).Assembly.GetName().Version?.ToString()
-                ?? DevVersion;
-            var plus = raw.IndexOf('+');
-            return plus >= 0 ? raw[..plus] : raw;
-        }
-    }
+    // The one implementation every surface uses (Alcifra.Presentation.VersionPair, issue #2556), so the version
+    // About shows and the version the updater compares can never disagree.
+    public static string RunningVersion => Alcifra.Presentation.VersionPair.Running(typeof(DesktopClientOptions).Assembly);
 
     public static async Task<UpdateInfo?> CheckAsync(string baseUrl, CancellationToken cancellationToken = default) =>
         await CheckAsync(baseUrl, RunningVersion, AssetSuffix, cancellationToken);
@@ -84,13 +74,10 @@ public static class ClientUpdate
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-            // GitHub's API rejects requests without a User-Agent (403); harmless on the /api call too.
-            http.DefaultRequestHeaders.UserAgent.ParseAdd(Alcifra.Localization.PersistedNames.DesktopUserAgent);
+            using var http = NewHttp();
 
             // (1) The server's own version, from its /api discovery document.
-            var apiDoc = await http.GetStringAsync($"{baseUrl.TrimEnd('/')}/api", cancellationToken);
-            var serverVersion = ParseServerVersion(apiDoc);
+            var serverVersion = await ReadServerVersionAsync(http, baseUrl, cancellationToken);
             if (serverVersion is null)
             {
                 return null;
@@ -125,6 +112,34 @@ public static class ClientUpdate
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The server's build version from its <c>/api</c> discovery document, read anonymously — what About shows beside
+    /// the client's own (issue #2556). Null when the server cannot be reached or does not say.
+    /// </summary>
+    public static async Task<string?> ReadServerVersionAsync(string baseUrl, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var http = NewHttp();
+            return await ReadServerVersionAsync(http, baseUrl, cancellationToken);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<string?> ReadServerVersionAsync(HttpClient http, string baseUrl, CancellationToken cancellationToken) =>
+        ParseServerVersion(await http.GetStringAsync($"{baseUrl.TrimEnd('/')}/api", cancellationToken));
+
+    private static HttpClient NewHttp()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        // GitHub's API rejects requests without a User-Agent (403); harmless on the /api call too.
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(Alcifra.Localization.PersistedNames.DesktopUserAgent);
+        return http;
     }
 
     // Extracts the server's build version from its `/api` discovery document (the `serverVersion` field, ADR 0512).

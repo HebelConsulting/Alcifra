@@ -137,6 +137,31 @@ public class ApiExceptionHandlerTests
         Assert.Contains("AT_REST_KEY_SERVICE_UNAVAILABLE", ReadBody(body));
     }
 
+    [Fact]
+    public async Task A_typed_folders_refusal_reaches_the_caller_as_a_409_naming_the_rule()
+    {
+        // #2558, measured at the vendor: setting the reader-certificate folder parent to an exclusive folder
+        // (Administration, or Users) made the certificate policy save answer a bare 500 INTERNAL_ERROR while the
+        // log held the one sentence that fixes it. The save paths that do not translate their own save — the
+        // certificate settings and policy saves — now inherit the shared translation rather than a future path
+        // repeating the diagnosis.
+        var (handler, context, body) = Build(aborted: false);
+
+        var handled = await handler.TryHandleAsync(
+            context,
+            Alcifra.Domain.Masks.TypedFolderContainmentException.FolderAdmitsOnly(
+                "Reader certificates", "Administration", ["Users"]),
+            default);
+
+        Assert.True(handled);
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+
+        var written = ReadBody(body);
+        Assert.Contains("TYPED_FOLDER_CONTAINMENT", written);
+        Assert.Contains("Reader certificates", written);
+        Assert.DoesNotContain("INTERNAL_ERROR", written);
+    }
+
     private static string ReadBody(MemoryStream body)
     {
         body.Position = 0;

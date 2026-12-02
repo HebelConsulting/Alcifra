@@ -24,10 +24,12 @@ public sealed class WhoAmICommand(ILogger<WhoAmICommand> logger) : AsyncCommand<
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.ResolvedToken);
 
         // FOLLOWED, not composed (ADR 0543): the root advertises `whoami`, so the tool does not need to know
-        // that it lives under /api/diagnostics — and will not break when it stops doing so.
+        // that it lives under /api/diagnostics — and will not break when it stops doing so. One Hypermedia, so the
+        // server version below rides the same root read (ADR 0557).
         var api = new AlcifraApi(http);
-        var me = await api.GetAsync(
-            await new Hypermedia(api).RootHrefAsync("whoami", cancellationToken), cancellationToken);
+        var hypermedia = new Hypermedia(api);
+        var me = await api.GetAsync(await hypermedia.RootHrefAsync("whoami", cancellationToken), cancellationToken);
+        var serverVersion = await hypermedia.RootStringAsync("serverVersion", cancellationToken);
 
         string? Text(string name) => me.TryGetProperty(name, out var v) ? v.GetString() : null;
         bool Flag(string name) => me.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
@@ -36,6 +38,9 @@ public sealed class WhoAmICommand(ILogger<WhoAmICommand> logger) : AsyncCommand<
         table.AddColumn(new TableColumn(string.Empty).PadRight(2));
         table.AddColumn(string.Empty);
         table.AddRow("Installation", Markup.Escape(settings.ResolvedUrl));
+        // Which build this installation runs, beside `alcifra --version`'s own (issue #2556): filing a defect against
+        // a fixed release starts with knowing the server is not the one you think it is.
+        table.AddRow("Server version", Markup.Escape(serverVersion ?? "not advertised"));
         table.AddRow("Signed in as", Markup.Escape(Text("userName") ?? "(unknown)"));
         table.AddRow("Tenant", Markup.Escape(Text("tenantName") ?? "(none)"));
 

@@ -31,6 +31,7 @@ public sealed class ApiRoot
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Dictionary<string, string>? _rels;
     private Dictionary<string, string>? _memberRels;
+    private string? _serverVersion;
 
     /// <remarks>
     /// Two clients, because the two documents differ in kind. The ROOT is [AllowAnonymous], has no conditional
@@ -79,6 +80,20 @@ public sealed class ApiRoot
     public async Task<string> RequireAsync(string rel, CancellationToken cancellationToken = default) =>
         await HrefAsync(rel, cancellationToken)
         ?? throw new InvalidOperationException($"The API root does not advertise the '{rel}' rel.");
+
+    /// <summary>
+    /// The server's own build version from the API root (<c>serverVersion</c>, ADR 0512), or null where the root does
+    /// not say (an older server) or cannot be read — About then says "not advertised" rather than inventing one.
+    /// </summary>
+    /// <remarks>
+    /// Rides the one root read the rels already cost (ADR 0557): a value inside a response already read is taken from
+    /// there, never fetched again. Issue #2556: About shows it beside this client's own.
+    /// </remarks>
+    public async Task<string?> ServerVersionAsync(CancellationToken cancellationToken = default)
+    {
+        await LoadAsync(cancellationToken);
+        return _serverVersion;
+    }
 
     /// <summary>
     /// The href for a rel on the caller's own "me" resource (issue #416) — their password, photo, MFA, passkeys,
@@ -211,6 +226,10 @@ public sealed class ApiRoot
                 Alcifra.Localization.Strings.ProductName = productName;
             }
 
+            // The server's build version (ADR 0512): About shows it beside this client's own (issue #2556) — taken
+            // from the read the rels already cost, never a second GET of the root (ADR 0557).
+            _serverVersion = root?.ServerVersion;
+
             _rels = root?.Links
                 .Where(l => !string.IsNullOrEmpty(l.Rel) && !string.IsNullOrEmpty(l.Href))
                 .ToDictionary(l => l.Rel, l => Relative(l.Href))
@@ -233,6 +252,9 @@ public sealed class ApiRoot
 
         // The API root only: the installation's product name (Branding:ProductName).
         public string? ProductName { get; set; }
+
+        // The API root only: the server's own build version (ADR 0512), read by About (issue #2556).
+        public string? ServerVersion { get; set; }
 
         // Only the "me" resource carries this; the API root leaves it null, which is exactly what a principal
         // with no personal account gets too (#464).

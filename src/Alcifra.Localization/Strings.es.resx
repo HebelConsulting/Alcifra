@@ -279,6 +279,24 @@
   <data name="AboutVersion" xml:space="preserve">
     <value>Versión</value>
   </data>
+  <data name="AboutClientVersion" xml:space="preserve">
+    <value>Versión del cliente</value>
+  </data>
+  <data name="AboutServerVersion" xml:space="preserve">
+    <value>Versión del servidor</value>
+  </data>
+  <data name="AboutServerVersionUnknown" xml:space="preserve">
+    <value>no indicada</value>
+  </data>
+  <data name="AboutClientOlder" xml:space="preserve">
+    <value>Este cliente es más antiguo que el servidor.</value>
+  </data>
+  <data name="AboutClientNewer" xml:space="preserve">
+    <value>Este cliente es más reciente que el servidor.</value>
+  </data>
+  <data name="AboutVersionDiffers" xml:space="preserve">
+    <value>El cliente y el servidor son compilaciones distintas.</value>
+  </data>
   <data name="AccountDownloadDesktop" xml:space="preserve">
     <value>Descargar la app de escritorio</value>
   </data>

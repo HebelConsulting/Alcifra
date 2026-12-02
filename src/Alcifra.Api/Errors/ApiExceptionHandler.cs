@@ -89,6 +89,12 @@ public class ApiExceptionHandler : IExceptionHandler
             // A mask changed by a path that does not translate its own save, while something holds the document (ADR 1074).
             Alcifra.Domain.Masks.MaskHeldByReferenceException held =>
                 ("MASK_HELD_BY_REFERENCE", StatusCodes.Status409Conflict, held.Message),
+            // A typed, exclusive folder refusing where a save path that does not translate its own save placed
+            // something (#2558: the certificate settings/policy saves create the "Reader certificates" folder). The
+            // message names the rule and the remedy, so it must reach the caller — a 500 sent the vendor looking for
+            // a build defect. Same code the translating document paths answer.
+            Alcifra.Domain.Masks.TypedFolderContainmentException containment =>
+                ("TYPED_FOLDER_CONTAINMENT", StatusCodes.Status409Conflict, containment.Message),
             _ => ("INTERNAL_ERROR", StatusCodes.Status500InternalServerError, "An unexpected error occurred."),
         };
 

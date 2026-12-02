@@ -279,6 +279,24 @@
   <data name="AboutVersion" xml:space="preserve">
     <value>Version</value>
   </data>
+  <data name="AboutClientVersion" xml:space="preserve">
+    <value>Client-Version</value>
+  </data>
+  <data name="AboutServerVersion" xml:space="preserve">
+    <value>Server-Version</value>
+  </data>
+  <data name="AboutServerVersionUnknown" xml:space="preserve">
+    <value>nicht angegeben</value>
+  </data>
+  <data name="AboutClientOlder" xml:space="preserve">
+    <value>Dieser Client ist älter als der Server.</value>
+  </data>
+  <data name="AboutClientNewer" xml:space="preserve">
+    <value>Dieser Client ist neuer als der Server.</value>
+  </data>
+  <data name="AboutVersionDiffers" xml:space="preserve">
+    <value>Client und Server sind unterschiedliche Builds.</value>
+  </data>
   <data name="AccountDownloadDesktop" xml:space="preserve">
     <value>Desktop-App herunterladen</value>
   </data>

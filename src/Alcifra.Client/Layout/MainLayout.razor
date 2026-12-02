@@ -364,10 +364,15 @@
     // explicitly from the avatar's click (the MudMenu's own activator is hidden via display:none).
     private Task OpenAccountMenuAsync(MouseEventArgs e) => _accountMenu.OpenMenuAsync(e);
 
-    // Help (?) menu — Manual + About (ADR 0504).
+    // Help (?) menu — Manual + About (ADR 0504). The shell supplies the server's version the About dialog shows beside
+    // the client's own (issue #2556) — from the root read the rels already cost, never a fetch of its own (ADR 0557).
     private MudMenu _helpMenu = null!;
     private Task OpenHelpMenuAsync(MouseEventArgs e) => _helpMenu.OpenMenuAsync(e);
-    private Task ShowAboutAsync() => DialogService.ShowAsync<AboutDialog>(Strings.Get("HelpAbout"));
+    private async Task ShowAboutAsync()
+    {
+        var parameters = new DialogParameters { ["ServerVersion"] = await ApiRoot.ServerVersionAsync() };
+        await DialogService.ShowAsync<AboutDialog>(Strings.Get("HelpAbout"), parameters);
+    }
 
     // Promote the desktop fat-client (ADR 0505): resolve the visitor's OS in the browser and open the matching
     // /download/clients/<os>/ listing in a new tab (macOS's page links to the GitHub Release, ADR 0490).

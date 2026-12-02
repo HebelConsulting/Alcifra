@@ -25,20 +25,48 @@ namespace Alcifra.Cli.Infrastructure;
 /// </remarks>
 public sealed class Hypermedia(AlcifraApi api)
 {
+    private JsonElement? _root;
     private IReadOnlyDictionary<string, string>? _rootLinks;
 
     /// <summary>The href the API root advertises for <paramref name="rel"/>.</summary>
+    public async Task<string> RootHrefAsync(string rel, CancellationToken cancellationToken)
+    {
+        await RootAsync(cancellationToken);
+
+        return Href(_rootLinks!, rel, "the API root");
+    }
+
+    /// <summary>
+    /// A string the API root itself states — <c>serverVersion</c> (ADR 0512, for <c>whoami</c>, issue #2556) — or
+    /// null where the root does not say, which is the honest answer from an older server.
+    /// </summary>
+    /// <remarks>One root read serves both this and the rels (ADR 0557): the resource has already been fetched.</remarks>
+    public async Task<string?> RootStringAsync(string name, CancellationToken cancellationToken)
+    {
+        var root = await RootAsync(cancellationToken);
+        return root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+               && value.GetString() is { Length: > 0 } text
+            ? text.Trim()
+            : null;
+    }
+
+    /// <summary>The root document, read once per command.</summary>
     /// <remarks>
     /// <c>"api"</c> is written INLINE rather than held in a constant, on purpose. It is the one address this
     /// tool is allowed to know, and `ClientHypermediaTests` counts it here — a constant would hide it from the
     /// guard, which is exactly the shape that let the web client's entry-point budget be satisfied by a string
     /// inside a COMMENT for months (#862). The exception is counted, never exempted.
     /// </remarks>
-    public async Task<string> RootHrefAsync(string rel, CancellationToken cancellationToken)
+    private async Task<JsonElement> RootAsync(CancellationToken cancellationToken)
     {
-        _rootLinks ??= Links(await api.GetAsync("api", cancellationToken));
+        if (_root is { } cached)
+        {
+            return cached;
+        }
 
-        return Href(_rootLinks, rel, "the API root");
+        _root = await api.GetAsync("api", cancellationToken);
+        _rootLinks = Links(_root.Value);
+        return _root.Value;
     }
 
     /// <summary>Reads a resource and returns everything it advertises.</summary>

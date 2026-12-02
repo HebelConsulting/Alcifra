@@ -72,6 +72,8 @@ public static class PassApp
         app.Configure(config =>
         {
             config.SetApplicationName("apass");
+            // `--version` (issue #2556), the same one implementation alcifra uses. The server's version is whoami's row.
+            config.SetApplicationVersion(Alcifra.Presentation.VersionPair.Running(typeof(PassApp).Assembly));
             config.SetExceptionHandler((exception, _) => Fail(logging, exception));
 
             config.AddCommand<LoginCommand>("login")

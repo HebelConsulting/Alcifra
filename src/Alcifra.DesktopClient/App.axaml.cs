@@ -48,7 +48,9 @@ public partial class App : Application
 
     private async Task ShowAboutAsync()
     {
-        var dialog = new Views.AboutDialog();
+        // The server's version rides the About's pair (issue #2556). Read anonymously from the configured address,
+        // because the application menu can be opened before anyone has signed in.
+        var dialog = new Views.AboutDialog(await Services.ClientUpdate.ReadServerVersionAsync(DesktopClientOptions.ApiBaseUrl));
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { IsVisible: true } owner })
         {
             await dialog.ShowDialog(owner);

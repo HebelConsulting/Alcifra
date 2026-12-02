@@ -11,9 +11,10 @@ namespace Alcifra.Pass.Commands;
 /// </summary>
 public sealed class WhoAmICommand(ILogger<WhoAmICommand> logger) : AsyncCommand<SessionSettings>
 {
-    /// <summary>What the session is, read once: who, and the person's enrolled keys.</summary>
+    /// <summary>What the session is, read once: who, the person's enrolled keys, and which build the installation runs.</summary>
     /// <param name="Stores">The stores the person may read, each as <c>--store</c> accepts it.</param>
-    internal sealed record Identity(string Installation, WhoAmIInfo Me, IReadOnlyList<EnrolledCertificatesClient.Enrolled> Keys, IReadOnlyList<string> Stores);
+    /// <param name="ServerVersion">The server's own build version (ADR 0512), or null where the root does not say.</param>
+    internal sealed record Identity(string Installation, WhoAmIInfo Me, IReadOnlyList<EnrolledCertificatesClient.Enrolled> Keys, IReadOnlyList<string> Stores, string? ServerVersion);
 
     protected override async Task<int> ExecuteAsync(CommandContext context, SessionSettings settings, CancellationToken cancellationToken)
     {
@@ -28,7 +29,9 @@ public sealed class WhoAmICommand(ILogger<WhoAmICommand> logger) : AsyncCommand<
         return new(session.Url,
             await new WhoAmIClient(session.Core).GetAsync(cancellationToken),
             await new EnrolledCertificatesClient(session.Core).GetMineAsync(cancellationToken),
-            StoreCatalog.CompletionNames(stores, offersMyPasswords));
+            StoreCatalog.CompletionNames(stores, offersMyPasswords),
+            // Rides the root read the other calls already cost (ApiCore caches it, ADR 0557).
+            await session.Core.GetServerVersionAsync(cancellationToken));
     }
 
     /// <summary>The lines a person reads, aligned as the login prints its own.</summary>
@@ -40,6 +43,8 @@ public sealed class WhoAmICommand(ILogger<WhoAmICommand> logger) : AsyncCommand<
             : $"{identity.Keys.Count} enrolled, {usable} usable ({string.Join(", ", identity.Keys.Select(k => k.Label))})";
         return string.Join('\n',
             $"Installation    {identity.Installation}",
+            // Which build the installation runs, beside `apass --version`'s own (issue #2556).
+            $"Server version  {identity.ServerVersion ?? "not advertised"}",
             $"Signed in as    {identity.Me.UserName ?? "(unknown)"}",
             $"Tenant          {identity.Me.TenantName ?? "(none)"}",
             $"Hardware keys   {keys}",

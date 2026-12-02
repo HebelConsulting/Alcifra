@@ -9,7 +9,12 @@
         <TextBlock Text="{x:Static l10n:Strings.ProductName}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
         <!-- The publisher's imprint and, in a white-label edition, the credit, from the brand (ADR 0995). -->
         <StackPanel x:Name="ImprintPanel" Spacing="4" Margin="0,12,0,0" HorizontalAlignment="Center" />
-        <TextBlock x:Name="VersionBlock" Margin="0,16,0,0" Opacity="0.7" HorizontalAlignment="Center" />
+        <!-- The client's version beside the server's (issue #2556); the pair is marked when they are not the same
+             build, and the line below says how. -->
+        <TextBlock x:Name="ClientVersionBlock" Margin="0,16,0,0" Opacity="0.7" HorizontalAlignment="Center" />
+        <TextBlock x:Name="ServerVersionBlock" Margin="0,2,0,0" Opacity="0.7" HorizontalAlignment="Center" />
+        <TextBlock x:Name="VersionWarningBlock" Margin="0,6,0,0" MaxWidth="300" TextAlignment="Center"
+                   TextWrapping="Wrap" IsVisible="False" HorizontalAlignment="Center" />
         <Button Content="{loc:Tr Close}" Click="OnClose" IsDefault="True" IsCancel="True"
                 Margin="0,16,0,0" HorizontalAlignment="Center" />
     </StackPanel>

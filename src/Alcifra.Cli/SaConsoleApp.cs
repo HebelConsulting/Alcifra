@@ -44,6 +44,10 @@ public static class SaConsoleApp
         {
             config.SetApplicationName("alcifra");
 
+            // `--version` (issue #2556): the running tool's build, from the one implementation every surface uses. The
+            // server's version is whoami's row — a flag must answer without a session, and there may be none yet.
+            config.SetApplicationVersion(Alcifra.Presentation.VersionPair.Running(typeof(SaConsoleApp).Assembly));
+
             // EVERY error goes to STDERR, and that is load-bearing rather than tidy. `alcifra login` prints shell
             // exports to stdout so it can be used as `eval "$(alcifra login --url …)"` — so an error written to
             // stdout is an error the shell EXECUTES. Measured before this was fixed: an unreachable installation put

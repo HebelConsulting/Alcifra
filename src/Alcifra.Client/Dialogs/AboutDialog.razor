@@ -1,8 +1,9 @@
-@using System.Reflection
-
+@using Alcifra.Presentation
 @using Alcifra.Theming
 @* About dialog (ADR 0504): the publisher's imprint and, in a white-label edition, the credit to the product it is made
-   from, both from the brand (ADR 0995), not translated; then the running client version. *@
+   from, both from the brand (ADR 0995), not translated; then the running client's version beside the server's, the pair
+   marked when they are not the same build (issue #2556, owner decision 2026-12-02: any difference flags, highlighted
+   only, never blocks). *@
 <MudDialog>
     <DialogContent>
         <div style="text-align:center; padding: 8px 6px; min-width: 260px;">
@@ -20,7 +21,16 @@
             {
                 <MudText Typo="Typo.caption" Class="mt-3" Style="display:block;">@credit</MudText>
             }
-            <MudText Typo="Typo.caption" Class="mt-4" Style="display:block;">@Strings.Get("AboutVersion") @_version</MudText>
+            <MudText Typo="Typo.caption" Class="mt-4" Style="display:block;" Color="@(_differs ? Color.Error : Color.Inherit)">
+                @Strings.Get("AboutClientVersion") @_clientVersion
+            </MudText>
+            <MudText Typo="Typo.caption" Style="display:block;" Color="@(_differs ? Color.Error : Color.Inherit)">
+                @Strings.Get("AboutServerVersion") @(ServerVersion ?? Strings.Get("AboutServerVersionUnknown"))
+            </MudText>
+            @if (_warningKey is { } warning)
+            {
+                <MudText Typo="Typo.caption" Class="mt-1" Style="display:block;" Color="Color.Error">@Strings.Get(warning)</MudText>
+            }
         </div>
     </DialogContent>
     <DialogActions>
@@ -32,14 +42,25 @@
     [CascadingParameter]
     private IMudDialogInstance Dialog { get; set; } = null!;
 
-    private string _version = "1.0.0";
+    /// <summary>The server's build version, supplied by the shell from the API root (issue #2556); null when the
+    /// server does not say.</summary>
+    [Parameter]
+    public string? ServerVersion { get; set; }
+
+    private readonly string _clientVersion = VersionPair.Running(typeof(AboutDialog).Assembly);
+    private bool _differs;
+    private string? _warningKey;
 
     protected override void OnInitialized()
     {
-        var asm = typeof(AboutDialog).Assembly;
-        var raw = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-                  ?? asm.GetName().Version?.ToString() ?? "1.0.0";
-        var plus = raw.IndexOf('+');
-        _version = plus >= 0 ? raw[..plus] : raw;
+        var standing = VersionPair.Compare(_clientVersion, ServerVersion);
+        _differs = VersionPair.Differs(standing);
+        _warningKey = standing switch
+        {
+            VersionPair.Standing.ClientOlder => "AboutClientOlder",
+            VersionPair.Standing.ClientNewer => "AboutClientNewer",
+            VersionPair.Standing.Mismatch => "AboutVersionDiffers",
+            _ => null,
+        };
     }
 }

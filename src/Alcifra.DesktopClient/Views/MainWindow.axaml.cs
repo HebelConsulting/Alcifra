@@ -320,9 +320,10 @@ public partial class MainWindow : Window
     // not exist — and asking somebody to launch a .app from a terminal is not a support procedure.
     internal void OnShowLogs(object? sender, RoutedEventArgs e) => NativeFileOpener.RevealDirectory(DesktopLog.Directory);
 
-    // Help ▸ About (ADR 0504): the vendor block + the running client version.
+    // Help ▸ About (ADR 0504): the vendor block + the running client version beside the server's (issue #2556).
     internal void OnShowAbout(object? sender, RoutedEventArgs e) =>
-        Safe.Fire(async () => await new AboutDialog().ShowDialog(this));
+        Safe.Fire(async () => await new AboutDialog(
+            await ClientUpdate.ReadServerVersionAsync(DesktopClientOptions.ApiBaseUrl)).ShowDialog(this));
 
 
 
