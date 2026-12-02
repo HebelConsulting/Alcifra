@@ -2,10 +2,9 @@ using Alcifra.Theming;
 
 namespace Alcifra.UnitTests;
 
-// The pointer rules (ADR 1124), the same in Directory.Build.props, scripts/brand.sh and BrandSource: a document is a
-// pointer exactly when it has "brand" and no "fileStem"; the value is relative to brand/ and inside the repository;
-// the target is a brand document, never another pointer; a LEGACY full document is still read directly while the
-// editions migrate.
+// The pointer rules (ADR 1124, pointer-only since ADR 1126), the same in Directory.Build.props, scripts/brand.sh and
+// BrandSource: brand/brand.json is a pointer with "brand" and nothing else, its value relative to brand/ and inside
+// the repository; the target is a brand document, never another pointer; a full brand document there is refused.
 public sealed class BrandSourceTests
 {
     // Enough for the resolver: it decides by the presence of fileStem, not by full validity (Brand.Read owns that).
@@ -34,16 +33,16 @@ public sealed class BrandSourceTests
     }
 
     [Fact]
-    public void A_legacy_full_document_resolves_to_its_own_directory()
+    public void A_full_brand_document_at_the_pointer_is_refused()
     {
         using var sandbox = new Sandbox();
         sandbox.Write(Path.Combine("brand", "brand.json"), Full);
 
-        var source = BrandSource.Resolve(Path.Combine(sandbox.Root, "brand", "brand.json"), sandbox.Root);
+        var refusal = Assert.Throws<InvalidOperationException>(
+            () => BrandSource.Resolve(Path.Combine(sandbox.Root, "brand", "brand.json"), sandbox.Root));
 
-        Assert.Equal(Path.Combine(sandbox.Root, "brand"), source.Directory);
-        Assert.Equal(Path.Combine(sandbox.Root, "brand", "brand.json"), source.File);
-        Assert.Equal(Path.Combine(sandbox.Root, "brand", "assets"), source.AssetsDirectory);
+        Assert.Contains("must be a pointer", refusal.Message);
+        Assert.Contains("ADR 1126", refusal.Message);
     }
 
     [Fact]
@@ -76,7 +75,7 @@ public sealed class BrandSourceTests
     {
         using var sandbox = new Sandbox();
         var refusal = Assert.Throws<InvalidOperationException>(() => BrandSource.Resolve(sandbox.Pointer(value), sandbox.Root));
-        Assert.Contains("ADR 1124", refusal.Message);
+        Assert.Contains("ADR 1126", refusal.Message);
     }
 
     [Fact]

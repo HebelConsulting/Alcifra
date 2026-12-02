@@ -123,7 +123,15 @@ jobs:
           rm -f "$p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
           # Prepend to the search list rather than replace it, so codesign finds the identity AND the system roots.
-          read -r -a existing <<< "$(security list-keychains -d user | tr -d '"')"
+          # Keep the list free of stale copies of THIS path: the self-hosted runner reuses the same _work/_temp path
+          # every job, and this workflow used to leave its keychain behind — the leftovers are what emptied another
+          # workflow's list on flhe-mac (the v0.33.14 mobile release then died on it).
+          #
+          # NEVER let the remainder be an empty hole: `read -a` over empty input leaves the array UNSET, and under
+          # `set -u` ${existing[@]} then aborts ("unbound variable"). An emptied list falls back to the login keychain.
+          existing=()
+          read -r -a existing <<< "$(security list-keychains -d user | tr -d '"' | grep -vF "$keychain" | tr '\n' ' ')" || true
+          [ "${#existing[@]}" -gt 0 ] || existing=("$HOME/Library/Keychains/login.keychain-db")
           security list-keychains -d user -s "$keychain" "${existing[@]}"
           identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
           [ -n "$identity" ] || { echo "::error::The imported certificate holds no 'Developer ID Application' identity."; exit 1; }
@@ -202,6 +210,22 @@ jobs:
           assets+=("$(scripts/release-site-bundle.sh "$GITHUB_REF_NAME" --from-manual-build)")
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" --title "$GITHUB_REF_NAME" --generate-notes \
             || gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+
+      # LEAVE THE USER SEARCH LIST AS WE FOUND IT. Until this step existed, every run on a SELF-HOSTED runner
+      # prepended its throwaway keychain and never removed it; the runner deletes the file between jobs, so the
+      # list accumulated DANGLING paths — and another workflow that filters this same path off then got an EMPTY
+      # remainder, which is how the mobile v0.33.14 release died on flhe-mac ("existing[@]: unbound variable").
+      # Always runs, so a failing build cannot leak it either.
+      - name: Restore the keychain search list
+        if: always()
+        shell: /bin/bash -e {0}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keep=()
+          read -r -a keep <<< "$(security list-keychains -d user | tr -d '"' | grep -vF "$keychain" | tr '\n' ' ')" || true
+          [ "${#keep[@]}" -gt 0 ] || keep=("$HOME/Library/Keychains/login.keychain-db")
+          security list-keychains -d user -s "${keep[@]}"
+          security delete-keychain "$keychain" 2>/dev/null || true
 
   # Every release must carry all four packages. They are all built by one job now, so this should never fire
   # — which is exactly when a guard is worth keeping: it is the thing that would notice if a future change

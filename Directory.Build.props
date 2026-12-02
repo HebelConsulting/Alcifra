@@ -12,11 +12,11 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
-  <!-- The brand source (ADR 1124): ONE model for the build brand and the kiosk's runtime packs. brand/brand.json is
-       a POINTER — {"brand": "<dir relative to brand/>"} — while the brand document itself lives once in a source
-       directory: brand/alcifra/ for the product (public, so the mirror builds without tools/), and
-       tools/brands/<slug>/ for an edition (withheld from the public mirror). A LEGACY full brand document at
-       brand/brand.json is still read directly while the editions migrate; the pointer becomes mandatory afterwards.
+  <!-- The brand source (ADR 1124, pointer-only since ADR 1126): ONE model for the build brand and the kiosk's runtime
+       packs. brand/brand.json is a POINTER — {"brand": "<dir relative to brand/>"} — naming the ONE source directory
+       the brand document lives in: brand/alcifra/ for the product (public, so the mirror builds without tools/), and
+       tools/brands/<slug>/ for an edition (withheld from the public mirror). A full brand document at
+       brand/brand.json is refused by ValidateBrandSource (Directory.Build.targets).
        The product's name as a build ships it (core #1117) is read from the RESOLVED brand (ADR 0989); a command line
        may still override it (dotnet publish -p:ProductName=...). The restore layer of the Dockerfile has neither this
        file nor the brand, which is why every read is guarded by Exists and the properties stay empty there. -->
@@ -24,18 +24,15 @@
     <BrandSourceFile>$(MSBuildThisFileDirectory)brand/brand.json</BrandSourceFile>
     <_BrandSourceText Condition="Exists('$(BrandSourceFile)')">$([System.IO.File]::ReadAllText('$(BrandSourceFile)'))</_BrandSourceText>
     <_BrandHasBrandKey Condition="'$(_BrandSourceText)' != ''">$([System.Text.RegularExpressions.Regex]::IsMatch($(_BrandSourceText), '&quot;brand&quot;\s*:'))</_BrandHasBrandKey>
-    <_BrandHasFileStem Condition="'$(_BrandSourceText)' != ''">$([System.Text.RegularExpressions.Regex]::IsMatch($(_BrandSourceText), '&quot;fileStem&quot;\s*:'))</_BrandHasFileStem>
-    <!-- A pointer is an object with "brand" and WITHOUT "fileStem"; the two are mutually exclusive by both schemas. -->
-    <_BrandIsPointer Condition="'$(_BrandHasBrandKey)' == 'True' And '$(_BrandHasFileStem)' != 'True'">true</_BrandIsPointer>
-    <_BrandPointerValue Condition="'$(_BrandIsPointer)' == 'true'">$([System.Text.RegularExpressions.Regex]::Replace($(_BrandSourceText), '(?s)^.*?&quot;brand&quot;\s*:\s*&quot;([^&quot;]*)&quot;.*$', '$1'))</_BrandPointerValue>
-    <_BrandPointerPath Condition="'$(_BrandIsPointer)' == 'true' And '$(_BrandPointerValue)' != ''">$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)brand', '$(_BrandPointerValue)'))))</_BrandPointerPath>
+    <_BrandPointerValue Condition="'$(_BrandHasBrandKey)' == 'True'">$([System.Text.RegularExpressions.Regex]::Replace($(_BrandSourceText), '(?s)^.*?&quot;brand&quot;\s*:\s*&quot;([^&quot;]*)&quot;.*$', '$1'))</_BrandPointerValue>
+    <_BrandPointerPath Condition="'$(_BrandPointerValue)' != ''">$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)brand', '$(_BrandPointerValue)'))))</_BrandPointerPath>
     <_BrandPointerRelative Condition="'$(_BrandPointerPath)' != ''">$([System.IO.Path]::GetRelativePath('$(MSBuildThisFileDirectory)', '$(_BrandPointerPath)'))</_BrandPointerRelative>
     <_BrandPointerEscapes Condition="'$(_BrandPointerRelative)' != ''">$([System.String]::Copy('$(_BrandPointerRelative)').StartsWith('..'))</_BrandPointerEscapes>
-    <BrandDir Condition="Exists('$(BrandSourceFile)') And '$(_BrandIsPointer)' != 'true'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)brand'))</BrandDir>
     <BrandDir Condition="'$(_BrandPointerPath)' != '' And '$(_BrandPointerEscapes)' != 'True'">$(_BrandPointerPath)</BrandDir>
-    <!-- A malformed pointer must never make ProductName read the pointer's own text (Regex.Replace returns the
-         input unchanged on no match): the sentinel does not exist, so the guards below leave the name unset and
-         ValidateBrandSource (Directory.Build.targets) fails the build by name. -->
+    <!-- A malformed source (no "brand", an empty value, an escaping path) must never make ProductName read the
+         pointer's own text (Regex.Replace returns the input unchanged on no match): the sentinel does not exist, so
+         the guards below leave the name unset and ValidateBrandSource (Directory.Build.targets) fails the build by
+         name. -->
     <BrandDir Condition="Exists('$(BrandSourceFile)') And '$(BrandDir)' == ''">$(MSBuildThisFileDirectory)brand/__invalid-pointer__</BrandDir>
     <BrandFile Condition="'$(BrandDir)' != ''">$(BrandDir)/brand.json</BrandFile>
     <BrandAssetsDir Condition="'$(BrandDir)' != ''">$(BrandDir)/assets/</BrandAssetsDir>

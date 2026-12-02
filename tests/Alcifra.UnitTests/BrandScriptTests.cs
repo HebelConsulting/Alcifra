@@ -3,7 +3,8 @@ using Alcifra.Theming;
 
 namespace Alcifra.UnitTests;
 
-// scripts/brand.sh is the ONE shell reader of the brand (ADR 0994), and it resolves the pointer itself (ADR 1124).
+// scripts/brand.sh is the ONE shell reader of the brand (ADR 0994), and it resolves the pointer itself (ADR 1124,
+// pointer-only since ADR 1126).
 // This holds the two readers to each other: the shell's BRAND_DIR/BRAND_NAME must equal the .NET resolver's, or a
 // package would be named from one brand while the binary embeds another. Windows dev machines have no bash; the CI
 // unit tier is Linux, where this runs.

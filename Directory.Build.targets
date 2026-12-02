@@ -1,17 +1,20 @@
 <Project>
-  <!-- The brand source must be unambiguous and inside the repository (ADR 1124): brand/brand.json is a pointer to a
-       brand directory (brand/alcifra/ in the product, tools/brands/<slug>/ in an edition), or a legacy full brand
-       document during the migration. A malformed pointer fails HERE, by name, instead of surfacing as a garbage
-       ProductName or an empty item list. In the Dockerfile's restore layer neither this file nor brand/ is present,
-       so the target stands down. -->
+  <!-- The brand source must be a pointer and inside the repository (ADR 1124, pointer-only since ADR 1126):
+       brand/brand.json names the source directory (brand/alcifra/ in the product, tools/brands/<slug>/ in an
+       edition); a full brand document there is refused rather than read, because the one source of truth belongs in
+       the source directory and nowhere else. A malformed source fails HERE, by name, instead of surfacing as a
+       garbage ProductName or an empty item list. In the Dockerfile's restore layer neither this file nor brand/ is
+       present, so the target stands down. -->
   <Target Name="ValidateBrandSource" BeforeTargets="PrepareForBuild;CollectPackageReferences"
           Condition="Exists('$(BrandSourceFile)')">
-    <Error Condition="'$(_BrandIsPointer)' == 'true' And '$(_BrandPointerValue)' == ''"
-           Text="brand/brand.json is a brand pointer without a destination; write {&quot;brand&quot;: &quot;&lt;dir relative to brand/&gt;&quot;} (ADR 1124)." />
+    <Error Condition="'$(_BrandSourceText)' != '' And '$(_BrandHasBrandKey)' != 'True'"
+           Text="brand/brand.json is a full brand document; it must be a pointer {&quot;brand&quot;: &quot;&lt;dir relative to brand/&gt;&quot;} naming its source directory (ADR 1126)." />
+    <Error Condition="'$(_BrandHasBrandKey)' == 'True' And '$(_BrandPointerValue)' == ''"
+           Text="brand/brand.json is a brand pointer without a destination; write {&quot;brand&quot;: &quot;&lt;dir relative to brand/&gt;&quot;} (ADR 1126)." />
     <Error Condition="'$(_BrandPointerEscapes)' == 'True'"
-           Text="brand/brand.json points outside the repository ('$(_BrandPointerValue)'); a brand source must live inside it (ADR 1124)." />
+           Text="brand/brand.json points outside the repository ('$(_BrandPointerValue)'); a brand source must live inside it (ADR 1126)." />
     <Error Condition="'$(BrandDir)' != '' And !Exists('$(BrandFile)')"
-           Text="The brand source '$(BrandFile)' does not exist. An edition needs the core sync that carries tools/brands/&lt;slug&gt;/ (ADR 1124)." />
+           Text="The brand source '$(BrandFile)' does not exist. An edition needs the core sync that carries tools/brands/&lt;slug&gt;/ (ADR 1126)." />
   </Target>
   <!-- Builds and runs the brand's icon generator before a project that uses the icons compiles (ADR 0993). An MSBuild
        call rather than a ProjectReference, so the generator's rendering packages never become the API's dependencies.
