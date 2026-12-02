@@ -17,6 +17,10 @@ public class PaletteVariantTests
         var brand = JsonNode.Parse(File.ReadAllText(BrandPaths.File))!.AsObject();
         var blue = JsonNode.Parse(brand["colors"]!.ToJsonString())!.AsObject();
         blue["light"]!["accent"]!["primary"] = "#1F5FAD";
+        // The synthesized accent carries its OWN on-primary. Keeping the brand's would fail WCAG AA wherever that is
+        // dark (an edition on yellow has a navy onPrimary: 2.39:1 against this blue, so the custom-theme loader
+        // rightly refused it and the test failed on that edition alone).
+        blue["light"]!["accent"]!["onPrimary"] = "#FFFFFF";
         blue["name"] = new JsonObject { ["en"] = "Blue", ["de"] = "Blau" };
         brand["colorVariants"] = new JsonObject { ["blue"] = blue };
         return Brand.Read(new MemoryStream(Encoding.UTF8.GetBytes(brand.ToJsonString())));
