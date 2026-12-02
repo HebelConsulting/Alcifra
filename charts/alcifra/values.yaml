@@ -472,8 +472,8 @@ modules:
       sha512: nZGkED5s2pF847JgAyeDeWDF26FM0h4rH8TRD9wyPMPcmI7ilz8GGpSOL1hQjhv3PTfUKn7v3kLzXofVbsoXMQ==
     LICENSING:
       package: Alcifra.Licensing
-      version: 0.9.2
-      sha512: ujla1QcuKC+UxQ578xV21Bzuu1FaDrfmZwq5qyJ8dU7ppAluEk8AXoRaXnHhD43aEabqt5XnlOXRjnxXBb6AZA==
+      version: 0.9.3
+      sha512: sa9i3d92p5Ai1H+n/HUv7g92UgTDSKzC9+2qzbl9UOkrOWvNiHnQW7D73AIesfv69T+7H+1dHUY7UBwZ8w1X2A==
     # Open source, no licence: from nuget.org, anonymously (ADR 0948).
     MESSENGER:
       package: Alcifra.Messenger
