@@ -24,7 +24,7 @@ public sealed class ResealCommand(ILogger<ResealCommand> logger) : AsyncCommand<
 {
     protected override async Task<int> ExecuteAsync(CommandContext context, StoreSettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment(new CardOpener());
+        using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var catalog = new StoreCatalog(session);
         var store = await catalog.StoreAsync(settings.Store, cancellationToken);
 

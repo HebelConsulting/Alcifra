@@ -31,7 +31,7 @@ public sealed class PasswordCommand(ILogger<PasswordCommand> logger) : AsyncComm
 {
     protected override async Task<int> ExecuteAsync(CommandContext context, PasswordSettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment(new CardOpener());
+        using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var catalog = new StoreCatalog(session);
         var store = await catalog.StoreAsync(settings.Store, cancellationToken);
         var rows = await catalog.RowsAsync(store, settings.Refresh, cancellationToken);

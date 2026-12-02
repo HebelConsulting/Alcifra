@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 
 namespace Alcifra.Pass.Commands;
 
-public sealed class CiCdSetSettings : CommandSettings
+public sealed class CiCdSetSettings : SessionSettings
 {
     [CommandArgument(0, "<store>")]
     [Description("The CI/CD store, by name.")]
@@ -71,7 +71,7 @@ public sealed class CiCdSetCommand(ILogger<CiCdSetCommand> logger) : AsyncComman
             throw new PassException($"'{settings.Entry}' cannot be saved: {string.Join(", ", problems)}.");
         }
 
-        using var session = Session.FromEnvironment(new CardOpener());
+        using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
         if (CiCdStores.Secret(store, settings.Entry) is { } existing)
         {

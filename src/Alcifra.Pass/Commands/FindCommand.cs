@@ -23,7 +23,7 @@ public sealed class FindCommand : AsyncCommand<FindSettings>
 {
     protected override async Task<int> ExecuteAsync(CommandContext context, FindSettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment();
+        using var session = Session.FromEnvironment(url: settings.Url);
         var catalog = new StoreCatalog(session);
         var store = await catalog.StoreAsync(settings.Store, cancellationToken);
         var rows = await catalog.RowsAsync(store, settings.Refresh, cancellationToken);

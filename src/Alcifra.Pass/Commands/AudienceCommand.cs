@@ -45,7 +45,7 @@ public sealed class AudienceCommand(ILogger<AudienceCommand> logger) : AsyncComm
 {
     protected override async Task<int> ExecuteAsync(CommandContext context, AudienceSettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment(new CardOpener());
+        using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await new StoreCatalog(session).StoreAsync(settings.Store, cancellationToken);
         var audience = await new ContentAudienceClient(session.Core).GetAsync(store.Links, cancellationToken);
 

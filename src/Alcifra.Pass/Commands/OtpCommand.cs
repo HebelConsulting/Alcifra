@@ -41,7 +41,7 @@ public sealed class OtpCommand(ILogger<OtpCommand> logger) : AsyncCommand<OtpSet
 {
     protected override async Task<int> ExecuteAsync(CommandContext context, OtpSettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment(new CardOpener());
+        using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var catalog = new StoreCatalog(session);
         var store = await catalog.StoreAsync(settings.Store, cancellationToken);
         var rows = await catalog.RowsAsync(store, settings.Refresh, cancellationToken);

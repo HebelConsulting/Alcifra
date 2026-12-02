@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 
 namespace Alcifra.Pass.Commands;
 
-public sealed class CiCdShowSettings : CommandSettings
+public sealed class CiCdShowSettings : SessionSettings
 {
     [CommandArgument(0, "<store>")]
     [Description("The CI/CD store, by name.")]
@@ -33,7 +33,7 @@ public sealed class CiCdShowCommand(ILogger<CiCdShowCommand> logger) : AsyncComm
 {
     protected override async Task<int> ExecuteAsync(CommandContext context, CiCdShowSettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment(new CardOpener());
+        using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
         var row = CiCdStores.Secret(store, settings.Entry)
             ?? throw new PassException($"'{store.Label}' holds no secret named '{settings.Entry}'.");

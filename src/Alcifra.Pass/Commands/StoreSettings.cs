@@ -4,7 +4,7 @@ using Spectre.Console.Cli;
 namespace Alcifra.Pass.Commands;
 
 /// <summary>The options every store command shares: which store, and whether to re-read its tree.</summary>
-public class StoreSettings : CommandSettings
+public class StoreSettings : SessionSettings
 {
     [CommandOption("-s|--store <NAME>")]
     [Description("The password store, by name, or by its full 'Parent / Name' where names repeat. Defaults to My Passwords.")]

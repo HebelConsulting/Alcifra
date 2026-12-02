@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 
 namespace Alcifra.Pass.Commands;
 
-public sealed class CiCdApplySettings : CommandSettings
+public sealed class CiCdApplySettings : SessionSettings
 {
     [CommandArgument(0, "<store>")]
     [Description("The CI/CD store, by name, or by its full 'Parent / Name' where names repeat.")]
@@ -33,7 +33,7 @@ public sealed class CiCdApplyCommand(ILogger<CiCdApplyCommand> logger) : AsyncCo
 
     protected override async Task<int> ExecuteAsync(CommandContext context, CiCdApplySettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment(settings.DryRun ? null : new CardOpener());
+        using var session = Session.FromEnvironment(settings.DryRun ? null : new CardOpener(), settings.Url);
         var store = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
         var entries = store.Items.Where(i => !i.IsFolder && i.CiCd is not null).ToList();
         var platform = Platform(logger);

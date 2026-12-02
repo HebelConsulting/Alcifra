@@ -9,15 +9,15 @@ namespace Alcifra.Pass.Commands;
 /// Which installation the shared session (ADR 1071) points at, as whom, and which of the person's hardware keys the
 /// installation knows, and which stores it may read: the questions behind most "could not be read" and empty answers.
 /// </summary>
-public sealed class WhoAmICommand(ILogger<WhoAmICommand> logger) : AsyncCommand<CommandSettings>
+public sealed class WhoAmICommand(ILogger<WhoAmICommand> logger) : AsyncCommand<SessionSettings>
 {
     /// <summary>What the session is, read once: who, and the person's enrolled keys.</summary>
     /// <param name="Stores">The stores the person may read, each as <c>--store</c> accepts it.</param>
     internal sealed record Identity(string Installation, WhoAmIInfo Me, IReadOnlyList<EnrolledCertificatesClient.Enrolled> Keys, IReadOnlyList<string> Stores);
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, CommandSettings settings, CancellationToken cancellationToken)
+    protected override async Task<int> ExecuteAsync(CommandContext context, SessionSettings settings, CancellationToken cancellationToken)
     {
-        using var session = Session.FromEnvironment();
+        using var session = Session.FromEnvironment(url: settings.Url);
         logger.LogInformation("{Identity}", Describe(await ReadAsync(session, cancellationToken)));
         return 0;
     }

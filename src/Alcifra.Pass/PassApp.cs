@@ -108,6 +108,8 @@ public static class PassApp
             config.AddBranch("cicd", cicd =>
             {
                 cicd.SetDescription("Keep CI/CD secrets sealed in a CI/CD store, and set them on their repositories.");
+                cicd.AddCommand<CiCdLsCommand>("ls")
+                    .WithDescription("Name the stores you can read, or list one store's secrets, keys and targets. Needs no key.");
                 cicd.AddCommand<CiCdApplyCommand>("apply")
                     .WithDescription("Set what is missing or stale on each target. --dry-run reports it and needs no key.");
                 cicd.AddCommand<CiCdShowCommand>("show")

@@ -43,9 +43,25 @@ internal sealed class Session : IDisposable
 
     /// <summary>The session the environment describes, or a sentence saying how to get one.</summary>
     /// <param name="opener">The key path, for a command that opens an entry; null for one that only lists names.</param>
-    public static Session FromEnvironment(IEnvelopeOpener? opener = null)
+    /// <param name="url">
+    /// The installation the command NAMED (<c>--url</c>), or null. One session file serves one installation (ADR 1071),
+    /// so a named URL that the session does not match is refused here — by name and with the login that fixes it —
+    /// instead of running against the saved installation and answering a misleading 401 (owner report, 2026-12-02).
+    /// </param>
+    public static Session FromEnvironment(IEnvelopeOpener? opener = null, string? url = null)
     {
-        var url = Variable(UrlVariable)
+        var sessionUrl = Variable(UrlVariable);
+        if (!string.IsNullOrWhiteSpace(url)
+            && !string.Equals(url.TrimEnd('/'), sessionUrl?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new PassException(string.IsNullOrWhiteSpace(sessionUrl)
+                ? $"Not signed in. Run: apass login --url {url.TrimEnd('/')}"
+                : $"Not signed in to {url.TrimEnd('/')}: one session serves one installation, and the active one is "
+                  + $"{sessionUrl}. If this shell sets {UrlVariable}/{TokenVariable}, unset them first — they override "
+                  + $"the saved session. Run: apass login --url {url.TrimEnd('/')}");
+        }
+
+        url = sessionUrl
             ?? throw new PassException("No installation. Run: apass login --url …");
         var token = Variable(TokenVariable)
             ?? throw new PassException($"Not signed in. Run: apass login --url {url}");

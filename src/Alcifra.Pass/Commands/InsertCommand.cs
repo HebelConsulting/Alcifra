@@ -40,7 +40,7 @@ public sealed class InsertCommand(ILogger<InsertCommand> logger) : AsyncCommand<
     protected override async Task<int> ExecuteAsync(CommandContext context, InsertSettings settings, CancellationToken cancellationToken)
     {
         // The store is asked FIRST (ADR 0982): a store that offers no new entry is refused before a secret exists.
-        using var session = Session.FromEnvironment();
+        using var session = Session.FromEnvironment(url: settings.Url);
         var store = await EntryWriter.StoreForNewEntryAsync(session, settings.Store, cancellationToken);
         var password = await PasswordInput.ReadAsync(cancellationToken);
 
