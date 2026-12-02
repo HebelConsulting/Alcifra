@@ -353,5 +353,29 @@
     ],
     "ProjectUrl": "https://github.com/mganss/HtmlSanitizer",
     "Reviewed": "2026-11-07"
+  },
+  {
+    "Id": "Json.More.Net",
+    "Owners": [
+      "gregsdennis"
+    ],
+    "ProjectUrl": "https://github.com/json-everything/json-everything",
+    "Reviewed": "2026-12-02"
+  },
+  {
+    "Id": "JsonPointer.Net",
+    "Owners": [
+      "gregsdennis"
+    ],
+    "ProjectUrl": "https://github.com/json-everything/json-everything",
+    "Reviewed": "2026-12-02"
+  },
+  {
+    "Id": "JsonSchema.Net",
+    "Owners": [
+      "gregsdennis"
+    ],
+    "ProjectUrl": "https://github.com/json-everything/json-everything",
+    "Reviewed": "2026-12-02"
   }
 ]
