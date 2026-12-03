@@ -43,9 +43,13 @@ public static class PreviewKinds
             return PreviewKind.Pdf;
         }
 
+        // A MARKUP or JSON type is text — judged by its END, never by containment: the office types are
+        // `application/vnd.openxmlformats-officedocument.…` and a `Contains("xml")` reads their "openxmlformats" as
+        // markup, so an .xlsx was rendered as its zipped bytes in the text view (the "unreadable XML" of the offline
+        // walk, 2026-12-03: online a rendition usually arrives instead, and the misread never showed).
         return contentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
+            || contentType.EndsWith("xml", StringComparison.OrdinalIgnoreCase)
             || contentType.Contains("json", StringComparison.OrdinalIgnoreCase)
-            || contentType.Contains("xml", StringComparison.OrdinalIgnoreCase)
             ? PreviewKind.Text
             : PreviewKind.Unsupported;
     }

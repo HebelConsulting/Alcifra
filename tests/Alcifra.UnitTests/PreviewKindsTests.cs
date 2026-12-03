@@ -17,9 +17,17 @@ public sealed class PreviewKindsTests
     [InlineData("image/tiff", PreviewKind.Image)]
     [InlineData("application/pdf", PreviewKind.Pdf)]
     [InlineData("text/plain", PreviewKind.Text)]
+    [InlineData("text/xml", PreviewKind.Text)]
     [InlineData("application/json", PreviewKind.Text)]
     [InlineData("application/xml", PreviewKind.Text)]
+    [InlineData("application/atom+xml", PreviewKind.Text)]
     [InlineData("application/octet-stream", PreviewKind.Unsupported)]
+    // The office types spell "openxmlformats": judged by containment, every .xlsx/.docx/.pptx was "markup" and its
+    // zipped bytes rendered as text — the offline walk's unreadable XML (2026-12-03).
+    [InlineData("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", PreviewKind.Unsupported)]
+    [InlineData("application/vnd.openxmlformats-officedocument.wordprocessingml.document", PreviewKind.Unsupported)]
+    [InlineData("application/vnd.openxmlformats-officedocument.presentationml.presentation", PreviewKind.Unsupported)]
+    [InlineData("application/vnd.oasis.opendocument.spreadsheet", PreviewKind.Unsupported)]
     public void Without_a_signature_the_served_type_decides(string contentType, PreviewKind kind) =>
         Assert.Equal(kind, PreviewKinds.Of("abcd"u8.ToArray(), contentType));
 }

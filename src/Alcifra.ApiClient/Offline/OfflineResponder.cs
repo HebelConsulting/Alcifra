@@ -109,11 +109,15 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                     links = new[] { Link("self", $"/offline/documents/{c}/chat") },
                 })
                 : NotFound(),
+            ["offline", "password-stores"] => PasswordStores(),
+            ["offline", "password-folders", var id] => Guid.TryParse(id, out var pf) ? PasswordFolder(pf) : NotFound(),
+            ["offline", "password-entries", var id] => Guid.TryParse(id, out var pe) ? PasswordEntry(pe) : NotFound(),
             _ => NotFound(),
         };
     }
 
-    // The root's links: the notifications only where the archive keeps them (a cache), so an export offers no bell.
+    // The root's links: the notifications only where the archive keeps them (a cache), so an export offers no bell; the
+    // password store only where the copy holds one, so a client's tile follows what is really there (ADR 0543).
     private object[] Root()
     {
         var links = new List<object> { Link("repositories", "/offline/repositories"), Link("me", "/offline/me"), Link("offline", "/offline/archive") };
@@ -122,7 +126,174 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             links.Add(Link("notifications", "/offline/notifications"));
         }
 
+        if (archive.AllDocuments().Any(d => archive.MaskName(d) == PasswordStoreMask))
+        {
+            links.Add(Link("passwordStores", "/offline/password-stores"));
+        }
+
         return [.. links];
+    }
+
+    // ---- The password store, as the copy kept it (ADR 0037, ADR 0964): the store's shapes served from the archive,
+    // with the entries' sealed content kept AS IT ARRIVED (ADR 0931) — the client's own opener decrypts it with the
+    // user's key, offline as online. Read-only: every capability is false and no write rel rides, so the client hides
+    // the affordances (ADR 0543); re-sealing and audience changes need the server, and the store's "needs re-seal"
+    // state is never claimed from a copy whose envelopes are deliberately not compared. ----
+
+    private const string PasswordStoreMask = "Password Store";
+    private const string PasswordFolderMask = "Password Folder";
+    private const string PasswordEntryMask = "Password Entry";
+
+    private bool WearsMask(Guid id, string mask) => archive.Document(id) is { } d && archive.MaskName(d) == mask;
+
+    private bool DescendsFrom(Guid id, Guid ancestor)
+    {
+        for (var at = archive.Document(id)?.ParentId; at is { } parent; at = archive.Document(parent)?.ParentId)
+        {
+            if (parent == ancestor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The store a folder or entry belongs to: the nearest Password Store-masked ancestor. Null off the store's tree.
+    private Guid? StoreOf(Guid id)
+    {
+        for (var at = archive.Document(id)?.ParentId; at is { } parent; at = archive.Document(parent)?.ParentId)
+        {
+            if (WearsMask(parent, PasswordStoreMask))
+            {
+                return parent;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsPersonalStore(Guid storeId) => archive.PersonalRoot is { } personal && DescendsFrom(storeId, personal);
+
+    private HttpResponseMessage PasswordStores()
+    {
+        var stores = archive.AllDocuments()
+            .Where(d => archive.MaskName(d) == PasswordStoreMask)
+            .OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        return Json(new
+        {
+            stores = stores.Select(s => new
+            {
+                id = s.Id,
+                name = s.Name,
+                isPersonal = IsPersonalStore(s.Id),
+                links = new[] { Link("self", $"/offline/password-folders/{s.Id}") },
+            }),
+            links = new[] { Link("self", "/offline/password-stores") },
+        });
+    }
+
+    private HttpResponseMessage PasswordFolder(Guid id)
+    {
+        if (archive.Document(id) is not { } folder)
+        {
+            return NotFound();
+        }
+
+        var isStore = archive.MaskName(folder) == PasswordStoreMask;
+        if ((isStore ? id : StoreOf(id)) is not { } storeId)
+        {
+            return NotFound();
+        }
+
+        var links = new List<object> { Link("self", $"/offline/password-folders/{id}") };
+        if (!isStore)
+        {
+            links.Add(Link("store", $"/offline/password-folders/{storeId}"));
+        }
+
+        return Json(new
+        {
+            id,
+            name = folder.Name,
+            kind = isStore ? "store" : "folder",
+            storeId,
+            isPersonal = IsPersonalStore(storeId),
+            // A copy never compares envelopes: re-seal state needs the server, and no writes are offered offline (ADR 0543).
+            needsReseal = false,
+            urgentReseal = false,
+            readerCertificateCount = 0,
+            eTag = folder.Id.ToString(),
+            canEdit = false,
+            canRename = false,
+            canDelete = false,
+            canMove = false,
+            canCreateEntries = false,
+            canCreateChildren = false,
+            items = archive.Children(id)
+                .Where(c => archive.MaskName(c) is PasswordFolderMask or PasswordEntryMask)
+                .OrderByDescending(c => archive.MaskName(c) == PasswordFolderMask)
+                .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(PasswordItem),
+            links,
+        });
+    }
+
+    private object PasswordItem(OfflineArchive.ArchivedDocument d)
+    {
+        var folder = archive.MaskName(d) == PasswordFolderMask;
+        return new
+        {
+            id = d.Id,
+            name = d.Name,
+            kind = folder ? "folder" : "entry",
+            eTag = d.Id.ToString(),
+            canEdit = false,
+            canRename = false,
+            canDelete = false,
+            canMove = false,
+            links = new[] { Link("self", folder ? $"/offline/password-folders/{d.Id}" : $"/offline/password-entries/{d.Id}") },
+        };
+    }
+
+    private HttpResponseMessage PasswordEntry(Guid id)
+    {
+        if (archive.Document(id) is not { ParentId: { } parentId } entry || StoreOf(id) is not { } storeId)
+        {
+            return NotFound();
+        }
+
+        var current = archive.Versions(id).FirstOrDefault();
+        var links = new List<object>
+        {
+            Link("self", $"/offline/password-entries/{id}"),
+            Link("document", $"/offline/documents/{id}"),
+            Link("parent", $"/offline/password-folders/{parentId}"),
+            Link("store", $"/offline/password-folders/{storeId}"),
+        };
+        if (current is not null)
+        {
+            // The stored bytes exactly as the server filed them — a CMS envelope it was sealed to the audience in — and
+            // the client's opener asks for the user's key when it opens them (ADR 0964, ADR 0931).
+            links.Add(Link("content", $"/offline/blobs/{current.Sha256}{current.FileExtension}"));
+        }
+
+        return Json(new
+        {
+            id,
+            name = entry.Name,
+            storeId,
+            parentId,
+            versionNumber = current?.Number,
+            eTag = id.ToString(),
+            needsReseal = false,
+            canEdit = false,
+            canRename = false,
+            canDelete = false,
+            canMove = false,
+            links,
+        });
     }
 
     private object Row(OfflineArchive.ArchivedDocument d)
