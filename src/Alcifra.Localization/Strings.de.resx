@@ -7746,6 +7746,9 @@
   <data name="MobArchiveKeyCancelled" xml:space="preserve">
     <value>Der Schlüssel wurde nicht vorgelegt.</value>
   </data>
+  <data name="MobNothingHere" xml:space="preserve">
+    <value>Hier nicht verfügbar (der Server antwortete {0}).</value>
+  </data>
   <data name="LogonOpenArchive" xml:space="preserve">
     <value>Archiv öffnen…</value>
   </data>
