@@ -150,7 +150,15 @@ public sealed class CertificateRevokeCommand(ILogger<CertificateRevokeCommand> l
 
     private static Enrolment? Find(JsonElement listing, CertificateRevokeSettings settings)
     {
-        if (!listing.TryGetProperty("certificates", out var rows) && !listing.TryGetProperty("enrolled", out rows))
+        // The core answers a BARE ARRAY (ADR 0936); the wrapped shapes are what the Encryption Module answered before
+        // enrolment moved into the core. The listing command already read both — this one did not, so `revoke` by
+        // thumbprint crashed against the core with a JSON shape error (found while revoking a certificate, 2026-12-03).
+        JsonElement rows;
+        if (listing.ValueKind == JsonValueKind.Array)
+        {
+            rows = listing;
+        }
+        else if (!listing.TryGetProperty("certificates", out rows) && !listing.TryGetProperty("enrolled", out rows))
         {
             return null;
         }
