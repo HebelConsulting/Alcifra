@@ -131,6 +131,7 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                     links = new[] { Link("self", $"/offline/documents/{c}/chat") },
                 })
                 : NotFound(),
+            ["offline", "whoami"] => WhoAmI(),
             ["offline", "password-stores"] => PasswordStores(),
             ["offline", "password-folders", var id] => Guid.TryParse(id, out var pf) ? PasswordFolder(pf) : NotFound(),
             ["offline", "password-entries", var id] => Guid.TryParse(id, out var pe) ? PasswordEntry(pe) : NotFound(),
@@ -139,6 +140,31 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             _ => NotFound(),
         };
     }
+
+    // The session's system rights, which the phone's ⋮ menu gates Legal hold, Override check-out and Export on
+    // (ItemActions.RightsAsync → WhoAmIClient, ADR 0917). The root advertised no `whoami` rel, so the read threw and
+    // the folder view printed "The server cannot be reached." above a list that HAD loaded — the owner's walk of
+    // 2026-12-03. Nothing is written offline, so every right is false; there is no user to name either, and the copy
+    // is the archive's.
+    private HttpResponseMessage WhoAmI() => Json(new
+    {
+        isTenantAdmin = false,
+        canManageUsers = false,
+        hasPhoto = false,
+        canViewAuditLog = false,
+        mfaEnabled = false,
+        canResetMfa = false,
+        canLegalHold = false,
+        canManageClassification = false,
+        canOverrideCheckout = false,
+        canImpersonate = false,
+        canExport = false,
+        canImport = false,
+        canManageIntrays = false,
+        canManageServiceAccounts = false,
+        canManageMailRouting = false,
+        links = new[] { Link("self", "/offline/whoami") },
+    });
 
     // The caller's own facts: the personal space, and the address books and calendars the copy keeps (#385 walk,
     // owner 2026-12-03) — the Contacts and Calendar tiles' one listing.
@@ -274,7 +300,7 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
     // search ALWAYS — it searches the copy, so an empty copy is an honest empty answer, not a missing feature.
     private object[] Root()
     {
-        var links = new List<object> { Link("repositories", "/offline/repositories"), Link("me", "/offline/me"), Link("offline", "/offline/archive"), Link("search", "/offline/search") };
+        var links = new List<object> { Link("repositories", "/offline/repositories"), Link("me", "/offline/me"), Link("whoami", "/offline/whoami"), Link("offline", "/offline/archive"), Link("search", "/offline/search") };
         if (archive.Notifications is not null)
         {
             links.Add(Link("notifications", "/offline/notifications"));

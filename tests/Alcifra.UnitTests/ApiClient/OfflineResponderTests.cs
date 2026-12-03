@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Alcifra.ApiClient;
 using Alcifra.ApiClient.Offline;
 using Alcifra.Domain.Masks;
 
@@ -72,6 +73,25 @@ public sealed class OfflineResponderTests
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Contains("OFFLINE_BLOB_CORRUPT", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_copy_answers_whoami_with_no_system_rights()
+    {
+        // The phone's ⋮ menu reads the session's rights through WhoAmIClient (ItemActions.RightsAsync): the root
+        // advertised no `whoami` rel, so the read threw InvalidOperationException and the folder view said "The
+        // server cannot be reached." above a list that HAD loaded (owner's walk, 2026-12-03). Nothing is written
+        // offline, so every right is false and no user is named.
+        var core = ApiCore.FromArchive(new OfflineResponder(await OfflineArchive.OpenAsync(new ZipArchiveStorage(Archive([1])))));
+
+        var who = await new WhoAmIClient(core).GetAsync();
+
+        Assert.Null(who.UserId);
+        Assert.False(who.IsTenantAdmin);
+        Assert.False(who.CanLegalHold);
+        Assert.False(who.CanOverrideCheckout);
+        Assert.False(who.CanExport);
+        Assert.False(who.CanManageMailRouting);
     }
 
     [Fact]
