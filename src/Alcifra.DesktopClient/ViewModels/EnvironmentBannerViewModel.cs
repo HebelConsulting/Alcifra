@@ -40,4 +40,17 @@ public sealed partial class EnvironmentBannerViewModel : ObservableObject
         Background = level is null ? Brushes.Transparent : new SolidColorBrush(Color.Parse(level.Color));
         Name = level?.Name ?? string.Empty;
     }
+
+    /// <summary>
+    /// The archive a window browses (owner's walk, 2026-12-03): the strip names where the data comes from exactly as it
+    /// names the deployment for a live session. An opened <c>.alcifra</c> has no server, and leaving the strip hidden
+    /// left the one bar that says "which system is this" saying nothing at all.
+    /// </summary>
+    public void SetArchive(string archiveName)
+    {
+        // A slate of its own, outside the environment levels' set: an archive is not a deployment, and borrowing a
+        // production colour for it would claim a severity this window does not have. White reads at ~7:1 on it.
+        Background = new SolidColorBrush(Color.Parse("#44586b"));
+        Name = string.Format(Alcifra.Localization.Strings.Get("ArchiveBanner"), archiveName);
+    }
 }

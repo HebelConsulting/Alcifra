@@ -144,6 +144,58 @@ public class DesktopEnvelopeOpenerTests : IDisposable
     }
 
     [Fact]
+    public async Task With_no_session_a_self_addressed_envelope_opens_with_the_key_it_names()
+    {
+        // The .alcifra archive's key envelope (ADR 0961, owner 2026-12-03): an archive is opened at the logon window,
+        // where there IS no session — opening one is the alternative to logging in — and the verified cover's
+        // recipient list is the audience the installation wrote. Without this door the walk ended in "the keys
+        // enrolled for you could not be checked".
+        var recipient = NewCertificate();
+        SoftwareOnly();
+        EnvelopeOpener.Keys = () => [recipient];
+        EnvelopeOpener.SignedIn = EnvelopeOpener.NoSession;
+
+        var (bytes, contentType) = await EnvelopeOpener.OpenSelfAddressedAsync(
+            Envelope(recipient, Encoding.ASCII.GetBytes(Marker), "application/pdf", "invoice.pdf"),
+            "application/pkcs7-mime");
+
+        Assert.Equal(Marker, Encoding.ASCII.GetString(bytes));
+        Assert.Equal("application/pdf", contentType);
+    }
+
+    [Fact]
+    public async Task A_self_addressed_envelope_naming_no_key_this_machine_holds_still_refuses()
+    {
+        // The other half: the door admits what the envelope NAMES, and nothing else. A key this machine holds that the
+        // envelope does not name is never touched, so the archive's audience is exactly what it says.
+        var addressee = NewCertificate();
+        var mine = NewCertificate();
+        SoftwareOnly();
+        EnvelopeOpener.Keys = () => [mine];
+        EnvelopeOpener.SignedIn = EnvelopeOpener.NoSession;
+
+        await Assert.ThrowsAsync<EnvelopeStaysSealedException>(() => EnvelopeOpener.OpenSelfAddressedAsync(
+            Envelope(addressee, Encoding.ASCII.GetBytes(Marker), "application/pdf", "invoice.pdf"),
+            "application/pkcs7-mime"));
+    }
+
+    [Fact]
+    public async Task A_self_addressed_bare_envelope_opens_as_its_bytes_with_no_session()
+    {
+        // The archive's payload-key envelope holds a raw KEY, not a MIME part — the shape that once aborted the app by
+        // being parsed as one. It opens AS the bytes that were sealed, without a session to ask (ADR 0961).
+        var recipient = NewCertificate();
+        SoftwareOnly();
+        EnvelopeOpener.Keys = () => [recipient];
+        EnvelopeOpener.SignedIn = EnvelopeOpener.NoSession;
+
+        var bytes = await EnvelopeOpener.OpenRawSelfAddressedAsync(
+            BareEnvelope(recipient, Encoding.ASCII.GetBytes(Marker)));
+
+        Assert.Equal(Marker, Encoding.ASCII.GetString(bytes));
+    }
+
+    [Fact]
     public void A_card_certificate_that_is_an_addressee_but_not_enrolled_for_the_user_is_not_selected_so_no_PIN_is_asked()
     {
         // The card opener opens a logged-in session — the PIN prompt — only for the certificates it selects here.
@@ -169,6 +221,16 @@ public class DesktopEnvelopeOpenerTests : IDisposable
     {
         EnvelopeOpener.Openers = [EnvelopeOpener.Openers[0]];
         EnvelopeOpener.CardCertificatesSeen = () => [];
+    }
+
+    /// <summary>A BARE CMS envelope over raw bytes — the archive's shape: no MIME inside, just what was sealed.</summary>
+    private static byte[] BareEnvelope(X509Certificate2 recipient, byte[] content)
+    {
+        var cms = new System.Security.Cryptography.Pkcs.EnvelopedCms(
+            new System.Security.Cryptography.Pkcs.ContentInfo(content));
+        cms.Encrypt(new System.Security.Cryptography.Pkcs.CmsRecipient(
+            System.Security.Cryptography.Pkcs.SubjectIdentifierType.IssuerAndSerialNumber, recipient));
+        return cms.Encode();
     }
 
     /// <summary>An envelope built the way the server builds one — same library, same shape.</summary>

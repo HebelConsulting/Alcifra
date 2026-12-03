@@ -113,6 +113,11 @@ public class RootController : ControllerBase
                 // holds only the SOURCE system's ids. Advertised like `import`/`export`: the gate is the CanImport
                 // system right, already in the client's hands from whoami, and the endpoint enforces it.
                 new Link("documentByOrigin", "/api/documents/by-origin/{originTenantId}/{originDocumentId}", "GET"),
+                // A subtree's signed .alcifra (ADR 0961, owner 2026-12-03), templated for the deep-link reason: a
+                // client holds only an id. Its PRESENCE is the capability — a server that cannot make archives
+                // (or a deployment older than the door) advertises nothing, and a conforming client hides the
+                // affordance instead of offering an act that will refuse (ADR 0543/0719).
+                new Link("offlineArchive", "/api/documents/{id}/offline-archive", "GET"),
                 new Link("documentsBulk", "/api/documents/bulk", "GET"),
                 new Link("duplicates", "/api/duplicates", "GET"),
                 new Link("tasks", "/api/tasks", "GET"),
@@ -121,6 +126,10 @@ public class RootController : ControllerBase
                 new Link("notifications", "/api/notifications", "GET"),
                 // What changed since a cursor (ADR 0925): an offline copy refreshes only that. A collection root.
                 new Link("changes", "/api/changes", "GET"),
+                // The installation's certificates that sign .alcifra archives (ADR 0961), public halves: a client
+                // caches them at sign-in so an OPENED archive's cover verifies with no server in reach
+                // (owner, 2026-12-03 — the desktop's offline mode).
+                new Link("archiveSigningKeys", "/api/archive-signing-keys", "GET"),
                 // The bell badge's count (issue #416). A deliberate, narrow exception to the "collection roots
                 // only" rule below: every client needs this number BEFORE it has any reason to fetch the
                 // collection, and it polls it. Reaching it through the collection's own `unread-count` rel would

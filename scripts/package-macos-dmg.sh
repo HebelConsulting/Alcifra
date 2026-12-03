@@ -229,7 +229,7 @@ build_one() {
   # Our bundle metadata, on the bundle the SDK produced (which carries the runtime's own keys, the executable's name
   # and the target's minimum system version): the names, the deep-link scheme (#761) and the version this release is.
   local plist="$app_dir/Contents/Info.plist" pb=/usr/libexec/PlistBuddy
-  for key in CFBundleDisplayName CFBundleIconFile NSHighResolutionCapable LSApplicationCategoryType CFBundleURLTypes; do
+  for key in CFBundleDisplayName CFBundleIconFile NSHighResolutionCapable LSApplicationCategoryType CFBundleURLTypes CFBundleDocumentTypes; do
     $pb -c "Delete :$key" "$plist" 2>/dev/null || true
   done
   $pb -c "Add :CFBundleDisplayName string $DISPLAY_NAME" "$plist"
@@ -245,6 +245,27 @@ build_one() {
   $pb -c "Add :CFBundleURLTypes:0:CFBundleURLName string ${BUNDLE_ID}.deeplink" "$plist"
   $pb -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$plist"
   $pb -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string alcifra" "$plist"
+  # .alcifra offline archives open with this app (owner, 2026-12-03): LaunchServices reads the declaration at install,
+  # so macOS's half of the association is made here — the association the Windows registry and the Linux user entry
+  # register at launch. The app receives the path as a file-open event and browses the archive read-only (ADR 0961).
+  $pb -c "Add :CFBundleDocumentTypes array" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0 dict" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string "Alcifra archive"" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Viewer" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.alcifra.archive" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string alcifra" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations array" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0 dict" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.alcifra.archive" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeDescription string "Alcifra archive"" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo array" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.data" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification dict" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension array" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0 string alcifra" "$plist"
 
   if [[ -n "$SIGN_IDENTITY" ]]; then
     echo "==> [$arch_label] Signing with the Developer ID (hardened runtime)…"

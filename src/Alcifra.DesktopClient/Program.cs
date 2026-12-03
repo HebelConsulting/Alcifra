@@ -883,6 +883,8 @@ internal static class Program
             return;
         }
 
+        // A double-clicked .alcifra arrives as an ARGUMENT (owner 2026-12-03); App opens it once the logon window exists.
+        Services.ArchiveLaunch.TakeLaunchArguments(args);
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

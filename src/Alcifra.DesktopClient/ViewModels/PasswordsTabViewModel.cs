@@ -27,6 +27,10 @@ public sealed partial class PasswordsTabViewModel : ObservableObject
     private OpenedPasswordEntry? _opened;
     private int _openStamp;
 
+    // Serializes the tab's loads — the tab switch's and the tree's "New ▸ Password entry" (owner's walk, 2026-12-03):
+    // two interleaved loads would drop the second one's selection silently.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
     /// <param name="api">The signed-in client, read when needed: the tab is built before sign-in.</param>
     /// <param name="services">The window's clipboards, screen protection and clock for a secret field (ADR 0730: the
     /// shell's, so a constructor argument).</param>
@@ -143,7 +147,7 @@ public sealed partial class PasswordsTabViewModel : ObservableObject
             return;
         }
 
-        (_boundTo, _work, IsOffered) = (api, offered ? new PasswordWork(api.Core, PasswordKeyOpener.Instance) : null, offered);
+        (_boundTo, _work, IsOffered) = (api, offered ? new PasswordWork(api.Core, PasswordKeyOpener.ForSession(api.IsArchive)) : null, offered);
     }
 
     /// <summary>Signed out: what was opened is forgotten and the tab goes.</summary>
@@ -166,8 +170,67 @@ public sealed partial class PasswordsTabViewModel : ObservableObject
     }
 
     /// <summary>Refresh: the stores, then the folder on show, kept selected by id.</summary>
+    /// <remarks>
+    /// Serialized with <see cref="OpenNewEntryAtAsync"/>: the tab switch fires this load and the tree's "New ▸ Password
+    /// entry" runs beside it, and two interleaved loads would drop the second one's selection silently.
+    /// </remarks>
     [RelayCommand]
     public async Task LoadAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await LoadCoreAsync();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// A new entry started FROM THE REPOSITORY TREE's "New ▸ Password entry" (owner's walk, 2026-12-03): the store or
+    /// folder the user right-clicked is revealed and selected, and the form opens where the server offers entries. Where
+    /// it withholds them (ADR 0982 — nothing sealable to the user's keys), the folder shows its notice and the disabled
+    /// button carries the reason: the tab is the one place that can say why, and the one sealing editor there is.
+    /// </summary>
+    internal async Task OpenNewEntryAtAsync(Guid folderId)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (Work is null)
+            {
+                await DiscoverAsync();
+            }
+
+            await LoadCoreAsync();
+            if (await FindDeepAsync(folderId) is not { } node)
+            {
+                return;
+            }
+
+            for (var up = node.Parent; up is not null; up = up.Parent)
+            {
+                up.IsExpanded = true;
+            }
+
+            SelectedNode = node;
+            // Read and shown HERE, not relying on the selection-changed handler: when the node was already selected it
+            // does not fire, and the capability flags below would then describe an older read.
+            await ShowFolderAsync(node);
+            if (CanCreateEntry)
+            {
+                NewEntryCommand.Execute(null);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task LoadCoreAsync()
     {
         if (_boundTo is not null && Work is null)
         {
@@ -199,27 +262,35 @@ public sealed partial class PasswordsTabViewModel : ObservableObject
 
         EmptyMessage = Nodes.Count == 0 ? Strings.Get("PwNoStores") : string.Empty;
         SelectedNode = null;
-        SelectedNode = keep is { } id ? await RevealAsync(id) ?? Nodes.FirstOrDefault() : Nodes.FirstOrDefault();
+        SelectedNode = keep is { } id ? await FindDeepAsync(id) ?? Nodes.FirstOrDefault() : Nodes.FirstOrDefault();
     }
 
-    // A folder found again after a refresh: its store read, then the path down to it as far as it is still listed.
-    private async Task<PasswordNodeViewModel?> RevealAsync(Guid folderId)
+    // A folder found again after a refresh, or named by the repository tree: each store read as far down as the folder
+    // sits (a folder's id is known from its PARENT's listing, so one read per level on the way down), or null.
+    private async Task<PasswordNodeViewModel?> FindDeepAsync(Guid folderId)
     {
-        foreach (var store in Nodes.Where(n => n.Href is not null))
+        var queue = new Queue<PasswordNodeViewModel>(Nodes);
+        while (queue.Count > 0)
         {
-            if (await ReadAsync(store) is null)
+            var node = queue.Dequeue();
+            if (node.Folder?.Id == folderId || node.Row?.Id == folderId)
+            {
+                return node;
+            }
+
+            if (await ReadAsync(node) is not { } folder)
             {
                 continue;
             }
 
-            if (store.Find(folderId) is { } found)
+            if (folder.Id == folderId)
             {
-                for (var up = found.Parent; up is not null; up = up.Parent)
-                {
-                    up.IsExpanded = true;
-                }
+                return node;
+            }
 
-                return found;
+            foreach (var child in node.Children.Where(c => c.Folder is null))
+            {
+                queue.Enqueue(child);
             }
         }
 

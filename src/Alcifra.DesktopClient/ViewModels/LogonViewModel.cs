@@ -28,9 +28,30 @@ public sealed partial class LogonViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(LoginCommand))]
     private ServerProfile? _selectedServer;
 
-    [ObservableProperty] private LanguageOption? _selectedLanguage;
+    [ObservableProperty]
+    private LanguageOption? _selectedLanguage;
     [ObservableProperty] private string _username = string.Empty;
     [ObservableProperty] private string _status = string.Empty;
+
+    /// <summary>
+    /// An <c>.alcifra</c> the app was launched with (a file association hands it as an argument): OFFERED here, never
+    /// opened by itself — the logon window stays usable, so the language can be chosen before the PIN prompt (owner's
+    /// walk, 2026-12-03). Null when there is none.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingArchive))]
+    [NotifyPropertyChangedFor(nameof(PendingArchiveText))]
+    private string? _pendingArchivePath;
+
+    public bool HasPendingArchive => PendingArchivePath is not null;
+
+    /// <summary>The offered archive's file name, for the line above its Open button.</summary>
+    public string PendingArchiveText => PendingArchivePath is { } path
+        ? string.Format(Strings.Get("LogonArchivePending"), Path.GetFileName(path))
+        : string.Empty;
+
+    /// <summary>Offers the archive a launch or an activation handed over; the user opens it with the button.</summary>
+    public void OfferArchive(string path) => PendingArchivePath = path;
 
     // Self-update notice for the selected deployment (issue #271), shown above the Login button: a message plus,
     // when a build is offered, a clickable download link.

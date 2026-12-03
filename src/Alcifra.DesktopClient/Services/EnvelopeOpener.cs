@@ -83,7 +83,25 @@ public static class EnvelopeOpener
         await OpenNamedAsync(served, contentType) is var (bytes, type, _) ? (bytes, type) : default;
 
     /// <summary>The same opening, also handing on the file name sealed with the document (#2312), null where none was.</summary>
-    public static async Task<(byte[] Bytes, string ContentType, string? FileName)> OpenNamedAsync(byte[] served, string contentType)
+    public static Task<(byte[] Bytes, string ContentType, string? FileName)> OpenNamedAsync(byte[] served, string contentType) =>
+        OpenCoreAsync(served, contentType, sessionAdmission: true);
+
+    /// <summary>
+    /// Opens an envelope whose audience IS its own recipient list — the key envelope of a <c>.alcifra</c> archive, which
+    /// is opened with NO session at all (ADR 0961, owner 2026-12-03).
+    /// </summary>
+    /// <remarks>
+    /// ADR 0969's gate asks the session which keys are the user's. An archive opened from the logon window has no
+    /// session, deliberately — opening one IS the alternative to logging in — so the question would answer "unknown"
+    /// and refuse the very key the archive was made for. The cover has already verified against the installation's
+    /// signing keys (a foreign or tampered archive never reaches here), so the recipient list it carries is the
+    /// audience the installation itself wrote: a key the envelope names is admitted, and nothing else is.
+    /// </remarks>
+    public static async Task<(byte[] Bytes, string ContentType)> OpenSelfAddressedAsync(byte[] served, string contentType) =>
+        await OpenCoreAsync(served, contentType, sessionAdmission: false) is var (bytes, type, _) ? (bytes, type) : default;
+
+    private static async Task<(byte[] Bytes, string ContentType, string? FileName)> OpenCoreAsync(
+        byte[] served, string contentType, bool sessionAdmission)
     {
         if (!IsEnvelope(contentType))
         {
@@ -97,12 +115,24 @@ public static class EnvelopeOpener
         // worse, two separate places that could drift on what counts as a match.
         var recipients = EnvelopeRecipients.Of(enveloped);
 
-        // ONLY THE SIGNED-IN USER'S KEYS (ADR 0969): an administrator who may download another user's client-sealed items
-        // must not open them with that user's token in the reader. Unknown enrolled keys refuse every key, before any.
-        var enrolled = await SignedIn(CancellationToken.None);
-        if (enrolled.Keys is null)
+        EnrolledKeysAnswer enrolled;
+        if (sessionAdmission)
         {
-            throw new EnvelopeStaysSealedException("the keys enrolled for you could not be checked", SealedOutcome.Unknown);
+            // ONLY THE SIGNED-IN USER'S KEYS (ADR 0969): an administrator who may download another user's client-sealed
+            // items must not open them with that user's token in the reader. Unknown enrolled keys refuse every key,
+            // before any.
+            enrolled = await SignedIn(CancellationToken.None);
+            if (enrolled.Keys is null)
+            {
+                throw new EnvelopeStaysSealedException("the keys enrolled for you could not be checked", SealedOutcome.Unknown);
+            }
+        }
+        else
+        {
+            // The archive's own recipients ARE the admitted set (see OpenSelfAddressedAsync): an EnrolledKey is just an
+            // issuer/serial pair, so the envelope's list stands in for the session's answer, and Judge below judges a
+            // refusal against the same set the envelope names.
+            enrolled = SelfAddressed(recipients);
         }
 
         bool Admitted(X509Certificate2 certificate) => SealedContent.Admits(certificate, enrolled);
@@ -124,6 +154,46 @@ public static class EnvelopeOpener
         // (SealedContent.ResolveAsync, shared with the phone); what is decided here is only what the keys present say.
         throw Refusal(recipients, enrolled);
     }
+
+    /// <summary>
+    /// Opens a BARE CMS envelope — one that carries a key rather than a document — with the audience its own recipient
+    /// list names, and no session to ask: the <c>.alcifra</c> archive's payload-key envelope (ADR 0961, owner 2026-12-03).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Same admission rule as <see cref="OpenSelfAddressedAsync"/> — the verified cover's recipients are the audience —
+    /// but the content comes back AS IT IS. The archive's envelope holds a raw payload KEY, not a MIME part; parsing it
+    /// as one is what aborted the desktop mid-walk ("MimeEntity.Load" over 32 bytes).
+    /// </para>
+    /// <para>
+    /// Software first (no PIN, no hardware), the card second (ADR 0832), exactly as for a document; both openers are
+    /// told the admitted set first, so a card the envelope does not name is never asked for a PIN.
+    /// </para>
+    /// </remarks>
+    public static async Task<byte[]> OpenRawSelfAddressedAsync(byte[] cms, CancellationToken cancellationToken = default)
+    {
+        var recipients = EnvelopeRecipients.Of(cms);
+        var enrolled = SelfAddressed(recipients);
+        bool Admitted(X509Certificate2 certificate) => SealedContent.Admits(certificate, enrolled);
+
+        var candidates = EnvelopeRecipients.AddressedTo(recipients, Keys()).Where(Admitted).ToList();
+        if (SoftwareKeyEnvelope.TryOpenRaw(cms, candidates,
+                (certificate, e) => DesktopLog.Debug("Skipping certificate {Subject}: {Reason}", certificate.Subject, e.Message)) is { } software)
+        {
+            return software;
+        }
+
+        if (await CardEnvelopeOpener.TryOpenRawAsync(cms, recipients, Admitted) is { } card)
+        {
+            return card;
+        }
+
+        throw Refusal(recipients, enrolled);
+    }
+
+    /// <summary>The envelope's own recipients as the admitted set, standing in for a session's answer where there is none.</summary>
+    internal static EnrolledKeysAnswer SelfAddressed(IReadOnlyList<(string Issuer, string Serial)> recipients) =>
+        new([.. recipients.Select(r => new EnrolledKey(r.Issuer, r.Serial, Label: string.Empty))]);
 
     /// <summary>
     /// What no admitted key opening an envelope means, for the documents' funnel and the Messages tab alike: a cancelled

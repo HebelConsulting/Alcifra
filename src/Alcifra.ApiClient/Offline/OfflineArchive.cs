@@ -23,6 +23,10 @@ public sealed class OfflineArchive
 
     public sealed record ArchivedField(string Name, string DataType, IReadOnlyList<string> Values);
 
+    /// <summary>One exported preview page of a version (a converted kind's rendition; the exporter writes them only where
+    /// the displayed pages differ from the content itself).</summary>
+    public sealed record ArchivedPreview(int Page, string Sha256, string FileExtension);
+
     /// <summary>A notification a cache kept (exports carry none): what the notifications page lists offline.</summary>
     public sealed record ArchivedNotification(Guid Id, string Type, string Title, string Body, Guid? DocumentId, DateTimeOffset CreatedAt, bool IsRead);
 
@@ -44,6 +48,7 @@ public sealed class OfflineArchive
     private readonly ILookup<Guid, ArchivedMessage> _chat;
     private readonly ILookup<Guid, ArchivedReference> _references;
     private readonly IReadOnlyList<ArchivedNotification>? _notifications;
+    private readonly ILookup<Guid, ArchivedPreview> _previews;
 
     private OfflineArchive(IArchiveStorage storage, IReadOnlyDictionary<string, byte[]?> files)
     {
@@ -134,6 +139,13 @@ public sealed class OfflineArchive
             r.TryGetProperty("targetName", out var tn) && tn.ValueKind == JsonValueKind.String ? tn.GetString() : null,
             r.TryGetProperty("targetIsFolder", out var tf) && tf.ValueKind is JsonValueKind.True or JsonValueKind.False ? tf.GetBoolean() : null)).ToLookup(r => r.ParentFolderId);
 
+        _previews = Lines("tree/previews.jsonl")
+            .Select(p => (Version: p.GetProperty("versionId").GetGuid(), Page: new ArchivedPreview(
+                p.GetProperty("page").GetInt32(),
+                p.TryGetProperty("blobRef", out var pb) ? pb.GetString() ?? string.Empty : string.Empty,
+                p.TryGetProperty("fileExtension", out var pf) ? pf.GetString() ?? string.Empty : string.Empty)))
+            .ToLookup(x => x.Version, x => x.Page);
+
         _chat = Lines("tree/chat.jsonl").Select(m => new ArchivedMessage(
             m.GetProperty("id").GetGuid(),
             m.GetProperty("documentId").GetGuid(),
@@ -182,7 +194,7 @@ public sealed class OfflineArchive
     /// <summary>The index files the model is built from, read once.</summary>
     private static readonly string[] IndexFiles =
         ["manifest.json", "principals/principals.json", "masks/masks.json", "tree/documents.jsonl", "tree/versions.jsonl", "tree/index-data.jsonl",
-         "tree/chat.jsonl", "tree/notifications.jsonl", "tree/references.jsonl"];
+         "tree/chat.jsonl", "tree/notifications.jsonl", "tree/references.jsonl", "tree/previews.jsonl"];
 
     public static async Task<OfflineArchive> OpenAsync(IArchiveStorage storage, CancellationToken cancellationToken = default)
     {
@@ -204,6 +216,9 @@ public sealed class OfflineArchive
 
     /// <summary>Confirmed versions, newest first.</summary>
     public IReadOnlyList<ArchivedVersion> Versions(Guid id) => [.. _versions[id].OrderByDescending(v => v.Number)];
+
+    /// <summary>The version's exported preview pages, in page order; empty when the archive carries no rendition of it.</summary>
+    public IReadOnlyList<ArchivedPreview> Previews(Guid versionId) => [.. _previews[versionId].OrderBy(p => p.Page)];
 
     public bool IsFolder(Guid id) => !_versions[id].Any();
 

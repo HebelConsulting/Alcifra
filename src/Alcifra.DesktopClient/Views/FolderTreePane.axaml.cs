@@ -34,6 +34,8 @@ public partial class FolderTreePane : UserControl
 
     private void OnTreeMove(object? sender, RoutedEventArgs e) => Window()?.OnTreeMove(sender, e);
 
+    private void OnTreeSaveArchive(object? sender, RoutedEventArgs e) => Window()?.OnTreeSaveArchive(sender, e);
+
     private void OnTreeManageAccess(object? sender, RoutedEventArgs e) => Window()?.OnTreeManageAccess(sender, e);
 
     private void OnTreeReferences(object? sender, RoutedEventArgs e) => Window()?.OnTreeReferences(sender, e);

@@ -217,6 +217,10 @@ public sealed class ApiCore
     /// </summary>
     public static ApiCore FromArchive(Alcifra.ApiClient.Offline.OfflineResponder responder) => new(responder);
 
+    /// <summary>Whether this client browses an ARCHIVE instead of a server (see <see cref="FromArchive"/>): nothing on
+    /// it is live — no tokens, no hubs, no background refresh — and a host that would start those asks this first.</summary>
+    public bool IsArchive { get; private set; }
+
     /// <summary>
     /// A client over an HttpClient the host already holds, authenticated and addressed (its BaseAddress is the
     /// installation): an in-process host, or a test driving the real API through its own handler. It publishes itself
@@ -234,6 +238,7 @@ public sealed class ApiCore
 
     private ApiCore(Alcifra.ApiClient.Offline.OfflineResponder responder)
     {
+        IsArchive = true;
         _apiRootUrl = Alcifra.ApiClient.Offline.OfflineAddress.Root;
         _session = new TokenSession.Holder(new TokenSession(string.Empty, null, DateTimeOffset.MaxValue));
         Http = new HttpClient(responder) { BaseAddress = new Uri(_apiRootUrl) };

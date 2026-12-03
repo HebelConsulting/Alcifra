@@ -7731,4 +7731,25 @@
   <data name="VersionCommentDateCorrected" xml:space="preserve">
     <value>Document date corrected</value>
   </data>
+  <data name="LogonArchivePending" xml:space="preserve">
+    <value>An archive is ready to open: {0}</value>
+  </data>
+  <data name="ArchiveBanner" xml:space="preserve">
+    <value>Archive: {0}</value>
+  </data>
+  <data name="ArchiveNoWebDav" xml:space="preserve">
+    <value>An archive is a copy — it has no WebDAV mount.</value>
+  </data>
+  <data name="LogonOpenArchive" xml:space="preserve">
+    <value>Open an archive…</value>
+  </data>
+  <data name="LogonArchiveKeysUnknown" xml:space="preserve">
+    <value>The signing keys of {0} are not known yet — sign in to it once, then open its archives.</value>
+  </data>
+  <data name="LogonArchiveForeign" xml:space="preserve">
+    <value>This archive was not signed by an installation this app knows yet — sign in to that server once, then open it.</value>
+  </data>
+  <data name="CtxSaveArchive" xml:space="preserve">
+    <value>Save archive…</value>
+  </data>
 </root>

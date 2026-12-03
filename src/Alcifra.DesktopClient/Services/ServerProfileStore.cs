@@ -28,6 +28,11 @@ public sealed class ServerProfile
     // for people who administer several deployments, and a single-deployment user should never see it (#501).
     // Empty or unrecognised simply shows no banner, same posture as a missing Theme.
     public string Environment { get; set; } = string.Empty;
+
+    // This installation's public .alcifra signing certificates (ADR 0961), as PEM, refreshed at sign-in from the
+    // root's `archiveSigningKeys` rel. Cached HERE because opening an archive must verify its cover with no server
+    // in reach (owner, 2026-12-03): the profile is the one place a later offline run can read them from.
+    public List<string> ArchiveSigningKeysPem { get; set; } = [];
 }
 
 // The persisted server configuration: the list of servers + the last-chosen one (remembered across runs).

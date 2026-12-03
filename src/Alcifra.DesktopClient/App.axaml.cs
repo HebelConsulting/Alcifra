@@ -76,9 +76,95 @@ public partial class App : Application
             ShowLogon(desktop);
         }
 
+        // .alcifra as a file type (owner, 2026-12-03): registered where that is a runtime act (Windows' user registry,
+        // a Linux user entry), declared in the bundle on macOS by the packaging. Best-effort, never fatal.
+        Services.FileAssociation.Register();
+
+        // …and handed over at RUNTIME (macOS open-file; Windows/macOS activations): the same flow, on the UI thread.
+        if (ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IActivatableLifetime activatable)
+        {
+            activatable.Activated += (_, activated) =>
+            {
+                if (activated is Avalonia.Controls.ApplicationLifetimes.FileActivatedEventArgs files)
+                {
+                    foreach (var file in files.Files)
+                    {
+                        if (file is Avalonia.Platform.Storage.IStorageFile local
+                            && Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(local) is { } path
+                            && path.EndsWith(Services.FileAssociation.Extension, StringComparison.OrdinalIgnoreCase))
+                        {
+                            // The logon window offers it (language before the PIN, as for a launch); a signed-in app opens it.
+                            if (ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: Views.LogonWindow logon })
+                            {
+                                logon.OfferArchive(path);
+                            }
+                            else
+                            {
+                                Services.Safe.Fire(() => Services.ArchiveLaunch.OpenAndShowAsync(path));
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
         SetMacDockIcon();
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>
+    /// The workbench over an OPENED <c>.alcifra</c> archive (ADR 0961, owner 2026-12-03): the ordinary main window
+    /// with nothing live — no heartbeat, no hub, no sign-in — its title naming the archive and saying read-only. The
+    /// crash guard still applies; the card PIN prompt binds to THIS window (the open itself happened before it).
+    /// </summary>
+    public static void ShowArchiveWindow(Services.ArchiveOpener.Opened opened)
+    {
+        var viewModel = new ViewModels.MainWindowViewModel();
+        var window = new Views.MainWindow { DataContext = viewModel };
+        window.Title = $"{opened.Name} — {Alcifra.Localization.Strings.Get("LogonOpenArchive").TrimEnd('…')}";
+        Services.AppExceptions.Initialize(window, () => false, reconnect: () => Task.CompletedTask, returnToLogon: () => window.Close());
+        HardwareKeys.CardSession.PinPrompt = async card => await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            async () =>
+            {
+                var pinDialog = new Views.CardPinDialog(card);
+                await pinDialog.ShowDialog(window);
+                return pinDialog.Pin;
+            });
+        // An archive has no session to end, so its logout is its close — and the opened file's handle goes with it.
+        viewModel.LogoutRequested += () => window.Close();
+        window.Closed += (_, _) => opened.Handle.Dispose();
+
+        // The card's departure closes what the archive's key opened (ADR 0832's guard, owner's walk 2026-12-03): in an
+        // archive the WHOLE payload came out of that key, so every preview is closed — and nothing new renders until a
+        // card proves itself again. The RETURN re-opens the archive's key envelope, which is the same PIN prompt the
+        // live workbench shows when its restore re-renders through the card; a cancelled PIN leaves the content closed.
+        viewModel.ReconfirmArchiveKey = () => opened.ReconfirmAsync(CancellationToken.None);
+        var archiveCardWatcher = new Services.CardPresenceWatcher(
+            () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                viewModel.ArchiveKeyPresent = false;
+                viewModel.DiscardDecryptedContent(Alcifra.Localization.Strings.Get("CardRemovedContentClosed"));
+            }),
+            () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                Services.Safe.Fire(async () =>
+                {
+                    if (await viewModel.EnsureArchiveKeyAsync())
+                    {
+                        await viewModel.RestoreContentClosedByCardRemovalAsync();
+                    }
+                });
+            }));
+        archiveCardWatcher.Start();
+        window.Closed += (_, _) =>
+        {
+            archiveCardWatcher.Stop();
+            archiveCardWatcher.Dispose();
+        };
+
+        window.Show();
+        Services.Safe.Fire(() => viewModel.InitializeArchiveAsync(opened.Api, opened.Name));
     }
 
     // The startup flow (ADR "Desktop logon window", login redesign slice B): show the logon window; on a
@@ -90,6 +176,26 @@ public partial class App : Application
         // applied again at login so a just-changed selection takes effect for the main window.
         Alcifra.Localization.Culture.Apply(logonVm.SelectedLanguage?.Code);
         var logon = new LogonWindow { DataContext = logonVm };
+
+        // Launched BY the association (or by any path argument): the .alcifra is OFFERED on this window, never opened
+        // by itself — it must stay usable, so the language can be chosen before the PIN prompt (owner's walk,
+        // 2026-12-03). Taken once: a later logon after signing out is not still holding the launch's file.
+        if (Services.ArchiveLaunch.TakePendingArgument() is { } pending)
+        {
+            logonVm.OfferArchive(pending);
+        }
+
+        // The card PIN prompt for anything opened BEFORE a session's own window exists: the logon window's
+        // "Open an archive…" AND a launch-by-association (the OS hands the .alcifra as a command-line argument) both
+        // open a sealed archive with no session at all, and the archive's key envelope may be on a card (ADR 0832,
+        // owner 2026-12-03). A signed-in main window and an archive window rebind it to themselves.
+        HardwareKeys.CardSession.PinPrompt = async card => await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            async () =>
+            {
+                var pinDialog = new Views.CardPinDialog(card);
+                await pinDialog.ShowDialog(logon);
+                return pinDialog.Pin;
+            });
         logonVm.LoginSucceeded += (api, email) =>
         {
             Alcifra.Localization.Culture.Apply(logonVm.SelectedLanguage?.Code);

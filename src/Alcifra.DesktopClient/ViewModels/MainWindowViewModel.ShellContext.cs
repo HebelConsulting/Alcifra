@@ -199,7 +199,7 @@ public sealed partial class MainWindowViewModel
         // So do the password entries it opened, and an edit of one (ADR 0968); "Open with key" opens them again.
         PasswordsTab.KeyLeft(placeholder);
 
-        foreach (var preview in PreviewSurfaces.Where(p => p.ContentWasEnveloped))
+        foreach (var preview in PreviewSurfaces.Where(p => p.ContentWasEnveloped || (IsArchive && p.LastRendered is not null)))
         {
             // Remembered BEFORE the reset, so the card coming back can put it on screen again (#1453).
             if (preview.LastRendered is { } rendered)

@@ -58,6 +58,7 @@
     <ProjectReference Include="..\..\src\Alcifra.Infrastructure\Alcifra.Infrastructure.csproj" />
     <!-- The password store's shared client (ADR 0964), driven against the real API through ApiCore.Over. -->
     <ProjectReference Include="..\..\src\Alcifra.ApiClient\Alcifra.ApiClient.csproj" />
+    <ProjectReference Include="..\..\src\Alcifra.SealedArchive\Alcifra.SealedArchive.csproj" />
   </ItemGroup>
 
   <ItemGroup>

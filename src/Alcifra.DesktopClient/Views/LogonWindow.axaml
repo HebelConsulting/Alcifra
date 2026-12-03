@@ -8,7 +8,7 @@
         xmlns:lang="using:Alcifra.Localization"
         x:Class="Alcifra.DesktopClient.Views.LogonWindow"
         x:DataType="vm:LogonViewModel"
-        Title="{loc:Tr LogonTitle}" Width="380" Height="430"
+        Title="{loc:Tr LogonTitle}" Width="380" MinHeight="430" SizeToContent="Height"
         CanResize="False" WindowStartupLocation="CenterScreen">
     <StackPanel Margin="28" Spacing="16">
         <Grid ColumnDefinitions="*,Auto">
@@ -66,6 +66,31 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <i:Icon Value="mdi-login" />
                 <TextBlock Text="{loc:Tr LogonLogin}" />
+            </StackPanel>
+        </Button>
+
+        <!-- An archive the app was LAUNCHED with (a file association hands the path as an argument): OFFERED here and
+             opened on the button, so the window stays usable — the language before the PIN prompt (owner's walk,
+             2026-12-03). -->
+        <StackPanel Spacing="6" IsVisible="{Binding HasPendingArchive}">
+            <SelectableTextBlock Text="{Binding PendingArchiveText}" FontSize="12" Foreground="{DynamicResource WbMuted}"
+                                 TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" />
+            <Button Click="OnOpenPendingArchive" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    AutomationProperties.AutomationId="open-pending-archive">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <i:Icon Value="mdi-archive-arrow-up-outline" />
+                    <TextBlock Text="{loc:Tr Open}" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+
+        <!-- An exported offline archive is an ALTERNATIVE TO SIGNING IN (owner, 2026-12-03): its signed cover verifies
+             against the installation's cached signing keys and its payload opens with the user's own key, so the
+             workbench browses it read-only with nothing live — the same window, a copy instead of a server. -->
+        <Button Click="OnOpenArchive" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.AutomationId="open-archive">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <i:Icon Value="mdi-archive-outline" />
+                <TextBlock Text="{loc:Tr LogonOpenArchive}" />
             </StackPanel>
         </Button>
 

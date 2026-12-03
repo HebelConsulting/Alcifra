@@ -104,7 +104,7 @@
                 <!-- Devices (#2394): the files are mounted with a DEVICE's password — the address and user name are
                      the user's — so this opens the devices and each row connects with its own (#1970's window).
                      The Intray and Check-out ribbons keep their mount-at-this-folder buttons. -->
-                <Button Click="OnDevices" AutomationProperties.AutomationId="ribbon-webdav"
+                <Button Click="OnDevices" AutomationProperties.AutomationId="ribbon-webdav" IsVisible="{Binding !IsArchive}"
                         ToolTip.Tip="{loc:Tr DvWebDavTip}"><i:Icon Value="mdi-folder-network-outline" FontSize="18" /></Button>
                 <!-- "My external links" — everything the caller has shared, across documents (ADR 0546).
                      A cross-document review surface, so it belongs to the general group rather than to the

@@ -70,7 +70,7 @@ public partial class MainWindowViewModel
 
             var (bytes, _, wasEnveloped) = await AlcifraApiClient.DownloadDetailedAsync(download);
             PasswordKeyOpener.UserAsked();
-            var content = await PasswordEntryDocument.ParseAsync(bytes, wasEnveloped, PasswordKeyOpener.Instance);
+            var content = await PasswordEntryDocument.ParseAsync(bytes, wasEnveloped, PasswordKeyOpener.ForSession(_api!.IsArchive));
             if (_selectedDocumentId == documentId)
             {
                 Preview.ShowPasswordEntry(new PasswordEntryPreviewViewModel(name, content, null, SecretServices, isReadOnly: true));
@@ -96,5 +96,23 @@ public partial class MainWindowViewModel
                 }
             });
         }
+    }
+
+    /// <summary>
+    /// The repository tree's "New ▸ Password entry" (owner's walk, 2026-12-03): the Passwords tab shows at the store or
+    /// folder the user right-clicked, with the entry form open. Where the server withholds entries (ADR 0982 — nothing
+    /// sealable to the user's keys), the folder itself is shown with its notice and the disabled button carrying the
+    /// reason. The tab holds the ONE sealing editor; the tree's generic name prompt cannot make an entry, which is
+    /// exactly why the server admits only Password folders there.
+    /// </summary>
+    public async Task CreatePasswordEntryFromTreeAsync(TreeNodeViewModel node)
+    {
+        if (_api is null)
+        {
+            return;
+        }
+
+        SelectedTab = PasswordsTabIndex;
+        await PasswordsTab.OpenNewEntryAtAsync(node.Id);
     }
 }

@@ -15,9 +15,18 @@ namespace Alcifra.DesktopClient.Services;
 /// card, not addressed to it). The card session remembers a declined prompt, so a re-seal asks once and an entry this key
 /// cannot open is reported rather than asked about again.
 /// </remarks>
-internal sealed class PasswordKeyOpener : IEnvelopeOpener
+internal sealed class PasswordKeyOpener(bool selfAddressed) : IEnvelopeOpener
 {
-    public static readonly PasswordKeyOpener Instance = new();
+    public static readonly PasswordKeyOpener Instance = new(selfAddressed: false);
+
+    /// <summary>
+    /// The opener a SESSION signs with: the singleton for a live one, and — for an archive opened with no session at all —
+    /// one where the envelope's own recipients are the audience (ADR 0961). A password entry in an offline archive is
+    /// sealed to its store's audience; nobody can ask the server which keys are "the user's" there, and the archive
+    /// itself names who may read it. Without this the Passwords tab of an opened archive refused every entry with
+    /// "Your enrolled keys could not be checked" (owner's walk, 2026-12-03).
+    /// </summary>
+    public static PasswordKeyOpener ForSession(bool isArchive) => isArchive ? new(selfAddressed: true) : Instance;
 
     /// <summary>The openers tried, in order: the card alone. Replaced in tests by a key held in memory.</summary>
     internal static IReadOnlyList<EnvelopeOpener.Opener> Openers { get; set; } = [CardEnvelopeOpener.TryOpenNamed];
@@ -36,8 +45,11 @@ internal sealed class PasswordKeyOpener : IEnvelopeOpener
         var enveloped = SmimeEnvelope.Unwrap(envelope);
         var recipients = EnvelopeRecipients.Of(enveloped);
 
-        // Only a key enrolled for the signed-in user (ADR 0969), as for a sealed document and the Messenger.
-        var enrolled = await EnvelopeOpener.SignedIn(CancellationToken.None);
+        // Only a key enrolled for the signed-in user (ADR 0969), as for a sealed document and the Messenger — except in an
+        // archive, which has no session to ask: there the envelope's recipient list is the audience the installation wrote.
+        var enrolled = selfAddressed
+            ? EnvelopeOpener.SelfAddressed(recipients)
+            : await EnvelopeOpener.SignedIn(CancellationToken.None);
         if (enrolled.Keys is null)
         {
             throw new EnvelopeStaysSealedException("the keys enrolled for you could not be checked", SealedOutcome.Unknown);

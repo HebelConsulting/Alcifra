@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 
 namespace Alcifra.DesktopClient.Views;
 
@@ -19,6 +20,73 @@ public partial class LogonWindow : Window
     // Signed out by definition, so the test runs without an archive side (ADR 0955).
     private void OnTestHardwareKey(object? sender, RoutedEventArgs e) =>
         Services.Safe.Fire(() => KeyTestWindow.ShowAsync(this, api: null));
+
+    // An exported offline archive is an alternative to signing in (owner, 2026-12-03): open the .alcifra for the
+    // SELECTED server's installation — its cover verifies against the signing keys that installation published at an
+    // earlier sign-in (ADR 0961), and the payload opens here with the user's own key, at the same funnel every sealed
+    // read uses. The workbench window that follows is the ordinary one, marked an archive and read-only.
+    //
+    // Safe.Fire, never a bare async void (ADR 0275, #1077): a failure this handler does not expect must reach the crash
+    // guard with its reason, not abort the process (it did once, mid-walk).
+    private void OnOpenArchive(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (DataContext is not ViewModels.LogonViewModel { SelectedServer: { } server })
+        {
+            return;
+        }
+
+        var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = Alcifra.Localization.Strings.Get("LogonOpenArchive"),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType($"{Alcifra.Localization.Strings.ProductName} archive") { Patterns = ["*.alcifra"] }],
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path)
+        {
+            return;
+        }
+
+        await OpenArchivePathAsync(path);
+    });
+
+    // The archive the app was LAUNCHED with (a file association hands the path as an argument; owner's walk, 2026-12-03):
+    // offered above its button, opened HERE — after the language could be chosen — never grabbed at startup.
+    private void OnOpenPendingArchive(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (DataContext is ViewModels.LogonViewModel { PendingArchivePath: { } path })
+        {
+            await OpenArchivePathAsync(path);
+        }
+    });
+
+    /// <summary>An <c>.alcifra</c> handed over while this window is the app's main window (a macOS file activation):
+    /// offered, not opened, for the same reason as a launch argument.</summary>
+    public void OfferArchive(string path) => (DataContext as ViewModels.LogonViewModel)?.OfferArchive(path);
+
+    private async Task OpenArchivePathAsync(string path)
+    {
+        if (DataContext is not ViewModels.LogonViewModel { SelectedServer: { } server } vm)
+        {
+            return;
+        }
+
+        if (Services.ArchiveSigningKeysCache.AllCached().Count == 0)
+        {
+            await ConfirmDialog.Notice(
+                Alcifra.Localization.Strings.Get("LogonOpenArchive"),
+                string.Format(Alcifra.Localization.Strings.Get("LogonArchiveKeysUnknown"), server.Name),
+                Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
+            return;
+        }
+
+        // The archive session speaks the language chosen on THIS window — the reason the archive is offered here and not
+        // opened at startup: a PIN prompt that arrives before the choice has been made leaves it unchosen (owner's walk).
+        Alcifra.Localization.Culture.Apply(vm.SelectedLanguage?.Code);
+
+        // The card PIN prompt for the open itself already belongs to this window (bound in App.ShowLogon): the
+        // archive's key envelope opens before its own window exists.
+        await Services.ArchiveLaunch.OpenAndShowAsync(path, this);
+    }
 
     private async void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {

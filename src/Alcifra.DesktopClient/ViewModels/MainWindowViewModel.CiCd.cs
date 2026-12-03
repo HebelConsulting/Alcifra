@@ -21,7 +21,7 @@ public partial class MainWindowViewModel
     /// <summary>Set by the window: shows the editor; true when it saved.</summary>
     public Func<CiCdEntryEditorViewModel, Task<bool>>? ShowCiCdEditor { get; set; }
 
-    private CiCdStoreClient CiCd => new(_api!.Core, PasswordKeyOpener.Instance);
+    private CiCdStoreClient CiCd => new(_api!.Core, PasswordKeyOpener.ForSession(_api.IsArchive));
 
     private bool DetailIsCiCdSecret() =>
         SelectedItem is { IsFolder: false } selected && selected.Id == _selectedDocumentId

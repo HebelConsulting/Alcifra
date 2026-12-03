@@ -28,6 +28,10 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
 
     public OfflineArchive Archive => archive;
 
+    // Built on the first search and kept for the session (OfflineTextIndex): the content half of the copy's search.
+    private OfflineTextIndex? _textIndex;
+    private OfflineTextIndex Text => _textIndex ??= new OfflineTextIndex(archive);
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var segments = request.RequestUri!.AbsolutePath.Trim('/').Split('/');
@@ -43,6 +47,13 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
         if (segments is ["offline", "blobs", var name])
         {
             return await BlobAsync(name, request.Method == HttpMethod.Head, cancellationToken);
+        }
+
+        // Content search reads files (the text index), so it is answered here rather than in the switch: everything in
+        // the switch is synchronous by construction.
+        if (segments is ["offline", "search"])
+        {
+            return await SearchAsync(request.RequestUri!.Query, cancellationToken);
         }
 
         return segments switch
@@ -67,13 +78,16 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                 unreadCount = kept.Count(n => !n.IsRead),
                 links = new[] { Link("self", "/offline/notifications") },
             }),
-            ["offline", "me"] => Json(new { links = new[] { Link("self", "/offline/me"), Link("personalRepository", "/offline/personal") } }),
+            ["offline", "me"] => Me(),
             ["offline", "archive"] => Json(new { name = archive.Name, exportedAt = archive.ExportedAt, links = new[] { Link("self", "/offline/archive") } }),
             ["offline", "repositories"] => Json(new { repositories = archive.Roots().Where(r => r.Id != archive.PersonalRoot).Select(Row), links = new[] { Link("self", "/offline/repositories") } }),
             ["offline", "personal"] => archive.PersonalRoot is { } personal && archive.Document(personal) is { } space
                 ? Json(Row(space))
                 : new HttpResponseMessage(HttpStatusCode.NotFound),
             ["offline", "documents", var id] => Guid.TryParse(id, out var d) && archive.Document(d) is { } document ? Json(Detail(document)) : NotFound(),
+            ["offline", "documents", var id, "ancestors"] => Guid.TryParse(id, out var a) && archive.Document(a) is { } descendant
+                ? Json(new { ancestors = AncestorsOf(descendant), links = new[] { Link("self", $"/offline/documents/{a}/ancestors") } })
+                : NotFound(),
             ["offline", "documents", var id, "children"] => Guid.TryParse(id, out var f) && archive.Document(f) is not null
                 ? Json(new
                 {
@@ -88,6 +102,14 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             ["offline", "documents", var id, "versions"] => Guid.TryParse(id, out var v) && archive.Document(v) is not null
                 ? Json(new { versions = archive.Versions(v).Select(Version), links = new[] { Link("self", $"/offline/documents/{v}/versions") } })
                 : NotFound(),
+            ["offline", "documents", var id, "versions", var vid, "preview-pages"] =>
+                Guid.TryParse(vid, out var vp) && archive.Previews(vp) is { Count: > 0 } pages
+                    ? Json(new
+                    {
+                        pages = pages.Select(p => new { url = $"/offline/blobs/{p.Sha256}{p.FileExtension}" }).ToArray(),
+                        links = new[] { Link("self", $"/offline/documents/{id}/versions/{vid}/preview-pages") },
+                    })
+                    : new HttpResponseMessage(HttpStatusCode.NoContent),
             ["offline", "documents", var id, "index-data"] => Guid.TryParse(id, out var x) && archive.Document(x) is not null
                 ? Json(new { fields = archive.Fields(x).Select(field => new { fieldName = field.Name, values = field.Values, dataType = field.DataType }) })
                 : NotFound(),
@@ -112,15 +134,138 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             ["offline", "password-stores"] => PasswordStores(),
             ["offline", "password-folders", var id] => Guid.TryParse(id, out var pf) ? PasswordFolder(pf) : NotFound(),
             ["offline", "password-entries", var id] => Guid.TryParse(id, out var pe) ? PasswordEntry(pe) : NotFound(),
+            ["offline", "dav-collections"] => DavCollections(request.RequestUri!.Query),
+            ["offline", "dav-collections", var id, "entries"] => Guid.TryParse(id, out var dc) ? DavEntries(dc) : NotFound(),
             _ => NotFound(),
         };
     }
 
+    // The caller's own facts: the personal space, and the address books and calendars the copy keeps (#385 walk,
+    // owner 2026-12-03) — the Contacts and Calendar tiles' one listing.
+    private HttpResponseMessage Me()
+    {
+        var links = new List<object> { Link("self", "/offline/me"), Link("personalRepository", "/offline/personal") };
+        if (archive.AllDocuments().Any(d => archive.MaskName(d) is DavAddressbookMask or DavCalendarMask))
+        {
+            links.Add(Link("davCollections", "/offline/dav-collections"));
+        }
+
+        return Json(new { links });
+    }
+
+    // Contacts and calendars ARE documents (typed folders over archived contacts and appointments), so the copy
+    // already keeps them; this maps the server's own DAV listing onto the archive (ADR 0619, #806). Read-only: every
+    // capability is false and no create rel rides. Module kinds (schedules, blockers) are the server's: the copy
+    // answers the two core kinds.
+    private const string DavAddressbookMask = "Addressbook";
+    private const string DavCalendarMask = "Calendar";
+    private const string ContactMask = "Contact";
+    private const string AppointmentMask = "Appointment";
+
+    private HttpResponseMessage DavCollections(string queryString)
+    {
+        var kind = QueryValue(queryString, "kind");
+        var collections = archive.AllDocuments()
+            .Where(d => archive.MaskName(d) is DavAddressbookMask or DavCalendarMask)
+            .Where(d => kind is null || string.Equals(archive.MaskName(d) == DavAddressbookMask ? "addressbook" : "calendar", kind, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(d => new
+            {
+                id = d.Id,
+                name = d.Name,
+                displayName = d.Name,
+                kind = archive.MaskName(d) == DavAddressbookMask ? "addressbook" : "calendar",
+                collectionKind = archive.MaskName(d) == DavAddressbookMask ? "addressbook" : "calendar",
+                color = (string?)null,
+                writable = false,
+                isPersonalDefault = false,
+                canCreateEntries = false,
+                links = new[]
+                {
+                    Link("self", $"/offline/documents/{d.Id}"),
+                    Link("children", $"/offline/documents/{d.Id}/children"),
+                    archive.MaskName(d) == DavAddressbookMask
+                        ? Link("contacts", $"/offline/dav-collections/{d.Id}/entries")
+                        : Link("appointments", $"/offline/dav-collections/{d.Id}/entries"),
+                },
+            });
+        return Json(new { collections, links = new[] { Link("self", "/offline/dav-collections") } });
+    }
+
+    private HttpResponseMessage DavEntries(Guid id)
+    {
+        if (archive.Document(id) is not { } collection)
+        {
+            return NotFound();
+        }
+
+        var self = $"/offline/dav-collections/{id}/entries";
+        if (archive.MaskName(collection) == DavAddressbookMask)
+        {
+            return Json(new
+            {
+                contacts = archive.Children(id)
+                    .Where(c => archive.MaskName(c) == ContactMask)
+                    .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .Select(c => new
+                    {
+                        id = c.Id,
+                        name = c.Name,
+                        fullName = FieldOf(c.Id, "Full name"),
+                        email = FieldOf(c.Id, "Email"),
+                        phone = FieldOf(c.Id, "Phone"),
+                        organization = FieldOf(c.Id, "Organization"),
+                        links = new[] { Link("self", $"/offline/documents/{c.Id}") },
+                    }),
+                links = new[] { Link("self", self) },
+            });
+        }
+
+        if (archive.MaskName(collection) == DavCalendarMask)
+        {
+            return Json(new
+            {
+                appointments = archive.Children(id)
+                    .Where(c => archive.MaskName(c) == AppointmentMask)
+                    .OrderBy(c => FieldOf(c.Id, "Start") ?? c.Name, StringComparer.Ordinal)
+                    .Select(c => new
+                    {
+                        id = c.Id,
+                        name = c.Name,
+                        start = FieldOf(c.Id, "Start"),
+                        end = FieldOf(c.Id, "End"),
+                        location = FieldOf(c.Id, "Location"),
+                        // The server derives it from the times; a plain yyyy-MM-dd start is the all-day shape.
+                        allDay = FieldOf(c.Id, "Start") is { Length: 10 },
+                        repeats = FieldOf(c.Id, "Repeats"),
+                        recurrenceId = (string?)null,
+                        links = new[] { Link("self", $"/offline/documents/{c.Id}") },
+                    }),
+                links = new[] { Link("self", self) },
+            });
+        }
+
+        return NotFound();
+    }
+
+    private string? FieldOf(Guid id, string name) =>
+        archive.Fields(id).FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) is { Values.Count: > 0 } field
+            ? field.Values[0]
+            : null;
+
+    private static string? QueryValue(string queryString, string name) =>
+        queryString.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(part => part is [var key, _] && string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+            .Select(part => Uri.UnescapeDataString(part[1].Replace('+', ' ')))
+            .FirstOrDefault();
+
     // The root's links: the notifications only where the archive keeps them (a cache), so an export offers no bell; the
-    // password store only where the copy holds one, so a client's tile follows what is really there (ADR 0543).
+    // password store only where the copy holds one, so a client's tile follows what is really there (ADR 0543); the
+    // search ALWAYS — it searches the copy, so an empty copy is an honest empty answer, not a missing feature.
     private object[] Root()
     {
-        var links = new List<object> { Link("repositories", "/offline/repositories"), Link("me", "/offline/me"), Link("offline", "/offline/archive") };
+        var links = new List<object> { Link("repositories", "/offline/repositories"), Link("me", "/offline/me"), Link("offline", "/offline/archive"), Link("search", "/offline/search") };
         if (archive.Notifications is not null)
         {
             links.Add(Link("notifications", "/offline/notifications"));
@@ -132,6 +277,112 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
         }
 
         return [.. links];
+    }
+
+    // The copy's own metadata search (#385 walk, owner 2026-12-03): names and index-field values, as the server's first
+    // slice does, with the same result shape the shared client parses — the web's own relevance ranking and content
+    // search stay the server's (ADRs 0249/0253: this is the metadata fallback, over what the copy keeps).
+    private async Task<HttpResponseMessage> SearchAsync(string queryString, CancellationToken cancellationToken)
+    {
+        var query = QueryValue(queryString, "q");
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return Json(new { results = Array.Empty<object>(), links = new[] { Link("self", "/offline/search") } });
+        }
+
+        // The content half (owner, 2026-12-03): built on the first search, from what the copy can actually read.
+        await Text.EnsureBuiltAsync(cancellationToken);
+        var term = query.Trim();
+        var hits = new List<(OfflineArchive.ArchivedDocument Document, string? Snippet)>();
+        foreach (var d in archive.AllDocuments())
+        {
+            if (d.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                || archive.Fields(d.Id).Any(field => field.Values.Any(value => value.Contains(term, StringComparison.CurrentCultureIgnoreCase))))
+            {
+                hits.Add((d, null));
+            }
+            else if (Text.TextOf(d.Id) is { } text && text.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+            {
+                hits.Add((d, SnippetOf(text, term)));
+            }
+        }
+
+        return Json(new
+        {
+            // Name and index matches first, content matches after; alphabetical within each — a copy has no ranking.
+            results = hits
+                .OrderBy(h => h.Snippet is null ? 0 : 1)
+                .ThenBy(h => h.Document.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Take(200)
+                .Select(h => SearchHit(h.Document, h.Snippet)),
+            links = new[] { Link("self", "/offline/search") },
+        });
+    }
+
+    // Where the term sits in the text, with room around it: the hit says WHY it matched without shipping the document.
+    private static string SnippetOf(string text, string term)
+    {
+        var at = text.IndexOf(term, StringComparison.CurrentCultureIgnoreCase);
+        var start = Math.Max(0, at - 40);
+        var length = Math.Min(text.Length - start, term.Length + 120);
+        return (start > 0 ? "…" : string.Empty)
+            + text.Substring(start, length).Replace('\n', ' ').Trim()
+            + (start + length < text.Length ? "…" : string.Empty);
+    }
+
+    private object SearchHit(OfflineArchive.ArchivedDocument d, string? snippet)
+    {
+        // The row carries the addresses a client FOLLOWS from it, as a server's hit does: `versions` (the Search tab's
+        // preview of the selected hit, #462) and `parent` (double-click reveals the document in the tree). Without
+        // them the preview had no address to read and the reveal asked the root for a rel it does not have (owner's
+        // walk, 2026-12-03).
+        var links = new List<object> { Link("self", $"/offline/documents/{d.Id}") };
+        if (d.ParentId is { } parent)
+        {
+            links.Add(Link("parent", $"/offline/documents/{parent}"));
+        }
+
+        if (!archive.IsFolder(d.Id))
+        {
+            links.Add(Link("versions", $"/offline/documents/{d.Id}/versions"));
+        }
+
+        return new
+        {
+            id = d.Id,
+            name = d.Name,
+            isFolder = archive.IsFolder(d.Id),
+            parentId = d.ParentId,
+            path = string.Join(" / ", Trail(d.Id)),
+            highlight = snippet ?? d.Name,
+            links = links.ToArray(),
+        };
+    }
+
+    // The folder names above a document, root first — the "path" a search hit shows.
+    private IEnumerable<string> Trail(Guid id)
+    {
+        var names = new Stack<string>();
+        for (var at = archive.Document(id)?.ParentId; at is { } parent && archive.Document(parent) is { } folder; at = folder.ParentId)
+        {
+            names.Push(folder.Name);
+        }
+
+        return names;
+    }
+
+    // The same chain the tree reveal expands (GetAncestorChainAsync): root first, each entry with its id, name and its
+    // own address — the two walks are one order, computed from the copy's ParentId links.
+    private object[] AncestorsOf(OfflineArchive.ArchivedDocument document)
+    {
+        var chain = new List<object>();
+        for (var at = document.ParentId; at is { } parent && archive.Document(parent) is { } folder; at = folder.ParentId)
+        {
+            chain.Add(new { id = folder.Id, name = folder.Name, links = new[] { Link("self", $"/offline/documents/{folder.Id}") } });
+        }
+
+        chain.Reverse();
+        return [.. chain];
     }
 
     // ---- The password store, as the copy kept it (ADR 0037, ADR 0964): the store's shapes served from the archive,
@@ -383,6 +634,20 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
     private object Version(OfflineArchive.ArchivedVersion v)
     {
         var blob = $"/offline/blobs/{v.Sha256}{v.FileExtension}";
+
+        // A CONVERTED kind previews (and is searchable) from its exported rendition, not its own bytes: the exporter
+        // writes tree/previews.jsonl only where the displayed pages differ from the content (owner, 2026-12-03).
+        var previews = archive.Previews(v.Id);
+        var links = new List<object>
+        {
+            Link("download", blob),
+            Link("preview", previews.Count > 0 ? $"/offline/blobs/{previews[0].Sha256}{previews[0].FileExtension}" : blob),
+        };
+        if (previews.Count > 1)
+        {
+            links.Add(Link("preview-pages", $"/offline/documents/{v.DocumentId}/versions/{v.Id}/preview-pages"));
+        }
+
         return new
         {
             id = v.Id,
@@ -393,15 +658,17 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             createdBy = v.CreatedBy,
             fileExtension = v.FileExtension,
             objectKey = $"content{v.FileExtension}",
-            previewConverted = false,
-            links = new[] { Link("download", blob), Link("preview", blob) },
+            previewConverted = previews.Count > 0,
+            links = links.ToArray(),
         };
     }
 
     private object[] Links(OfflineArchive.ArchivedDocument d, bool folder)
     {
         var self = $"/offline/documents/{d.Id}";
-        var links = new List<object> { Link("self", self), Link("chat", $"{self}/chat") };
+        // `ancestors` advertised on every node: revealing a search hit in the tree walks it (GetAncestorChainAsync),
+        // whether the hit is a document or a folder (owner's walk, 2026-12-03).
+        var links = new List<object> { Link("self", self), Link("chat", $"{self}/chat"), Link("ancestors", $"{self}/ancestors") };
         if (folder)
         {
             links.Add(Link("children", $"{self}/children"));

@@ -47,6 +47,22 @@ public sealed class AlcifraApiClient
         _http = Core.Http;
     }
 
+    private AlcifraApiClient(ApiCore core)
+    {
+        Core = core;
+        _http = core.Http;
+    }
+
+    /// <summary>
+    /// A workbench session over an OPENED <c>.alcifra</c> archive instead of a server (ADR 0961, owner 2026-12-03):
+    /// the same shared offline responder the phone's copy uses, so every view that follows the server's links browses
+    /// the archive identically — read-only, because the responder advertises no write rels (ADR 0543).
+    /// </summary>
+    public static AlcifraApiClient FromArchive(Alcifra.ApiClient.Offline.OfflineResponder responder) => new(ApiCore.FromArchive(responder));
+
+    /// <summary>Whether this session browses an archive: no server, no tokens, nothing live.</summary>
+    public bool IsArchive => Core.IsArchive;
+
     /// <summary>
     /// The client of a sign-in that just completed: its session (with the refresh token) is recorded for the server
     /// FIRST, so the client adopts it and renews; the one way every sign-in path builds its client.

@@ -92,6 +92,65 @@ public class DesktopCardRemovalScopeTests
     }
 }
 
+// In an ARCHIVE, the card's departure closes everything content-shaped (owner's walk, 2026-12-03): every byte a preview
+// rendered came out of the payload the KEY opened, and the archive window now runs the same presence watcher the live
+// workbench runs. "Was this read enveloped?" is the wrong question there — nothing in an archive arrives through an
+// envelope, and everything still depended on the key. Without this the offline browser stayed browsable, previews and
+// all, with the token lying on the desk.
+[Collection(UiCollection.Name)]
+public class DesktopArchiveCardRemovalTests
+{
+    private static Preview APreview() => new("https://x/preview", false, "https://x/download", null, null, ".pdf");
+
+    [Fact]
+    public void In_an_archive_a_preview_that_was_never_enveloped_is_closed_and_queued_too()
+    {
+        var vm = new MainWindowViewModel { IsArchive = true };
+        var surface = vm.PreviewSurfaces[0];
+
+        surface.ContentWasEnveloped = false;
+        typeof(PreviewViewModel).GetProperty("LastRendered",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(surface, APreview());
+
+        vm.DiscardDecryptedContent("closed");
+
+        Assert.Equal("closed", surface.PreviewPlaceholder);
+        Assert.Equal(1, vm.PendingCardRestoreCount);
+    }
+
+    [Fact]
+    public async Task The_archive_key_is_reconfirmed_before_further_content_renders()
+    {
+        // The live workbench asks for the PIN again on a returning card because its restore re-renders THROUGH the card;
+        // the archive's return re-opens the key envelope for the same reason (owner, 2026-12-03). Confirmed once is
+        // enough: a surface does not re-ask per read.
+        var vm = new MainWindowViewModel { IsArchive = true, ArchiveKeyPresent = false };
+        var asked = 0;
+        vm.ReconfirmArchiveKey = () =>
+        {
+            asked++;
+            return Task.CompletedTask;
+        };
+
+        Assert.True(await vm.EnsureArchiveKeyAsync());
+        Assert.Equal(1, asked);
+
+        Assert.True(await vm.EnsureArchiveKeyAsync());
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public async Task A_cancelled_reconfirmation_leaves_the_archive_closed()
+    {
+        var vm = new MainWindowViewModel { IsArchive = true, ArchiveKeyPresent = false };
+        vm.ReconfirmArchiveKey = () => throw new OperationCanceledException();
+
+        Assert.False(await vm.EnsureArchiveKeyAsync());
+        Assert.False(vm.ArchiveKeyPresent);
+    }
+}
+
 // The card coming BACK puts the document back (#1453).
 //
 // Reported after the removal half shipped: pulling the token closed the preview and showed "The card was

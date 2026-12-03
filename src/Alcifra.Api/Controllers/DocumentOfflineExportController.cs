@@ -41,8 +41,47 @@ public class DocumentOfflineExportController(
     IAuditRecorder audit,
     Infrastructure.Modules.ModuleOfflineExportPolicy modulePolicy,
     Infrastructure.Encryption.SmimeMessageEnveloper enveloper,
-    Audience.ContentAudience contentAudience) : ControllerBase
+    Audience.ContentAudience contentAudience,
+    Alcifra.Api.OfflineArchives.SealedArchiveExporter sealedExporter) : ControllerBase
 {
+    /// <summary>
+    /// The SEALED offline archive (ADR 0961, owner decision 2026-12-03): the same subtree the plain export carries,
+    /// in the signed <c>.alcifra</c> container — one key envelope sealed to the caller and the tenant's recovery
+    /// certificate, every payload file sealed as it arrives. The desktop's offline mode opens it; signing keys are
+    /// published beside it (<c>archiveSigningKeys</c>) so a client verifies the cover without the server.
+    /// </summary>
+    [HttpGet("offline-archive")]
+    public async Task<IActionResult> OfflineArchive(Guid documentId, CancellationToken cancellationToken)
+    {
+        var anchor = await GateAsync(documentId, cancellationToken);
+        if (anchor is null)
+        {
+            return NotFound();
+        }
+
+        Response.ContentType = "application/octet-stream";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"offline-{documentId:N}.alcifra\"";
+        // The exporter writes through a zip stream synchronously where it copies payload parts; allowed here as for
+        // the plain export's streamed body.
+        if (HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>() is { } bodyControl)
+        {
+            bodyControl.AllowSynchronousIO = true;
+        }
+
+        await sealedExporter.ExportAsync(
+            new OfflineArchives.SealedArchiveRequest(
+                documentId, Name: null, IncludePreviews: true, MemberUserIds: [], ExternalRecipients: [],
+                ApiRoot: $"{Request.Scheme}://{Request.Host}"),
+            Response.Body, cancellationToken);
+        await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", anchor.Value.Id, anchor.Value.Name,
+            "Sealed offline archive", cancellationToken: cancellationToken);
+        return new EmptyResult();
+    }
+
+    [HttpHead("offline-archive")]
+    public async Task<IActionResult> OfflineArchiveHead(Guid documentId, CancellationToken cancellationToken) =>
+        await GateAsync(documentId, cancellationToken) is null ? NotFound() : Ok();
+
     [HttpGet("offline-export")]
     public async Task<IActionResult> OfflineExport(Guid documentId, CancellationToken cancellationToken)
     {

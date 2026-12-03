@@ -93,6 +93,17 @@ public partial class MainWindow
                     () => Safe.Fire(() => vm.CreateCiCdSecretAsync(node.Id))));
             }
 
+            // A password ENTRY (ADR 0964) has the same shape for the same reason (ADR 0982): its content is sealed on this
+            // machine before anything is sent, so the folder's generic name prompt can never make one — which is why the
+            // server admits only Password folders here. The one sealing editor is the Passwords tab's, so the entry takes
+            // the user there: its store/folder selected, the form open, or — where the server withholds entries — the
+            // disabled button and its reason (owner's walk, 2026-12-03). Never in an archive: that workbench is read-only.
+            if (!vm.IsArchive && node.MaskIconToken is "password-store" or "password-folder")
+            {
+                vm.TreeContextAdmits.Add(TreeMenuEntry.Create(Strings.Get("PwNewEntry"), Services.MaskIcon.For("password-entry") ?? "mdi-key",
+                    () => Safe.Fire(() => vm.CreatePasswordEntryFromTreeAsync(node))));
+            }
+
             vm.TreeContextCanCreateAny = vm.TreeContextAdmits.Count > 0;
         }
     }
@@ -227,6 +238,39 @@ public partial class MainWindow
         if (await new FolderPickerDialog { DataContext = picker }.ShowDialog<FilingResult?>(this) is { } result)
         {
             await vm.MoveFolderAsync(node.Href("self"), node.Name, result.TargetId);
+        }
+    });
+
+    // This subtree as a signed .alcifra (ADR 0961, owner 2026-12-03): the file the offline workbench opens — and the
+    // one the OS hands back through the file association on a double-click. The endpoint's own gate answers first:
+    // a tenant that forbids offline copies refuses here with its reason.
+    internal void OnTreeSaveArchive(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
+    {
+        if (DataContext is not MainWindowViewModel vm || _treeContextNode is not { } node || node.Links is not { } row)
+        {
+            return;
+        }
+
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = Alcifra.Localization.Strings.Get("CtxSaveArchive").TrimEnd('…'),
+            SuggestedFileName = node.Name,
+            DefaultExtension = "alcifra",
+            FileTypeChoices = [new FilePickerFileType($"{Alcifra.Localization.Strings.ProductName} archive") { Patterns = ["*.alcifra"] }],
+        });
+        if (file?.TryGetLocalPath() is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            await vm.SaveArchiveAsync(row, path);
+        }
+        catch (Exception ex) when (ex is Alcifra.ApiClient.ApiActionException or HttpRequestException or InvalidOperationException)
+        {
+            await ConfirmDialog.Notice(Alcifra.Localization.Strings.Get("CtxSaveArchive").TrimEnd('…'), ex.Message,
+                Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
         }
     });
 

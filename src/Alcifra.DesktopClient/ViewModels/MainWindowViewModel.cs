@@ -102,8 +102,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         _ = LoadRootLinksAsync(api);
 
         // Browser autofill (ADR 0978): the bridge speaks for THIS session, so it is started when one exists and
-        // only if the user switched it on. Stopping is the sign-out hook's job (App.axaml.cs).
-        Services.BrowserAutofill.Apply(api);
+        // only if the user switched it on. Stopping is the sign-out hook's job (App.axaml.cs). An ARCHIVE session is
+        // not a server: nothing live is applied over it (ADR 0961, owner 2026-12-03).
+        if (!api.IsArchive)
+        {
+            Services.BrowserAutofill.Apply(api);
+        }
     }
 
     private async Task LoadRootLinksAsync(AlcifraApiClient api)
@@ -113,11 +117,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
             var links = await api.GetRootLinksAsync();
             _myExternalLinksHref = links.GetValueOrDefault("externalLinks") is { } href ? href : null;
             HasMyExternalLinks = _myExternalLinksHref is not null;
+            // The archive capability (ADR 0961): a TEMPLATED root rel, present only where the server can make one —
+            // the tree's "Save archive…" rides on it, so a server without the door offers no dead menu item.
+            CanSaveArchive = links.ContainsKey("offlineArchive");
         }
         catch (HttpRequestException)
         {
             _myExternalLinksHref = null;
             HasMyExternalLinks = false;
+            CanSaveArchive = false;
         }
     }
 
@@ -429,6 +437,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         UseApi(api);
         UserEmail = email;
         IsLoggedIn = true;
+        // The installation's .alcifra signing certificates, cached on the profile so a LATER open of an archive
+        // verifies its cover with no server in reach (ADR 0961, owner 2026-12-03). Fire-and-forget: an old server
+        // without the rel simply leaves the cache empty, and opening an archive then says why.
+        _ = Services.ArchiveSigningKeysCache.RefreshAsync(api);
         try
         {
             await SetupUserContextAsync();
@@ -1202,7 +1214,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
 
             if (versions is not null)
             {
-                await LoadPreviewAsync(versions);
+                // In an archive EVERY content read came out of the payload the key opened (owner's walk, 2026-12-03):
+                // while that key is away nothing new renders, and a key that came back must prove itself again (the
+                // PIN) — the live workbench's card rule, where a read without the key cannot produce content either.
+                if (IsArchive && !await EnsureArchiveKeyAsync())
+                {
+                    Preview.Reset(Strings.Get("CardRemovedContentClosed"));
+                }
+                else
+                {
+                    await LoadPreviewAsync(versions);
+                }
             }
             else
             {

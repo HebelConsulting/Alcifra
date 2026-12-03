@@ -133,7 +133,7 @@
                 </Grid>
             </TabItem>
 
-            <TabItem ToolTip.Tip="{loc:Tr TabIntray}">
+            <TabItem ToolTip.Tip="{loc:Tr TabIntray}" IsVisible="{Binding !IsArchive}">
                 <TabItem.Header><i:Icon Value="mdi-inbox" FontSize="20" /></TabItem.Header>
                 <!-- Outer grid so the preview full-screen overlay can cover the intray (tab strip stays reachable). -->
                 <Grid>
@@ -308,7 +308,7 @@
             <!-- Check-out (ADR "Document check-out / check-in"): the caller's checked-out documents + their
                  local working-copy status (repo SHA-256 vs the local file). Modified → Check in / Discard;
                  unchanged/missing → Unlock. Working copies live in the local `checkout` folder. -->
-            <TabItem ToolTip.Tip="{loc:Tr TabCheckout}">
+            <TabItem ToolTip.Tip="{loc:Tr TabCheckout}" IsVisible="{Binding !IsArchive}">
                 <TabItem.Header>
                     <Panel>
                         <i:Icon Value="mdi-lock-outline" FontSize="20" />
@@ -331,14 +331,14 @@
             <!-- Recycle bin (ADR "Desktop recycle bin parity", mirroring the web ADR 0329): a tenant-wide
                  master-detail — the list of soft-deleted documents on the left, and the same read-only detail
                  + preview + chat as the Repositories tab on the right (its own RecycleBin.Preview, never shared). -->
-            <TabItem ToolTip.Tip="{loc:Tr TabRecycleBin}">
+            <TabItem ToolTip.Tip="{loc:Tr TabRecycleBin}" IsVisible="{Binding !IsArchive}">
                 <TabItem.Header><i:Icon Value="mdi-delete-outline" FontSize="20" /></TabItem.Header>
                 <!-- The whole body is its own control (#519, tranche 2), on the extracted RecycleBinTabViewModel
                      (#517). See RecycleBinTab.axaml for why the first attempt was reverted. -->
                 <v:RecycleBinTab DataContext="{Binding RecycleBin}" />
             </TabItem>
 
-            <TabItem ToolTip.Tip="{loc:Tr TabTasks}">
+            <TabItem ToolTip.Tip="{loc:Tr TabTasks}" IsVisible="{Binding !IsArchive}">
                 <TabItem.Header>
                     <Panel>
                         <i:Icon Value="mdi-clipboard-check-outline" FontSize="20" />
@@ -484,7 +484,7 @@
             </TabItem>
 
             <!-- My work dashboard (ADR "My work dashboard") — added last to avoid re-indexing the other tabs. -->
-            <TabItem ToolTip.Tip="{loc:Tr TabMyWork}">
+            <TabItem ToolTip.Tip="{loc:Tr TabMyWork}" IsVisible="{Binding !IsArchive}">
                 <TabItem.Header><i:Icon Value="mdi-view-dashboard-outline" FontSize="20" /></TabItem.Header>
                 <ScrollViewer Margin="14">
                     <StackPanel Spacing="6" MaxWidth="640" HorizontalAlignment="Left">

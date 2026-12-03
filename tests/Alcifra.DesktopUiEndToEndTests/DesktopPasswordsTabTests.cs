@@ -388,6 +388,32 @@ public sealed class DesktopPasswordsTabTests : IAsyncDisposable
         Assert.Equal(1, _keyReads);
     }
 
+    [Fact]
+    public async Task An_archive_session_opens_an_entry_by_the_audience_its_envelope_names()
+    {
+        // An opened archive has NO session (owner's walk, 2026-12-03): the envelope's recipient list is the audience the
+        // installation wrote, so the entry opens with the key it names — without this the tab refused every entry with
+        // "Your enrolled keys could not be checked" inside an archive, where no server exists to ask.
+        EnvelopeOpener.SignedIn = EnvelopeOpener.NoSession;
+
+        var content = await PasswordEntryDocument.ParseAsync(
+            Seal(CodeHosting), openedByFunnel: false, PasswordKeyOpener.ForSession(isArchive: true));
+        var shown = new PasswordEntryPreviewViewModel("Code hosting", content, null, Services(), isReadOnly: true);
+
+        Assert.Equal(Strings.Get("PwUrl"), shown.Rows[0].Label);
+    }
+
+    [Fact]
+    public async Task Without_a_session_the_live_opener_still_refuses_an_entry()
+    {
+        // The other half: the LIVE session's opener keeps ADR 0969 exactly — no session, no key. Only the archive session's
+        // opener answers from the envelope, and only because its file was sealed by the installation to that audience.
+        EnvelopeOpener.SignedIn = EnvelopeOpener.NoSession;
+
+        await Assert.ThrowsAsync<EnvelopeStaysSealedException>(() => PasswordEntryDocument.ParseAsync(
+            Seal(CodeHosting), openedByFunnel: false, PasswordKeyOpener.Instance));
+    }
+
     // ---- the rig --------------------------------------------------------------------------------------------------
 
     // ADR 1013: the verification code's row shows the code valid NOW — the same digits an independent implementation

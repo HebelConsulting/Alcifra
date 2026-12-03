@@ -58,6 +58,11 @@
                 <MenuItem Header="{loc:Tr CtxMoveTo}" Click="OnTreeMove" IsVisible="{Binding TreeContextCanMove}">
                     <MenuItem.Icon><i:Icon Value="mdi-file-move-outline" /></MenuItem.Icon>
                 </MenuItem>
+                <!-- This subtree as a SIGNED .alcifra, for the offline workbench and the phone/desktop cache
+                     (ADR 0961, owner 2026-12-03). The endpoint refuses with its reason where the tenant forbids it. -->
+                <MenuItem Header="{loc:Tr CtxSaveArchive}" Click="OnTreeSaveArchive" IsVisible="{Binding CanSaveArchive}">
+                    <MenuItem.Icon><i:Icon Value="mdi-archive-arrow-down-outline" /></MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="{loc:Tr FolderSortLabel}" Click="OnTreeFolderSort" IsVisible="{Binding TreeContextCanEditIndexData}">
                     <MenuItem.Icon><i:Icon Value="mdi-sort" /></MenuItem.Icon>
                 </MenuItem>
