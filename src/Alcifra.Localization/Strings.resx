@@ -6306,6 +6306,24 @@
   <data name="MobEnrolPhoneUnsupported" xml:space="preserve">
     <value>This phone cannot yet prove that a key lives in its secure hardware.</value>
   </data>
+  <data name="MobPhoneTile" xml:space="preserve">
+    <value>This phone</value>
+  </data>
+  <data name="MobPhonePresence" xml:space="preserve">
+    <value>Presence for this phone’s key</value>
+  </data>
+  <data name="MobPhonePresenceNone" xml:space="preserve">
+    <value>No prompt — the device unlock is the check</value>
+  </data>
+  <data name="MobPhonePresenceEveryUse" xml:space="preserve">
+    <value>Ask before every use</value>
+  </data>
+  <data name="MobPhonePresenceWindow" xml:space="preserve">
+    <value>Ask once, then allow {0} seconds</value>
+  </data>
+  <data name="MobPhonePresenceUnreadable" xml:space="preserve">
+    <value>This organisation’s phone-key rule could not be read. Go online and try again.</value>
+  </data>
   <data name="ApiErrCertificateAlreadyEnrolled" xml:space="preserve">
     <value>This certificate is already enrolled here. Enrolling it again changes nothing; an existing enrolment has to be revoked before the certificate can be enrolled anew.</value>
   </data>

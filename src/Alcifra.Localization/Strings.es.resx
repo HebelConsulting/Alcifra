@@ -6306,6 +6306,24 @@
   <data name="MobEnrolPhoneUnsupported" xml:space="preserve">
     <value>Este teléfono aún no puede demostrar que una clave resida en su hardware seguro.</value>
   </data>
+  <data name="MobPhoneTile" xml:space="preserve">
+    <value>Este teléfono</value>
+  </data>
+  <data name="MobPhonePresence" xml:space="preserve">
+    <value>Presencia para la clave de este teléfono</value>
+  </data>
+  <data name="MobPhonePresenceNone" xml:space="preserve">
+    <value>Sin solicitud — el desbloqueo del dispositivo es la comprobación</value>
+  </data>
+  <data name="MobPhonePresenceEveryUse" xml:space="preserve">
+    <value>Preguntar antes de cada uso</value>
+  </data>
+  <data name="MobPhonePresenceWindow" xml:space="preserve">
+    <value>Preguntar una vez y permitir {0} segundos</value>
+  </data>
+  <data name="MobPhonePresenceUnreadable" xml:space="preserve">
+    <value>No se pudo leer la regla de la clave del teléfono de esta organización. Conéctese y vuelva a intentarlo.</value>
+  </data>
   <data name="ApiErrCertificateAlreadyEnrolled" xml:space="preserve">
     <value>Este certificado ya está registrado aquí. Registrarlo de nuevo no cambia nada; hay que revocar el registro existente antes de poder registrar el certificado de nuevo.</value>
   </data>

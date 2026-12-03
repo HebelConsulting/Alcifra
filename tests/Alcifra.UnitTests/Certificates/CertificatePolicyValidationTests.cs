@@ -181,6 +181,55 @@ public class CertificatePolicyValidationTests
         Assert.False(parsed.IsUnset);
     }
 
+
+    [Theory]
+    [InlineData(CertificatePhoneKeyAuthentication.None, null, true)]
+    [InlineData(CertificatePhoneKeyAuthentication.EveryUse, null, true)]
+    [InlineData(CertificatePhoneKeyAuthentication.Window, 60, true)]
+    [InlineData(CertificatePhoneKeyAuthentication.Window, 0, false)]
+    [InlineData(CertificatePhoneKeyAuthentication.Window, 3601, false)]
+    [InlineData(CertificatePhoneKeyAuthentication.Window, null, false)]
+    [InlineData(CertificatePhoneKeyAuthentication.None, 60, false)]
+    [InlineData(CertificatePhoneKeyAuthentication.EveryUse, 60, false)]
+    public void The_phone_key_regime_and_its_window_are_checked_together(
+        CertificatePhoneKeyAuthentication regime, int? windowSeconds, bool valid)
+    {
+        // #2575 (ADR 1127): a window is 1-3600 seconds and belongs only to the 'window' regime; the two stored
+        // together would leave the answer to whichever reader looked first.
+        var policy = new CertificatePolicy { PhoneKeyAuthentication = regime, PhoneKeyAuthenticationWindowSeconds = windowSeconds };
+
+        Assert.Equal(valid, policy.Problems().Count == 0);
+    }
+
+    [Fact]
+    public void The_phone_key_fields_round_trip_through_the_stored_form()
+    {
+        var stored = new CertificatePolicy
+        {
+            PhoneKeyAuthentication = CertificatePhoneKeyAuthentication.Window,
+            PhoneKeyAuthenticationWindowSeconds = 90,
+            PhoneKeyAuthenticationSource = CertificatePhoneKeyAuthenticationSource.Module,
+        }.ToJson();
+
+        var parsed = CertificatePolicy.FromJson(stored);
+
+        Assert.Equal(CertificatePhoneKeyAuthentication.Window, parsed.PhoneKeyAuthentication);
+        Assert.Equal(90, parsed.PhoneKeyAuthenticationWindowSeconds);
+        Assert.Equal(CertificatePhoneKeyAuthenticationSource.Module, parsed.PhoneKeyAuthenticationSource);
+        Assert.False(parsed.IsUnset);   // a policy that states only the phone-key rule is SET, not unset
+    }
+
+    [Fact]
+    public void A_policy_stored_before_the_phone_key_fields_reads_as_no_prompt()
+    {
+        // A stored policy that never heard of #2575 keeps working and means 'none' — the product's default.
+        var parsed = CertificatePolicy.FromJson("{\"binding\":\"possession\"}");
+
+        Assert.Equal(CertificatePhoneKeyAuthentication.None, parsed.PhoneKeyAuthentication);
+        Assert.Null(parsed.PhoneKeyAuthenticationWindowSeconds);
+        Assert.Equal(CertificatePhoneKeyAuthenticationSource.Core, parsed.PhoneKeyAuthenticationSource);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

@@ -520,7 +520,8 @@ public partial class CertificateEnrolmentTests
             using var stranger = Authority("CN=Stranger CA", strangerKey);
 
             var written = await Alcifra.Cli.Commands.CertificatePolicySurface.SetAsync(new Alcifra.Cli.Infrastructure.AlcifraApi(rig.Admin),
-                binding: null, first.ExportCertificatePem() + "\n" + second.ExportCertificatePem(), CancellationToken.None);
+                binding: null, first.ExportCertificatePem() + "\n" + second.ExportCertificatePem(),
+                phoneKey: null, phoneKeyWindow: null, phoneKeySource: null, CancellationToken.None);
             Assert.Equal(2, written.GetProperty("trustAnchorPem").GetString()!.Split("-----BEGIN CERTIFICATE-----").Length - 1);
 
             await TestJson.Post(rig.Member, "/api/certificates", new { certificatePem = IssuedBy(second, secondKey, rig.MemberEmail), label = "From the second" });

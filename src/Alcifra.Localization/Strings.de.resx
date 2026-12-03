@@ -6306,6 +6306,24 @@
   <data name="MobEnrolPhoneUnsupported" xml:space="preserve">
     <value>Dieses Telefon kann noch nicht belegen, dass ein Schlüssel in seiner sicheren Hardware liegt.</value>
   </data>
+  <data name="MobPhoneTile" xml:space="preserve">
+    <value>Dieses Telefon</value>
+  </data>
+  <data name="MobPhonePresence" xml:space="preserve">
+    <value>Präsenz für den Schlüssel dieses Telefons</value>
+  </data>
+  <data name="MobPhonePresenceNone" xml:space="preserve">
+    <value>Keine Abfrage — die Entsperrung des Geräts ist die Prüfung</value>
+  </data>
+  <data name="MobPhonePresenceEveryUse" xml:space="preserve">
+    <value>Vor jeder Verwendung fragen</value>
+  </data>
+  <data name="MobPhonePresenceWindow" xml:space="preserve">
+    <value>Einmal fragen, dann {0} Sekunden erlauben</value>
+  </data>
+  <data name="MobPhonePresenceUnreadable" xml:space="preserve">
+    <value>Die Schlüsselregel dieser Organisation konnte nicht gelesen werden. Gehen Sie online und versuchen Sie es erneut.</value>
+  </data>
   <data name="ApiErrCertificateAlreadyEnrolled" xml:space="preserve">
     <value>Dieses Zertifikat ist hier bereits hinterlegt. Ein erneutes Hinterlegen ändert nichts; eine bestehende Hinterlegung muss widerrufen werden, bevor das Zertifikat neu hinterlegt werden kann.</value>
   </data>

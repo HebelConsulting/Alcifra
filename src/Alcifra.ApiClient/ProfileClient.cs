@@ -14,6 +14,10 @@ public sealed class ProfileClient(ApiCore core)
 {
     private readonly ApiCore _core = core;
 
+    /// <summary>The client's core, for a view that needs another per-area client over the same session (the enrolment
+    /// page reads the certificate policy through <see cref="CertificatePolicyClient"/> before generating a key, #2575).</summary>
+    public ApiCore Core => _core;
+
     public sealed record UserCard(string DisplayName, string Email, bool IsActive, string? PhotoHref);
     // The caller's own "me" resource, cached for the same reason as the root. Everything about the signed-in
     // account hangs off it — password, photo, MFA, passkeys, WebDAV password, personal repository, notification

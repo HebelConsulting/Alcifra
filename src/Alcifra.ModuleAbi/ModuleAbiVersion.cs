@@ -198,5 +198,12 @@ public static class ModuleAbiVersion
     /// <see cref="ModuleJobLastRun"/>, so a module reports its background work as its own fact (core ADR 1117, core
     /// #2490). A default member and new types only, so a 2.3 module is unaffected.
     /// </para>
-    public const int Minor = 4;
+    /// <para>
+    /// 2.5 adds <see cref="OfflineExportPolicy.PhoneKeyAuthentication"/> and
+    /// <see cref="OfflineExportPolicy.PhoneKeyAuthenticationWindowSeconds"/>: the tenant's phone-key authentication
+    /// regime, answered by the module where the administrator chose the module as its home (core ADR 1127, core
+    /// #2575). Init properties only, so a 2.4 module is unaffected — it answers nothing, and the core's stored policy
+    /// value stands.
+    /// </para>
+    public const int Minor = 5;
 }

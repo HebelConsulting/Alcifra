@@ -19,6 +19,38 @@ public enum CertificateBinding
     Possession,
 }
 
+/// <summary>
+/// How much presence a PHONE's own reader key demands before it works (#2575): the tenant's floor, which a person may
+/// raise per device and never lower. Enforced by the platform keystore at KEY GENERATION, so a change means the phone
+/// generates a new key and re-enrols — never a silent switch.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CertificatePhoneKeyAuthentication>))]
+public enum CertificatePhoneKeyAuthentication
+{
+    /// <summary>The device's own unlock is the presence check; the key asks for nothing more.</summary>
+    None,
+
+    /// <summary>Every use asks for biometrics or the device credential.</summary>
+    EveryUse,
+
+    /// <summary>One prompt opens a validity window (<see cref="CertificatePolicy.PhoneKeyAuthenticationWindowSeconds"/>).</summary>
+    Window,
+}
+
+/// <summary>Whose answer is the tenant's phone-key regime when an Encryption Module is installed (#2575).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CertificatePhoneKeyAuthenticationSource>))]
+public enum CertificatePhoneKeyAuthenticationSource
+{
+    /// <summary>The certificate policy's own <see cref="CertificatePolicy.PhoneKeyAuthentication"/> answers.</summary>
+    Core,
+
+    /// <summary>
+    /// The installed module's per-tenant answer is asked (ABI 2.5's <c>PhoneKeyAuthentication</c>); a module that does not
+    /// answer yet falls back to the policy's own value, never to a weaker regime.
+    /// </summary>
+    Module,
+}
+
 /// <summary>A generic rule: a pattern one of a certificate's addressable values must match.</summary>
 /// <param name="Element">An address <see cref="CertificateElement"/> can resolve.</param>
 /// <param name="Pattern">A .NET regular expression. Anchoring is the author's business.</param>
@@ -172,6 +204,21 @@ public sealed record CertificatePolicy
     public IReadOnlyList<string> RequiredExtendedKeyUsages { get; init; } = [];
 
     /// <summary>
+    /// The presence a PHONE's own reader key demands (#2575): the tenant's floor, applied when the key is GENERATED and
+    /// never afterwards — a person may raise it per device, nobody may lower it.
+    /// </summary>
+    public CertificatePhoneKeyAuthentication PhoneKeyAuthentication { get; init; }
+
+    /// <summary>The validity window in seconds when <see cref="PhoneKeyAuthentication"/> is Window; null otherwise.</summary>
+    public int? PhoneKeyAuthenticationWindowSeconds { get; init; }
+
+    /// <summary>
+    /// Whose answer is the tenant's phone-key regime where an Encryption Module is installed (#2575): this policy's, or
+    /// the module's per-tenant answer. Without a module licensing the capability the policy's own answer always stands.
+    /// </summary>
+    public CertificatePhoneKeyAuthenticationSource PhoneKeyAuthenticationSource { get; init; }
+
+    /// <summary>
     /// The trust anchors the certificate's chain must reach, the "only our own CAs" rule: one certificate, or several in
     /// one PEM bundle, any of which suffices (#1941, ADR 1017). An organisation with more than one authority lists them
     /// all here, rather than in a table of its own.
@@ -207,7 +254,10 @@ public sealed record CertificatePolicy
     public bool IsUnset =>
         IssuerDnPattern is null && SubjectCnPattern is null && EffectiveBinding == CertificateBinding.Strict
         && MinimumKeySizeBits is null && PermittedCurves.Count == 0 && RequiredExtendedKeyUsages.Count == 0
-        && TrustAnchorPem is null && Rules.Count == 0;
+        && TrustAnchorPem is null && Rules.Count == 0
+        && PhoneKeyAuthentication == CertificatePhoneKeyAuthentication.None
+        && PhoneKeyAuthenticationWindowSeconds is null
+        && PhoneKeyAuthenticationSource == CertificatePhoneKeyAuthenticationSource.Core;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -287,6 +337,22 @@ public sealed record CertificatePolicy
         if (TrustAnchorPem is { Length: > 0 } anchor && Anchors(anchor) is null)
         {
             problems.Add("TrustAnchorPem is not one or more readable certificates.");
+        }
+
+        // A window is a POSITIVE number of seconds up to an hour, and it must not ride along with another regime: the
+        // two stored together would leave the answer to whichever reader looked first.
+        if (PhoneKeyAuthentication == CertificatePhoneKeyAuthentication.Window)
+        {
+            if (PhoneKeyAuthenticationWindowSeconds is not (>= 1 and <= 3600))
+            {
+                problems.Add(
+                    $"PhoneKeyAuthenticationWindowSeconds must be between 1 and 3600 when the phone-key regime is 'window'; "
+                    + $"got {PhoneKeyAuthenticationWindowSeconds?.ToString() ?? "nothing"}.");
+            }
+        }
+        else if (PhoneKeyAuthenticationWindowSeconds is not null)
+        {
+            problems.Add("PhoneKeyAuthenticationWindowSeconds is only meaningful when the phone-key regime is 'window'.");
         }
 
         for (var i = 0; i < Rules.Count; i++)

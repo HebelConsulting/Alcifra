@@ -17,6 +17,21 @@ public sealed record OfflineExportPolicy(bool Allowed, bool SealIndexDataAndChat
     /// unchanged.
     /// </summary>
     public bool ContentOncePerSession { get; init; }
+
+    /// <summary>
+    /// The tenant's phone-key authentication regime where the administrator chose the MODULE as its home (#2575, core
+    /// ADR 1127): <c>none</c>, <c>everyUse</c> or <c>window</c> — the same vocabulary the core's certificate policy
+    /// publishes, and the value a phone applies when it generates its reader key. Null means this module answers nothing,
+    /// and the core's stored policy value stands (never a weaker regime). An init property (ABI 2.5), so a 2.4 module is
+    /// unaffected.
+    /// </summary>
+    public string? PhoneKeyAuthentication { get; init; }
+
+    /// <summary>
+    /// The validity window in seconds when <see cref="PhoneKeyAuthentication"/> is <c>window</c> (ABI 2.5, #2575); null
+    /// otherwise.
+    /// </summary>
+    public int? PhoneKeyAuthenticationWindowSeconds { get; init; }
 }
 
 /// <summary>The question's context: the tenant asking is the module's own (hooks run as the module).</summary>

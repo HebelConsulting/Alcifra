@@ -49,13 +49,36 @@ public sealed class CertificatePolicySetSettings : TenantSessionSettings
     [Description("The certificate authorities a certificate must chain to: a PEM file with one certificate or several, any of which suffices (ADR 1017). none removes the rule.")]
     public string? TrustAnchors { get; init; }
 
-    public override Spectre.Console.ValidationResult Validate() => (Binding, SanMustMatchAccount, TrustAnchors) switch
+    [CommandOption("--phone-key <none|everyuse|window>")]
+    [Description("The presence a phone's own reader key must demand (#2575), the tenant's floor: none (the device's unlock is the presence check), everyuse (a prompt before every use), window (one prompt opens a validity window).")]
+    public string? PhoneKey { get; init; }
+
+    [CommandOption("--phone-key-window <seconds>")]
+    [Description("The validity window in seconds (1–3600) when --phone-key window.")]
+    public int? PhoneKeyWindow { get; init; }
+
+    [CommandOption("--phone-key-source <core|module>")]
+    [Description("Whose answer is the tenant's phone-key regime where an Encryption Module is installed: core (this policy) or module (the module's per-tenant answer). Without a module the policy's own answer stands.")]
+    public string? PhoneKeySource { get; init; }
+
+    public override Spectre.Console.ValidationResult Validate() => (Binding, SanMustMatchAccount, TrustAnchors, PhoneKey, PhoneKeyWindow, PhoneKeySource) switch
     {
-        (null, null, null) => Spectre.Console.ValidationResult.Error("Name what to change: --binding strict|possession, --trust-anchors <file>|none."),
-        ({ }, { }, _) => Spectre.Console.ValidationResult.Error("Name the binding once: --binding, or its earlier spelling --san-must-match-account."),
+        (null, null, null, null, null, null) =>
+            Spectre.Console.ValidationResult.Error(
+                "Name what to change: --binding strict|possession, --trust-anchors <file>|none, --phone-key none|everyuse|window, --phone-key-source core|module."),
+        ({ }, { }, _, _, _, _) => Spectre.Console.ValidationResult.Error("Name the binding once: --binding, or its earlier spelling --san-must-match-account."),
         _ when (Binding is not null || SanMustMatchAccount is not null) && Chosen is null =>
             Spectre.Console.ValidationResult.Error("--binding takes strict or possession; --san-must-match-account takes on or off."),
-        (_, _, { } file) when file != "none" && !File.Exists(file) => Spectre.Console.ValidationResult.Error($"No file '{file}' to read the trust anchors from."),
+        (_, _, { } file, _, _, _) when file != "none" && !File.Exists(file) =>
+            Spectre.Console.ValidationResult.Error($"No file '{file}' to read the trust anchors from."),
+        _ when PhoneKey is { } key && key.ToLowerInvariant() is not ("none" or "everyuse" or "window") =>
+            Spectre.Console.ValidationResult.Error("--phone-key takes none, everyuse or window."),
+        _ when PhoneKeySource is { } source && source.ToLowerInvariant() is not ("core" or "module") =>
+            Spectre.Console.ValidationResult.Error("--phone-key-source takes core or module."),
+        _ when PhoneKeyWindow is not null && PhoneKey?.ToLowerInvariant() != "window" =>
+            Spectre.Console.ValidationResult.Error("--phone-key-window belongs with --phone-key window."),
+        _ when PhoneKey?.ToLowerInvariant() == "window" && PhoneKeyWindow is not (>= 1 and <= 3600) =>
+            Spectre.Console.ValidationResult.Error("--phone-key window needs --phone-key-window <seconds> between 1 and 3600."),
         _ => base.Validate(),
     };
 
@@ -82,7 +105,9 @@ public sealed class CertificatePolicySetCommand(ILogger<CertificatePolicySetComm
         CommandContext context, CertificatePolicySetSettings settings, CancellationToken cancellationToken)
     {
         using var http = TenantHttp.Client(settings);
-        var written = await CertificatePolicySurface.SetAsync(new AlcifraApi(http), settings.Chosen, settings.AnchorsPem, cancellationToken);
+        var written = await CertificatePolicySurface.SetAsync(
+            new AlcifraApi(http), settings.Chosen, settings.AnchorsPem,
+            settings.PhoneKey, settings.PhoneKeyWindow, settings.PhoneKeySource, cancellationToken);
         CertificatePolicySurface.Report(logger, written);
         return 0;
     }
@@ -105,13 +130,16 @@ public static class CertificatePolicySurface
     /// <summary>Sets the binding (<c>strict</c> or <c>possession</c>), keeping every other rule as read; returns the policy
     /// as written. Both fields are written, so a server that knows only the address rule reads the same choice.</summary>
     public static Task<JsonElement> SetBindingAsync(AlcifraApi api, string binding, CancellationToken cancellationToken) =>
-        SetAsync(api, binding, anchorsPem: null, cancellationToken);
+        SetAsync(api, binding, anchorsPem: null, phoneKey: null, phoneKeyWindow: null, phoneKeySource: null, cancellationToken);
 
     /// <summary>
-    /// Sets what was named, keeping every other rule as read, in ONE write under the tag of the read: the binding, and the
-    /// trust anchors (a PEM with one certificate or several; empty removes them). Returns the policy as written.
+    /// Sets what was named, keeping every other rule as read, in ONE write under the tag of the read: the binding, the
+    /// trust anchors (a PEM with one certificate or several; empty removes them), and the phone-key regime with its
+    /// window and its home (#2575). Returns the policy as written.
     /// </summary>
-    public static async Task<JsonElement> SetAsync(AlcifraApi api, string? binding, string? anchorsPem, CancellationToken cancellationToken)
+    public static async Task<JsonElement> SetAsync(
+        AlcifraApi api, string? binding, string? anchorsPem, string? phoneKey, int? phoneKeyWindow, string? phoneKeySource,
+        CancellationToken cancellationToken)
     {
         var (href, resource, etag) = await ReadAsync(api, cancellationToken);
         var policy = JsonNode.Parse(resource.GetRawText())?.AsObject()
@@ -127,6 +155,19 @@ public static class CertificatePolicySurface
             policy["trustAnchorPem"] = anchorsPem.Length == 0 ? null : anchorsPem;
         }
 
+        if (phoneKey is not null)
+        {
+            // The whole regime is written when it is named: a window never rides along with another regime.
+            var regime = phoneKey.ToLowerInvariant();
+            policy["phoneKeyAuthentication"] = regime;
+            policy["phoneKeyAuthenticationWindowSeconds"] = regime == "window" ? phoneKeyWindow : null;
+        }
+
+        if (phoneKeySource is not null)
+        {
+            policy["phoneKeyAuthenticationSource"] = phoneKeySource.ToLowerInvariant();
+        }
+
         return await api.PutWithETagAsync(href, policy, etag, cancellationToken);
     }
 
@@ -135,7 +176,7 @@ public static class CertificatePolicySurface
         logger.LogInformation(
             "Binding: {Binding}. Issuer pattern: {Issuer}. Common-name pattern: {CommonName}. "
             + "RSA minimum: {RsaMinimum} bits. Curves: {Curves}. Required extended key usages: {Ekus}. Own trust anchors: {Anchor}. "
-            + "Further rules: {Rules}.",
+            + "Further rules: {Rules}. Phone key: {PhoneKey}, answered by {PhoneKeySource}.",
             Text(policy, "binding") ?? (Flag(policy, "sanMustMatchAccount") ? "strict" : "possession"),
             Text(policy, "issuerDnPattern") ?? "any",
             Text(policy, "subjectCnPattern") ?? "any",
@@ -147,8 +188,25 @@ public static class CertificatePolicySurface
             Text(policy, "trustAnchorPem") is { } anchors
                 ? $"{anchors.Split("-----BEGIN CERTIFICATE-----").Length - 1} certificate(s)"
                 : "none",
-            policy.TryGetProperty("rules", out var rules) && rules.ValueKind == JsonValueKind.Array ? rules.GetArrayLength() : 0);
+            policy.TryGetProperty("rules", out var rules) && rules.ValueKind == JsonValueKind.Array ? rules.GetArrayLength() : 0,
+            PhoneKeyText(policy),
+            Text(policy, "phoneKeyAuthenticationSource") is "module"
+                ? "module (falls back to the policy when the module answers nothing)"
+                : "the certificate policy");
     }
+
+    // The EFFECTIVE answer — what phones apply — with its window when it has one; the stored answer is not the story
+    // where the module is the chosen home (#2575).
+    private static string PhoneKeyText(JsonElement policy) =>
+        (Text(policy, "effectivePhoneKeyAuthentication") ?? Text(policy, "phoneKeyAuthentication")) switch
+        {
+            "everyUse" => "a prompt before every use",
+            "window" => "one prompt, then a window"
+                + (policy.TryGetProperty("effectivePhoneKeyAuthenticationWindowSeconds", out var seconds) && seconds.ValueKind == JsonValueKind.Number
+                    ? $" of {seconds.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture)} s"
+                    : string.Empty),
+            _ => "no prompt (the device's unlock is the presence check)",
+        };
 
     // The core's rel since enrolment moved into the core (ADR 0936); the Encryption Module's name is followed when an
     // installation still advertises only that, as CertificateSurface does.

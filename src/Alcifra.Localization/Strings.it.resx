@@ -6306,6 +6306,24 @@
   <data name="MobEnrolPhoneUnsupported" xml:space="preserve">
     <value>Questo telefono non può ancora dimostrare che una chiave risieda nel suo hardware sicuro.</value>
   </data>
+  <data name="MobPhoneTile" xml:space="preserve">
+    <value>Questo telefono</value>
+  </data>
+  <data name="MobPhonePresence" xml:space="preserve">
+    <value>Presenza per la chiave di questo telefono</value>
+  </data>
+  <data name="MobPhonePresenceNone" xml:space="preserve">
+    <value>Nessuna richiesta — lo sblocco del dispositivo è il controllo</value>
+  </data>
+  <data name="MobPhonePresenceEveryUse" xml:space="preserve">
+    <value>Chiedi prima di ogni uso</value>
+  </data>
+  <data name="MobPhonePresenceWindow" xml:space="preserve">
+    <value>Chiedi una volta, poi consenti {0} secondi</value>
+  </data>
+  <data name="MobPhonePresenceUnreadable" xml:space="preserve">
+    <value>La regola della chiave del telefono di questa organizzazione non è stata leggibile. Vai online e riprova.</value>
+  </data>
   <data name="ApiErrCertificateAlreadyEnrolled" xml:space="preserve">
     <value>Questo certificato è già registrato qui. Registrarlo di nuovo non cambia nulla; una registrazione esistente deve essere revocata prima che il certificato possa essere registrato di nuovo.</value>
   </data>

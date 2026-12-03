@@ -2,7 +2,9 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Alcifra.Api.Certificates;
+using Alcifra.Api.Errors.Exceptions.Certificates;
 using Alcifra.Infrastructure.Certificates.Policy;
+using Alcifra.Infrastructure.Modules;
 
 namespace Alcifra.Api.Controllers;
 
@@ -15,14 +17,15 @@ namespace Alcifra.Api.Controllers;
 [ApiVersion("1.0")]
 [Route("api/certificate-policy")]
 [Authorize]
-public class CertificatePolicyController(CertificateEnrolment enrolment) : ControllerBase
+public class CertificatePolicyController(
+    CertificateEnrolment enrolment, ModuleOfflineExportPolicy modulePolicy, ILogger<CertificatePolicyController> logger) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<CertificatePolicyResource>> Get(CancellationToken cancellationToken)
     {
         var (policy, tag) = await enrolment.CurrentPolicyWithTagAsync(cancellationToken);
         Response.Headers.ETag = $"\"{tag}\"";
-        return Ok(Resource(policy));
+        return Ok(await ResourceAsync(policy, cancellationToken));
     }
 
     // Standing convention: every GET action gets a companion HEAD action of its own.
@@ -44,6 +47,12 @@ public class CertificatePolicyController(CertificateEnrolment enrolment) : Contr
         var binding = Binding(request.Binding) == CertificateBinding.Possession || !request.SanMustMatchAccount
             ? CertificateBinding.Possession
             : CertificateBinding.Strict;
+
+        // The phone-key regime (#2575) follows the same compat rule as the binding: a client that cannot state it (one
+        // written before the field existed) leaves the tenant's stored answer alone instead of silently weakening it. A
+        // client that names the regime states the whole of it, window included.
+        var current = await enrolment.CurrentPolicyAsync(cancellationToken);
+        var phoneNamed = Trimmed(request.PhoneKeyAuthentication);
         var policy = new CertificatePolicy
         {
             IssuerDnPattern = Trimmed(request.IssuerDnPattern),
@@ -55,13 +64,44 @@ public class CertificatePolicyController(CertificateEnrolment enrolment) : Contr
             RequiredExtendedKeyUsages = [.. (request.RequiredExtendedKeyUsages ?? []).Where(o => o.Length > 0)],
             TrustAnchorPem = Trimmed(request.TrustAnchorPem),
             Rules = [.. (request.Rules ?? []).Select(r => new CertificateRule(r.Element ?? string.Empty, r.Pattern ?? string.Empty))],
+            PhoneKeyAuthentication = phoneNamed is null ? current.PhoneKeyAuthentication : ParsedPhoneKeyAuthentication(phoneNamed),
+            PhoneKeyAuthenticationWindowSeconds = phoneNamed is null
+                ? current.PhoneKeyAuthenticationWindowSeconds
+                : request.PhoneKeyAuthenticationWindowSeconds,
+            PhoneKeyAuthenticationSource = Trimmed(request.PhoneKeyAuthenticationSource) is { } source
+                ? ParsedPhoneKeyAuthenticationSource(source)
+                : current.PhoneKeyAuthenticationSource,
         };
         var tag = await enrolment.SavePolicyAsync(policy, Concurrency.ConcurrencyHeaders.RequireIfMatch(Request), cancellationToken);
         Response.Headers.ETag = $"\"{tag}\"";
-        return Ok(Resource(policy));
+        return Ok(await ResourceAsync(policy, cancellationToken));
     }
 
     private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static CertificatePhoneKeyAuthentication ParsedPhoneKeyAuthentication(string value) =>
+        value.ToLowerInvariant() switch
+        {
+            "none" => CertificatePhoneKeyAuthentication.None,
+            "everyuse" => CertificatePhoneKeyAuthentication.EveryUse,
+            "window" => CertificatePhoneKeyAuthentication.Window,
+            _ => throw new CertificatePhoneKeyAuthenticationUnknownException(value),
+        };
+
+    private static CertificatePhoneKeyAuthenticationSource ParsedPhoneKeyAuthenticationSource(string value) =>
+        value.ToLowerInvariant() switch
+        {
+            "core" => CertificatePhoneKeyAuthenticationSource.Core,
+            "module" => CertificatePhoneKeyAuthenticationSource.Module,
+            _ => throw new CertificatePhoneKeyAuthenticationSourceUnknownException(value),
+        };
+
+    private static string PhoneKeyAuthenticationWire(CertificatePhoneKeyAuthentication regime) => regime switch
+    {
+        CertificatePhoneKeyAuthentication.EveryUse => "everyUse",
+        CertificatePhoneKeyAuthentication.Window => "window",
+        _ => "none",
+    };
 
     private static CertificateBinding? Binding(string? value) => Trimmed(value)?.ToLowerInvariant() switch
     {
@@ -71,22 +111,59 @@ public class CertificatePolicyController(CertificateEnrolment enrolment) : Contr
         _ => throw new Errors.Exceptions.Certificates.CertificateBindingUnknownException(value!.Trim()),
     };
 
-    private static CertificatePolicyResource Resource(CertificatePolicy policy) => new()
+    /// <summary>
+    /// The policy as the wire shows it, with the phone-key answer AS IT STANDS: where the administrator chose the module
+    /// as the home (#2575), the module's per-tenant answer is asked — falling back to the policy's own value when the
+    /// module answers nothing, so an installation mid-upgrade never publishes a weaker regime than the tenant stored.
+    /// </summary>
+    private async Task<CertificatePolicyResource> ResourceAsync(CertificatePolicy policy, CancellationToken cancellationToken)
     {
-        IssuerDnPattern = policy.IssuerDnPattern,
-        SubjectCnPattern = policy.SubjectCnPattern,
-        Binding = policy.EffectiveBinding.ToString().ToLowerInvariant(),
-        SanMustMatchAccount = policy.EffectiveBinding == CertificateBinding.Strict,
-        MinimumKeySizeBits = policy.MinimumKeySizeBits,
-        PermittedCurves = [.. policy.PermittedCurves],
-        DefaultMinimumRsaKeySizeBits = CertificatePolicy.DefaultMinimumRsaKeySizeBits,
-        DefaultPermittedCurves = [.. CertificatePolicy.DefaultPermittedCurves],
-        RequiredExtendedKeyUsages = [.. policy.RequiredExtendedKeyUsages],
-        TrustAnchorPem = policy.TrustAnchorPem,
-        Rules = [.. policy.Rules.Select(r => new CertificateRuleResource { Element = r.Element, Pattern = r.Pattern })],
-        // Served WITH the policy, so the form that edits a rule already holds what a rule may address (ADR 0557).
-        AddressableElements = CertificateElement.Describe(),
-    };
+        var (effective, window) = (policy.PhoneKeyAuthentication, policy.PhoneKeyAuthenticationWindowSeconds);
+        if (policy.PhoneKeyAuthenticationSource == CertificatePhoneKeyAuthenticationSource.Module)
+        {
+            var answer = await modulePolicy.ForTenantAsync(cancellationToken);
+            if (answer.PhoneKeyAuthentication is { Length: > 0 } named)
+            {
+                try
+                {
+                    effective = ParsedPhoneKeyAuthentication(named);
+                    window = effective == CertificatePhoneKeyAuthentication.Window
+                        ? answer.PhoneKeyAuthenticationWindowSeconds
+                        : null;
+                }
+                catch (CertificatePhoneKeyAuthenticationUnknownException)
+                {
+                    // A module answering outside the vocabulary is a defect beside us, not the tenant's: the stored
+                    // policy stands, and the warning says who to fix.
+                    logger.LogWarning(
+                        "The module answered phone-key authentication '{Answer}', which is not none, everyUse or window; the certificate policy's value stands",
+                        named);
+                }
+            }
+        }
+
+        return new CertificatePolicyResource
+        {
+            IssuerDnPattern = policy.IssuerDnPattern,
+            SubjectCnPattern = policy.SubjectCnPattern,
+            Binding = policy.EffectiveBinding.ToString().ToLowerInvariant(),
+            SanMustMatchAccount = policy.EffectiveBinding == CertificateBinding.Strict,
+            MinimumKeySizeBits = policy.MinimumKeySizeBits,
+            PermittedCurves = [.. policy.PermittedCurves],
+            DefaultMinimumRsaKeySizeBits = CertificatePolicy.DefaultMinimumRsaKeySizeBits,
+            DefaultPermittedCurves = [.. CertificatePolicy.DefaultPermittedCurves],
+            RequiredExtendedKeyUsages = [.. policy.RequiredExtendedKeyUsages],
+            TrustAnchorPem = policy.TrustAnchorPem,
+            Rules = [.. policy.Rules.Select(r => new CertificateRuleResource { Element = r.Element, Pattern = r.Pattern })],
+            PhoneKeyAuthentication = PhoneKeyAuthenticationWire(policy.PhoneKeyAuthentication),
+            PhoneKeyAuthenticationWindowSeconds = policy.PhoneKeyAuthenticationWindowSeconds,
+            PhoneKeyAuthenticationSource = policy.PhoneKeyAuthenticationSource == CertificatePhoneKeyAuthenticationSource.Module ? "module" : "core",
+            EffectivePhoneKeyAuthentication = PhoneKeyAuthenticationWire(effective),
+            EffectivePhoneKeyAuthenticationWindowSeconds = window,
+            // Served WITH the policy, so the form that edits a rule already holds what a rule may address (ADR 0557).
+            AddressableElements = CertificateElement.Describe(),
+        };
+    }
 
     public class CertificatePolicyResource
     {
@@ -106,6 +183,21 @@ public class CertificatePolicyController(CertificateEnrolment enrolment) : Contr
         public string? TrustAnchorPem { get; set; }
         public List<CertificateRuleResource>? Rules { get; set; }
         public string? AddressableElements { get; set; }
+
+        /// <summary><c>none</c>, <c>everyUse</c> or <c>window</c> (#2575). Left out, the tenant's stored regime stands.</summary>
+        public string? PhoneKeyAuthentication { get; set; }
+
+        /// <summary>The validity window in seconds, when the regime is <c>window</c>.</summary>
+        public int? PhoneKeyAuthenticationWindowSeconds { get; set; }
+
+        /// <summary><c>core</c> or <c>module</c>: whose answer is the tenant's regime where a module is installed.</summary>
+        public string? PhoneKeyAuthenticationSource { get; set; }
+
+        /// <summary>What phones must apply now: the module's answer where it is the chosen home, else the stored one.</summary>
+        public string? EffectivePhoneKeyAuthentication { get; set; }
+
+        /// <summary>The effective regime's window, when it is <c>window</c>.</summary>
+        public int? EffectivePhoneKeyAuthenticationWindowSeconds { get; set; }
     }
 
     public class CertificateRuleResource
