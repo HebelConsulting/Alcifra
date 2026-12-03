@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using Alcifra.ApiClient;
@@ -62,6 +63,44 @@ public sealed class OfflineResponderDavTests : ApiClientSettingsTest
         Assert.Equal("2026-12-03T09:30:00+01:00", standup.Start);
         Assert.Equal("Room 1", standup.Location);
         Assert.False(standup.AllDay);
+    }
+
+    [Fact]
+    public async Task A_contact_and_an_appointment_open_their_typed_cards()
+    {
+        // #2587: the server advertises the typed card on a contact's and an appointment's detail, and the editors
+        // follow it (StructuredEditorClient.ReadAsync). The copy advertised none, so a row in the address book or
+        // the calendar opened NOTHING (owner's tablet walk, 2026-12-03). The card is what the fields the copy keeps
+        // say: the name split at its first space, one work e-mail, one mobile number, the stored times verbatim.
+        var core = ApiCore.FromArchive(new OfflineResponder(await OpenAsync(DavArchive())));
+        var editor = new StructuredEditorClient(core, new DocumentsClient(core, () => throw new InvalidOperationException("no reminders offline")));
+
+        var contact = await editor.ReadAsync($"/offline/documents/{Alice}", "contact-card", ContactCard.From);
+        Assert.NotNull(contact);
+        Assert.False(contact.CanEdit);
+        Assert.Equal("Alice Wonder", contact.Value.StoredFormattedName);
+        Assert.Equal("Alice", contact.Value.GivenName);
+        Assert.Equal("Wonder", contact.Value.FamilyName);
+        Assert.Equal("ACME", contact.Value.Organization);
+        var email = Assert.Single(contact.Value.Emails);
+        Assert.Equal("alice@example.org", email.Value);
+        Assert.Equal("work", email.Type);
+
+        var appointment = await editor.ReadAsync($"/offline/documents/{Standup}", "appointment-card", AppointmentCard.From);
+        Assert.NotNull(appointment);
+        Assert.False(appointment.CanEdit);
+        Assert.Equal("Standup", appointment.Value.Summary);
+        Assert.Equal("Room 1", appointment.Value.Location);
+        Assert.False(appointment.Value.IsAllDay);
+        // The same INSTANT, in the test machine's zone: AppointmentCard.Parse reads the ISO text with
+        // DateTimeStyles.None, so a date-with-offset lands as local time — asserting a bare DateTime made the test
+        // pass in Zurich and fail on the UTC runner.
+        Assert.Equal(DateTimeOffset.Parse("2026-12-03T09:30:00+01:00", CultureInfo.InvariantCulture).LocalDateTime, appointment.Value.Start);
+
+        // The rel is the MASK's, not every document's: an address book or an ordinary folder offers no card.
+        var book = await new DocumentsClient(core, () => throw new InvalidOperationException("no reminders offline")).GetDocumentLinksAsync($"/offline/documents/{Book}");
+        Assert.Null(book.Href("contact-card"));
+        Assert.Null(book.Href("appointment-card"));
     }
 
     [Fact]

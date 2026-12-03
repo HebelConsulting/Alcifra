@@ -116,6 +116,8 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             ["offline", "documents", var id, "mask"] => Guid.TryParse(id, out var m) && archive.Document(m) is { } worn && archive.MaskName(worn) is { Length: > 0 } maskName
                 ? Json(new { name = maskName, links = new[] { Link("self", $"/offline/documents/{m}/mask") } })
                 : NotFound(),
+            ["offline", "documents", var id, "contact-card"] => Guid.TryParse(id, out var cc) ? ContactCardOf(cc) : NotFound(),
+            ["offline", "documents", var id, "appointment-card"] => Guid.TryParse(id, out var ac) ? AppointmentCardOf(ac) : NotFound(),
             ["offline", "documents", var id, "chat"] => Guid.TryParse(id, out var c) && archive.Document(c) is not null
                 ? Json(new
                 {
@@ -287,6 +289,67 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
         archive.Fields(id).FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) is { Values.Count: > 0 } field
             ? field.Values[0]
             : null;
+
+    // A contact's typed card, from the fields the copy keeps (#2587): the shape ContactCard.From parses, read-only.
+    // The archive carries no vCard parser (it is a client-side leaf, and the server's composer is server code), so
+    // the card is what the index data says — the name split at its first space, one work e-mail and one mobile
+    // number; the address book's own list rows read the same fields.
+    private HttpResponseMessage ContactCardOf(Guid id)
+    {
+        if (archive.Document(id) is not { } contact || archive.MaskName(contact) != ContactMask)
+        {
+            return NotFound();
+        }
+
+        var full = FieldOf(id, "Full name")?.Trim() is { Length: > 0 } named ? named : contact.Name;
+        var space = full.IndexOf(' ');
+        object[] emails = FieldOf(id, "Email") is { Length: > 0 } email ? [new { value = email, type = "work" }] : [];
+        object[] phones = FieldOf(id, "Phone") is { Length: > 0 } phone ? [new { value = phone, type = "mobile" }] : [];
+        return Json(new
+        {
+            canEdit = false,
+            formattedName = full,
+            givenName = space > 0 ? full[..space] : full,
+            familyName = space > 0 ? full[(space + 1)..] : string.Empty,
+            organization = FieldOf(id, "Organization") ?? string.Empty,
+            title = string.Empty,
+            birthday = string.Empty,
+            url = string.Empty,
+            note = string.Empty,
+            emails,
+            phones,
+            addresses = Array.Empty<object>(),
+            links = new[] { Link("self", $"/offline/documents/{id}/contact-card") },
+        });
+    }
+
+    // An appointment's typed card, from the fields the copy keeps (#2587): the shape AppointmentCard.From parses.
+    // The description and the attendees live only in the .ics, which the copy does not parse; the times are the
+    // stored wall values, tab titles and reminders are the server's.
+    private HttpResponseMessage AppointmentCardOf(Guid id)
+    {
+        if (archive.Document(id) is not { } appointment || archive.MaskName(appointment) != AppointmentMask)
+        {
+            return NotFound();
+        }
+
+        var start = FieldOf(id, "Start");
+        return Json(new
+        {
+            canEdit = false,
+            summary = appointment.Name,
+            location = FieldOf(id, "Location") ?? string.Empty,
+            description = string.Empty,
+            // A plain yyyy-MM-dd start is the all-day shape, as the DAV listing reads it.
+            isAllDay = start is { Length: 10 },
+            start,
+            end = FieldOf(id, "End"),
+            recurrenceRule = FieldOf(id, "Repeats"),
+            reminderCount = 0,
+            attendees = Array.Empty<object>(),
+            links = new[] { Link("self", $"/offline/documents/{id}/appointment-card") },
+        });
+    }
 
     private static string? QueryValue(string queryString, string name) =>
         queryString.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
@@ -718,6 +781,18 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
         if (archive.MaskName(d).Length > 0)
         {
             links.Add(Link("mask", $"{self}/mask"));
+        }
+
+        // A contact's or appointment's typed card (the structured editors' read, #2587): the server advertises it on
+        // the document's own detail, and the copy answers the card from the fields it keeps.
+        switch (archive.MaskName(d))
+        {
+            case ContactMask:
+                links.Add(Link("contact-card", $"{self}/contact-card"));
+                break;
+            case AppointmentMask:
+                links.Add(Link("appointment-card", $"{self}/appointment-card"));
+                break;
         }
 
         return [.. links];

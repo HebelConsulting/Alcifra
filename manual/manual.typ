@@ -960,6 +960,47 @@ tabs inside the document view, so nothing becomes unreachable. It moves.
 This chapter is about the archive *in a browser*. For your device's own mail, contacts, calendar and files apps
 reaching the archive with no browser at all, see @byod.
 
+= Offline archives (.alcifra)
+
+An *offline archive*#idx("offline archive") is one part of the archive — a folder, or a whole repository with
+everything beneath it — written into a single `.alcifra` file and sealed so that only the people it was written
+for can open it. It is what you take on the road: without any connection, the desktop opens it very much like the
+installation itself.
+
+== Writing one
+
+Right-click the folder (or document) whose contents you want and choose *Save archive…*#idx("Save archive"); the
+dialog chooses where the file goes. The archive is sealed to *you*, to the recovery certificate of your
+organisation (so a lost key never loses the file), and to any further members named on the command line:
+
+```sh
+alcifra document archive <document> --out <file> --member <address>
+```
+
+== Opening one
+
+Open the `.alcifra` file the way you open any file: double-click it, drag it onto the window, or start the app with
+it. Started this way, the logon window offers it with an *Open* button, so you choose your language before the
+archive opens. The cover is checked first — it must carry the signature of the installation it came from — and it
+names the archive and its export date before anything is decrypted. Then your enrolled key opens it; a card asks
+for its PIN.
+
+The workbench then shows the archive, with *Archive: <name>*#idx("archive banner") across the top. An archive is a
+copy: nothing is written back. What needs the installation is absent — filing, workflow, the intray, WebDAV — and
+what the file carries is there: the tree and its folder contents, the documents with their details, previews and
+comments, the contacts and calendars, and the password stores.
+
+== Searching a copy
+
+The export carries each document's text, so Search#idx("search, offline") works as it does online: names and index
+fields first, and every word inside the documents, with a snippet of the passage it was found in. Previews are the
+renditions the export made, so they open without any conversion.
+
+== The key is the lock
+
+Take your card out and everything it decrypted closes at once; put it back and the PIN is asked again, exactly as
+in a live session. Nothing decrypted is ever kept on disk.
+
 = Your own device <byod>
 
 Everything in this chapter is already yours. #product installs *nothing* on your phone, tablet or laptop —

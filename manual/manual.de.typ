@@ -974,6 +974,49 @@ Tabs in der Dokumentansicht zurück, sodass nichts unerreichbar wird. Es wandert
 Dieses Kapitel handelt vom Archiv *im Browser*. Wie die Mail-, Kontakte-, Kalender- und Dateien-Apps Ihres Geräts
 ganz ohne Browser auf das Archiv zugreifen, steht in @byod.
 
+= Offline-Archive (.alcifra)
+
+Ein *Offline-Archiv*#idx("Offline-Archiv") ist ein Teil des Archivs — ein Ordner oder ein ganzes Repository mit
+allem darunter — in einer einzigen `.alcifra`-Datei, versiegelt, sodass nur die Personen sie öffnen können, für
+die sie geschrieben wurde. Es ist das, was Sie mit auf die Reise nehmen: ganz ohne Verbindung öffnet der
+Desktop-Client es fast wie die Installation selbst.
+
+== Eines schreiben
+
+Rechtsklick auf den Ordner (oder das Dokument), dessen Inhalt Sie mitnehmen möchten, und *Archiv speichern…*#idx("Archiv speichern") wählen; im Dialog bestimmen Sie,
+wohin die Datei geht. Das Archiv wird für *Sie* versiegelt, für das Wiederherstellungszertifikat Ihrer Organisation
+(ein verlorener Schlüssel verliert also nie die Datei) und für weitere Mitglieder, die auf der Kommandozeile
+genannt werden:
+
+```sh
+alcifra document archive <document> --out <file> --member <address>
+```
+
+== Eines öffnen
+
+Öffnen Sie die `.alcifra`-Datei wie jede andere Datei: per Doppelklick, indem Sie sie auf das Fenster ziehen, oder
+indem Sie die App damit starten. So gestartet, bietet das Anmeldefenster sie mit einer Schaltfläche *Öffnen* an —
+Sie wählen also Ihre Sprache, bevor das Archiv aufgeht. Zuerst wird der Umschlag geprüft: Er muss die Signatur der
+Installation tragen, aus der er stammt, und er nennt das Archiv und sein Ausfuhrdatum, bevor irgendetwas
+entschlüsselt wird. Dann öffnet Ihr eingetragener Schlüssel das Archiv; eine Karte fragt nach ihrer PIN.
+
+Die Arbeitsfläche zeigt dann das Archiv, mit *Archiv: <name>*#idx("Archiv-Banner") oben. Ein Archiv ist eine Kopie:
+Nichts wird zurückgeschrieben. Was die Installation braucht, fehlt — Ablegen, Workflow, Eingangskorb, WebDAV — und
+was die Datei trägt, ist da: der Baum mit seinen Ordnerinhalten, die Dokumente mit Details, Vorschauen und
+Kommentaren, die Kontakte und Kalender, und die Passwortspeicher.
+
+== Eine Kopie durchsuchen
+
+Der Export trägt den Text jedes Dokuments mit, also arbeitet die Suche#idx("Suche, offline") wie online: zuerst
+Namen und Indexfelder, dann jedes Wort im Inneren der Dokumente, mit einem Ausschnitt der Fundstelle. Vorschauen
+sind die Aufbereitungen, die der Export erzeugt hat; sie öffnen ohne jede Umwandlung.
+
+== Der Schlüssel ist das Schloss
+
+Nehmen Sie Ihre Karte heraus, schliesst sich alles, was sie entschlüsselt hat, sofort; stecken Sie sie wieder
+hinein, wird die PIN erneut gefragt, genau wie in einer laufenden Sitzung. Entschlüsseltes wird nie auf der Platte
+aufbewahrt.
+
 = Ihr eigenes Gerät <byod>
 
 Alles in diesem Kapitel besitzen Sie bereits. #product installiert *nichts* auf Ihrem Telefon, Tablet oder
