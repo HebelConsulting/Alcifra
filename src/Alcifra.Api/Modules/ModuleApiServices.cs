@@ -45,6 +45,7 @@ public static class ModuleApiServices
         services.AddScoped<Alcifra.Api.Certificates.CertificateRevocation>();
         // Attested enrolment (ADR 0963): the decision on a key's evidence, and the trusted roots' verb contract.
         services.AddSingleton<Alcifra.Api.Certificates.CertificatePossessionChallenge>();
+        services.AddSingleton<Alcifra.Api.Certificates.CertificateAppAttestChallenge>();
         services.AddScoped<Alcifra.Api.Certificates.EnrolmentAttestation>();
         services.AddScoped<Alcifra.Api.Concurrency.TrustedAttestationRootVerbs>();
         // A module's ephemeral event over the live hub, never stored (ABI 1.25, ADR 0957).

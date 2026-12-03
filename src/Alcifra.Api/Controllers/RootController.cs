@@ -270,6 +270,7 @@ public class RootController : ControllerBase
             }
 
             resource.Links.Add(new Link("certificateChallenge", "/api/certificates/challenge", "POST"));
+            resource.Links.Add(new Link("certificateAppAttestChallenge", "/api/certificates/app-attest-challenge", "POST"));   // ADR 1129
             resource.Links.Add(new Link("certificatePolicy", "/api/certificate-policy", "GET"));
             resource.Links.Add(new Link("certificateSettings", "/api/certificate-settings", "GET"));
             resource.Links.Add(new Link("certificateAttestationRoots", "/api/certificate-attestation-roots", "GET"));   // ADR 0963

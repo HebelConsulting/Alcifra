@@ -95,6 +95,23 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
 
         /// <summary><c>hardware</c>, <c>software</c>, or left out (#385, ADR 1128): a software key needs the tenant's allowance.</summary>
         public string? KeyProtection { get; set; }
+
+        /// <summary>The App Attest proof a SOFTWARE key must carry (#385, ADR 1129).</summary>
+        public AppAttestRequest? AppAttest { get; set; }
+    }
+
+    /// <summary>The App Attest attestation object (base64 CBOR) and the challenge token it answers.</summary>
+    public class AppAttestRequest
+    {
+        public string? Attestation { get; set; }
+        public string? Token { get; set; }
+    }
+
+    /// <summary>The App Attest challenge: the nonce to hash for Apple, and the token to return with the attestation.</summary>
+    public class AppAttestChallengeResource
+    {
+        public string Nonce { get; set; } = string.Empty;
+        public string Token { get; set; } = string.Empty;
     }
 
     /// <summary>The token a challenge answered with, and the nonce the envelope held, base64.</summary>
@@ -160,9 +177,12 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
             ? new Infrastructure.Certificates.Attestation.AttestationEvidence(a.Format, a.AttestationCertificatePem, a.IntermediateCertificatePem, a.Slot)
             : null;
         var proof = request.Possession is { } p ? new PossessionProof(p.Token, p.Nonce) : null;
+        var appProof = request.AppAttest is { Attestation.Length: > 0, Token.Length: > 0 } app
+            ? new AppAttestProof(app.Attestation!, app.Token!)
+            : null;
         var (enrolled, created) = await enrolment.EnrolAsync(
             request.CertificatePem, request.Label, request.Holder, evidence, cancellationToken, proof,
-            KeyProtection(request.KeyProtection));
+            KeyProtection(request.KeyProtection), appProof);
 
         // An existing enrolment that gained its attestation is not a new resource: 200 with what it now is.
         var mayRevoke = await revocation.WhoseKeysMayBeRevokedAsync(cancellationToken);
@@ -177,6 +197,15 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
             "software" => Certificates.KeyProtection.Software,
             _ => throw new Errors.Exceptions.Certificates.CertificateKeyProtectionUnknownException(value!.Trim()),
         };
+
+    /// <summary>The freshness challenge a SOFTWARE key's App Attest attestation answers (#385, ADR 1129). Nothing is stored;
+    /// the attestation that follows is audited with the enrolment.</summary>
+    [HttpPost("app-attest-challenge")]
+    public async Task<IActionResult> AppAttestChallenge([FromBody] ChallengeRequest request, CancellationToken cancellationToken)
+    {
+        var (nonce, token) = await enrolment.AppAttestChallengeAsync(request.CertificatePem, cancellationToken);
+        return Ok(new AppAttestChallengeResource { Nonce = nonce, Token = token });
+    }
 
     /// <summary>Under Possession, a member proves they hold the key by opening what this seals to it (ADR 1061). Nothing is
     /// stored, so this changes nothing to audit; the enrolment that follows is audited.</summary>

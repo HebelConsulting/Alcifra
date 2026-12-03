@@ -38,6 +38,8 @@ public sealed class CertificateEnrolment(
     IReadOnlyList<ModuleLoader.LoadedModule> modules,
     EnrolmentAttestation attestation,
     CertificatePossessionChallenge possession,
+    CertificateAppAttestChallenge appAttest,
+    IConfiguration configuration,
     ILogger<CertificateEnrolment> logger)
 {
     /// <summary>An enrolled certificate as the listing shows it.</summary>
@@ -223,11 +225,11 @@ public sealed class CertificateEnrolment(
     /// </summary>
     public async Task<(Listed Enrolled, bool Created)> EnrolAsync(
         string certificatePem, string? label, string? holder, AttestationEvidence? evidence, CancellationToken cancellationToken,
-        PossessionProof? proof = null, KeyProtection keyProtection = KeyProtection.Unspecified)
+        PossessionProof? proof = null, KeyProtection keyProtection = KeyProtection.Unspecified, AppAttestProof? appAttestProof = null)
     {
         try
         {
-            return await EnrolCheckedAsync(certificatePem, label, holder, evidence, proof, keyProtection, cancellationToken);
+            return await EnrolCheckedAsync(certificatePem, label, holder, evidence, proof, keyProtection, appAttestProof, cancellationToken);
         }
         catch (CertificateException refusal) when (refusal is not CertificateAlreadyEnrolledException)
         {
@@ -235,6 +237,34 @@ public sealed class CertificateEnrolment(
                 refusal.ErrorCode, cancellationToken: cancellationToken);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The freshness challenge of the App Attest gate (#385, ADR 1129): the nonce the client hashes for Apple, and the
+    /// token to return with the attestation. The same self-service door the possession challenge answers: the caller
+    /// enrols its own key, or administers enrolment.
+    /// </summary>
+    public async Task<(string Nonce, string Token)> AppAttestChallengeAsync(string certificatePem, CancellationToken cancellationToken)
+    {
+        if (access.GetCallerIdentity().UserId is not { } userId)
+        {
+            throw new CertificateNotYoursToEnrolException();
+        }
+
+        if (!await CallerAdministersAsync(cancellationToken)
+            && !await dbContext.Tenants.Where(t => t.Id == TenantId).Select(t => t.CertificateSelfServiceEnabled).SingleAsync(cancellationToken))
+        {
+            throw new CertificateSelfServiceDisabledException();
+        }
+
+        var checkedPem = EnrolmentPolicy.Check(certificatePem);
+        if (!checkedPem.Ok)
+        {
+            throw new CertificateRefusedException(checkedPem.Refusal!);
+        }
+
+        using var leaf = checkedPem.Leaf!;
+        return appAttest.Issue(TenantId, userId, leaf);
     }
 
     /// <summary>
@@ -271,7 +301,7 @@ public sealed class CertificateEnrolment(
 
     private async Task<(Listed Enrolled, bool Created)> EnrolCheckedAsync(
         string certificatePem, string? label, string? holder, AttestationEvidence? evidence, PossessionProof? proof,
-        KeyProtection keyProtection, CancellationToken cancellationToken)
+        KeyProtection keyProtection, AppAttestProof? appAttestProof, CancellationToken cancellationToken)
     {
         var admin = await CallerAdministersAsync(cancellationToken);
         var forSomebodyElse = holder is { Length: > 0 };
@@ -309,6 +339,44 @@ public sealed class CertificateEnrolment(
 
         using var leaf = checkedPem.Leaf!;
         var userId = access.GetCallerIdentity().UserId;
+
+        // A SOFTWARE key must prove it comes from our iOS app on genuine Apple hardware (#385, ADR 1129): the challenge
+        // the server issued, verified against the pinned App Attestation root. The tenant switch alone is not the whole
+        // concession — this binds it to the app and the device.
+        if (keyProtection == KeyProtection.Software)
+        {
+            if (appAttestProof is null || userId is not { } attestedUser)
+            {
+                throw new CertificateAppAttestRequiredException();
+            }
+
+            var nonce = appAttest.Verify(appAttestProof, TenantId, attestedUser, leaf);
+            byte[] objectBytes;
+            try
+            {
+                objectBytes = Convert.FromBase64String(appAttestProof.Attestation);
+            }
+            catch (FormatException)
+            {
+                throw new CertificateAppAttestRefusedException("the attestation is not base64");
+            }
+
+            // Get<string[]>() reads an INDEXED section (…__0) and answers null for a single env value — the walk's
+            // "accepts no App Attest app id" with the variable plainly set (measured 2026-12-03). All three spellings
+            // work: indexed, one value, or a comma list.
+            var allowedAppIds = configuration.GetSection("AppAttest:AllowedAppIds").Get<string[]>()
+                ?? (configuration["AppAttest:AllowedAppIds"]
+                    ?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } listed
+                        ? listed
+                        : []);
+            var verdict = Infrastructure.Certificates.Attestation.AppAttestVerifier.Verify(
+                objectBytes, nonce, allowedAppIds);
+            if (!verdict.Verified)
+            {
+                throw new CertificateAppAttestRefusedException(verdict.Reason);
+            }
+        }
+
         if (needsProof)
         {
             if (userId is not { } provingUser)

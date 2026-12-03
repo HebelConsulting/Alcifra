@@ -80,3 +80,12 @@ regexes = ['''\(string Pem, RSA Key(, X509Certificate2 Certificate)?\)''']
 description = "RFC 6238 Appendix B test key (Base32), used by the verification-code tests"
 targetRules = ["generic-api-key"]
 regexes = ['''GEZDGNBVGY3TQOJQ(GEZDGNBVGY3TQOJQ)*''']
+
+# AppAttestVerifier's tuple RETURN TYPE, `(byte[] AuthData, X509Certificate2Collection Certificates)` (ADR 1129),
+# which the generic-api-key rule reads as a key assignment — the same false positive as the CertificateChainTests
+# signature above. Matched against the whole LINE and only for that rule, so the rule stays live everywhere else.
+[[allowlists]]
+description = "A tuple return type in AppAttestVerifier, not a credential"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''\(byte\[\] AuthData, X509Certificate2Collection Certificates\)''']
