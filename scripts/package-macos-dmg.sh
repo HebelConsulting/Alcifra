@@ -250,7 +250,7 @@ build_one() {
   # register at launch. The app receives the path as a file-open event and browses the archive read-only (ADR 0961).
   $pb -c "Add :CFBundleDocumentTypes array" "$plist"
   $pb -c "Add :CFBundleDocumentTypes:0 dict" "$plist"
-  $pb -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string "Alcifra archive"" "$plist"
+  $pb -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string \"$DISPLAY_NAME archive\"" "$plist"
   $pb -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Viewer" "$plist"
   $pb -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner" "$plist"
   $pb -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" "$plist"
@@ -260,7 +260,7 @@ build_one() {
   $pb -c "Add :UTExportedTypeDeclarations array" "$plist"
   $pb -c "Add :UTExportedTypeDeclarations:0 dict" "$plist"
   $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.alcifra.archive" "$plist"
-  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeDescription string "Alcifra archive"" "$plist"
+  $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeDescription string \"$DISPLAY_NAME archive\"" "$plist"
   $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo array" "$plist"
   $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.data" "$plist"
   $pb -c "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification dict" "$plist"
