@@ -37,6 +37,10 @@ public sealed class OfflineResponderDavTests : ApiClientSettingsTest
         var books = await dav.ListAsync("addressbook");
         var book = Assert.Single(books);
         Assert.Equal("Family", book.Name);
+        // Parent-qualified, as the server sends it (DavCollectionsController's ParentQualifiedName, ADR 0619): the
+        // tabs' pane shows where a collection lives — a bare name left the pane without its parents (owner's walk,
+        // 2026-12-03).
+        Assert.Equal("Archive / Family", book.DisplayName);
         Assert.Equal("addressbook", book.Kind);
         Assert.False(book.Writable);
         Assert.False(book.CanCreateEntries);

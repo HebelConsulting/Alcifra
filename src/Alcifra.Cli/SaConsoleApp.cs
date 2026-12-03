@@ -273,6 +273,8 @@ public static class SaConsoleApp
                     .WithDescription("Move a document and everything under it to the recycle bin (restorable). Needs --yes.");
                 document.AddCommand<DocumentListCommand>("list")
                     .WithDescription("List the repositories, or a document's children: id, folder or document, type, name.");
+                document.AddCommand<DocumentArchiveCommand>("archive")
+                    .WithDescription("Write a subtree as a sealed offline archive (.alcifra), sealed to you, the named members and the recovery certificate.");
                 document.AddBranch("fields", fields =>
                 {
                     fields.SetDescription("An existing document's fields, a module's documents among them (#2258).");

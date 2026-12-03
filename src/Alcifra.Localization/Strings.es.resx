@@ -7740,6 +7740,12 @@
   <data name="ArchiveNoWebDav" xml:space="preserve">
     <value>Un archivo es una copia: no tiene un montaje WebDAV.</value>
   </data>
+  <data name="MobArchiveNotArchive" xml:space="preserve">
+    <value>Este archivo no es un archivo .alcifra.</value>
+  </data>
+  <data name="MobArchiveKeyCancelled" xml:space="preserve">
+    <value>No se presentó la clave.</value>
+  </data>
   <data name="LogonOpenArchive" xml:space="preserve">
     <value>Abrir un archivo…</value>
   </data>

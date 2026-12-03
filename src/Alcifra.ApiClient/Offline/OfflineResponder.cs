@@ -157,6 +157,9 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
     // already keeps them; this maps the server's own DAV listing onto the archive (ADR 0619, #806). Read-only: every
     // capability is false and no create rel rides. Module kinds (schedules, blockers) are the server's: the copy
     // answers the two core kinds.
+    // The separator every path-shaped string here uses — the server's ParentQualifiedName.Separator (ADR 0619).
+    private const string PathSeparator = " / ";
+
     private const string DavAddressbookMask = "Addressbook";
     private const string DavCalendarMask = "Calendar";
     private const string ContactMask = "Contact";
@@ -173,7 +176,7 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             {
                 id = d.Id,
                 name = d.Name,
-                displayName = d.Name,
+                displayName = ParentQualifiedName(d),
                 kind = archive.MaskName(d) == DavAddressbookMask ? "addressbook" : "calendar",
                 collectionKind = archive.MaskName(d) == DavAddressbookMask ? "addressbook" : "calendar",
                 color = (string?)null,
@@ -191,6 +194,12 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             });
         return Json(new { collections, links = new[] { Link("self", "/offline/dav-collections") } });
     }
+
+    // The server qualifies a collection's display name with its PARENT's (DavCollectionsController's
+    // ParentQualifiedName, ADR 0619): "Address books / My contacts" is what the tabs' pane shows, and the copy answers
+    // the same way from the chain it keeps — a bare name left the pane without its parents (owner's walk, 2026-12-03).
+    private string ParentQualifiedName(OfflineArchive.ArchivedDocument d) =>
+        d.ParentId is { } parent && archive.Document(parent) is { } folder ? $"{folder.Name}{PathSeparator}{d.Name}" : d.Name;
 
     private HttpResponseMessage DavEntries(Guid id)
     {
@@ -353,7 +362,7 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             name = d.Name,
             isFolder = archive.IsFolder(d.Id),
             parentId = d.ParentId,
-            path = string.Join(" / ", Trail(d.Id)),
+            path = string.Join(PathSeparator, Trail(d.Id)),
             highlight = snippet ?? d.Name,
             links = links.ToArray(),
         };

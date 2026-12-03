@@ -7740,6 +7740,12 @@
   <data name="ArchiveNoWebDav" xml:space="preserve">
     <value>An archive is a copy — it has no WebDAV mount.</value>
   </data>
+  <data name="MobArchiveNotArchive" xml:space="preserve">
+    <value>That file is not an .alcifra archive.</value>
+  </data>
+  <data name="MobArchiveKeyCancelled" xml:space="preserve">
+    <value>The key was not presented.</value>
+  </data>
   <data name="LogonOpenArchive" xml:space="preserve">
     <value>Open an archive…</value>
   </data>

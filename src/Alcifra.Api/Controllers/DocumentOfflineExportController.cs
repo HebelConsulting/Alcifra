@@ -50,8 +50,11 @@ public class DocumentOfflineExportController(
     /// certificate, every payload file sealed as it arrives. The desktop's offline mode opens it; signing keys are
     /// published beside it (<c>archiveSigningKeys</c>) so a client verifies the cover without the server.
     /// </summary>
+    /// <param name="member">Members to seal to besides the caller, by e-mail (repeated query keys): the sealed-archive
+    /// design's own vocabulary (ADR 0961 — exporter, chosen members, external recipients, recovery), reaching the command
+    /// and client that offer it. Each must be a member of THIS tenant and hold a certificate, refused by name otherwise.</param>
     [HttpGet("offline-archive")]
-    public async Task<IActionResult> OfflineArchive(Guid documentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> OfflineArchive(Guid documentId, [FromQuery(Name = "member")] string[]? member, CancellationToken cancellationToken)
     {
         var anchor = await GateAsync(documentId, cancellationToken);
         if (anchor is null)
@@ -70,12 +73,39 @@ public class DocumentOfflineExportController(
 
         await sealedExporter.ExportAsync(
             new OfflineArchives.SealedArchiveRequest(
-                documentId, Name: null, IncludePreviews: true, MemberUserIds: [], ExternalRecipients: [],
+                documentId, Name: null, IncludePreviews: true,
+                MemberUserIds: await MembersAsync(member ?? [], cancellationToken), ExternalRecipients: [],
                 ApiRoot: $"{Request.Scheme}://{Request.Host}"),
             Response.Body, cancellationToken);
         await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", anchor.Value.Id, anchor.Value.Name,
             "Sealed offline archive", cancellationToken: cancellationToken);
         return new EmptyResult();
+    }
+
+    // The named members as user ids, resolved INSIDE this tenant: an address naming nobody here is refused by name, and
+    // the exporter refuses one who holds no certificate (ARCHIVE_RECIPIENT_WITHOUT_CERTIFICATE).
+    private async Task<List<Guid>> MembersAsync(IReadOnlyList<string> emails, CancellationToken cancellationToken)
+    {
+        var normalized = emails.Select(email => email.Trim().ToUpperInvariant())
+            .Where(email => email.Length > 0).Distinct().ToList();
+        if (normalized.Count == 0)
+        {
+            return [];
+        }
+
+        var found = await dbContext.Users
+            .Where(user => normalized.Contains(user.NormalizedEmail!))
+            .Select(user => new { user.Id, user.NormalizedEmail })
+            .ToListAsync(cancellationToken);
+        foreach (var email in normalized)
+        {
+            if (!found.Any(user => user.NormalizedEmail == email))
+            {
+                throw new Errors.Exceptions.OfflineArchives.ArchiveMemberNotFoundException(email);
+            }
+        }
+
+        return [.. found.Select(user => user.Id)];
     }
 
     [HttpHead("offline-archive")]
