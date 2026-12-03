@@ -219,6 +219,13 @@ public sealed record CertificatePolicy
     public CertificatePhoneKeyAuthenticationSource PhoneKeyAuthenticationSource { get; init; }
 
     /// <summary>
+    /// Whether a SOFTWARE reader key — one that can be exported from the device, like the iOS workaround (#385) such a
+    /// key is until Apple's Secure Enclave regression is fixed — may be enrolled (#385, ADR 1128). Off by default: a
+    /// hardware-held key is the product's promise, and admitting an exportable one is the tenant administrator's call.
+    /// </summary>
+    public bool PhoneKeySoftwareAllowed { get; init; }
+
+    /// <summary>
     /// The trust anchors the certificate's chain must reach, the "only our own CAs" rule: one certificate, or several in
     /// one PEM bundle, any of which suffices (#1941, ADR 1017). An organisation with more than one authority lists them
     /// all here, rather than in a table of its own.
@@ -257,7 +264,8 @@ public sealed record CertificatePolicy
         && TrustAnchorPem is null && Rules.Count == 0
         && PhoneKeyAuthentication == CertificatePhoneKeyAuthentication.None
         && PhoneKeyAuthenticationWindowSeconds is null
-        && PhoneKeyAuthenticationSource == CertificatePhoneKeyAuthenticationSource.Core;
+        && PhoneKeyAuthenticationSource == CertificatePhoneKeyAuthenticationSource.Core
+        && !PhoneKeySoftwareAllowed;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

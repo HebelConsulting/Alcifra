@@ -61,20 +61,26 @@ public sealed class CertificatePolicySetSettings : TenantSessionSettings
     [Description("Whose answer is the tenant's phone-key regime where an Encryption Module is installed: core (this policy) or module (the module's per-tenant answer). Without a module the policy's own answer stands.")]
     public string? PhoneKeySource { get; init; }
 
-    public override Spectre.Console.ValidationResult Validate() => (Binding, SanMustMatchAccount, TrustAnchors, PhoneKey, PhoneKeyWindow, PhoneKeySource) switch
+    [CommandOption("--phone-key-software <allowed|refused>")]
+    [Description("Whether a SOFTWARE reader key may be enrolled (#385, ADR 1128): a key that can be exported from the device, the iOS workaround until Apple's Secure Enclave regression is fixed. Refused by default.")]
+    public string? PhoneKeySoftware { get; init; }
+
+    public override Spectre.Console.ValidationResult Validate() => (Binding, SanMustMatchAccount, TrustAnchors, PhoneKey, PhoneKeyWindow, PhoneKeySource, PhoneKeySoftware) switch
     {
-        (null, null, null, null, null, null) =>
+        (null, null, null, null, null, null, null) =>
             Spectre.Console.ValidationResult.Error(
-                "Name what to change: --binding strict|possession, --trust-anchors <file>|none, --phone-key none|everyuse|window, --phone-key-source core|module."),
-        ({ }, { }, _, _, _, _) => Spectre.Console.ValidationResult.Error("Name the binding once: --binding, or its earlier spelling --san-must-match-account."),
+                "Name what to change: --binding strict|possession, --trust-anchors <file>|none, --phone-key none|everyuse|window, --phone-key-source core|module, --phone-key-software allowed|refused."),
+        ({ }, { }, _, _, _, _, _) => Spectre.Console.ValidationResult.Error("Name the binding once: --binding, or its earlier spelling --san-must-match-account."),
         _ when (Binding is not null || SanMustMatchAccount is not null) && Chosen is null =>
             Spectre.Console.ValidationResult.Error("--binding takes strict or possession; --san-must-match-account takes on or off."),
-        (_, _, { } file, _, _, _) when file != "none" && !File.Exists(file) =>
+        (_, _, { } file, _, _, _, _) when file != "none" && !File.Exists(file) =>
             Spectre.Console.ValidationResult.Error($"No file '{file}' to read the trust anchors from."),
         _ when PhoneKey is { } key && key.ToLowerInvariant() is not ("none" or "everyuse" or "window") =>
             Spectre.Console.ValidationResult.Error("--phone-key takes none, everyuse or window."),
         _ when PhoneKeySource is { } source && source.ToLowerInvariant() is not ("core" or "module") =>
             Spectre.Console.ValidationResult.Error("--phone-key-source takes core or module."),
+        _ when PhoneKeySoftware is { } software && software.ToLowerInvariant() is not ("allowed" or "refused") =>
+            Spectre.Console.ValidationResult.Error("--phone-key-software takes allowed or refused."),
         _ when PhoneKeyWindow is not null && PhoneKey?.ToLowerInvariant() != "window" =>
             Spectre.Console.ValidationResult.Error("--phone-key-window belongs with --phone-key window."),
         _ when PhoneKey?.ToLowerInvariant() == "window" && PhoneKeyWindow is not (>= 1 and <= 3600) =>
@@ -107,7 +113,7 @@ public sealed class CertificatePolicySetCommand(ILogger<CertificatePolicySetComm
         using var http = TenantHttp.Client(settings);
         var written = await CertificatePolicySurface.SetAsync(
             new AlcifraApi(http), settings.Chosen, settings.AnchorsPem,
-            settings.PhoneKey, settings.PhoneKeyWindow, settings.PhoneKeySource, cancellationToken);
+            settings.PhoneKey, settings.PhoneKeyWindow, settings.PhoneKeySource, settings.PhoneKeySoftware, cancellationToken);
         CertificatePolicySurface.Report(logger, written);
         return 0;
     }
@@ -130,7 +136,7 @@ public static class CertificatePolicySurface
     /// <summary>Sets the binding (<c>strict</c> or <c>possession</c>), keeping every other rule as read; returns the policy
     /// as written. Both fields are written, so a server that knows only the address rule reads the same choice.</summary>
     public static Task<JsonElement> SetBindingAsync(AlcifraApi api, string binding, CancellationToken cancellationToken) =>
-        SetAsync(api, binding, anchorsPem: null, phoneKey: null, phoneKeyWindow: null, phoneKeySource: null, cancellationToken);
+        SetAsync(api, binding, anchorsPem: null, phoneKey: null, phoneKeyWindow: null, phoneKeySource: null, phoneKeySoftware: null, cancellationToken);
 
     /// <summary>
     /// Sets what was named, keeping every other rule as read, in ONE write under the tag of the read: the binding, the
@@ -139,7 +145,7 @@ public static class CertificatePolicySurface
     /// </summary>
     public static async Task<JsonElement> SetAsync(
         AlcifraApi api, string? binding, string? anchorsPem, string? phoneKey, int? phoneKeyWindow, string? phoneKeySource,
-        CancellationToken cancellationToken)
+        string? phoneKeySoftware, CancellationToken cancellationToken)
     {
         var (href, resource, etag) = await ReadAsync(api, cancellationToken);
         var policy = JsonNode.Parse(resource.GetRawText())?.AsObject()
@@ -168,6 +174,11 @@ public static class CertificatePolicySurface
             policy["phoneKeyAuthenticationSource"] = phoneKeySource.ToLowerInvariant();
         }
 
+        if (phoneKeySoftware is not null)
+        {
+            policy["phoneKeySoftwareAllowed"] = phoneKeySoftware.Equals("allowed", StringComparison.OrdinalIgnoreCase);
+        }
+
         return await api.PutWithETagAsync(href, policy, etag, cancellationToken);
     }
 
@@ -176,7 +187,7 @@ public static class CertificatePolicySurface
         logger.LogInformation(
             "Binding: {Binding}. Issuer pattern: {Issuer}. Common-name pattern: {CommonName}. "
             + "RSA minimum: {RsaMinimum} bits. Curves: {Curves}. Required extended key usages: {Ekus}. Own trust anchors: {Anchor}. "
-            + "Further rules: {Rules}. Phone key: {PhoneKey}, answered by {PhoneKeySource}.",
+            + "Further rules: {Rules}. Phone key: {PhoneKey}, answered by {PhoneKeySource}. Software keys: {Software}.",
             Text(policy, "binding") ?? (Flag(policy, "sanMustMatchAccount") ? "strict" : "possession"),
             Text(policy, "issuerDnPattern") ?? "any",
             Text(policy, "subjectCnPattern") ?? "any",
@@ -192,7 +203,8 @@ public static class CertificatePolicySurface
             PhoneKeyText(policy),
             Text(policy, "phoneKeyAuthenticationSource") is "module"
                 ? "module (falls back to the policy when the module answers nothing)"
-                : "the certificate policy");
+                : "the certificate policy",
+            Flag(policy, "phoneKeySoftwareAllowed") ? "allowed (an exportable key may be enrolled)" : "refused (hardware keys only)");
     }
 
     // The EFFECTIVE answer — what phones apply — with its window when it has one; the stored answer is not the story

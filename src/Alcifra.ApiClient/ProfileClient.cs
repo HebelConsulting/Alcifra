@@ -171,12 +171,19 @@ public sealed class ProfileClient(ApiCore core)
     /// Only then is the key asked for.</param>
     public async Task<HttpResponseMessage> EnrolAsync(
         SelfEnrolment enrolment, string certificatePem, string? label, CancellationToken cancellationToken = default,
-        EnrolledCertificatesClient.KeyAttestation? attestation = null, IEnvelopeOpener? proof = null)
+        EnrolledCertificatesClient.KeyAttestation? attestation = null, IEnvelopeOpener? proof = null, string? keyProtection = null)
     {
         var body = new Dictionary<string, object?> { [enrolment.Field] = certificatePem };
         if (attestation is not null)
         {
             body["attestation"] = attestation;
+        }
+
+        if (keyProtection is not null)
+        {
+            // #385 / ADR 1128: the client says where the private key lives — a SOFTWARE key (exportable, the iOS
+            // workaround) is refused unless the tenant administrator allows software keys.
+            body["keyProtection"] = keyProtection;
         }
 
         if (!string.IsNullOrWhiteSpace(enrolment.LabelField) && !string.IsNullOrWhiteSpace(label))

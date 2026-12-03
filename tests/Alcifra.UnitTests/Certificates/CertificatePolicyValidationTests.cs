@@ -220,6 +220,18 @@ public class CertificatePolicyValidationTests
     }
 
     [Fact]
+    public void The_software_key_allowance_defaults_to_refused_and_a_policy_stating_it_is_SET()
+    {
+        // ADR 1128: an exportable reader key is the administrator's concession, never a default.
+        Assert.False(CertificatePolicy.Unset.PhoneKeySoftwareAllowed);
+        Assert.False(CertificatePolicy.FromJson("{\"binding\":\"possession\"}").PhoneKeySoftwareAllowed);
+
+        var stored = new CertificatePolicy { PhoneKeySoftwareAllowed = true }.ToJson();
+        Assert.True(CertificatePolicy.FromJson(stored).PhoneKeySoftwareAllowed);
+        Assert.False(CertificatePolicy.FromJson(stored).IsUnset);
+    }
+
+    [Fact]
     public void A_policy_stored_before_the_phone_key_fields_reads_as_no_prompt()
     {
         // A stored policy that never heard of #2575 keeps working and means 'none' — the product's default.

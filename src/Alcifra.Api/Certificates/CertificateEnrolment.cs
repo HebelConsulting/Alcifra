@@ -222,11 +222,12 @@ public sealed class CertificateEnrolment(
     /// Every refusal is audited, by code and holder, never with the certificate.
     /// </summary>
     public async Task<(Listed Enrolled, bool Created)> EnrolAsync(
-        string certificatePem, string? label, string? holder, AttestationEvidence? evidence, CancellationToken cancellationToken, PossessionProof? proof = null)
+        string certificatePem, string? label, string? holder, AttestationEvidence? evidence, CancellationToken cancellationToken,
+        PossessionProof? proof = null, KeyProtection keyProtection = KeyProtection.Unspecified)
     {
         try
         {
-            return await EnrolCheckedAsync(certificatePem, label, holder, evidence, proof, cancellationToken);
+            return await EnrolCheckedAsync(certificatePem, label, holder, evidence, proof, keyProtection, cancellationToken);
         }
         catch (CertificateException refusal) when (refusal is not CertificateAlreadyEnrolledException)
         {
@@ -269,7 +270,8 @@ public sealed class CertificateEnrolment(
     }
 
     private async Task<(Listed Enrolled, bool Created)> EnrolCheckedAsync(
-        string certificatePem, string? label, string? holder, AttestationEvidence? evidence, PossessionProof? proof, CancellationToken cancellationToken)
+        string certificatePem, string? label, string? holder, AttestationEvidence? evidence, PossessionProof? proof,
+        KeyProtection keyProtection, CancellationToken cancellationToken)
     {
         var admin = await CallerAdministersAsync(cancellationToken);
         var forSomebodyElse = holder is { Length: > 0 };
@@ -286,6 +288,13 @@ public sealed class CertificateEnrolment(
         // Possession (ADRs 1017 and 1061): without a proof that the caller holds the key, only an administrator says whose
         // it is. The proof itself is checked below, against the certificate actually being enrolled.
         var policy = await CurrentPolicyAsync(cancellationToken);
+
+        // Software keys are the ADMIN's decision (#385, ADR 1128): a key that can be exported from the device is refused
+        // unless the tenant allowed it. An unspecified key is not judged — clients older than the field say nothing.
+        if (keyProtection == KeyProtection.Software && !policy.PhoneKeySoftwareAllowed)
+        {
+            throw new CertificateSoftwareKeyRefusedException();
+        }
         var needsProof = policy.EffectiveBinding == CertificateBinding.Possession && !admin;
         if (needsProof && proof is null)
         {

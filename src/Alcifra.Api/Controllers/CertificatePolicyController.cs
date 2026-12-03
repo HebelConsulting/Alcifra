@@ -71,6 +71,9 @@ public class CertificatePolicyController(
             PhoneKeyAuthenticationSource = Trimmed(request.PhoneKeyAuthenticationSource) is { } source
                 ? ParsedPhoneKeyAuthenticationSource(source)
                 : current.PhoneKeyAuthenticationSource,
+            // Off unless stated, and an older client naming nothing keeps the tenant's stored answer — the same rule the
+            // regime follows above.
+            PhoneKeySoftwareAllowed = request.PhoneKeySoftwareAllowed ?? current.PhoneKeySoftwareAllowed,
         };
         var tag = await enrolment.SavePolicyAsync(policy, Concurrency.ConcurrencyHeaders.RequireIfMatch(Request), cancellationToken);
         Response.Headers.ETag = $"\"{tag}\"";
@@ -160,6 +163,7 @@ public class CertificatePolicyController(
             PhoneKeyAuthenticationSource = policy.PhoneKeyAuthenticationSource == CertificatePhoneKeyAuthenticationSource.Module ? "module" : "core",
             EffectivePhoneKeyAuthentication = PhoneKeyAuthenticationWire(effective),
             EffectivePhoneKeyAuthenticationWindowSeconds = window,
+            PhoneKeySoftwareAllowed = policy.PhoneKeySoftwareAllowed,
             // Served WITH the policy, so the form that edits a rule already holds what a rule may address (ADR 0557).
             AddressableElements = CertificateElement.Describe(),
         };
@@ -198,6 +202,9 @@ public class CertificatePolicyController(
 
         /// <summary>The effective regime's window, when it is <c>window</c>.</summary>
         public int? EffectivePhoneKeyAuthenticationWindowSeconds { get; set; }
+
+        /// <summary>Whether SOFTWARE reader keys may be enrolled (#385, ADR 1128). Left out, the stored answer stands.</summary>
+        public bool? PhoneKeySoftwareAllowed { get; set; }
     }
 
     public class CertificateRuleResource
