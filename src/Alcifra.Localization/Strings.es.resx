@@ -7131,6 +7131,12 @@
   <data name="MobPwScanCodeHint" xml:space="preserve">
     <value>Apunte la cámara al código QR que muestra el sitio para configurar los códigos de verificación.</value>
   </data>
+  <data name="MobPwSetupLinkOfferTitle" xml:space="preserve">
+    <value>¿Guardar este código de verificación?</value>
+  </data>
+  <data name="MobPwSetupLinkOfferBody" xml:space="preserve">
+    <value>El sitio envió un enlace de configuración. ¿Guardarlo como nueva entrada en el almacén de contraseñas?</value>
+  </data>
   <data name="MobPwDroppedOffline" xml:space="preserve">
     <value>{0}: eliminado de la copia sin conexión, porque se revocó una llave que podía leer este almacén. Volverá cuando el almacén se vuelva a sellar.</value>
   </data>

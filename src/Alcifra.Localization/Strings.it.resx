@@ -7131,6 +7131,12 @@
   <data name="MobPwScanCodeHint" xml:space="preserve">
     <value>Inquadra con la fotocamera il codice QR che il sito mostra per configurare i codici di verifica.</value>
   </data>
+  <data name="MobPwSetupLinkOfferTitle" xml:space="preserve">
+    <value>Salvare questo codice di verifica?</value>
+  </data>
+  <data name="MobPwSetupLinkOfferBody" xml:space="preserve">
+    <value>Il sito ha inviato un link di configurazione. Salvarlo come nuova voce nell'archivio password?</value>
+  </data>
   <data name="MobPwDroppedOffline" xml:space="preserve">
     <value>{0}: rimosso dalla copia offline, perché è stata revocata una chiave che poteva leggere questo archivio. Tornerà quando l'archivio sarà stato risigillato.</value>
   </data>

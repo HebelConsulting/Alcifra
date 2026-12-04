@@ -7131,6 +7131,12 @@
   <data name="MobPwScanCodeHint" xml:space="preserve">
     <value>Richten Sie die Kamera auf den QR-Code, den die Website zum Einrichten der Bestätigungscodes zeigt.</value>
   </data>
+  <data name="MobPwSetupLinkOfferTitle" xml:space="preserve">
+    <value>Diesen Bestätigungscode speichern?</value>
+  </data>
+  <data name="MobPwSetupLinkOfferBody" xml:space="preserve">
+    <value>Die Website hat einen Einrichtungs-Link gesendet. Als neuen Eintrag im Passwortspeicher speichern?</value>
+  </data>
   <data name="MobPwDroppedOffline" xml:space="preserve">
     <value>{0}: aus der Offline-Kopie entfernt, weil ein Schlüssel, der diesen Speicher lesen konnte, widerrufen wurde. Er kommt zurück, sobald der Speicher neu versiegelt ist.</value>
   </data>
