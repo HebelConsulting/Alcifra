@@ -106,6 +106,12 @@ x-api-env: &api-env
   # encryption is a real thing people want, and it is becoming its own named mode rather than staying a
   # misconfiguration that happens to work (#1411).
   Encryption__DefaultMode: ${ENCRYPTION_MODE:-}
+  # WHICH APP IDS' APP ATTEST PROOFS THIS INSTALLATION ACCEPTS (ADR 1129): comma-separated
+  # `<TeamID>.<BundleID>` entries, e.g. `Y45XPY3925.com.alcifra.mobile`. EMPTY MEANS REFUSE ALL — a phone whose
+  # software key rides on an App Attest proof is refused with "This installation accepts no App Attest app id"
+  # until this names the app (found on the kiosk, 2026-12-04). The verifier compares SHA256(app id) to the
+  # attestation's rpId hash, so the spelling must be exact.
+  AppAttest__AllowedAppIds: ${APPATTEST_ALLOWED_APP_IDS:-}
   # SET EXPLICITLY BECAUSE THERE ARE TWO INSTANCES (#1245). The pool ceiling is PER PROCESS, so the database
   # sees it multiplied by the instance count — and the application default is 40, which two instances turn
   # into 80 against a stock `max_connections` of 100 (97 usable after the superuser reserve). That leaves
