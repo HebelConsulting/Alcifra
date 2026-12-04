@@ -52,8 +52,9 @@ public class ImapEnvelopeTests
         // meaningful: an unlisted tenant would be served plaintext for the wrong reason.
         var email = CryptoUserEmail("thomas");
 
-        // The seeded documents live in the repository's SampleData folder (ADR 0891), not at its root.
-        var raw = await FetchRawMessageAsync(email, E2EApiFactory.CryptoPassword, $"{E2EApiFactory.CryptoTenantName}/SampleData");
+        // The seeded documents are Kristall Holding AG's archive (core #2590), filed the same way in every demo tenant;
+        // the Seewelle contract folder holds the agreement a mail client fetches immediately.
+        var raw = await FetchRawMessageAsync(email, E2EApiFactory.CryptoPassword, $"{E2EApiFactory.CryptoTenantName}/Contracts/Seewelle Telecom");
 
         Assert.DoesNotContain("application/pkcs7-mime", raw, StringComparison.Ordinal);
         // Positively plaintext: the synthetic message serves the document as a PDF attachment part.

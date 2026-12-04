@@ -16,8 +16,9 @@ namespace Alcifra.Api.Provisioning;
 //
 // It seeds the tenant with crypt (the founding tenant administrator), florian, thomas and alex as further tenant
 // administrators (owner, 2026-10-24) and tanja and mihaela as regular users — all IMAP/WebDAV-enabled
-// with the one configured password, and a couple of documents in the repository's SampleData folder so a mail client has
-// something to fetch right after every nightly reset. Ids are deterministic (DemoId, #781) for the same
+// with the one configured password — and files Kristall Holding AG's whole sample archive into it (the same
+// KristallSamples the Demo and Manual tenants use, core #2590), so a mail client and a Strict capture run find
+// the same familiar content the manual calls by name. Ids are deterministic (DemoId, #781) for the same
 // reason the demo tenant's are: the kiosk reseeds from scratch nightly, and fresh GUIDs each morning would
 // hand every caching IMAP client a brand-new server wearing yesterday's names.
 public static class CryptoDemoSeeder
@@ -136,30 +137,15 @@ public static class CryptoDemoSeeder
 
         await AddModuleSetupAsync(services, dbContext, configuration, provisioned, admin.Id, now);
 
-        // A couple of documents so IMAP serves content immediately — through the same finalizer path an
-        // interactive upload takes (ADR 0545). That the bytes arrive as application/pkcs7-mime is the point; their
-        // own content says what their names promise (crypto-*.typ), since the Acme invoice and offer they once
-        // borrowed read as a mistake to anyone who opened them.
-        var storage = services.GetRequiredService<IObjectStorageClient>();
-        var finalizer = services.GetRequiredService<Documents.DocumentFinalizer>();
-        var assembly = typeof(DemoDataSeeder).Assembly;
-        var basicEntryVersion = await dbContext.MaskVersions
-            .SingleAsync(v => v.MaskId == WellKnownMaskIds.BasicEntry && v.IsCurrent);
-
-        // In their own SampleData folder rather than at the repository root (ADR 0891): the root carries what the
-        // installation itself puts there — the Administration folder and the module's manual — and demo content
-        // stays visibly demo content. Readers reach it by inheritance from the repository grants above.
-        var folderMaskVersion = await dbContext.MaskVersions
-            .SingleAsync(v => v.MaskId == WellKnownMaskIds.Folder && v.IsCurrent);
-        var sampleData = await DemoSeedItems.AddFolderAsync(dbContext, provisioned.TenantId,
-            provisioned.RepositoryId, "SampleData", admin.Id, now, folderMaskVersion.Id, "sample-data");
-
-        await DemoSeedItems.AddDocumentAsync(dbContext, storage, assembly, provisioned.TenantId,
-            sampleData.Id, "Board minutes 2026-03", admin.Id, now, basicEntryVersion.Id,
-            "CryptoBoardMinutes.pdf", ".pdf", "application/pdf", new DateOnly(2026, 3, 3), finalizer);
-        await DemoSeedItems.AddDocumentAsync(dbContext, storage, assembly, provisioned.TenantId,
-            sampleData.Id, "Salary review 2026", admin.Id, now, basicEntryVersion.Id,
-            "CryptoSalaryReview.pdf", ".pdf", "application/pdf", new DateOnly(2026, 1, 14), finalizer);
+        // The same Kristall Holding AG archive the Demo and Manual tenants file (ADR 0932/1014), through the same
+        // builder — one seed, no copies: the strict captures (core #2590) take the manual's figures and the demo films
+        // from the SAME content, so what a reader opens sealed here is what the manual calls by name. Its own
+        // folder-slug prefix keeps this tenant's ids its own; the two former SampleData examples are gone with it.
+        // Every document travels the same finalizer path an interactive upload takes (ADR 0545) — on this tenant that
+        // is the path whose bytes leave as application/pkcs7-mime, which is the point of the Crypto demo.
+        await KristallSamples.SeedAsync(services, provisioned, now, password, new KristallSamples.KristallOptions(
+            FolderSlugPrefix: "crypto/",
+            LinkTokenSeed: "simplarchive-crypto-seewelle-service-agreement-v1"));
     }
 
     // The unattended setup principal (ADR 0870): the nightly reset wipes every enrolment (certificates are
@@ -169,7 +155,7 @@ public static class CryptoDemoSeeder
     //
     // NARROW on purpose. CanManageModules and nothing else at system level, and its grant confined to one
     // folder that BREAKS inheritance: the repository's grants to the seeded users do not reach in (the administrators see it by their bypass), and its
-    // own grant does not reach out to the board minutes. It files the licence here, and the module's
+    // own grant does not reach out to the seeded archive. It files the licence here, and the module's
     // "Reader certificates" folder is placed here through the module's parent setting. CanManagePermissions
     // on this folder only is what lets it grant the module's own principal (`Module: Encryption`, created at
     // activation, so it cannot be granted at seed time) — and it can grant no more than it holds.
@@ -217,8 +203,8 @@ public static class CryptoDemoSeeder
         //   edit-content        re-seal), which the escalation cap lets it grant only while it holds them (ADR 0202);
         //                       edit-content is also what files an entry's sealed version.
         // Not edit-index-data, delete, move or annotate. It does widen the account's reach from the Administration folder
-        // to the repository (SampleData, the manuals), which no narrower grant avoids: a store created there inherits its
-        // rights from the root until its inheritance is broken, and breaking it needs them.
+        // to the repository (the seeded Kristall archive, the manuals), which no narrower grant avoids: a store created
+        // there inherits its rights from the root until its inheritance is broken, and breaking it needs them.
         if (seeded)
         {
             var clientId = configuration["CryptoDemo:ServiceAccount:ClientId"];
