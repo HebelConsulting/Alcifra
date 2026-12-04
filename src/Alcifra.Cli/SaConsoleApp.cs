@@ -74,22 +74,26 @@ public static class SaConsoleApp
                 {
                     case CliException expected:
                         errors.LogError("{Message}", expected.Message);
-                        return 1;
+                        break;
 
                     case CommandRuntimeException usage:
                         errors.LogError("{Message} Run with --help to see the options.", usage.Message);
-                        return 1;
+                        break;
 
                     // The base exception of a refused connection is SocketException, so catching HttpRequestException
                     // alone would miss it — which is exactly how it reached the "real bug" branch.
                     case HttpRequestException or System.Net.Sockets.SocketException:
                         errors.LogError("Could not reach the installation. Check the URL, that it is running, and that this host can reach it.");
-                        return 1;
+                        break;
 
                     case var bug:
                         errors.LogError("Unexpected {ExceptionType}: {Message}", bug.GetType().Name, bug.Message);
-                        return 2;
+                        break;
                 }
+
+                // The code comes from ONE mapping (ADR 1130): a script can tell a wrong command line from an
+                // unreachable installation from a refusal from a bug, because no two scenarios share a number.
+                return ExitCodeFor(exception);
             });
 
             // Sign-in and "where am I?" sit at the top level rather than in a branch: they are what somebody reaches
@@ -396,4 +400,17 @@ public static class SaConsoleApp
 
         return app;
     }
+
+    /// <summary>
+    /// The one failure-to-exit-code mapping (ADR 1130, <see cref="ExitCodes"/>): every scenario its own number, so a
+    /// script can tell a wrong command line (2) from an unreachable installation (3), a refusal (4) and a bug (5).
+    /// Pinned by <c>ExitCodeTests</c>; a new failure scenario takes a NEW code there, never another's.
+    /// </summary>
+    internal static int ExitCodeFor(Exception exception) => exception.GetBaseException() switch
+    {
+        CliException => ExitCodes.Failed,
+        CommandRuntimeException => ExitCodes.Usage,
+        HttpRequestException or System.Net.Sockets.SocketException => ExitCodes.Unreachable,
+        _ => ExitCodes.Unexpected,
+    };
 }

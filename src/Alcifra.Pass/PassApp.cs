@@ -131,6 +131,9 @@ public static class PassApp
     }
 
     /// <summary>Four kinds of failure, told apart — calling them all "an error" is how a tool starts lying.</summary>
+    // The one failure-to-exit-code mapping (ADR 1130, ExitCodes): every scenario its own number — a wrong command line
+    // (2), an unreachable installation (3), a refusal or domain failure whose reason is written (4) and a bug (5).
+    // Pinned by ExitCodeTests; a new scenario takes a NEW code, never another's.
     internal static int Fail(ILoggerFactory logging, Exception exception)
     {
         var log = logging.CreateLogger("apass");
@@ -138,29 +141,29 @@ public static class PassApp
         {
             case PassException e:
                 log.LogError("{Message}", e.Message);
-                return 1;
+                return ExitCodes.Failed;
             case DeviceFlowException e:
                 log.LogError("{Message}", e.Message);
-                return 1;
+                return ExitCodes.Failed;
             case Exception e when e is PasswordEntryCreationWithheldException or PasswordStoreHasNoRecipientsException or PasswordEntryEmptyException:
                 // The shared client's refusals carry their sentence (ADR 0982): a state of the store, not a bug.
                 log.LogError("{Message}", e.Message);
-                return 1;
+                return ExitCodes.Failed;
             case ApiActionException e:
                 // Any other refusal the server answered: the client already put it into a sentence, in the reader's
                 // language (ApiWire.ThrowIfProblemAsync). Naming only the type hid what was refused.
                 log.LogError("{Message}", e.Message);
-                return 1;
+                return ExitCodes.Failed;
             case CommandRuntimeException e:
                 // Spectre's parse/validation failure: the command line was wrong, not the installation.
                 log.LogError("{Message}", e.Message);
-                return 2;
+                return ExitCodes.Usage;
             case HttpRequestException e:
                 log.LogError("The installation could not be reached: {Message}", e.Message);
-                return 3;
+                return ExitCodes.Unreachable;
             default:
                 log.LogError(exception, "Unexpected {Type}", exception.GetType().Name);
-                return 1;
+                return ExitCodes.Unexpected;
         }
     }
 }

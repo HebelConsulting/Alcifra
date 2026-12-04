@@ -89,3 +89,19 @@ What is meant for a person goes to **stderr**, as plain lines (`warning:` and `e
 `--verbose` for diagnostic detail. **stdout carries only a command's result**: the exports of `login`, the id of
 `repository create`, `passwords store create` and `entry create` and `tenant standard-repository show`, the entry names of `passwords store show`, the one-time password of `tenant create`. So
 `id=$(alcifra repository create --name Customers)` captures exactly the id, and `2>/dev/null` silences the rest.
+
+## Exit codes
+
+The exit status is a script's contract (ADR 1130): **0 on success, and a distinct number for every failure
+scenario**, so a script can tell *why* a command failed, not only that it did. The numbers are defined and
+documented in code at `src/Alcifra.ConsoleLogging/ExitCodes.cs` and pinned by `ExitCodeTests`.
+
+| Code | Meaning |
+|---|---|
+| 0 | The command did what was asked. |
+| 1 | The run completed and its report lists the items that failed (batch commands only). |
+| 2 | The command line was wrong: an unknown command, a missing or malformed option. |
+| 3 | The installation could not be reached: a wrong URL, a stopped server, a firewall. |
+| 4 | The operation failed and the reason is written above: a refusal the server answered, a validation failure, a domain error. |
+| 5 | An unexpected error — a bug; the message names the exception type. |
+| 128+N | Interrupted by signal N (`130` SIGINT, `143` SIGTERM) — the POSIX convention, outside the table. |

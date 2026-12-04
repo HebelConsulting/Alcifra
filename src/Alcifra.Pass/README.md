@@ -26,3 +26,19 @@ apass otp Mail/Banking -c                                 # the code onto the cl
 
 Nothing is written to the installation's servers in clear: the content is sealed to the store's readers by the shared
 client, and the server stores only the envelope. The PIN is never stored — the card holds the session.
+
+## Exit codes
+
+The exit status is a script's contract (ADR 1130): **0 on success, and a distinct number for every failure
+scenario** — so `if apass show Mail/Banking >/dev/null; then …` reads cleanly, and a script that must tell a wrong
+command line from an unreachable installation can. The numbers are defined and documented in code at
+`src/Alcifra.ConsoleLogging/ExitCodes.cs` and pinned by `ExitCodeTests`.
+
+| Code | Meaning |
+|---|---|
+| 0 | The command did what was asked. |
+| 2 | The command line was wrong: an unknown command, a missing or malformed option. |
+| 3 | The installation could not be reached: a wrong URL, a stopped server, a firewall. |
+| 4 | The operation failed and the reason is written above: a refusal, a refused PIN, an unopenable signature. |
+| 5 | An unexpected error — a bug; the message names the exception type. |
+| 128+N | Interrupted by signal N (`130` SIGINT, `143` SIGTERM) — the POSIX convention, outside the table. |
