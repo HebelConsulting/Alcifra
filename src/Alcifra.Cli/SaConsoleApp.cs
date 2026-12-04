@@ -203,6 +203,8 @@ public static class SaConsoleApp
                 module.SetDescription("Modules: activation, settings and actions (tenant administrator), and uploads with a module credential.");
                 module.AddCommand<ModuleListCommand>("list")
                     .WithDescription("Name the installed modules, and whether each is active for this tenant.");
+                module.AddCommand<ModuleShowCommand>("show")
+                    .WithDescription("Report one module: the state word alone on stdout, refused (exit 4) when it is not installed.");
                 module.AddBranch("settings", moduleSettings =>
                 {
                     moduleSettings.SetDescription("What a module declared it needs configuring (ADR 0772).");

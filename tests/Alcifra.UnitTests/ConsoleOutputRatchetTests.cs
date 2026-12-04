@@ -37,6 +37,7 @@ public class ConsoleOutputRatchetTests
         ["src/Alcifra.Cli/Commands/InspectCommand.cs"] = 1,   // data output only (ADR 0906): `--json`, the inspection a script captures (#2007)
         ["src/Alcifra.Cli/Commands/LoginCommand.cs"] = 2,   // data output only (ADR 0906)
         ["src/Alcifra.Cli/Commands/ModuleUploadCommand.cs"] = 1,   // data output only (ADR 0906): the module's filing answer
+        ["src/Alcifra.Cli/Commands/ModuleShowCommand.cs"] = 1,   // data output only (ADR 0906): the state word alone (#2592)
         ["src/Alcifra.Cli/Commands/PasswordCommands.cs"] = 3,   // data output only (ADR 0906): the store's id, its entry names, the entry's id
         ["src/Alcifra.Cli/Commands/PasswordStoreAudienceCommands.cs"] = 1,   // data output only: the audience, one member per line (ADR 0983)
         ["src/Alcifra.Cli/Commands/RecoveryCertificateCommands.cs"] = 1,   // data output only (ADR 0906): `show --pem`

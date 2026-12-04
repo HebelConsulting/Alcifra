@@ -101,9 +101,11 @@ if [ "$COUNT" = "0" ]; then
 fi
 
 # PREFLIGHT, once, before asking anything about delivery — otherwise "the MTA is down" arrives as N delivery
-# failures, which is the wrong question answered confidently.
-if ! ssh -n -o ConnectTimeout=15 "$KIOSK_SSH" "docker ps --filter name=$MTA --format '{{.Names}}'" 2>/dev/null \
-      | grep -q "$MTA"; then
+# failures, which is the wrong question answered confidently. The container's state is DOCKER'S OWN answer (#2592,
+# ADR 1130): `docker inspect` exits non-zero for an absent container and prints `true`/`false` for a present one, so
+# nothing greps a listing.
+running="$(ssh -n -o ConnectTimeout=15 "$KIOSK_SSH" "docker inspect --format '{{.State.Running}}' $MTA" 2>/dev/null)" || running=""
+if [ "$running" != true ]; then
   echo "UNREACHABLE: $MTA is not running on $KIOSK_SSH (or the host is unreachable)." >&2
   echo "Nothing was learned about delivery — this is not a mail-routing problem:" >&2
   echo "  ssh $KIOSK_SSH 'docker ps -a --filter name=postfix --format \"{{.Status}}\"'" >&2
