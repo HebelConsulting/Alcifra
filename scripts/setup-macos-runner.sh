@@ -15,6 +15,11 @@
 #   - the machine's login user must be the one who holds the signing keychain for desktop packaging (macOS keychain
 #     search list; see the packaging notes), because the launchd agent runs jobs in that session.
 #
+# This script registers the RUNNER and checks Xcode; it does not install the release toolchain. That is
+# docs/deploy/macos-runners.md: the LTS .NET 10 cask (never the STS `dotnet` formula), the MAUI/macOS workloads
+# (installed FROM the repository, so global.json picks 10.x), JDK 21, the Android SDK components, and which
+# secrets the workflows bring from the CI/CD store versus which are still copied by hand.
+#
 # Safe to re-run: re-registers with --replace, so a stale or half-removed runner heals.
 set -euo pipefail
 
