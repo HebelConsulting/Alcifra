@@ -162,6 +162,9 @@ public partial class ConcurrencyContractRatchetTests
     // claim is removed rather than left standing unverifiable.
     private static readonly Dictionary<string, string> ReadsOnly = new(StringComparer.Ordinal)
     {
+        ["PushRegistrationsController.cs:Tenant"] =
+            "Reads only: the push offer reads the tenant's PushServerUrl override (ADR 1133) beside the platform default; "
+            + "writing that column belongs to its own administration surface, deferred to #2619.",
         ["DocumentVersionsController.cs:Document"] =
             "Reads only: the document-date correction resolves its document with a SingleAsync and writes the "
             + "DocumentVersion's date and system comment (ADR 1110). Found when this guard learned to see controller "

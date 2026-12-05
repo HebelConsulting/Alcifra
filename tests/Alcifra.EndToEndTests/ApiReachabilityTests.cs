@@ -113,6 +113,9 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["PUT api/documents/{documentId:guid}/checkout/working-copy/pages/order"] = "needs a checked-out multi-page scan; the seed checks out plain text",
         ["PUT api/documents/{documentId:guid}/versions/{versionId:guid}/searchable"] = "needs a scan that can be made searchable",
         ["PUT api/intray/{name}/pages/order"] = "needs an ingested scan in the intray; the seed uploads plain text that is not ingested yet",
+        ["GET api/platform-settings"] = "advertised by no rel yet: its clients — the root's rel, the alcifra commands and the admin page — arrive with #2619; the endpoint itself is tested directly (ADR 1133)",
+        ["HEAD api/platform-settings"] = "advertised by no rel yet: its clients arrive with #2619; the endpoint itself is tested directly (ADR 1133)",
+        ["PUT api/platform-settings/push-server"] = "advertised by no rel yet: its clients arrive with #2619; the If-Match contract is tested directly (ADR 1133)",
     };
 
     private sealed record Link(string Href, string Method);

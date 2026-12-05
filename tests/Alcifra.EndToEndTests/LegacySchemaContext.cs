@@ -42,5 +42,9 @@ internal sealed class LegacySchemaContext(
             .Ignore(t => t.BrandPalette)
             .Ignore(t => t.AllowUserPaletteOverride);
         modelBuilder.Entity<User>().Ignore(u => u.BrandPalette);
+
+        // The push server's tenant override (ADR 1133, #2621): additive like the brand columns, and written by the
+        // same fixtures at a revision that predates it.
+        modelBuilder.Entity<Tenant>().Ignore(t => t.PushServerUrl);
     }
 }

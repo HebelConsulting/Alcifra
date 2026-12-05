@@ -55,6 +55,8 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         // Runtime tenant branding (ADR 1103, #2408): the pack id names a directory under the installation's
         // Brand:PacksDirectory; null keeps the installation's own compiled brand. The palette is a colorVariants id.
         builder.Property(t => t.BrandPackId).HasMaxLength(64);
+        // The tenant's push server override (owner decision 2026-12-05, #2615): null inherits the platform default.
+        builder.Property(t => t.PushServerUrl).HasMaxLength(500);
         builder.Property(t => t.BrandPalette).HasMaxLength(32);
         builder.Property(t => t.AllowUserPaletteOverride).HasDefaultValue(false);
         builder.Property(t => t.AuditChainStartSequence).HasDefaultValue(0L);

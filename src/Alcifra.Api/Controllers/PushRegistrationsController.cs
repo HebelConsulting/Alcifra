@@ -106,11 +106,19 @@ public sealed class PushRegistrationsController : ControllerBase
 
         var rows = await _dbContext.PhonePushRegistrations.Where(r => r.UserId == userId)
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync(cancellationToken);
+        // The push server the offer names (owner decision 2026-12-05, #2615): the tenant's own, else the platform
+        // default, else the installation's deployment config (the kiosk's bottom default); none at every level offers none.
+        var tenantOverride = _currentTenant.TenantId is { } tenantId
+            ? await _dbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.PushServerUrl).SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var platformDefault = await _dbContext.PlatformSettings
+            .Where(s => s.Key == Alcifra.Domain.Settings.PlatformSetting.PushServerKey)
+            .Select(s => s.Value).SingleOrDefaultAsync(cancellationToken);
         return Ok(new RegistrationsResource
         {
             Registrations = [.. rows.Select(Resource)],
             VapidPublicKey = _webPush.IsEnabled ? _webPush.VapidPublicKey : null,
-            PushServer = string.IsNullOrWhiteSpace(_options.ServerUrl) ? null : _options.ServerUrl,
+            PushServer = PhonePushOptions.Resolve(tenantOverride, platformDefault, _options.ServerUrl),
             ApnsAvailable = _apns.IsConfigured,
             // One rel for the collection: GET lists, POST to the same address registers (ADR 0719).
             Links = [new Link("self", Url.Action(nameof(List))!, "GET")],
@@ -270,4 +278,9 @@ public sealed class PhonePushOptions
 
     /// <summary>The address of the installation's UnifiedPush server, which the phone's distributor app connects to.</summary>
     public string? ServerUrl { get; set; }
+
+    /// <summary>The offer's server, by precedence (owner decision 2026-12-05, #2615): the tenant's override, else the
+    /// platform default, else the deployment config; the first non-empty wins, and none offers no push server.</summary>
+    public static string? Resolve(string? tenantOverride, string? platformDefault, string? configured) =>
+        new[] { tenantOverride, platformDefault, configured }.FirstOrDefault(url => !string.IsNullOrWhiteSpace(url));
 }

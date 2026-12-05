@@ -269,4 +269,8 @@ public class Tenant : IConcurrencyTracked
     /// Added/Modified instance — never set it by hand.
     /// </summary>
     public Guid ConcurrencyToken { get; set; }
+
+    /// <summary>This tenant's own phone push server (owner decision 2026-12-05, #2615), overriding the platform default;
+    /// null or empty inherits it. The push offer reads tenant → platform → the deployment config (ADR 0920).</summary>
+    public string? PushServerUrl { get; set; }
 }

@@ -159,6 +159,8 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<Alcifra.Domain.Notifications.UserNotificationPreference> UserNotificationPreferences => Set<Alcifra.Domain.Notifications.UserNotificationPreference>();
     public DbSet<Alcifra.Domain.Notifications.PhonePushRegistration> PhonePushRegistrations => Set<Alcifra.Domain.Notifications.PhonePushRegistration>();
 
+    public DbSet<Alcifra.Domain.Settings.PlatformSetting> PlatformSettings => Set<Alcifra.Domain.Settings.PlatformSetting>();
+
     public DbSet<Alcifra.Domain.Search.SavedSearch> SavedSearches => Set<Alcifra.Domain.Search.SavedSearch>();
 
     public DbSet<Alcifra.Domain.Search.SavedSearchShare> SavedSearchShares => Set<Alcifra.Domain.Search.SavedSearchShare>();

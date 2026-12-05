@@ -14,6 +14,10 @@ public sealed class EtagMismatchException : ConcurrencyException
     public static EtagMismatchException ForDocument() =>
         new("The document has been modified since it was last read.");
 
+    /// <summary>A platform-wide setting changed since it was last read (owner decision 2026-12-05, #2615).</summary>
+    public static EtagMismatchException ForPlatformSetting() =>
+        new("The setting has been modified since it was last read.");
+
     public static EtagMismatchException ForNote() =>
         new("The note has been modified since it was last read.");
 

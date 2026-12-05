@@ -274,6 +274,7 @@ public static class AuditActions
     public const string CertificateAttestationRootsSelected = "Certificate.AttestationRootsSelected";
     public const string AttestationRootAdded = "AttestationRoot.Added";
     public const string AttestationRootChanged = "AttestationRoot.Changed";
+    public const string PlatformSettingChanged = "PlatformSetting.Changed";
 
     // Booking (ADRs 0735/0744/0774, issue #1092). Recorded on every entrance, which is the whole point of
     // adding these: a booking made over CalDAV was already recorded as a DOCUMENT write ("Filed over CalDAV")

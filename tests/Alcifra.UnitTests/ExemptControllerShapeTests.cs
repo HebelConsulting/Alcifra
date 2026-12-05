@@ -85,6 +85,9 @@ public partial class ExemptControllerShapeTests
         ["NotificationsController.cs"] = 3,
         ["PasskeysController.cs"] = 3,
         ["PersonalRepositoryController.cs"] = 1,
+        // ADR 1133. The offer reads the tenant (Tenants.PushServerUrl) and never writes it — its write surface is
+        // #2619's; the three actions here write PushRegistration rows only. Verdict re-read 2026-12-05.
+        ["PushRegistrationsController.cs"] = 3,
         ["RecycleBinController.cs"] = 2,
         ["RepositoriesController.cs"] = 4,
         ["RetentionController.cs"] = 2,

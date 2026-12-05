@@ -2566,6 +2566,37 @@ namespace Alcifra.Infrastructure.Migrations
                     b.ToTable("ServiceAccounts");
                 });
 
+            modelBuilder.Entity("Alcifra.Domain.Settings.PlatformSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("PlatformSettings", (string)null);
+                });
+
             modelBuilder.Entity("Alcifra.Domain.Tenants.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2744,6 +2775,10 @@ namespace Alcifra.Infrastructure.Migrations
 
                     b.Property<string>("OfflineExportRecoveryCertificatePem")
                         .HasColumnType("text");
+
+                    b.Property<string>("PushServerUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<bool>("RequireDispositionReview")
                         .HasColumnType("boolean");
