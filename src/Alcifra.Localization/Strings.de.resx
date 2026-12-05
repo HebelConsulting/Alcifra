@@ -5592,16 +5592,6 @@
   <data name="MobPushOn" xml:space="preserve">
     <value>Push ist aktiv: Dieses Telefon wird über {0} geweckt.</value>
   </data>
-
-  <data name="MobPushChannelName" xml:space="preserve">
-    <value>Benachrichtigungen</value>
-  </data>
-  <data name="MobPushChannelDescription" xml:space="preserve">
-    <value>Nachrichten erreichen dieses Telefon über die App selbst — eine Verteiler-App ist nicht nötig.</value>
-  </data>
-  <data name="MobPushKeepingOn" xml:space="preserve">
-    <value>Benachrichtigungen sind an</value>
-  </data>
   <data name="MobPushWaiting" xml:space="preserve">
     <value>Push: Warte auf die Verteiler-App…</value>
   </data>
@@ -5619,6 +5609,36 @@
   </data>
   <data name="MobPushSignedOut" xml:space="preserve">
     <value>Push pausiert: Bitte erneut anmelden.</value>
+  </data>
+  <data name="MobNotifyEnable" xml:space="preserve">
+    <value>Sofort-Benachrichtigungen einschalten</value>
+  </data>
+  <data name="MobNotifyIntro" xml:space="preserve">
+    <value>Bei geöffneter App kommen Benachrichtigungen sofort an. Um auch bei geschlossener App geweckt zu werden, nutzt Android eine Verteiler-App — ntfy. Eine Minute Einrichtung:</value>
+  </data>
+  <data name="MobNotifyStep1" xml:space="preserve">
+    <value>Installieren Sie die Verteiler-App ntfy aus Ihrem App-Store.</value>
+  </data>
+  <data name="MobNotifyStep2" xml:space="preserve">
+    <value>Öffnen Sie in ntfy die Einstellungen und setzen Sie den Standard-Server auf den Push-Server dieser Installation:</value>
+  </data>
+  <data name="MobNotifyStep3" xml:space="preserve">
+    <value>Erlauben Sie ntfy die Ausnahme von der Akku-Optimierung, sonst wird die Verbindung unterbrochen, während das Telefon schläft.</value>
+  </data>
+  <data name="MobNotifyStep4" xml:space="preserve">
+    <value>Kommen Sie auf diese Seite zurück — sie zeigt „Push ist aktiv“, sobald dieses Gerät registriert ist.</value>
+  </data>
+  <data name="MobNotifyGetNtfy" xml:space="preserve">
+    <value>ntfy holen</value>
+  </data>
+  <data name="MobNotifyCopyAddress" xml:space="preserve">
+    <value>Adresse kopieren</value>
+  </data>
+  <data name="MobNotifyProfileNote" xml:space="preserve">
+    <value>Die Verteiler-App hat einen Standard-Server pro Gerät: Liegen Ihre Profile auf verschiedenen Installationen, kann ntfy dieses Telefon nur für eine davon wecken.</value>
+  </data>
+  <data name="MobNotifyCheckAgain" xml:space="preserve">
+    <value>Erneut prüfen</value>
   </data>
   <data name="MobOfflineKept" xml:space="preserve">
     <value>Offline-Kopie für {0} Schlüssel versiegelt, gespeichert {1}</value>

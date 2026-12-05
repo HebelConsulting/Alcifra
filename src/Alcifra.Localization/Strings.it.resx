@@ -5592,16 +5592,6 @@
   <data name="MobPushOn" xml:space="preserve">
     <value>Push attivo: questo telefono viene svegliato tramite {0}.</value>
   </data>
-
-  <data name="MobPushChannelName" xml:space="preserve">
-    <value>Notifiche</value>
-  </data>
-  <data name="MobPushChannelDescription" xml:space="preserve">
-    <value>I messaggi raggiungono questo telefono tramite l'app stessa — non serve un'app distributore.</value>
-  </data>
-  <data name="MobPushKeepingOn" xml:space="preserve">
-    <value>Le notifiche sono attive</value>
-  </data>
   <data name="MobPushWaiting" xml:space="preserve">
     <value>Push: in attesa dell'app di distribuzione…</value>
   </data>
@@ -5619,6 +5609,36 @@
   </data>
   <data name="MobPushSignedOut" xml:space="preserve">
     <value>Push in pausa: accedi di nuovo.</value>
+  </data>
+  <data name="MobNotifyEnable" xml:space="preserve">
+    <value>Attiva le notifiche immediate</value>
+  </data>
+  <data name="MobNotifyIntro" xml:space="preserve">
+    <value>Con l'app aperta le notifiche arrivano subito. Per essere avvisato anche ad app chiusa, Android usa un'app di distribuzione — ntfy. Un minuto di configurazione:</value>
+  </data>
+  <data name="MobNotifyStep1" xml:space="preserve">
+    <value>Installa l'app di distribuzione ntfy dal tuo app store.</value>
+  </data>
+  <data name="MobNotifyStep2" xml:space="preserve">
+    <value>In ntfy apri le Impostazioni e imposta il Server predefinito sul server push di questa installazione:</value>
+  </data>
+  <data name="MobNotifyStep3" xml:space="preserve">
+    <value>Consenti a ntfy di essere esentato dall'ottimizzazione della batteria, altrimenti la connessione si interrompe mentre il telefono dorme.</value>
+  </data>
+  <data name="MobNotifyStep4" xml:space="preserve">
+    <value>Torna su questa pagina: mostra «Push attivo» appena questo dispositivo è registrato.</value>
+  </data>
+  <data name="MobNotifyGetNtfy" xml:space="preserve">
+    <value>Scarica ntfy</value>
+  </data>
+  <data name="MobNotifyCopyAddress" xml:space="preserve">
+    <value>Copia l'indirizzo</value>
+  </data>
+  <data name="MobNotifyProfileNote" xml:space="preserve">
+    <value>L'app di distribuzione ha un solo server predefinito per dispositivo: se i tuoi profili vivono su installazioni diverse, ntfy può svegliare questo telefono solo per una di esse.</value>
+  </data>
+  <data name="MobNotifyCheckAgain" xml:space="preserve">
+    <value>Controlla di nuovo</value>
   </data>
   <data name="MobOfflineKept" xml:space="preserve">
     <value>Copia offline sigillata per {0} chiave/i, salvata {1}</value>

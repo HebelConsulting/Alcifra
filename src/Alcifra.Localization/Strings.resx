@@ -5592,16 +5592,6 @@
   <data name="MobPushOn" xml:space="preserve">
     <value>Push is on: this phone is woken through {0}.</value>
   </data>
-
-  <data name="MobPushChannelName" xml:space="preserve">
-    <value>Notifications</value>
-  </data>
-  <data name="MobPushChannelDescription" xml:space="preserve">
-    <value>Messages reach this phone through the app itself — no distributor app is needed.</value>
-  </data>
-  <data name="MobPushKeepingOn" xml:space="preserve">
-    <value>Notifications are on</value>
-  </data>
   <data name="MobPushWaiting" xml:space="preserve">
     <value>Push: waiting for the distributor app…</value>
   </data>
@@ -5619,6 +5609,36 @@
   </data>
   <data name="MobPushSignedOut" xml:space="preserve">
     <value>Push is paused: sign in again.</value>
+  </data>
+  <data name="MobNotifyEnable" xml:space="preserve">
+    <value>Enable instant notifications</value>
+  </data>
+  <data name="MobNotifyIntro" xml:space="preserve">
+    <value>While the app is open, notifications arrive at once. To be woken while it is closed, Android uses a distributor app — ntfy. One minute of setup:</value>
+  </data>
+  <data name="MobNotifyStep1" xml:space="preserve">
+    <value>Install the distributor app ntfy from your app store.</value>
+  </data>
+  <data name="MobNotifyStep2" xml:space="preserve">
+    <value>In ntfy, open Settings and set Default server to this installation's push server:</value>
+  </data>
+  <data name="MobNotifyStep3" xml:space="preserve">
+    <value>Allow ntfy to be exempt from battery optimisation, or the connection is cut while the phone sleeps.</value>
+  </data>
+  <data name="MobNotifyStep4" xml:space="preserve">
+    <value>Come back to this page — it shows “Push is on” once this device is registered.</value>
+  </data>
+  <data name="MobNotifyGetNtfy" xml:space="preserve">
+    <value>Get ntfy</value>
+  </data>
+  <data name="MobNotifyCopyAddress" xml:space="preserve">
+    <value>Copy the address</value>
+  </data>
+  <data name="MobNotifyProfileNote" xml:space="preserve">
+    <value>The distributor app has one default server per device: if your profiles live on different installations, ntfy can only wake this phone for one of them.</value>
+  </data>
+  <data name="MobNotifyCheckAgain" xml:space="preserve">
+    <value>Check again</value>
   </data>
   <data name="MobOfflineKept" xml:space="preserve">
     <value>Offline copy sealed to {0} key(s), saved {1}</value>
