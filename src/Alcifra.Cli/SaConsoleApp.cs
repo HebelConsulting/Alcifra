@@ -309,6 +309,17 @@ public static class SaConsoleApp
                     .WithDescription("Make the document's own grants the ones that apply: the inherited ones are copied onto it first.");
             });
 
+            // Bookmarks (#1946 server side, #2082 CLI): the person's file in the standard browser HTML format, merged by
+            // the same per-entry rules the extension syncs with.
+            config.AddBranch("bookmarks", bookmarks =>
+            {
+                bookmarks.SetDescription("Bookmark files in the standard browser HTML format.");
+                bookmarks.AddCommand<BookmarksExportCommand>("export")
+                    .WithDescription("Write a bookmark file as browser HTML: stdout by default, or --out <path>. Your own file unless --file names one.");
+                bookmarks.AddCommand<BookmarksImportCommand>("import")
+                    .WithDescription("Merge a browser's bookmarks file in; the same per-entry rules the extension's sync uses.");
+            });
+
             // The password store (ADRs 0964/0966): a shared store and its entries, sealed on THIS machine to the store's
             // audience (ADR 0983). Who may read it is an ordinary grant (acl); who it is encrypted for is its audience.
             config.AddBranch("passwords", passwords =>
