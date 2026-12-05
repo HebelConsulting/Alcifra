@@ -137,6 +137,8 @@ public static class SaConsoleApp
                     .WithDescription("Enrol one certificate, for a named holder or the caller.");
                 certificates.AddCommand<CertificateRevokeCommand>("revoke")
                     .WithDescription("Revoke one, by serial or thumbprint.");
+                certificates.AddCommand<CertificateAttestationCommand>("attestation")
+                    .WithDescription("Prove one's attestation and print it, by serial or thumbprint.");
                 certificates.AddBranch("settings", certificateSettings =>
                 {
                     certificateSettings.SetDescription("Whether users enrol their own, and where the \"Reader certificates\" folder is created (ADR 0936).");

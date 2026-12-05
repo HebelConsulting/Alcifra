@@ -19,7 +19,7 @@ namespace Alcifra.Api.Controllers;
 [ApiVersion("1.0")]
 [Route("api/certificates")]
 [Authorize]
-public class CertificatesController(CertificateEnrolment enrolment, CertificateRevocation revocation) : ControllerBase
+public class CertificatesController(CertificateEnrolment enrolment, CertificateRevocation revocation, Certificates.CertificateAttestationReport attestationReport) : ControllerBase
 {
     public class EnrolledResource : HypermediaResource
     {
@@ -246,8 +246,62 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         HolderEmail = row.HolderEmail,
         RevocationReason = row.RevocationReason,
         // A revoked key offers no revoke: the rel says what the caller may do here, now (ADR 0543).
+        // The row's own attestation report (#2620): what proves it and what the reader answer says, for every row.
         Links = row.RevokedAt is null && mayRevoke(row.HolderUserId)
-            ? [new Link("document", $"/api/documents/{row.DocumentId}", "GET"), new Link("revoke", $"/api/certificates/{row.DocumentId}/revocation", "POST")]
-            : [new Link("document", $"/api/documents/{row.DocumentId}", "GET")],
+            ? [new Link("document", $"/api/documents/{row.DocumentId}", "GET"), new Link("revoke", $"/api/certificates/{row.DocumentId}/revocation", "POST"), new Link("attestation", $"/api/certificates/{row.DocumentId}/attestation", "GET")]
+            : [new Link("document", $"/api/documents/{row.DocumentId}", "GET"), new Link("attestation", $"/api/certificates/{row.DocumentId}/attestation", "GET")],
     };
+
+    /// <summary>One certificate's attestation, proven and said (#2620): the same visibility as the listing — its holder,
+    /// or an administrator of enrolment — through the row's own <c>attestation</c> rel.</summary>
+    [HttpGet("{documentId:guid}/attestation")]
+    public async Task<IActionResult> Attestation(Guid documentId, CancellationToken cancellationToken)
+    {
+        if (!(await enrolment.ListVisibleAsync(cancellationToken)).Any(r => r.DocumentId == documentId))
+        {
+            return NotFound();   // not yours to see, or not there: the same answer either way
+        }
+
+        if (await attestationReport.DescribeAsync(documentId, cancellationToken) is not { } report)
+        {
+            return NotFound();
+        }
+
+        return Ok(new AttestationReportResource
+        {
+            DocumentId = report.DocumentId,
+            Declared = report.Declared,
+            Format = report.Format,
+            Outcome = report.Outcome,
+            Reason = report.Reason,
+            RootThumbprint = report.RootThumbprint,
+            RootName = report.RootName,
+            RootState = report.RootState,
+            Attested = report.Attested,
+            DeviceSerial = report.DeviceSerial,
+            FirmwareVersion = report.FirmwareVersion,
+            Verdict = report.Verdict,
+            Links = [new Link("self", $"/api/certificates/{documentId}/attestation", "GET"), new Link("document", $"/api/documents/{documentId}", "GET")],
+        });
+    }
+
+    // Standing convention: every GET action gets a companion HEAD action of its own.
+    [HttpHead("{documentId:guid}/attestation")]
+    public IActionResult AttestationHead() => NoContent();
+
+    public class AttestationReportResource : HypermediaResource
+    {
+        public Guid DocumentId { get; set; }
+        public bool Declared { get; set; }
+        public string? Format { get; set; }
+        public string Outcome { get; set; } = string.Empty;
+        public string Reason { get; set; } = string.Empty;
+        public string? RootThumbprint { get; set; }
+        public string? RootName { get; set; }
+        public string RootState { get; set; } = string.Empty;
+        public bool Attested { get; set; }
+        public string? DeviceSerial { get; set; }
+        public string? FirmwareVersion { get; set; }
+        public string Verdict { get; set; } = string.Empty;
+    }
 }
