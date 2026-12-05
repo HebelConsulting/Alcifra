@@ -6183,6 +6183,66 @@
   <data name="ApiErrCertificateNotAttested" xml:space="preserve">
     <value>Diese Organisation nimmt nur Schlüssel an, die nachweislich auf einem Hardware-Token erzeugt wurden. Registrieren Sie das Zertifikat mit dem Desktop-Client oder dem Telefon vom Token, die die Bestätigung lesen.</value>
   </data>
+  <data name="ApiErrCertificateAppAttestRefused" xml:space="preserve">
+    <value>Der App-Attest-Nachweis dieses Telefons liess sich nicht prüfen; der Software-Schlüssel wurde nicht angenommen. Versuchen Sie es erneut aus dieser App auf diesem Telefon; wenn es weiter scheitert, verwenden Sie einen Hardware-Schlüssel.</value>
+  </data>
+  <data name="ApiErrCertificateAppAttestRequired" xml:space="preserve">
+    <value>Dies ist ein Software-Schlüssel; er wird nur aus unserer App auf echter Apple-Hardware mit ihrem App-Attest-Nachweis angenommen. Registrieren Sie ihn aus der App auf dem Telefon, oder verwenden Sie einen Hardware-Schlüssel.</value>
+  </data>
+  <data name="ApiErrCertificateAttestationRootUnknown" xml:space="preserve">
+    <value>Die Bestätigung nennt eine Wurzel, die diese Installation nicht kennt; sie lässt sich daher nicht beurteilen. Ein Administrator prüft die vertrauenswürdigen Bestätigungs-Wurzeln der Installation.</value>
+  </data>
+  <data name="ApiErrCertificateBindingUnknown" xml:space="preserve">
+    <value>Diese Zertifikatsbindung gibt es nicht. Wählen Sie strict (das Zertifikat trägt die Adresse seines Inhabers) oder possession (ein Administrator registriert den Schlüssel für seinen Inhaber).</value>
+  </data>
+  <data name="ApiErrCertificateChallengeExpired" xml:space="preserve">
+    <value>Der Besitznachweis hat länger als fünf Minuten gedauert. Starten Sie die Registrierung erneut.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeForeign" xml:space="preserve">
+    <value>Dieser Besitznachweis ist beschädigt oder wurde für jemand anderen ausgestellt. Starten Sie die Registrierung auf diesem Gerät erneut.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeNotNeeded" xml:space="preserve">
+    <value>Diese Organisation bindet Schlüssel nicht an den Besitz; hier gibt es nichts nachzuweisen.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeOtherCertificate" xml:space="preserve">
+    <value>Der Nachweis wurde für ein anderes Zertifikat erstellt. Starten Sie die Registrierung mit diesem Zertifikat erneut.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeWrongAnswer" xml:space="preserve">
+    <value>Der Schlüssel hat nicht geöffnet, was für ihn versiegelt war; er wurde nicht vorgelegt. Stecken Sie den Schlüssel an (oder halten Sie ihn an das Telefon), geben Sie die PIN ein, und versuchen Sie es erneut.</value>
+  </data>
+  <data name="ApiErrCertificateKeyProtectionUnknown" xml:space="preserve">
+    <value>Diese Schlüsselart gibt es nicht. Lassen Sie die Angabe weg, oder nennen Sie hardware (Sicherheitschip) oder software (exportierbar, wo die Organisation es erlaubt).</value>
+  </data>
+  <data name="ApiErrCertificateNotFound" xml:space="preserve">
+    <value>Ein registriertes Zertifikat mit dieser Kennung gibt es in dieser Organisation nicht.</value>
+  </data>
+  <data name="ApiErrCertificateNotYoursToEnrol" xml:space="preserve">
+    <value>Eine Registrierung darf Sie als Inhaber nennen; für jemand anderen bürgt ein Administrator.</value>
+  </data>
+  <data name="ApiErrCertificateParentNotFound" xml:space="preserve">
+    <value>Der Elternordner des Ordners für Leser-Zertifikate ist kein aktives Dokument dieser Organisation. Ein Administrator muss ihn in den Zertifikat-Einstellungen neu setzen.</value>
+  </data>
+  <data name="ApiErrCertificatePhoneKeyAuthSourceUnknown" xml:space="preserve">
+    <value>Diese Heimat für die Regel der Telefon-Schlüssel gibt es nicht. Wählen Sie core (die Zertifikatsrichtlinie antwortet) oder das Modul.</value>
+  </data>
+  <data name="ApiErrCertificatePhoneKeyAuthUnknown" xml:space="preserve">
+    <value>Diese Regel für Telefon-Schlüssel gibt es nicht. Wählen Sie none (die Geräteentsperrung ist der Nachweis), everyUse oder window.</value>
+  </data>
+  <data name="ApiErrCertificatePolicyNotYoursToSet" xml:space="preserve">
+    <value>Nur ein Administrator der Organisation darf die Zertifikatsrichtlinie ersetzen.</value>
+  </data>
+  <data name="ApiErrCertificatePossessionNeedsAdministrator" xml:space="preserve">
+    <value>Diese Organisation bindet Schlüssel an den Besitz: Weisen Sie nach, dass der Schlüssel Ihnen gehört, indem Sie die Aufgabe öffnen, oder lassen Sie ihn von einem Administrator registrieren.</value>
+  </data>
+  <data name="ApiErrCertificateRevocationReasonInvalid" xml:space="preserve">
+    <value>Ein Widerruf braucht einen Grund: Schlüssel verloren, Schlüssel kompromittiert, Inhaber ausgetreten, oder Other mit eigenem Text.</value>
+  </data>
+  <data name="ApiErrCertificateSettingsNotYours" xml:space="preserve">
+    <value>Nur ein Administrator der Organisation darf die Einstellungen der Zertifikat-Registrierung lesen oder ändern.</value>
+  </data>
+  <data name="ApiErrCertificateSoftwareKeyRefused" xml:space="preserve">
+    <value>Diese Organisation nimmt nur hardware-gehaltene Leser-Schlüssel an; dieser Schlüssel ist ein Software-Schlüssel und kann exportiert werden. Ein Administrator kann Software-Schlüssel erlauben, oder registrieren Sie einen Hardware-Schlüssel.</value>
+  </data>
   <data name="ApiErrCertificateAttestationInvalid" xml:space="preserve">
     <value>Die Bestätigung des Schlüssels ist ungültig; das Zertifikat wurde nicht registriert.</value>
   </data>

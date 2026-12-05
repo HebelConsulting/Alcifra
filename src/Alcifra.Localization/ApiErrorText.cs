@@ -32,12 +32,13 @@ namespace Alcifra.Localization;
 /// </remarks>
 public static class ApiErrorText
 {
-    /// <summary>The message for a problem document that may be MODULE-localized (ABI 0.10, core ADR 0767):
-    /// a problem carrying a "module" extension has a detail the module's own catalog composed for the
-    /// request culture — the one server text the no-server-detail rule licenses, because it is localized by
-    /// construction. Everything else maps through the code as before.</summary>
+    /// <summary>The message for a problem document whose detail may be LICENSED: the module's catalog composed it
+    /// for the request culture (ABI 0.10, core ADR 0767), or the CORE's did (#2600, ADR 1131) — the server texts
+    /// the no-server-detail rule licenses, because they are localized by construction. <c>ProblemAsync</c> hands
+    /// out the detail only when a marker licenses it, so a non-empty one is shown as it is; everything else maps
+    /// through the code as before.</summary>
     public static string For(string? errorCode, string? module, string? detail) =>
-        module is not null && !string.IsNullOrWhiteSpace(detail) ? detail! : For(errorCode);
+        !string.IsNullOrWhiteSpace(detail) ? detail! : For(errorCode);
 
     /// <summary>
     /// The sentence for a refusal that names a FIELD as data (<c>field</c> in the problem details, #2217): a required
@@ -49,115 +50,8 @@ public static class ApiErrorText
             ? string.Format(Strings.Get("ApiErrRequiredFieldMissing"), WellKnownLabels.For(field!))
             : For(errorCode);
 
-    public static string For(string? errorCode) => errorCode switch
-    {
-        // A mask's required field left empty (ADR 0176, #2217): with the field named, the overload above says which.
-        "REQUIRED_FIELD_MISSING" => Strings.Get("ApiErrRequiredFieldMissingUnnamed"),
-        // A folder or a reference field holds the document and would not take the new mask (#2214, ADR 1074).
-        "MASK_HELD_BY_REFERENCE" => Strings.Get("ApiErrMaskHeldByReference"),
-        // Mail-domain registration (#667). The not-verified one is the interesting case: it is the EXPECTED
-        // answer between publishing a record and DNS carrying it, so the sentence says what to do next rather
-        // than reporting a fault.
-        // A settings write named a key the module never declared (ADR 0772) — a typo in a hand-built
-        // request, since the form is rendered from the declarations themselves.
-        "MODULE_SETTING_NOT_DECLARED" => Strings.Get("StModuleSettingNotDeclared"),
-        "INVALID_MAIL_DOMAIN" => Strings.Get("ApiErrInvalidMailDomain"),
-        "MAIL_DOMAIN_ALREADY_CLAIMED" => Strings.Get("ApiErrMailDomainAlreadyClaimed"),
-        "MAIL_DOMAIN_NOT_VERIFIED" => Strings.Get("ApiErrMailDomainNotVerified"),
-        "PROTOCOL_DEVICE_NAME_TAKEN" => Strings.Get("ApiErrDeviceNameTaken"),
-        "PROTOCOL_DEVICE_NAME_INVALID" => Strings.Get("ApiErrDeviceNameInvalid"),
-        "PROTOCOL_DEVICE_NOT_EDITABLE" => Strings.Get("ApiErrDeviceNotEditable"),
-        "DEVICE_ENCRYPTION_NEEDS_HARDWARE_KEY" => Strings.Get("ApiErrDeviceEncryptionNeedsKey"),
-        "UNSUPPORTED_UPLOAD_CONTENT" => Strings.Get("ApiErrUnsupportedUploadContent"),
-        "EXTERNAL_LINKS_DISABLED" => Strings.Get("ApiErrExternalLinksDisabled"),
-        "EXTERNAL_LINK_URL_NOT_SHOWN" => Strings.Get("ApiErrExternalLinkUrlNotShown"),
-        "INSUFFICIENT_RIGHTS_TO_GRANT" => Strings.Get("ApiErrInsufficientRightsToGrant"),
-        "LEGAL_HOLD" => Strings.Get("ApiErrDocumentUnderLegalHold"),
-        "MAIL_ROUTING_RIGHT_REQUIRED" => Strings.Get("ApiErrMailRoutingRightRequired"),
-        "USER_ADDRESS_CLAIM_NOT_ALLOWED" => Strings.Get("ApiErrUserAddressClaimNotAllowed"),
-        "PERSONAL_SPACE_STRUCTURE" => Strings.Get("ApiErrPersonalSpaceStructure"),
-        // The manuals feature's refusals (ADRs 0891/0892): each names the remedy, which is what makes the refusal
-        // readable rather than a dead end — another standard repository first, or an ordinary folder.
-        "STANDARD_REPOSITORY_CANNOT_BE_DELETED" => Strings.Get("ApiErrStandardRepositoryCannotBeDeleted"),
-        "STANDARD_REPOSITORY_INVALID" => Strings.Get("ApiErrStandardRepositoryInvalid"),
-        "CORE_OWNED_MASK" => Strings.Get("ApiErrCoreOwnedMask"),
-        "DOCUMENT_CHECKED_OUT" => Strings.Get("ApiErrDocumentCheckedOut"),
-        "ETAG_MISMATCH" => Strings.Get("ApiErrEtagMismatch"),
-        // An offline export with no recovery certificate (ADR 0960): the fix is a tenant administrator's.
-        "RECOVERY_CERTIFICATE_REQUIRED" => Strings.Get("ApiErrRecoveryCertificateRequired"),
-        // The password store's refusals (ADR 0964).
-        "CONTENT_NOT_SEALED" => Strings.Get("ApiErrContentNotSealed"),
-        "NOT_A_PASSWORD_STORE_ITEM" => Strings.Get("ApiErrNotAPasswordStoreItem"),
-        "INVALID_VERSION_COMMENT_KIND" => Strings.Get("ApiErrInvalidVersionCommentKind"),
-        "PASSWORD_STORE_NOT_AVAILABLE" => Strings.Get("ApiErrPasswordStoreNotAvailable"),
-        "PASSWORD_ITEM_NAME_REQUIRED" => Strings.Get("ApiErrPasswordItemNameRequired"),
-        // The same sentences the store's notice shows beside the withheld New entry (ADR 0982).
-        "PASSWORD_ENTRY_ENROLMENT_REQUIRED" => Strings.Get("PwEnrolmentRequired"),
-        "PASSWORD_ENTRY_NOT_A_READER" => Strings.Get("PwNotAReader"),
-        "PASSWORD_STORE_NO_READER_CERTIFICATES" => Strings.Get("PwNoRecipients"),
-        "CERTIFICATE_NOT_ATTESTED" => Strings.Get("ApiErrCertificateNotAttested"),
-        "INVALID_RECIPIENT_CERTIFICATE" => Strings.Get("ApiErrInvalidRecipientCertificate"),
-        // Encrypted content's audience (ADR 0983): its managers' rules, and the cross-store move that re-seals.
-        "AUDIENCE_CHANGE_REQUIRES_MANAGER" => Strings.Get("ApiErrAudienceChangeRequiresManager"),
-        "AUDIENCE_MEMBER_NOT_A_READER" => Strings.Get("ApiErrAudienceMemberNotAReader"),
-        "AUDIENCE_MANAGER_MUST_BE_A_USER" => Strings.Get("ApiErrAudienceManagerMustBeAUser"),
-        "AUDIENCE_NEEDS_A_MANAGER" => Strings.Get("ApiErrAudienceNeedsAManager"),
-        "AUDIENCE_FIXED_IN_PERSONAL_SPACE" => Strings.Get("ApiErrAudienceFixedInPersonalSpace"),
-        "AUDIENCE_ADMINISTRATOR_MAY_ONLY_APPOINT" => Strings.Get("ApiErrAudienceAdministratorMayOnlyAppoint"),
-        "MOVE_REQUIRES_BOTH_AUDIENCES" => Strings.Get("ApiErrMoveRequiresBothAudiences"),
-        "CERTIFICATE_ATTESTATION_INVALID" => Strings.Get("ApiErrCertificateAttestationInvalid"),
-        "CERTIFICATE_ATTESTATION_KEY_MISMATCH" => Strings.Get("ApiErrCertificateAttestationKeyMismatch"),
-        "CERTIFICATE_ATTESTATION_ROOT_NOT_TRUSTED" => Strings.Get("ApiErrCertificateAttestationRootNotTrusted"),
-        // The rest of enrolment's refusals (AlcifraMobile #82): the phone shows each by name. Self-service switched
-        // off and no enrolment at all already have their sentences, which the desktop's dialog shows for the same states.
-        "CERTIFICATE_ALREADY_ENROLLED" => Strings.Get("ApiErrCertificateAlreadyEnrolled"),
-        "CERTIFICATE_ALREADY_REVOKED" => Strings.Get("ApiErrCertificateAlreadyRevoked"),
-        "CERTIFICATE_REVOCATION_NOT_ALLOWED" => Strings.Get("ApiErrCertificateRevocationNotAllowed"),
-        "CERTIFICATE_SELF_SERVICE_DISABLED" => Strings.Get("EnrolDisabled"),
-        "CERTIFICATE_LIMIT_REACHED" => Strings.Get("ApiErrCertificateLimit"),
-        "CERTIFICATE_REFUSED" => Strings.Get("ApiErrCertificateRefused"),
-        "CERTIFICATE_POLICY_REFUSED" => Strings.Get("ApiErrCertificatePolicyRefused"),
-        "CERTIFICATE_NO_HOLDER" => Strings.Get("ApiErrCertificateNoHolder"),
-        "CERTIFICATE_NO_FOLDER" => Strings.Get("ApiErrCertificateNoFolder"),
-        "IF_MATCH_REQUIRED" => Strings.Get("ApiErrIfMatchRequired"),
-        "STORAGE_QUOTA_EXCEEDED" => Strings.Get("ApiErrStorageQuotaExceeded"),
-        "INVALID_WORKFLOW_TRANSITION" => Strings.Get("ApiErrWorkflowTransitionNotAllowed"),
-        "CANNOT_CHANGE_ROOT_INHERITANCE" => Strings.Get("ApiErrCannotChangeRootInheritance"),
-        // A grant on a document that does not break inheritance (ADR 1096, #1921): the entry would never be read.
-        "ACL_GRANT_OUTSIDE_GOVERNING_SCOPE" => Strings.Get("ApiErrAclGrantOutsideGoverningScope"),
-        "INTRAY_PAGES_NOT_SUPPORTED" => Strings.Get("ApiErrIntrayPagesNotSupported"),
-        "INTRAY_ITEM_HAS_NO_PAGES" => Strings.Get("ApiErrIntrayItemHasNoPages"),
-        "INTRAY_ITEM_HAS_NO_PAGES_TO_SPLIT" => Strings.Get("ApiErrIntrayNoPagesToSplit"),
-        "INTRAY_JOIN_NEEDS_SEVERAL_ITEMS" => Strings.Get("ApiErrIntrayJoinNeedsSeveral"),
-        "INTRAY_JOIN_NOT_HOMOGENEOUS" => Strings.Get("ApiErrIntrayJoinNotHomogeneous"),
-        "INTRAY_PAGE_ORDER_INVALID" => Strings.Get("ApiErrIntrayPageOrderInvalid"),
-        // The check-out working-copy page operations (ADR 0593) — same rules, same words.
-        "CHECKOUT_PAGE_ORDER_INVALID" => Strings.Get("ApiErrIntrayPageOrderInvalid"),
-        "CHECKOUT_PAGES_NOT_SUPPORTED" => Strings.Get("ApiErrIntrayPagesNotSupported"),
-        "CHECKOUT_WORKING_COPY_SIGNED" => Strings.Get("ApiErrWorkingCopySigned"),
-        "INTRAY_NO_PATCH_CODES_FOUND" => Strings.Get("ApiErrIntrayNoPatchCodes"),
-        // The raw-item disclosure's two refusals (#648, ADR 0643). Both name the line to fix, which is the
-        // whole value of surfacing them in an editor whose premise is that the user can see what they edit.
-        // The inventory-booking primitive (ADR 0735). The slot conflict is the one users will actually
-        // meet; the other two are backstops a conforming client never triggers (the rel gates them).
-        "BOOKING_SLOT_CONFLICT" => Strings.Get("ApiErrBookingSlotConflict"),
-        // The booking refusals that had no sentence of their own and so read as the generic one (#1135).
-        // Three different remedies, so three different sentences: publish or book inside a window / wait for
-        // the resource to come back / correct the request itself.
-        "SLOT_NOT_OFFERED" => Strings.Get("ApiErrSlotNotOffered"),
-        "RESOURCE_BLOCKED" => Strings.Get("ApiErrResourceBlocked"),
-        "RESOURCE_NOT_BOOKABLE" => Strings.Get("ApiErrResourceNotBookable"),
-        "BOOKING_SLOT_INVALID" => Strings.Get("ApiErrBookingSlotInvalid"),
-        // ADR 0744: users meet this from a calendar app writing a repeating event into a room's Schedule.
-        "BOOKING_RECURRENCE_UNSUPPORTED" => Strings.Get("ApiErrBookingRecurrence"),
-        // Industry-module activation (ADRs 0740/0743). The rejected one folds every precise server
-        // refusal (signature, wrong module/tenant, ABI) into one admin sentence naming what to check.
-        "MODULE_LICENSE_REJECTED" => Strings.Get("ApiErrModuleLicenseRejected"),
-        "MODULE_NOT_INSTALLED" => Strings.Get("ApiErrModuleNotInstalled"),
-        "UNPARSABLE_ITEM_SOURCE" => Strings.Get("ApiErrUnparsableItemSource"),
-        "ITEM_SOURCE_UID_CHANGED" => Strings.Get("ApiErrItemSourceUidChanged"),
-        // The strict tier (ADR 0829): a door that would hand out readable bytes — an export, a comparison.
-        "PLAINTEXT_CONTENT_REFUSED" => Strings.Get("ApiErrPlaintextContentRefused"),
-        _ => Strings.Get("ApiErrGeneric"),
-    };
+    /// <summary>The code's sentence from the ONE table (<see cref="ApiErrorKeys"/>, #2600/ADR 1131: the server composes
+    /// the same sentence for the request culture), or the generic sentence for a code the table does not know.</summary>
+    public static string For(string? errorCode) =>
+        Strings.Get(ApiErrorKeys.For(errorCode) ?? "ApiErrGeneric");
 }

@@ -609,19 +609,22 @@ public sealed class ApiCore
     public static async Task<string?> ErrorCodeAsync(HttpResponseMessage response, CancellationToken cancellationToken = default) =>
         (await ProblemAsync(response, cancellationToken)).Code;
 
-    /// <summary>The problem's code, plus the module-localization pair (ABI 0.10, core ADR 0767): a problem
-    /// carrying "module" has a detail the module's catalog composed for the request culture — the one
-    /// server text the no-server-detail rule licenses. One parse, all three facts.</summary>
+    /// <summary>The problem's code, plus the LICENSED detail (ABI 0.10, core ADR 0767; #2600, ADR 1131): a problem
+    /// carrying "module" has a detail the module's catalog composed for the request culture, and one carrying
+    /// "localized" has one the CORE's catalog composed — the server texts the no-server-detail rule licenses,
+    /// because they are localized by construction. <c>Detail</c> is NULL unless a marker licenses it, so the
+    /// unlocalizable English detail never even travels to a caller. One parse, all three facts.</summary>
     public static async Task<(string? Code, string? Module, string? Detail)> ProblemAsync(
         HttpResponseMessage response, CancellationToken cancellationToken = default)
     {
         try
         {
             var problem = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-            return (
-                problem.TryGetProperty("errorCode", out var code) ? code.GetString() : null,
-                problem.TryGetProperty("module", out var module) ? module.GetString() : null,
-                problem.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
+            var code = problem.TryGetProperty("errorCode", out var c) ? c.GetString() : null;
+            var module = problem.TryGetProperty("module", out var m) ? m.GetString() : null;
+            var localized = problem.TryGetProperty("localized", out var l) ? l.GetString() : null;
+            var detail = problem.TryGetProperty("detail", out var d) ? d.GetString() : null;
+            return (code, module, module is not null || localized is not null ? detail : null);
         }
         catch (JsonException)
         {

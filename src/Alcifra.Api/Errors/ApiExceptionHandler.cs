@@ -46,6 +46,7 @@ public class ApiExceptionHandler : IExceptionHandler
         }
 
         string? localizedByModule = null;
+        string? localizedByCatalog = null;
         var (errorCode, statusCode, detail) = exception switch
         {
             ApiException apiException => (apiException.ErrorCode, apiException.StatusCode, apiException.Message),
@@ -98,6 +99,14 @@ public class ApiExceptionHandler : IExceptionHandler
             _ => ("INTERNAL_ERROR", StatusCodes.Status500InternalServerError, "An unexpected error occurred."),
         };
 
+        // The REQUEST's culture, from the feature — never CurrentUICulture: the exception unwound out
+        // of the localization middleware's async scope before the handler ran, so the ambient culture
+        // has reverted to the default and every handler-thrown refusal resolved to English while the
+        // module marker claimed it was localized (found live 2026-09-08; the engine-composed
+        // refusals never hit this because they localize in-request).
+        var culture = httpContext.Features.Get<Microsoft.AspNetCore.Localization.IRequestCultureFeature>()
+            ?.RequestCulture.UICulture ?? System.Globalization.CultureInfo.CurrentUICulture;
+
         // The module's catalog text for the request culture (ABI 0.10, ADR 0767): the detail becomes the
         // localized sentence and the problem carries the module id — the clients' license to render it
         // (their no-server-detail rule guards against unlocalizable English, which this is not). The acting
@@ -107,13 +116,6 @@ public class ApiExceptionHandler : IExceptionHandler
         {
             var modules = httpContext.RequestServices.GetService<IReadOnlyList<Infrastructure.Modules.ModuleLoader.LoadedModule>>() ?? [];
             var actingModule = httpContext.RequestServices.GetService<Infrastructure.Modules.ModuleIdentityAccessor>()?.ModuleId;
-            // The REQUEST's culture, from the feature — never CurrentUICulture: the exception unwound out
-            // of the localization middleware's async scope before the handler ran, so the ambient culture
-            // has reverted to the default and every handler-thrown refusal resolved to English while the
-            // module marker claimed it was localized (found live 2026-09-08; the engine-composed
-            // refusals never hit this because they localize in-request).
-            var culture = httpContext.Features.Get<Microsoft.AspNetCore.Localization.IRequestCultureFeature>()
-                ?.RequestCulture.UICulture ?? System.Globalization.CultureInfo.CurrentUICulture;
             if (Infrastructure.Modules.ModuleTextResolver.Resolve(
                     modules, actingModule, m.ErrorCode, m.Args.Count > 0 ? m.Args[0] : null,
                     culture) is { } resolved)
@@ -121,6 +123,22 @@ public class ApiExceptionHandler : IExceptionHandler
                 detail = Infrastructure.Modules.ModuleTextResolver.Format(resolved.Template, m.Args);
                 localizedByModule = resolved.ModuleId;
             }
+        }
+        // The CORE's own catalog, the same table the clients localize from (#2600, ADR 1131): the sentence is
+        // composed here for the request culture and the problem carries "localized" — the module mechanism of
+        // ADR 0767 extended to the core's refusals, so every surface can show the server's own words in the
+        // user's language instead of mapping the code alone. Codes without an entry keep the invariant English
+        // detail, which no client renders (the no-server-detail rule).
+        else if (exception is not Alcifra.ModuleAbi.ModuleApiException
+            && Alcifra.Localization.ApiErrorKeys.For(errorCode) is { } textKey
+            // Only a BARE refusal is replaced: one whose exception takes no data into its sentence (the parameterless
+            // constructors). A refusal that carried specifics — the policy's addresses, the App Attest reason — keeps
+            // its own composed detail, which the clients never render (they localize by code); replacing it would lose
+            // exactly what the refusal explained (found by the E2E legs on #2605).
+            && exception.GetType().GetConstructors().All(ctor => ctor.GetParameters().Length == 0))
+        {
+            detail = Alcifra.Localization.Strings.Get(textKey, culture);
+            localizedByCatalog = "core";
         }
 
         if (statusCode >= StatusCodes.Status500InternalServerError)
@@ -145,6 +163,11 @@ public class ApiExceptionHandler : IExceptionHandler
         if (localizedByModule is not null)
         {
             problemDetails.Extensions["module"] = localizedByModule;
+        }
+
+        if (localizedByCatalog is not null)
+        {
+            problemDetails.Extensions["localized"] = localizedByCatalog;
         }
         foreach (var (key, value) in (exception as ApiException)?.Extensions ?? new Dictionary<string, object?>())
         {

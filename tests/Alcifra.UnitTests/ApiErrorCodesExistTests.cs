@@ -19,8 +19,9 @@ namespace Alcifra.UnitTests;
 // handful, so an unmapped code is normal and correct, not a gap to be filled.
 public partial class ApiErrorCodesExistTests
 {
-    // `=> Strings.Get(...)` distinguishes a mapped code from the `_` fallback arm.
-    [GeneratedRegex(@"""(?<code>[A-Z_0-9]+)""\s*=>\s*Strings\.Get")]
+    // A mapped code's arm names its resource key (ADR 1131 moved the mapping into ApiErrorKeys as
+    // `"CODE" => "Key"`), which distinguishes it from the `_` fallback arm.
+    [GeneratedRegex(@"""(?<code>[A-Z_0-9]+)""\s*=>\s*""")]
     private static partial Regex MappedCode();
 
     // How an ApiException subclass declares its code — in EITHER of the two shapes the codebase uses:
@@ -45,7 +46,7 @@ public partial class ApiErrorCodesExistTests
     public void Every_code_the_clients_map_is_one_the_api_emits()
     {
         var root = RepoPaths.Root();
-        var mapText = File.ReadAllText(Path.Combine(root, "src", "Alcifra.Localization", "ApiErrorText.cs"));
+        var mapText = File.ReadAllText(Path.Combine(root, "src", "Alcifra.Localization", "ApiErrorKeys.cs"));
         var mapped = MappedCode().Matches(mapText).Select(m => m.Groups["code"].Value).ToList();
 
         var emitted = new HashSet<string>(StringComparer.Ordinal);
@@ -67,7 +68,7 @@ public partial class ApiErrorCodesExistTests
 
         // Anti-vacuous, and not a function of how much work is left (see LocalizationLiteralTests): if either
         // regex stopped matching, the comparison below would pass while checking nothing.
-        Assert.True(mapped.Count > 0, "No mapped codes found in ApiErrorText — the mapping shape changed.");
+        Assert.True(mapped.Count > 0, "No mapped codes found in ApiErrorKeys — the mapping shape changed.");
         Assert.True(emitted.Count > 50, $"Only {emitted.Count} API error codes found — the scan is probably broken.");
 
         var dead = mapped.Where(c => !emitted.Contains(c)).ToList();

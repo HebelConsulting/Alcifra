@@ -6183,6 +6183,66 @@
   <data name="ApiErrCertificateNotAttested" xml:space="preserve">
     <value>Esta organización solo acepta claves atestadas como generadas en un token de hardware. Registre el certificado desde el token con el cliente de escritorio o el teléfono, que leen la atestación.</value>
   </data>
+  <data name="ApiErrCertificateAppAttestRefused" xml:space="preserve">
+    <value>No se pudo verificar la atestación App Attest de este teléfono; la clave de software no fue admitida. Vuelva a intentarlo desde esta app en este teléfono; si sigue fallando, use una clave de hardware.</value>
+  </data>
+  <data name="ApiErrCertificateAppAttestRequired" xml:space="preserve">
+    <value>Esta es una clave de software; solo se admite desde nuestra app en hardware Apple genuino con su atestación App Attest. Regístrela desde la app en el teléfono o use una clave de hardware.</value>
+  </data>
+  <data name="ApiErrCertificateAttestationRootUnknown" xml:space="preserve">
+    <value>La atestación nombra una raíz que esta instalación no conoce, así que no puede juzgarse. Un administrador revisa las raíces de atestación de confianza de la instalación.</value>
+  </data>
+  <data name="ApiErrCertificateBindingUnknown" xml:space="preserve">
+    <value>Esa vinculación del certificado no existe. Elija strict (el certificado lleva la dirección de su titular) o possession (un administrador registra la clave para su titular).</value>
+  </data>
+  <data name="ApiErrCertificateChallengeExpired" xml:space="preserve">
+    <value>La prueba de posesión tardó más de cinco minutos. Reinicie el registro.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeForeign" xml:space="preserve">
+    <value>Esta prueba de posesión está dañada o se emitió para otra persona. Reinicie el registro en este dispositivo.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeNotNeeded" xml:space="preserve">
+    <value>Esta organización no vincula las claves por posesión; aquí no hay nada que demostrar.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeOtherCertificate" xml:space="preserve">
+    <value>La prueba se creó para otro certificado. Reinicie el registro con este certificado.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeWrongAnswer" xml:space="preserve">
+    <value>La clave no abrió lo que estaba sellado para ella; no se presentó. Conecte la clave (o acérquela al teléfono), introduzca el PIN y vuelva a intentarlo.</value>
+  </data>
+  <data name="ApiErrCertificateKeyProtectionUnknown" xml:space="preserve">
+    <value>Esa protección de clave no existe. Omítala, o indique hardware (un chip de seguridad) o software (exportable, donde la organización lo permita).</value>
+  </data>
+  <data name="ApiErrCertificateNotFound" xml:space="preserve">
+    <value>No existe en esta organización ningún certificado registrado con ese identificador.</value>
+  </data>
+  <data name="ApiErrCertificateNotYoursToEnrol" xml:space="preserve">
+    <value>Un registro puede nombrarle a usted como titular; para otra persona responde un administrador.</value>
+  </data>
+  <data name="ApiErrCertificateParentNotFound" xml:space="preserve">
+    <value>La carpeta superior de la carpeta de certificados de lectores no es un documento activo de esta organización. Un administrador debe volver a establecerla en los ajustes de certificados.</value>
+  </data>
+  <data name="ApiErrCertificatePhoneKeyAuthSourceUnknown" xml:space="preserve">
+    <value>Ese origen para la regla de claves del teléfono no existe. Elija core (responde la política de certificados) o el módulo.</value>
+  </data>
+  <data name="ApiErrCertificatePhoneKeyAuthUnknown" xml:space="preserve">
+    <value>Esa regla para las claves del teléfono no existe. Elija none (el desbloqueo del dispositivo es la comprobación), everyUse o window.</value>
+  </data>
+  <data name="ApiErrCertificatePolicyNotYoursToSet" xml:space="preserve">
+    <value>Solo un administrador de la organización puede sustituir la política de certificados.</value>
+  </data>
+  <data name="ApiErrCertificatePossessionNeedsAdministrator" xml:space="preserve">
+    <value>Esta organización vincula las claves por posesión: demuestre que la clave es suya abriendo el desafío, o haga que un administrador la registre.</value>
+  </data>
+  <data name="ApiErrCertificateRevocationReasonInvalid" xml:space="preserve">
+    <value>Una revocación necesita un motivo: clave perdida, clave comprometida, titular dado de baja, u Other con un texto propio.</value>
+  </data>
+  <data name="ApiErrCertificateSettingsNotYours" xml:space="preserve">
+    <value>Solo un administrador de la organización puede leer o cambiar los ajustes del registro de certificados.</value>
+  </data>
+  <data name="ApiErrCertificateSoftwareKeyRefused" xml:space="preserve">
+    <value>Esta organización solo acepta claves de lector guardadas en hardware; esta clave es una clave de software y puede exportarse. Un administrador puede permitir claves de software, o registre una clave de hardware.</value>
+  </data>
   <data name="ApiErrCertificateAttestationInvalid" xml:space="preserve">
     <value>La atestación de la clave no es válida; el certificado no se registró.</value>
   </data>

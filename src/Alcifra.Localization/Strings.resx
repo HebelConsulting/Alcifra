@@ -6183,6 +6183,66 @@
   <data name="ApiErrCertificateNotAttested" xml:space="preserve">
     <value>This organisation accepts only keys attested to have been made on a hardware token. Enrol the certificate from the token with the desktop client or the phone, which read the attestation.</value>
   </data>
+  <data name="ApiErrCertificateAppAttestRefused" xml:space="preserve">
+    <value>This phone's App Attest proof did not verify, so the software key was not admitted. Try again from this app on this phone; if it keeps failing, use a hardware key.</value>
+  </data>
+  <data name="ApiErrCertificateAppAttestRequired" xml:space="preserve">
+    <value>This is a software key; it is admitted only from our app on genuine Apple hardware with its App Attest proof. Enrol it from the app on the phone, or use a hardware key.</value>
+  </data>
+  <data name="ApiErrCertificateAttestationRootUnknown" xml:space="preserve">
+    <value>The attestation names a root this installation does not know, so it cannot be judged. An administrator checks the installation's trusted attestation roots.</value>
+  </data>
+  <data name="ApiErrCertificateBindingUnknown" xml:space="preserve">
+    <value>That certificate binding does not exist. Choose strict (the certificate carries its holder's address) or possession (an administrator enrols the key for its holder).</value>
+  </data>
+  <data name="ApiErrCertificateChallengeExpired" xml:space="preserve">
+    <value>The proof of possession took longer than five minutes. Start the enrolment again.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeForeign" xml:space="preserve">
+    <value>This proof of possession is damaged or was issued for somebody else. Start the enrolment again on this device.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeNotNeeded" xml:space="preserve">
+    <value>This tenant does not bind keys by possession; there is nothing to prove here.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeOtherCertificate" xml:space="preserve">
+    <value>The proof was made for a different certificate. Start the enrolment again with this one.</value>
+  </data>
+  <data name="ApiErrCertificateChallengeWrongAnswer" xml:space="preserve">
+    <value>The key did not open what was sealed for it, so it was not shown. Plug the key in (or hold it to the phone), enter the PIN, and try again.</value>
+  </data>
+  <data name="ApiErrCertificateKeyProtectionUnknown" xml:space="preserve">
+    <value>That key protection does not exist. Leave it out, or name hardware (a security chip) or software (exportable, where the organisation allows it).</value>
+  </data>
+  <data name="ApiErrCertificateNotFound" xml:space="preserve">
+    <value>No enrolled certificate with that id exists in this tenant.</value>
+  </data>
+  <data name="ApiErrCertificateNotYoursToEnrol" xml:space="preserve">
+    <value>An enrolment may name you as its holder; vouching for somebody else is an administrator's.</value>
+  </data>
+  <data name="ApiErrCertificateParentNotFound" xml:space="preserve">
+    <value>The reader-certificate folder's parent is not a live document of this tenant. An administrator must set it again in the certificate settings.</value>
+  </data>
+  <data name="ApiErrCertificatePhoneKeyAuthSourceUnknown" xml:space="preserve">
+    <value>That home for the phone-key rule does not exist. Choose core (the certificate policy answers) or the module.</value>
+  </data>
+  <data name="ApiErrCertificatePhoneKeyAuthUnknown" xml:space="preserve">
+    <value>That rule for phone keys does not exist. Choose none (the device unlock is the check), everyUse, or window.</value>
+  </data>
+  <data name="ApiErrCertificatePolicyNotYoursToSet" xml:space="preserve">
+    <value>Only a tenant administrator can replace the certificate policy.</value>
+  </data>
+  <data name="ApiErrCertificatePossessionNeedsAdministrator" xml:space="preserve">
+    <value>This tenant binds keys by possession: prove the key is yours by opening the challenge, or have an administrator enrol it.</value>
+  </data>
+  <data name="ApiErrCertificateRevocationReasonInvalid" xml:space="preserve">
+    <value>A revocation needs a reason: key lost, key compromised, holder left, or Other with a text of its own.</value>
+  </data>
+  <data name="ApiErrCertificateSettingsNotYours" xml:space="preserve">
+    <value>Only a tenant administrator can read or change certificate enrolment's settings.</value>
+  </data>
+  <data name="ApiErrCertificateSoftwareKeyRefused" xml:space="preserve">
+    <value>This tenant accepts hardware-held reader keys only; this key is a software key and can be exported. An administrator can allow software keys, or enrol a hardware key.</value>
+  </data>
   <data name="ApiErrCertificateAttestationInvalid" xml:space="preserve">
     <value>The key's attestation is not valid, so the certificate was not enrolled.</value>
   </data>
