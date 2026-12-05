@@ -44,6 +44,26 @@ public class SealedArchiveTests
     }
 
     [Fact]
+    public async Task A_payload_file_added_from_a_stream_round_trips()
+    {
+        // The generator forwards payload entries as STREAMS, one at a time, so a whole tree is never held in memory
+        // (issue #2612).
+        using var output = new MemoryStream();
+        await using (var writer = new SealedArchiveWriter(output))
+        {
+            await writer.AddAsync("manifest.json", new MemoryStream("{\"formatVersion\":2}"u8.ToArray()));
+            await writer.AddAsync("blobs/abc", new MemoryStream("the content"u8.ToArray()));
+            await writer.CompleteAsync("Road copy", DateTimeOffset.Parse("2026-10-22T10:00:00Z"),
+                new ArchiveSource("https://archive.example/api", Guid.Parse("11111111-1111-1111-1111-111111111111"), "Acme", "1.0.0"),
+                Recipients, Installation, [PublicOnly(Installation)]);
+        }
+
+        using var opened = await OpenAsync(output.ToArray(), Recovery);
+
+        Assert.Equal("the content", Encoding.UTF8.GetString(opened.Read("blobs/abc")!));
+    }
+
+    [Fact]
     public async Task The_cover_reads_without_any_key_and_names_who_can_open_it()
     {
         var archive = await WriteAsync(Installation, Recipients);

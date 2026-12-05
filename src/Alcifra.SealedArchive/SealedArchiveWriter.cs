@@ -52,6 +52,16 @@ public sealed class SealedArchiveWriter : IAsyncDisposable
         await WriteEntryAsync(entry, PayloadCipher.Seal(_key, entry, content.Span), cancellationToken);
     }
 
+    /// <summary>Seals one payload file, read from <paramref name="content"/> to its end; the stream need not seek. One
+    /// entry's bytes are held while it is sealed (the cipher is one-shot), never the whole archive — which is what a
+    /// generator forwarding a large tree needs (issue #2612).</summary>
+    public async Task AddAsync(string path, Stream content, CancellationToken cancellationToken = default)
+    {
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        await AddAsync(path, buffer.GetBuffer().AsMemory(0, (int)buffer.Length), cancellationToken);
+    }
+
     /// <summary>The payload paths added so far.</summary>
     public IReadOnlyCollection<string> Paths => _paths;
 

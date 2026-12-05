@@ -47,6 +47,11 @@ public sealed class SealedArchiveExporter(
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // The only payload files whose CONTENT is needed after the copy (the sync preparation reads their rows); every
+    // other entry is forwarded and forgotten (issue #2612).
+    private const string DocumentsPath = "tree/documents.jsonl";
+    private const string VersionsPath = "tree/versions.jsonl";
+
     public async Task<SealedArchiveWritten> ExportAsync(SealedArchiveRequest request, Stream output, CancellationToken cancellationToken)
     {
         if (await strictTier.RefusesPlaintextDoorsAsync(cancellationToken))
@@ -75,18 +80,28 @@ public sealed class SealedArchiveExporter(
 
         await using var writer = new SealedArchiveWriter(output);
         using var inner = new ZipArchive(payload, ZipArchiveMode.Read, leaveOpen: true);
+        // Only the two metadata files are kept — the sync preparation reads their rows. Every other payload entry is
+        // forwarded straight from the temp file into the sealed writer, ONE at a time: the whole tree was held in
+        // memory here (issue #2612), which a road copy of a large repository cannot afford.
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var entry in inner.Entries)
         {
             await using var stream = entry.Open();
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer, cancellationToken);
-            files[entry.FullName] = buffer.ToArray();
-            await writer.AddAsync(entry.FullName, files[entry.FullName], cancellationToken);
+            if (entry.FullName is DocumentsPath or VersionsPath)
+            {
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer, cancellationToken);
+                files[entry.FullName] = buffer.ToArray();
+                await writer.AddAsync(entry.FullName, files[entry.FullName], cancellationToken);
+            }
+            else
+            {
+                await writer.AddAsync(entry.FullName, stream, cancellationToken);
+            }
         }
 
-        var documentIds = Rows(files, "tree/documents.jsonl").Select(r => r.GetProperty("id").GetGuid()).ToList();
-        var versionRows = Rows(files, "tree/versions.jsonl").ToList();
+        var documentIds = Rows(files, DocumentsPath).Select(r => r.GetProperty("id").GetGuid()).ToList();
+        var versionRows = Rows(files, VersionsPath).ToList();
         await WriteSyncAsync(writer, request.ApiRoot, tenantId, exportedAt, documentIds, versionRows, cancellationToken);
         var previewCount = request.IncludePreviews ? await WritePreviewsAsync(writer, versionRows, cancellationToken) : 0;
 

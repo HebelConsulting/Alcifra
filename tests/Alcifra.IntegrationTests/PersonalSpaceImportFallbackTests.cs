@@ -130,6 +130,46 @@ public class PersonalSpaceImportFallbackTests
         return (connection, accessor, userId, email);
     }
 
+    // A source without random access (an upload that cannot seek) is spooled to a temp file by the importer — never
+    // copied whole into memory (issue #2612). The same archive that imports from a seekable source imports from this.
+    [Fact]
+    public async Task An_archive_from_a_stream_that_cannot_seek_imports_through_the_spool()
+    {
+        var (connection, accessor, userId, email) = await TenantAsync();
+        using var _c = connection;
+
+        var archive = ArchiveWithLegacyPersonalSpace(userId, email).ToArray();
+        RepositoryImporter.ImportResult result;
+        using (var db = Ctx(connection, accessor))
+        {
+            result = await Importer(db, new InMemoryObjectStorage(), accessor).ImportAsync(
+                new NonSeekableStream(new MemoryStream(archive)), targetFolderId: null, updateExisting: false, includePermissions: false,
+                merge: false, LeafMergeMode.Rename, CancellationToken.None);
+        }
+
+        // The archive's own four documents imported (the tenant's provisioned personal space is not the archive's).
+        Assert.Equal("Personal", result.RootName);
+        Assert.Equal(4, result.Documents);
+        using var check = Ctx(connection, accessor);
+        Assert.True(await check.Documents.AnyAsync(d => d.Name == "Loose report"));
+    }
+
+    private sealed class NonSeekableStream(Stream inner) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     private RepositoryImporter Importer(AlcifraDbContext db, InMemoryObjectStorage storage, CurrentTenantAccessor accessor) =>
         new(db, storage, accessor,
             new WellKnownMaskSeeder(db, NullLogger<WellKnownMaskSeeder>.Instance),

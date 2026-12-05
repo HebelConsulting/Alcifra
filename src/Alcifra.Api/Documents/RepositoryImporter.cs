@@ -84,15 +84,15 @@ public sealed class RepositoryImporter
     // grafted as a child of that folder. updateExisting: on a re-import (a document matched by its origin key),
     // false leaves the existing document untouched (only never-imported documents/versions are added — a
     // re-import of an unchanged archive is a no-op); true syncs the matched document (name/mask/index-data +
-    // new versions). See ADR "Idempotent re-import". The stream is read fully (a zip needs random access).
+    // new versions). See ADR "Idempotent re-import". A zip needs random access: a stream that can seek is used as it
+    // is, anything else is spooled to a temp file — NEVER copied whole into memory (issue #2612).
     public async Task<ImportResult> ImportAsync(Stream zipStream, Guid? targetFolderId, bool updateExisting, bool includePermissions, bool merge, LeafMergeMode leafMode, CancellationToken cancellationToken)
     {
         var tenantId = _tenant.TenantId ?? throw new NoTenantException();
 
-        using var buffer = new MemoryStream();
-        await zipStream.CopyToAsync(buffer, cancellationToken);
-        buffer.Position = 0;
-        using var archive = new ZipArchive(buffer, ZipArchiveMode.Read);
+        var (archive, spool) = await OpenZipAsync(zipStream, cancellationToken);
+        using var archiveLifetime = archive;
+        await using var spoolLifetime = spool;
 
         var manifest = ReadJson<ArchiveManifest>(archive, "manifest.json")
             ?? throw InvalidArchiveException.MissingManifest();
@@ -618,6 +618,30 @@ public sealed class RepositoryImporter
     }
 
 
+
+    // Opens the archive over a source for which the zip's random access actually means something: the caller's own
+    // stream where it can seek (the form's buffered upload can), else a temp file spooled from it, gone when disposed.
+    // The caller's stream is left open. What this replaces copied the ENTIRE upload into a MemoryStream (issue #2612).
+    private static async Task<(ZipArchive Archive, FileStream? Spool)> OpenZipAsync(Stream source, CancellationToken cancellationToken)
+    {
+        if (source.CanSeek)
+        {
+            return (new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true), null);
+        }
+
+        var spool = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
+        try
+        {
+            await source.CopyToAsync(spool, cancellationToken);
+            spool.Position = 0;
+            return (new ZipArchive(spool, ZipArchiveMode.Read, leaveOpen: true), spool);
+        }
+        catch
+        {
+            await spool.DisposeAsync();
+            throw;
+        }
+    }
 
     // The personal space's landing folder for anything its first level will not hold. Looked up by NAME today
     // because it wears the plain Folder mask and is indistinguishable from a user folder by mask alone; #634
