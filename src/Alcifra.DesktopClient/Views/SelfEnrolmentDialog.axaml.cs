@@ -308,26 +308,25 @@ public partial class SelfEnrolmentDialog : Window
     /// </remarks>
     private static async Task<string> RefusalAsync(HttpResponseMessage response)
     {
-        try
+        // One reading of the refusal (#2600/ADR 1131): the MODULE's sentence first (ADR 0859/ADR 0864 — only the module
+        // knows which of the four rules refused), then the local sentence for a code the shared table knows (it now
+        // covers every certificate refusal, attestation's included), then the CORE's licensed sentence, then the
+        // generic line. ApiCore.ProblemAsync releases the detail only under a module/localized marker, so nothing
+        // unlocalized is ever shown (the no-server-detail rule).
+        var (code, module, detail) = await Alcifra.ApiClient.ApiCore.ProblemAsync(response);
+        if (module is not null && detail is { Length: > 0 } moduleSaid)
         {
-            var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-
-            // The attestation refusals (ADR 0963) are the core's own codes, translated here: their fixes differ (read the
-            // key from the token, choose the right slot, ask an administrator to trust the hardware).
-            if (problem.TryGetProperty("errorCode", out var code) && code.GetString() is { } errorCode
-                && (errorCode.StartsWith("CERTIFICATE_ATTESTATION_", StringComparison.Ordinal) || errorCode == "CERTIFICATE_NOT_ATTESTED"))
-            {
-                return Alcifra.Localization.ApiErrorText.For(errorCode);
-            }
-            if (problem.TryGetProperty("detail", out var detail)
-                && detail.GetString() is { Length: > 0 } said)
-            {
-                return said;
-            }
+            return moduleSaid;
         }
-        catch (JsonException)
+
+        if (code is { Length: > 0 } && Alcifra.Localization.ApiErrorKeys.For(code) is not null)
         {
-            // Not a problem document — fall through to the generic line rather than showing raw bytes.
+            return Alcifra.Localization.ApiErrorText.For(code);
+        }
+
+        if (detail is { Length: > 0 } said)
+        {
+            return said;
         }
 
         return response.StatusCode == HttpStatusCode.Forbidden

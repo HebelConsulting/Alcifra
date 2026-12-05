@@ -63,18 +63,9 @@ public partial class NoServerDetailInClientsTests
         // detail: it is the MODULE's sentence about one candidate ("FI(A) · offered and free"), composed by
         // its own catalog for the request culture, and only the module knows what distinguishes its choices.
         ["src/Alcifra.DesktopClient/ViewModels/ModuleActionPickerViewModel.cs"] = 1,
-        // ADR 0864's enrolment refusals — the same class again, and the one place it matters most. The four
-        // have four different fixes and only one is the user's: self-service switched off is an
-        // administrator's, a certificate the product's key rules reject is a re-issue, one the tenant's
-        // policy rejects is a different CA, and already-enrolled is nothing at all. Mapping them to one
-        // client-side sentence would send all four to the same place, and only the MODULE knows which rule
-        // refused — its catalog composes the sentence for the request culture, so this is not the
-        // unlocalizable English this guard exists for.
-        ["src/Alcifra.DesktopClient/Views/SelfEnrolmentDialog.axaml.cs"] = 1,
-        // The web half of the same dialog (ADR 0511: desktop canonical, web matches). The same licence for
-        // the same reason — and listed separately rather than as a count of two on one entry, because the
-        // two files can drift and each should have to justify itself.
-        ["src/Alcifra.Client/Dialogs/SelfEnrolmentDialog.razor"] = 1,
+        // #2600/ADR 1131: the enrolment dialog's refusal — the MODULE's sentence and the CORE's licensed one, each
+        // shown only under its marker (module/localized), which is what makes them safe to render.
+        ["src/Alcifra.Client/Dialogs/SelfEnrolmentDialog.razor"] = 2,
         // The web half of the module-action picker (#1628; ADR 0511, desktop canonical): an option's Detail (ADR
         // 0786, the module's sentence about one candidate) twice, and the module's own refusal (ADR 0767) once —
         // the same two licences DocumentsClient.ModuleActions.cs and ModuleActionPickerViewModel.cs hold, listed

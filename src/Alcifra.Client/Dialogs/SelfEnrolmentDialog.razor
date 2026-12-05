@@ -207,18 +207,34 @@
     }
 
     /// <remarks>
-    /// The MODULE's own sentence, composed by its catalog for the request culture (ABI 0.10) — the one
-    /// server text a client may show. The four refusals have four different fixes and only one is the
-    /// user's (ADR 0859), so a single client-side line would send all four to the same place.
+    /// One reading of the refusal (#2600/ADR 1131): the MODULE's sentence first (ADR 0859 — its catalog
+    /// composed it for the request culture; the four refusals have four different fixes), then the local
+    /// sentence for a code the shared table knows, then the CORE's licensed sentence (a <c>localized</c>
+    /// marker, ADR 1131), then the generic line. An unmarked detail is never shown (the no-server-detail
+    /// rule) — which is why this project reads the problem itself rather than through ApiCore (ADR 0917:
+    /// the ApiClient serves the desktop and the phone, not the web).
     /// </remarks>
     private static async Task<string> RefusalAsync(HttpResponseMessage response)
     {
         try
         {
             var problem = await response.Content.ReadFromJsonAsync<ProblemDto>();
-            if (problem?.Detail is { Length: > 0 } said)
+            if (problem is not null)
             {
-                return said;
+                if (problem.Module is not null && problem.Detail is { Length: > 0 } moduleSaid)
+                {
+                    return moduleSaid;
+                }
+
+                if (problem.ErrorCode is { Length: > 0 } code && Alcifra.Localization.ApiErrorKeys.For(code) is not null)
+                {
+                    return Alcifra.Localization.ApiErrorText.For(code);
+                }
+
+                if (problem.Localized is not null && problem.Detail is { Length: > 0 } said)
+                {
+                    return said;
+                }
             }
         }
         catch (Exception)
@@ -236,5 +252,5 @@
 
     private sealed record LinkDto(string Rel, string Href, string? Method);
 
-    private sealed record ProblemDto(string? Detail, string? ErrorCode);
+    private sealed record ProblemDto(string? Detail, string? ErrorCode, string? Module, string? Localized);
 }
