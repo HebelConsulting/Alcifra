@@ -5592,6 +5592,16 @@
   <data name="MobPushOn" xml:space="preserve">
     <value>Push is on: this phone is woken through {0}.</value>
   </data>
+
+  <data name="MobPushChannelName" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="MobPushChannelDescription" xml:space="preserve">
+    <value>Messages reach this phone through the app itself — no distributor app is needed.</value>
+  </data>
+  <data name="MobPushKeepingOn" xml:space="preserve">
+    <value>Notifications are on</value>
+  </data>
   <data name="MobPushWaiting" xml:space="preserve">
     <value>Push: waiting for the distributor app…</value>
   </data>

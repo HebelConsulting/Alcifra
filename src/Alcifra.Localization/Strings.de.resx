@@ -5592,6 +5592,16 @@
   <data name="MobPushOn" xml:space="preserve">
     <value>Push ist aktiv: Dieses Telefon wird über {0} geweckt.</value>
   </data>
+
+  <data name="MobPushChannelName" xml:space="preserve">
+    <value>Benachrichtigungen</value>
+  </data>
+  <data name="MobPushChannelDescription" xml:space="preserve">
+    <value>Nachrichten erreichen dieses Telefon über die App selbst — eine Verteiler-App ist nicht nötig.</value>
+  </data>
+  <data name="MobPushKeepingOn" xml:space="preserve">
+    <value>Benachrichtigungen sind an</value>
+  </data>
   <data name="MobPushWaiting" xml:space="preserve">
     <value>Push: Warte auf die Verteiler-App…</value>
   </data>
