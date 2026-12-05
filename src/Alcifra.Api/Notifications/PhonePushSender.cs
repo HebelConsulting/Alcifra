@@ -131,6 +131,12 @@ public sealed class PhonePushSender(
     // administrator's to fix, and say so (ADR 0626) — never the token itself, which identifies a device.
     private async Task SendApnsAsync(HttpClient apple, Domain.Notifications.PhonePushRegistration device, PhonePushItem item, List<Guid> gone)
     {
+        if (apnsOptions.Value.UsesRelay)
+        {
+            await SendViaRelayAsync(device, item, gone);
+            return;
+        }
+
         if (!apnsOptions.Value.IsConfigured)
         {
             return;
@@ -155,6 +161,70 @@ public sealed class PhonePushSender(
         catch (Exception e)
         {
             logger.LogWarning(e, "An APNs push to registration {RegistrationId} failed", device.Id);
+        }
+    }
+
+    // The VENDOR relay carries this installation's iPhone and iPad pushes (owner decision 2026-12-05, core #2616): the
+    // id-only payload, the device token and its environment, authenticated by the installation's relay credential. The
+    // relay answers Apple's status and reason, so the SAME classification acts here: a gone token is unregistered, a
+    // refused relay credential is an administrator's to fix and says so once (never the token).
+    private async Task SendViaRelayAsync(Domain.Notifications.PhonePushRegistration device, PhonePushItem item, List<Guid> gone)
+    {
+        var options = apnsOptions.Value;
+        using var http = httpClients.CreateClient(nameof(PhonePushSender));
+        http.Timeout = PerDevice;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, options.RelayUrl)
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new
+                {
+                    installation = options.RelayInstallation,
+                    deviceToken = device.Endpoint,
+                    environment = device.ApnsEnvironment,
+                    topic = device.App,
+                    payload = ApnsClient.Payload(item.NotificationId, item.TenantId),
+                }),
+            };
+            request.Headers.TryAddWithoutValidation("authorization", $"Bearer {options.RelayToken}");
+            using var response = await http.SendAsync(request, CancellationToken.None);
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var reason = await ReasonOfAsync(response);
+            switch (response.StatusCode)
+            {
+                case System.Net.HttpStatusCode.Unauthorized:
+                    logger.LogWarning("The vendor push relay refused this installation's credential ({Reason}): no iPhone or iPad receives pushes until the Apns relay settings are fixed", reason);
+                    break;
+                case System.Net.HttpStatusCode.Gone:
+                case System.Net.HttpStatusCode.BadRequest when reason is "BadDeviceToken" or "DeviceTokenNotForTopic":
+                    gone.Add(device.Id);
+                    break;
+                default:
+                    logger.LogWarning("A relayed APNs push to registration {RegistrationId} was refused with {Status} {Reason}", device.Id, (int)response.StatusCode, reason);
+                    break;
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "A relayed APNs push to registration {RegistrationId} failed", device.Id);
+        }
+    }
+
+    // The relay's problem body: { reason } — Apple's string, passed through.
+    private static async Task<string?> ReasonOfAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            return json.TryGetProperty("reason", out var reason) ? reason.GetString() : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

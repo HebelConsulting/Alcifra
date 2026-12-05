@@ -52,6 +52,7 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ("api/device-profiles/{token", "the one-time link a NEW DEVICE's camera opens (#1970): handed out once, in the enrol answer and its QR code; no API principal"),
         ("api/diagnostics/throw-", "fixtures that throw on purpose, for testing the error pipeline"),
         ("api/test-module/", "the TEST module's own fixture routes; not part of the product, and this tenant does not activate it"),
+        ("api/push-relay", "the vendor relay's door ANOTHER INSTALLATION posts to, authenticated by the credential it was issued (ADR 1132); a machine-to-machine surface advertised by no user rel, like the protocol doors"),
     ];
 
     private static bool IsProtocol(string endpoint)

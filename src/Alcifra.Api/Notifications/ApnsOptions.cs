@@ -26,4 +26,34 @@ public sealed class ApnsOptions
     /// <summary>Whether some but not all are set — refused in production rather than sent with nothing.</summary>
     public bool IsPartlyConfigured =>
         !IsConfigured && (!string.IsNullOrWhiteSpace(KeyId) || !string.IsNullOrWhiteSpace(TeamId) || !string.IsNullOrWhiteSpace(PrivateKeyPem));
+
+    /// <summary>
+    /// The VENDOR RELAY's address (owner decision 2026-12-05, core #2616): an installation running the official
+    /// (vendor-signed) app cannot hold the vendor team's APNs key, so its pushes go through the relay the vendor runs.
+    /// Set together with <see cref="RelayToken"/>, or not at all.
+    /// </summary>
+    public string? RelayUrl { get; set; }
+
+    /// <summary>This installation's id in the vendor's relay list, issued with the credential — the caller names itself
+    /// so the relay can find the right secret.</summary>
+    public string? RelayInstallation { get; set; }
+
+    /// <summary>The installation's relay credential, issued by the vendor. A secret: from OpenBao where configured,
+    /// never logged (ADR 0886).</summary>
+    public string? RelayToken { get; set; }
+
+    /// <summary>Whether the relay carries this installation's iPhone and iPad pushes (no local key, all three set).</summary>
+    public bool UsesRelay =>
+        !IsConfigured
+        && !string.IsNullOrWhiteSpace(RelayUrl) && !string.IsNullOrWhiteSpace(RelayToken) && !string.IsNullOrWhiteSpace(RelayInstallation);
+
+    /// <summary>Whether some but not all of the relay's three are set — refused in production like a half-set local key.</summary>
+    public bool IsRelayPartlyConfigured
+    {
+        get
+        {
+            var set = new[] { RelayUrl, RelayToken, RelayInstallation }.Count(value => !string.IsNullOrWhiteSpace(value));
+            return set is > 0 and < 3;
+        }
+    }
 }

@@ -141,6 +141,11 @@ public static class ProductionReadinessValidator
         // APNs (core #1805): all three settings or none — a half-configured sender would offer push to iPhones and then
         // fail every one of them silently.
         var apns = configuration.GetSection(Notifications.ApnsOptions.SectionName).Get<Notifications.ApnsOptions>();
+        if (apns is { IsRelayPartlyConfigured: true })
+        {
+            violations.Add("Apns is only partly relayed — set Apns:RelayUrl, Apns:RelayInstallation and Apns:RelayToken together, or none of them.");
+        }
+
         if (apns is { IsPartlyConfigured: true })
         {
             violations.Add("Apns is only partly configured — set Apns:KeyId, Apns:TeamId and Apns:PrivateKeyPem together, or none of them.");

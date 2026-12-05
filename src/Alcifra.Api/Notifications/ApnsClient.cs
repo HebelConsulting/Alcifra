@@ -41,18 +41,28 @@ public sealed class ApnsClient(ApnsOptions options, TimeProvider clock)
         Failed,
     }
 
-    public async Task<(Outcome Outcome, int Status, string? Reason)> SendAsync(
-        HttpClient http, PhonePushRegistration device, Guid notificationId, CancellationToken cancellationToken)
+    public Task<(Outcome Outcome, int Status, string? Reason)> SendAsync(
+        HttpClient http, PhonePushRegistration device, Guid notificationId, CancellationToken cancellationToken) =>
+        SendRawAsync(http, device.Endpoint, device.ApnsEnvironment, device.App, Payload(notificationId, device.TenantId), cancellationToken);
+
+    /// <summary>Forwards a push the VENDOR relay received from an installation (core #2616): the same request the direct
+    /// path makes, with the device, environment, topic and id-only payload the calling installation sent.</summary>
+    public Task<(Outcome Outcome, int Status, string? Reason)> ForwardAsync(
+        HttpClient http, string deviceToken, string? environment, string topic, string payload, CancellationToken cancellationToken) =>
+        SendRawAsync(http, deviceToken, environment, topic, payload, cancellationToken);
+
+    private async Task<(Outcome Outcome, int Status, string? Reason)> SendRawAsync(
+        HttpClient http, string deviceToken, string? environment, string topic, string payload, CancellationToken cancellationToken)
     {
-        var host = device.ApnsEnvironment == PushTransports.Production ? "api.push.apple.com" : "api.sandbox.push.apple.com";
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://{host}/3/device/{device.Endpoint}")
+        var host = environment == PushTransports.Production ? "api.push.apple.com" : "api.sandbox.push.apple.com";
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://{host}/3/device/{deviceToken}")
         {
             Version = HttpVersion.Version20,
             VersionPolicy = HttpVersionPolicy.RequestVersionExact,
-            Content = new StringContent(Payload(notificationId, device.TenantId), Encoding.UTF8, "application/json"),
+            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
         };
         request.Headers.TryAddWithoutValidation("authorization", $"bearer {ProviderToken()}");
-        request.Headers.TryAddWithoutValidation("apns-topic", device.App);   // the app's bundle id
+        request.Headers.TryAddWithoutValidation("apns-topic", topic);   // the app's bundle id
         request.Headers.TryAddWithoutValidation("apns-push-type", "alert");
         request.Headers.TryAddWithoutValidation("apns-priority", "10");
         request.Headers.TryAddWithoutValidation("apns-expiration", clock.GetUtcNow().AddDays(1).ToUnixTimeSeconds().ToString());

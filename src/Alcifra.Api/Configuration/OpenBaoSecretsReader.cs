@@ -87,6 +87,16 @@ public sealed class OpenBaoSecretsReader
         if (apns.TryGetValue("keyId", out var apnsKeyId)) data["Apns:KeyId"] = apnsKeyId;
         if (apns.TryGetValue("teamId", out var apnsTeamId)) data["Apns:TeamId"] = apnsTeamId;
         if (apns.TryGetValue("privateKey", out var apnsKey)) data["Apns:PrivateKeyPem"] = apnsKey;
+        // The vendor relay (core #2616): an installation on the official app pushes through it instead of holding the
+        // vendor team's key. The three travel together.
+        if (apns.TryGetValue("relayUrl", out var relayUrl)) data["Apns:RelayUrl"] = relayUrl;
+        if (apns.TryGetValue("relayInstallation", out var relayInstallation)) data["Apns:RelayInstallation"] = relayInstallation;
+        if (apns.TryGetValue("relayToken", out var relayToken)) data["Apns:RelayToken"] = relayToken;
+
+        // The VENDOR side of the relay: enabled, and the installations it accepts (a JSON object of id to credential).
+        var pushRelay = await ReadKvAsync(token, "alcifra/push-relay", cancellationToken, optional: true);
+        if (pushRelay.TryGetValue("enabled", out var relayEnabled)) data["PushRelay:Enabled"] = relayEnabled;
+        if (pushRelay.TryGetValue("credentials", out var relayCredentials)) data["PushRelay:CredentialsJson"] = relayCredentials;
 
         // Dynamic Postgres credential — OpenBao mints a short-lived role; compose the connection string from the
         // non-secret template + the issued username/password.

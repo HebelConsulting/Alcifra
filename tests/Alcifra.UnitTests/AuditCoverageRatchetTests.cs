@@ -56,6 +56,7 @@ public partial class AuditCoverageRatchetTests
         ["PasswordStoresController.cs"] = "AUDITED ELSEWHERE: its one write, My Passwords on first use, is recorded by MyPasswordsProvisioner as PasswordStore.Created (ADR 0964).",
         ["PersonalRepositoryController.cs"] = "DEBT: provisions somebody's personal space.",
         ["PlatformAdministratorsController.cs"] = "DEBT, security-relevant: the most privileged principal type in the system.",
+        ["PushRelayController.cs"] = "NOT A MUTATION: the vendor relay forwards an id-only push to Apple and stores nothing — no content, no device row, no state of its own (ADR 1132). A refusal is a Warning in the log; the act a reader of the trail wants (the installation's own push of a notification) is recorded where it happens.",
         ["SavedSearchesController.cs"] = "A saved search is a personal convenience, visible to nobody else.",
         ["SearchReindexController.cs"] = "DEBT: an operator action with a large blast radius.",
         ["SearchablePdfBackfillController.cs"] = "DEBT: an operator action that rewrites stored content in bulk.",
