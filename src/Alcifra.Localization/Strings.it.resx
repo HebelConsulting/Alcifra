@@ -5281,7 +5281,13 @@
     <value>In questa installazione non c'è nulla da registrare.</value>
   </data>
   <data name="EnrolLabel" xml:space="preserve">
-    <value>Come chiama questa chiave</value>
+    <value>Nome della chiave</value>
+  </data>
+  <data name="EnrolDoneNamed" xml:space="preserve">
+    <value>Registrato come «{0}». Da ora i documenti saranno indirizzati ad essa.</value>
+  </data>
+  <data name="MobEnrolAnotherKey" xml:space="preserve">
+    <value>Registra un'altra chiave</value>
   </data>
   <data name="EnrolLabelHint" xml:space="preserve">
     <value>YubiKey 5C, portatile di lavoro…</value>

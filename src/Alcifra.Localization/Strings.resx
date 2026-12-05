@@ -5281,7 +5281,13 @@
     <value>There is nothing to enrol on this installation.</value>
   </data>
   <data name="EnrolLabel" xml:space="preserve">
-    <value>What you call this key</value>
+    <value>Key name</value>
+  </data>
+  <data name="EnrolDoneNamed" xml:space="preserve">
+    <value>Enrolled as «{0}». Documents will be addressed to it from now on.</value>
+  </data>
+  <data name="MobEnrolAnotherKey" xml:space="preserve">
+    <value>Enrol another key</value>
   </data>
   <data name="EnrolLabelHint" xml:space="preserve">
     <value>YubiKey 5C, work laptop…</value>
