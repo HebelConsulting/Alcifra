@@ -2446,7 +2446,9 @@ is kept: a decision recorded is not a decision delivered, and only a test can te
    calculator that every caller goes through — with group expansion, inheritance and explicit breaks. Nobody
    can grant a right they do not hold. A deactivated user or suspended organisation has no rights at all,
    decided *before* any administrator bypass. Multi-tenant isolation is a query filter applied in a single
-   place rather than remembered per feature, and a test suite asserts a tenant cannot reach another's data.],
+   place rather than remembered per feature, and a test suite asserts a tenant cannot reach another's data.
+   The push server an installation hands to a phone is a platform administrator's setting alone — one guarded
+   endpoint, a stale write refused rather than silently winning, and an audit entry for every change.],
   [*A02 Cryptographic failures*], [Passwords are stored only as hashes, and never logged. Secrets — database
    credentials, object-storage keys, token-signing certificates — come from a secrets manager when one is
    configured, with the database credential issued afresh at every start-up and the application never using the
@@ -2454,7 +2456,9 @@ is kept: a decision recorded is not a decision delivered, and only a test can te
    encrypted by the secrets manager, and the start-up gate refuses to run without one rather than storing it in
    plaintext. Transport security is relaxed only when the application is run in *development* mode:
    the relaxation is tied to that mode rather than to a setting, so there is no configuration switch that turns
-   it off in a deployed installation.],
+   it off in a deployed installation. Delivery to the *official* iPhone and iPad app runs through the vendor's
+   relay: the push-service key stays in vendor custody and reaches no installation, a relayed push carries nothing
+   readable, and the phone fetches what is new from its own installation over TLS.],
   [*A03 Injection*], [Data access is exclusively through a typed query layer: the application contains *no raw or
    string-concatenated SQL anywhere outside its schema migrations*. Output in both clients is framework-escaped, and the response-header
    policy blocks inline script rather than allowing it. XML from outside is parsed through one helper that
@@ -2470,7 +2474,9 @@ is kept: a decision recorded is not a decision delivered, and only a test can te
    credentials, an unstamped build — and there is *no flag to bypass it*. Responses carry a content-security
    policy, frame and referrer restrictions and content-type pinning; each header is set only if absent, so a
    deployment that owns its own edge keeps ownership. Forwarded headers from a reverse proxy are honoured only
-   from the proxies a deployment names, and the start-up gate refuses the option with none named.],
+   from the proxies a deployment names, and the start-up gate refuses the option with none named. The push-server
+   address is refused unless it is an absolute http(s) address — the phone must reach it, and the app checks a
+   distributor's endpoint against it.],
   [*A06 Vulnerable and outdated components*], [Every build scans the dependency tree for known vulnerabilities
    and fails on a finding; the container image is scanned separately; dependency updates are proposed
    automatically each week. A licence gate additionally fails the build on any dependency outside the allowed
@@ -2481,7 +2487,10 @@ is kept: a decision recorded is not a decision delivered, and only a test can te
    characters and must not be, or merely decorate, one of the ten thousand most common breached passwords.
    Failed attempts are progressively refused per account *and* per source, with blocks that expire on their own
    rather than needing an administrator. Access tokens live fifteen minutes and refresh tokens thirty days, and a
-   revoked token is refused on its very next request rather than at the end of its lifetime.],
+   revoked token is refused on its very next request rather than at the end of its lifetime. Whether a key's
+   hardware attestation verifies, to which root, and whether that root still counts for the organisation is *proven
+   on request* — re-verified against the roots trusted at that moment, never read from a stored badge — and a
+   certificate admitted under "hardware without attestation" says exactly that sentence.],
   [*A08 Software and data integrity failures*], [Uploaded content is re-read and hashed by the server rather
    than trusted from the client. Versions can be locked immutable in storage for a retention period. The audit
    log is hash-chained, so an altered or missing entry is detectable. Schema migrations are checked for
@@ -2493,7 +2502,9 @@ is kept: a decision recorded is not a decision delivered, and only a test can te
    refused sign-in, a sign-out and an account lockout. Coverage is *not* claimed to be complete: a build check
    fails when a new change-making endpoint records nothing, and the endpoints that still record nothing are a
    listed, justified backlog rather than an assumption. Requests carry a correlation identifier end to end, and every external seam can be traced in full
-   detail when needed. Logs never contain a password, a token or a signed URL.],
+   detail when needed. Logs never contain a password, a token, a signed URL — or a device's push token and its
+   notification topic; the relay's refusals are a warning, once a minute per installation, rather than a stream of
+   noise.],
   [*A10 Server-side request forgery*], [The two places that accept a caller-supplied URL — an organisation's
    audit webhook and a client's push endpoint — are checked when the URL is registered *and again at the moment
    of connecting*, against the address actually resolved, connecting to that address so nothing can be
@@ -2541,6 +2552,12 @@ product that had moved on, in the one chapter a reader opens to find out what is
 - *External-link tokens at rest* (\#1579) — the token behind a link shared outside the system is stored as
   issued, so reading it requires database access. Hashing it would remove the ability to show an existing link
   again, which is why it is a decision rather than a fix.
+
+The one standing *concession* — recorded here so that it is mistaken neither for debt nor for a gap — sits in push
+delivery: an installation that wakes the *official* iPhone and iPad app relays through the vendor's own service, so
+the vendor — not a third party, and never any content — sees which device tokens are woken and can correlate them
+within one installation. An installation that signs and distributes its own app build needs no relay at all; the
+relay exists only because the official app's push key is the vendor's.
 
 Recently closed, and listed so that their absence above is not mistaken for an omission: a revoked or signed-out
 token is refused on its next request, and a refresh token used twice revokes its whole session; chosen passwords must

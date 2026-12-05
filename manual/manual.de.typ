@@ -2568,7 +2568,9 @@ unterscheiden.
    kann ein Recht gewähren, das er selbst nicht hat. Ein deaktivierter Benutzer oder eine gesperrte Organisation hat überhaupt keine
    Rechte, entschieden *vor* jeder administrativen Umgehung. Die Mandantentrennung ist ein Abfragefilter, der an einer einzigen
    Stelle angewendet wird, statt in jeder Funktion daran zu denken, und eine Testreihe stellt sicher, dass ein Mandant die Daten
-   eines anderen nicht erreicht.],
+   eines anderen nicht erreicht. Den Push-Server, den eine Installation einem Telefon nennt, setzt allein die
+   Plattform-Administration: ein einziger abgesicherter Endpunkt, ein veralteter Schreibvorgang wird abgewiesen statt
+   still zu gewinnen, und jede Änderung erhält einen Audit-Eintrag.],
   [*A02 Kryptografische Fehler*], [Passwörter werden nur als Hashes gespeichert und nie protokolliert. Geheimnisse —
    Datenbank-Anmeldedaten, Schlüssel für den Objektspeicher, Zertifikate zum Signieren von Tokens — kommen aus einem
    Geheimnisverwaltungssystem, wenn eines konfiguriert ist; die Datenbank-Anmeldedaten werden bei jedem Start neu ausgestellt, und die
@@ -2576,7 +2578,10 @@ unterscheiden.
    der Startwert für Einmalcodes —, vom Geheimnisverwaltungssystem verschlüsselt, und die Startprüfung verweigert den Betrieb ohne
    ein solches, statt das Geheimnis im Klartext zu speichern. Die Transportsicherheit wird nur gelockert, wenn die Anwendung im
    *Entwicklungsmodus* läuft: Die Lockerung ist an diesen Modus gebunden, nicht an eine Einstellung, es gibt also keinen
-   Konfigurationsschalter, der sie in einer betriebenen Installation abschaltet.],
+   Konfigurationsschalter, der sie in einer betriebenen Installation abschaltet. Die Zustellung an die *offizielle*
+   iPhone- und iPad-App läuft über das Relay der Herstellerin: Der Push-Dienst-Schlüssel bleibt in deren Gewahrsam
+   und erreicht keine Installation, ein weitergeleiteter Push trägt nichts Lesbares, und das Telefon holt das Neue
+   über TLS von seiner eigenen Installation.],
   [*A03 Injection*], [Der Datenzugriff erfolgt ausschliesslich über eine typisierte Abfrageschicht: Die Anwendung enthält *ausserhalb
    ihrer Schemamigrationen nirgends rohes oder per Zeichenkettenverkettung zusammengesetztes SQL*. Ausgaben in beiden Clients werden
    vom Framework maskiert, und die Richtlinie für Antwort-Header blockiert Inline-Skript, statt es zuzulassen. XML von aussen wird
@@ -2593,7 +2598,9 @@ unterscheiden.
    tragen eine Content-Security-Policy, Einschränkungen für Frames und Referrer sowie eine Festlegung des Inhaltstyps; jeder Header
    wird nur gesetzt, wenn er fehlt, sodass eine Installation, die ihre eigene Edge betreibt, die Kontrolle darüber behält.
    Weitergeleitete Header eines Reverse-Proxys werden nur von den Proxys berücksichtigt, die eine Installation benennt, und die
-   Startprüfung lehnt die Option ab, wenn keiner benannt ist.],
+   Startprüfung lehnt die Option ab, wenn keiner benannt ist. Die Push-Server-Adresse wird abgelehnt, wenn sie
+   keine absolute http(s)-Adresse ist — das Telefon muss sie erreichen, und die App prüft den Endpunkt einer
+   Verteiler-App dagegen.],
   [*A06 Anfällige und veraltete Komponenten*], [Jeder Build durchsucht den Abhängigkeitsbaum nach bekannten Schwachstellen
    und schlägt bei einem Fund fehl; das Container-Image wird separat geprüft; Aktualisierungen von Abhängigkeiten werden jede
    Woche automatisch vorgeschlagen. Eine Lizenzprüfung lässt den Build zusätzlich bei jeder Abhängigkeit ausserhalb der erlaubten
@@ -2604,7 +2611,11 @@ unterscheiden.
    darf keines der zehntausend häufigsten kompromittierten Passwörter sein oder nur abwandeln. Fehlgeschlagene Versuche werden pro
    Konto *und* pro Quelle zunehmend abgewiesen, mit Sperren, die von selbst ablaufen, statt eine Administratorin, einen Administrator
    zu brauchen. Zugriffstokens leben fünfzehn Minuten und Aktualisierungstokens dreissig Tage, und ein widerrufenes Token wird schon
-   bei seiner nächsten Anfrage abgewiesen, nicht erst am Ende seiner Lebensdauer.],
+   bei seiner nächsten Anfrage abgewiesen, nicht erst am Ende seiner Lebensdauer. Ob die Hardware-Attestierung
+   eines Schlüssels gültig ist, an welcher Wurzel sie hängt und ob diese Wurzel für die Organisation noch zählt,
+   wird *auf Anfrage bewiesen* — erneut geprüft gegen die in diesem Moment vertrauten Wurzeln, nie aus einem
+   gespeicherten Abzeichen gelesen —, und ein Zertifikat, das unter „Hardware ohne Attestierung“ aufgenommen wurde,
+   sagt genau diesen Satz.],
   [*A08 Fehler bei Software- und Datenintegrität*], [Hochgeladene Inhalte werden vom Server erneut gelesen und gehasht, statt
    dem Client zu vertrauen. Versionen können im Speicher für eine Aufbewahrungsfrist unveränderlich gesperrt werden. Das
    Audit-Protokoll ist per Hash verkettet, sodass ein veränderter oder fehlender Eintrag erkennbar ist. Schemamigrationen werden auf
@@ -2617,7 +2628,8 @@ unterscheiden.
    vollständig behauptet: Eine Build-Prüfung schlägt fehl, wenn ein neuer ändernder Endpunkt nichts aufzeichnet, und die Endpunkte,
    die noch nichts aufzeichnen, sind eine aufgeführte, begründete Restliste statt einer Annahme. Anfragen tragen durchgehend eine
    Korrelationskennung, und jede externe Schnittstelle lässt sich bei Bedarf in voller Detailtiefe nachverfolgen. Protokolle enthalten
-   nie ein Passwort, ein Token oder eine signierte URL.],
+   nie ein Passwort, ein Token oder eine signierte URL — und nie das Push-Token eines Geräts oder dessen
+   Benachrichtigungsthema; das Relay meldet Abweisungen als Warnung, höchstens einmal pro Minute je Installation.],
   [*A10 Serverseitige Anfragefälschung (SSRF)*], [Die beiden Stellen, die eine vom Aufrufer gelieferte URL annehmen — der
    Audit-Webhook einer Organisation und der Push-Endpunkt eines Clients —, werden bei der Registrierung der URL geprüft *und noch
    einmal im Moment des Verbindungsaufbaus*, gegen die tatsächlich aufgelöste Adresse, und die Verbindung geht genau zu dieser Adresse,
@@ -2669,6 +2681,13 @@ herauszufinden, was nicht erledigt ist.
 - *Tokens externer Links im gespeicherten Zustand* (\#1579) — das Token hinter einem nach aussen geteilten Link wird so
   gespeichert, wie es ausgestellt wurde; wer es lesen will, braucht also Datenbankzugriff. Es zu hashen, würde die Möglichkeit
   nehmen, einen bestehenden Link noch einmal anzuzeigen; deshalb ist es eine Entscheidung und keine Fehlerbehebung.
+
+Die eine dauerhafte *Konzession* — hier festgehalten, damit sie weder als Schuld noch als Lücke gelesen wird —
+betrifft die Push-Zustellung: Eine Installation, die die *offizielle* iPhone- und iPad-App weckt, geht über den
+Dienst der Herstellerin; diese — kein Dritter und niemals ein Inhalt — sieht also, welche Geräte-Tokens geweckt
+werden, und kann sie innerhalb einer Installation einander zuordnen. Eine Installation, die ihren eigenen App-Build
+signiert und verteilt, braucht gar kein Relay; das Relay existiert nur, weil der Push-Schlüssel der offiziellen App
+der Herstellerin gehört.
 
 Kürzlich erledigt, und hier aufgeführt, damit ihr Fehlen oben nicht für ein Versäumnis gehalten wird: Ein widerrufenes oder
 abgemeldetes Token wird bei seiner nächsten Anfrage abgewiesen, und ein zweimal verwendetes Aktualisierungstoken widerruft seine ganze
