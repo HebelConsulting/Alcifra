@@ -111,8 +111,6 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["POST api/sensitivity-labels/{id:guid}/unretire"] = "needs a retired label or tag",
         ["POST api/tags/{id:guid}/unretire"] = "needs a retired label or tag",
         ["PUT api/documents/{documentId:guid}/checkout/working-copy/pages/order"] = "needs a checked-out multi-page scan; the seed checks out plain text",
-        ["GET api/certificates/{documentId:guid}/attestation"] = "needs an enrolled certificate; the seed enrols none — CertificateRegistryTests proves the report and its refusal (ADR 1134)",
-        ["HEAD api/certificates/{documentId:guid}/attestation"] = "needs an enrolled certificate; the seed enrols none — CertificateRegistryTests proves the report and its refusal (ADR 1134)",
         ["PUT api/documents/{documentId:guid}/versions/{versionId:guid}/searchable"] = "needs a scan that can be made searchable",
         ["PUT api/intray/{name}/pages/order"] = "needs an ingested scan in the intray; the seed uploads plain text that is not ingested yet",
         ["GET api/platform-settings"] = "advertised by no rel yet: its clients — the root's rel, the alcifra commands and the admin page — arrive with #2619; the endpoint itself is tested directly (ADR 1133)",

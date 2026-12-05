@@ -43,6 +43,9 @@ public static class ModuleApiServices
         // Certificate enrolment, owned by the core and offered while a module licenses it (ADR 0936).
         services.AddScoped<Alcifra.Api.Certificates.CertificateEnrolment>();
         services.AddScoped<Alcifra.Api.Certificates.CertificateRevocation>();
+        // A certificate's attestation, proven on request (ADR 1134): the controller cannot be built without it —
+        // unregistered, EVERY /api/certificates request answered 500 (main was red after #2624).
+        services.AddScoped<Alcifra.Api.Certificates.CertificateAttestationReport>();
         // Attested enrolment (ADR 0963): the decision on a key's evidence, and the trusted roots' verb contract.
         services.AddSingleton<Alcifra.Api.Certificates.CertificatePossessionChallenge>();
         services.AddSingleton<Alcifra.Api.Certificates.CertificateAppAttestChallenge>();
