@@ -34,6 +34,7 @@
     <ProjectReference Include="../Alcifra.ApiClient/Alcifra.ApiClient.csproj" />
     <ProjectReference Include="../Alcifra.BrowserHost/Alcifra.BrowserHost.csproj" />
     <ProjectReference Include="../Alcifra.ConsoleLogging/Alcifra.ConsoleLogging.csproj" />
+    <ProjectReference Include="../Alcifra.ExitCodes/Alcifra.ExitCodes.csproj" />
     <ProjectReference Include="../Alcifra.HardwareKeys/Alcifra.HardwareKeys.csproj" />
   </ItemGroup>
 

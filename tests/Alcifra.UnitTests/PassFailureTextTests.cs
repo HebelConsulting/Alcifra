@@ -15,7 +15,7 @@ public class PassFailureTextTests
 
         var exit = PassApp.Fail(logging, new ApiActionException("You don't have permission to do that here."));
 
-        Assert.Equal(Alcifra.ConsoleLogging.ExitCodes.Failed, exit);
+        Assert.Equal(ExitCodes.Failed, exit);
         Assert.Equal(["You don't have permission to do that here."], logging.Entries);
     }
 
@@ -26,7 +26,7 @@ public class PassFailureTextTests
 
         var exit = PassApp.Fail(logging, new InvalidOperationException("boom"));
 
-        Assert.Equal(Alcifra.ConsoleLogging.ExitCodes.Unexpected, exit);
+        Assert.Equal(ExitCodes.Unexpected, exit);
         Assert.Equal(["Unexpected InvalidOperationException"], logging.Entries);
     }
 

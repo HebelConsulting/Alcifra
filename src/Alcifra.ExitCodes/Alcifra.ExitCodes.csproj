@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The exit codes every command-line tool in the family speaks (#2592, ADRs 1130/1137): a DEPENDENCY-FREE leaf so
+       the sibling repositories (the mobile tools, the CA and provisioning CLIs, the seeders) can consume the one
+       vocabulary with a single PackageReference, without carrying the console logger's Spectre/DI stack. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <Import Project="..\..\build\ClientPackages.props" />
+
+</Project>

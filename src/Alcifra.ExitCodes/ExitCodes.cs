@@ -1,4 +1,4 @@
-namespace Alcifra.ConsoleLogging;
+namespace Alcifra;
 
 /// <summary>
 /// The exit codes every command-line tool in this repository speaks (#2592, ADR 1130): <b>one number per DISTINCT

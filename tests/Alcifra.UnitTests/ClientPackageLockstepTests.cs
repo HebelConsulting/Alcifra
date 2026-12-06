@@ -18,6 +18,10 @@ public partial class ClientPackageLockstepTests
         // ADR 1106: the one PDF writer, hosted by the desktop and the phone for embedding and the signing gate. The
         // Api uses it server-side; the clients reference it themselves, never through the HTTP client.
         "Alcifra.PdfAnnotations",
+        // ADR 1137 (#2592): the ONE exit-code vocabulary, consumed by every console tool in the family — in this
+        // repository (alcifra, apass, the private tools) and in the sibling repositories (the mobile tools, the CA
+        // and provisioning CLIs, the seeders). A dependency-free leaf, never referenced through ApiClient.
+        "Alcifra.ExitCodes",
     ];
 
     [Fact]

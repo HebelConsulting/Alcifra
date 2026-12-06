@@ -44,6 +44,7 @@ COPY ["src/Alcifra.PdfAnnotations/Alcifra.PdfAnnotations.csproj", "src/Alcifra.P
 COPY ["src/Alcifra.HardwareKeys/Alcifra.HardwareKeys.csproj", "src/Alcifra.HardwareKeys/"]
 COPY ["src/Alcifra.BrowserHost/Alcifra.BrowserHost.csproj", "src/Alcifra.BrowserHost/"]
 COPY ["src/Alcifra.Pass/Alcifra.Pass.csproj", "src/Alcifra.Pass/"]
+COPY ["src/Alcifra.ExitCodes/Alcifra.ExitCodes.csproj", "src/Alcifra.ExitCodes/"]
 COPY ["src/Alcifra.SealedArchive/Alcifra.SealedArchive.csproj", "src/Alcifra.SealedArchive/"]
 COPY ["src/Alcifra.ApiClient/Alcifra.ApiClient.csproj", "src/Alcifra.ApiClient/"]
 COPY ["src/Alcifra.Theming/Alcifra.Theming.csproj", "src/Alcifra.Theming/"]

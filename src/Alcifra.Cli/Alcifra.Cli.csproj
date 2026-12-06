@@ -52,6 +52,7 @@
              references, and the exception is deliberate: it is a leaf with one package and no project references,
              so it carries no part of the application into a client of it. PackAsTool bundles its assembly. -->
         <ProjectReference Include="../Alcifra.ConsoleLogging/Alcifra.ConsoleLogging.csproj" />
+        <ProjectReference Include="../Alcifra.ExitCodes/Alcifra.ExitCodes.csproj" />
         <!-- The shared API client the desktop and the phone use (ADR 0917), for the password store (ADR 0966): an entry
              is sealed on the client to the store's readers, and that sealing lives there ONCE ("moved, not copied").
              A client library, not an application project: it carries none of the server. -->

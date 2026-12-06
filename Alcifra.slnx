@@ -9,6 +9,7 @@
     <Project Path="src/Alcifra.BrandIcons/Alcifra.BrandIcons.csproj" />
     <Project Path="src/Alcifra.Client/Alcifra.Client.csproj" />
     <Project Path="src/Alcifra.ConsoleLogging/Alcifra.ConsoleLogging.csproj" />
+    <Project Path="src/Alcifra.ExitCodes/Alcifra.ExitCodes.csproj" />
     <Project Path="src/Alcifra.DesktopClient/Alcifra.DesktopClient.csproj" />
     <Project Path="src/Alcifra.Domain/Alcifra.Domain.csproj" />
     <Project Path="src/Alcifra.HardwareKeys/Alcifra.HardwareKeys.csproj" />
