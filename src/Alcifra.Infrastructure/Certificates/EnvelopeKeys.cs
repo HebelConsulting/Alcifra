@@ -26,4 +26,19 @@ public static class EnvelopeKeys
     /// <summary>Whether the certificate's key is X25519: key agreement only, and no platform key type to ask for.</summary>
     public static bool IsX25519(X509Certificate2 certificate) =>
         string.Equals(certificate.PublicKey.Oid.Value, X25519Oid, StringComparison.Ordinal);
+
+    /// <summary>The <c>id-alg-ml-kem-768</c> subject-public-key algorithm (RFC 9935), parameters absent.</summary>
+    public const string MlKem768Oid = "2.16.840.1.101.3.4.4.2";
+
+    /// <summary>The composite <c>id-MLKEM768-X25519-SHA3-256</c> algorithm
+    /// (draft-ietf-lamps-pq-composite-kem-24), parameters absent.</summary>
+    public const string MlKem768X25519Oid = "1.3.6.1.5.5.7.6.58";
+
+    /// <summary>Whether the certificate carries a PURE ML-KEM-768 key (ADR 1139): a KEM, no platform key type.</summary>
+    public static bool IsMlKem(X509Certificate2 certificate) =>
+        string.Equals(certificate.PublicKey.Oid.Value, MlKem768Oid, StringComparison.Ordinal);
+
+    /// <summary>Whether the certificate carries the composite MLKEM768-X25519 key (ADR 1139).</summary>
+    public static bool IsMlKemHybrid(X509Certificate2 certificate) =>
+        string.Equals(certificate.PublicKey.Oid.Value, MlKem768X25519Oid, StringComparison.Ordinal);
 }
