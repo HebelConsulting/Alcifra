@@ -246,7 +246,15 @@ public partial class MainWindow
     // a tenant that forbids offline copies refuses here with its reason.
     internal void OnTreeSaveArchive(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
-        if (DataContext is not MainWindowViewModel vm || _treeContextNode is not { } node || node.Links is not { } row)
+        if (DataContext is not MainWindowViewModel vm || _treeContextNode is not { } node || node.Links is not { } row
+            || vm.CreateSaveArchivePicker(node.Id, node.Name, row) is not { } picker)
+        {
+            return;
+        }
+
+        // #2633 (owner decision 2026-12-06): the dialog carries a checkbox tree of the filing roots, the raised node
+        // ticked — several repositories and/or folders go into ONE archive.
+        if (await new SaveArchiveDialog { DataContext = picker }.ShowDialog<SaveArchiveSelection?>(this) is not { } selection)
         {
             return;
         }
@@ -254,7 +262,7 @@ public partial class MainWindow
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = Alcifra.Localization.Strings.Get("CtxSaveArchive").TrimEnd('…'),
-            SuggestedFileName = node.Name,
+            SuggestedFileName = selection.PrimaryName,
             DefaultExtension = "alcifra",
             FileTypeChoices = [new FilePickerFileType($"{Alcifra.Localization.Strings.ProductName} archive") { Patterns = ["*.alcifra"] }],
         });
@@ -265,7 +273,7 @@ public partial class MainWindow
 
         try
         {
-            await vm.SaveArchiveAsync(row, path);
+            await vm.SaveArchiveAsync(selection, path);
         }
         catch (Exception ex) when (ex is Alcifra.ApiClient.ApiActionException or HttpRequestException or InvalidOperationException)
         {

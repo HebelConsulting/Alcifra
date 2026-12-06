@@ -7884,4 +7884,7 @@
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Save archive…</value>
   </data>
+  <data name="SaveArchiveHint" xml:space="preserve">
+    <value>Every ticked repository or folder goes into one archive, with everything beneath it. The node you started from is already ticked.</value>
+  </data>
 </root>

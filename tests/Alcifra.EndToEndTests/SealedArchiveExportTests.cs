@@ -31,7 +31,7 @@ public class SealedArchiveExportTests
 
     public SealedArchiveExportTests(E2EApiFactory factory) => _factory = factory;
 
-    private sealed record Setup(Guid TenantId, Guid ExporterId, Guid RepoId, Guid ReportId, X509Certificate2 ExporterKey, IReadOnlyList<string> ReportContents);
+    private sealed record Setup(Guid TenantId, Guid ExporterId, Guid RepoId, Guid ReportId, X509Certificate2 ExporterKey, IReadOnlyList<string> ReportContents, HttpClient Owner);
 
     private sealed class FixedRecovery(string? pem) : IRecoveryCertificateSource
     {
@@ -106,7 +106,7 @@ public class SealedArchiveExportTests
             contents.Add(content);
         }
 
-        return new Setup(tenantId, exporterId, repoId, reportId, exporterKey, contents);
+        return new Setup(tenantId, exporterId, repoId, reportId, exporterKey, contents, owner);
     }
 
     private AsyncServiceScope Scope(Guid tenantId, Guid? userId)
@@ -166,6 +166,46 @@ public class SealedArchiveExportTests
         // And the exporter's own key opens it too.
         using var byExporter = await SealedArchiveReader.OpenAsync(new MemoryStream(archive), PublishedKeys, OpenerFor(setup.ExporterKey));
         Assert.NotNull(byExporter.Read("manifest.json"));
+    }
+
+    // #2633 (owner decision 2026-12-06): several roots saved into ONE archive — a repository and a folder of ANOTHER,
+    // one seal and one payload; a repeated anchor and an anchor nested inside another's subtree add nothing new.
+    [Fact]
+    public async Task Several_roots_travel_in_one_archive()
+    {
+        var setup = await SetUpAsync();
+
+        // A second repository with a folder of its own, beside the first repository's own report.
+        var repo2 = (await TestJson.Post(setup.Owner, "/api/repositories", new { name = $"Road two {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        var folder2 = (await TestJson.Post(setup.Owner, $"/api/documents/{repo2}/children", new { name = "Second folder" })).GetProperty("id").GetGuid();
+
+        var recovery = Rsa("Road recovery");
+        await using var scope = Scope(setup.TenantId, setup.ExporterId);
+        var exporter = ActivatorUtilities.CreateInstance<SealedArchiveExporter>(scope.ServiceProvider, new FixedRecovery(recovery.ExportCertificatePem()));
+        using var output = new MemoryStream();
+
+        // The primary is the first repository; the second repository's folder rides as a further anchor — plus the
+        // primary itself, repeated, and the primary's OWN report, which lies inside its subtree.
+        await exporter.ExportAsync(
+            new SealedArchiveRequest(setup.RepoId, null, false, [], [], ApiRoot,
+                AdditionalAnchorIds: [folder2, setup.RepoId, setup.ReportId]),
+            output, CancellationToken.None);
+
+        using var opened = await SealedArchiveReader.OpenAsync(new MemoryStream(output.ToArray()), PublishedKeys, OpenerFor(recovery));
+        var ids = Encoding.UTF8.GetString(opened.Read("tree/documents.jsonl")!).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => JsonDocument.Parse(line).RootElement.GetProperty("id").GetGuid())
+            .ToList();
+
+        // Every root is carried, and each document row exactly ONCE — the nested and repeated anchors added no copies.
+        Assert.Contains(setup.RepoId, ids);
+        Assert.Contains(setup.ReportId, ids);
+        Assert.Contains(folder2, ids);
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+
+        // An anchor that is not an active document of this tenant refuses the WHOLE archive (no partial file).
+        await Assert.ThrowsAsync<Alcifra.Api.Errors.Exceptions.Documents.DocumentNotFoundException>(() => exporter.ExportAsync(
+            new SealedArchiveRequest(setup.RepoId, null, false, [], [], ApiRoot, AdditionalAnchorIds: [Guid.NewGuid()]),
+            new MemoryStream(), CancellationToken.None));
     }
 
     [Fact]

@@ -7884,4 +7884,7 @@
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Salva archivio…</value>
   </data>
+  <data name="SaveArchiveHint" xml:space="preserve">
+    <value>Ogni archivio o cartella selezionata finisce in un unico archivio, con tutto ciò che contiene. Il punto di partenza è già selezionato.</value>
+  </data>
 </root>

@@ -7884,4 +7884,7 @@
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Archiv speichern…</value>
   </data>
+  <data name="SaveArchiveHint" xml:space="preserve">
+    <value>Jede markierte Ablage und jeder markierte Ordner kommt mit allem darunter in ein Archiv. Der Ausgangspunkt ist bereits markiert.</value>
+  </data>
 </root>

@@ -976,20 +976,17 @@ ganz ohne Browser auf das Archiv zugreifen, steht in @byod.
 
 = Offline-Archive (.alcifra)
 
-Ein *Offline-Archiv*#idx("Offline-Archiv") ist ein Teil des Archivs — ein Ordner oder ein ganzes Repository mit
-allem darunter — in einer einzigen `.alcifra`-Datei, versiegelt, sodass nur die Personen sie öffnen können, für
-die sie geschrieben wurde. Es ist das, was Sie mit auf die Reise nehmen: ganz ohne Verbindung öffnet der
-Desktop-Client es fast wie die Installation selbst.
+Ein *Offline-Archiv*#idx("Offline-Archiv") ist ein oder mehrere Teile des Archivs — ganze Repositories, Ordner oder
+Dokumente, jeweils mit allem darunter — in einer einzigen `.alcifra`-Datei, versiegelt, sodass nur die Personen sie
+öffnen können, für die sie geschrieben wurde. Es ist das, was Sie mit auf die Reise nehmen: ganz ohne Verbindung
+öffnet der Desktop-Client es fast wie die Installation selbst.
 
 == Eines schreiben
 
-Rechtsklick auf den Ordner (oder das Dokument), dessen Inhalt Sie mitnehmen möchten, und *Archiv speichern…*#idx("Archiv speichern") wählen; im Dialog bestimmen Sie,
-wohin die Datei geht. Das Archiv wird für *Sie* versiegelt, für das Wiederherstellungszertifikat Ihrer Organisation
-(ein verlorener Schlüssel verliert also nie die Datei) und für weitere Mitglieder, die auf der Kommandozeile
-genannt werden:
+Rechtsklick auf den Ordner (oder das Dokument), dessen Inhalt Sie mitnehmen möchten, und *Archiv speichern…*#idx("Archiv speichern") wählen: Der Dialog zeigt den Archivbaum mit Kontrollkästchen — der Ausgangsknoten ist bereits markiert —, und jede markierte Ablage oder jeder markierte Ordner kommt mit allem darunter in die EINE Datei, nach deren Namen Sie danach gefragt werden. Eine Markierung innerhalb eines bereits markierten Zweigs fügt nichts Neues hinzu; mehrere Ablagen und Ihr persönlicher Bereich dürfen zusammen markiert werden. Das Archiv wird für *Sie* versiegelt, für das Wiederherstellungszertifikat Ihrer Organisation (ein verlorener Schlüssel verliert also nie die Datei) und für weitere Mitglieder, die auf der Kommandozeile genannt werden:
 
 ```sh
-alcifra document archive <document> --out <file> --member <address>
+alcifra document archive <document> --out <file> --member <address> --anchor <another-document>
 ```
 
 == Eines öffnen

@@ -21,6 +21,10 @@ public sealed class DocumentArchiveSettings : TenantSessionSettings
     [Description("Also seal the archive to this member of the organisation, by e-mail; repeat for more. You and the recovery certificate are always recipients.")]
     public string[] Members { get; init; } = [];
 
+    [CommandOption("--anchor <DOCUMENT>")]
+    [Description("Also save this repository or folder into the SAME archive (#2633); repeat for more. An anchor inside another's subtree adds nothing new.")]
+    public Guid[] Anchors { get; init; } = [];
+
     public override ValidationResult Validate() =>
         Members.Any(m => !m.Contains('@', StringComparison.Ordinal))
             ? ValidationResult.Error("--member takes an e-mail address.")
@@ -60,6 +64,14 @@ public sealed class DocumentArchiveCommand(ILogger<DocumentArchiveCommand> logge
                 + string.Join('&', members.Select(member => $"member={Uri.EscapeDataString(member.Trim())}"));
         }
 
+        // Further roots ride as the same kind of QUERY on the advertised href (#2633) — following, not composing.
+        var additional = settings.Anchors.Where(id => id != settings.Document).Distinct().ToList();
+        if (additional.Count > 0)
+        {
+            archiveHref += (archiveHref.Contains('?') ? "&" : "?")
+                + string.Join('&', additional.Select(id => $"anchor={id:D}"));
+        }
+
         using var response = await http.GetAsync(archiveHref, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -73,8 +85,8 @@ public sealed class DocumentArchiveCommand(ILogger<DocumentArchiveCommand> logge
         await System.IO.File.WriteAllBytesAsync(settings.Out, bytes, cancellationToken);
 
         // DATA output goes to the file above; the summary is for a person reading along (ADR 0906's one exception).
-        logger.LogInformation("Wrote {Path} ({Size} bytes), sealed to you{Members} and the recovery certificate.",
-            settings.Out, bytes.Length,
+        logger.LogInformation("Wrote {Path} ({Size} bytes) with {Roots} root(s), sealed to you{Members} and the recovery certificate.",
+            settings.Out, bytes.Length, additional.Count + 1,
             settings.Members is { Length: > 0 } sealedTo ? ", " + string.Join(", ", sealedTo) : string.Empty);
         return 0;
     }

@@ -962,19 +962,22 @@ reaching the archive with no browser at all, see @byod.
 
 = Offline archives (.alcifra)
 
-An *offline archive*#idx("offline archive") is one part of the archive — a folder, or a whole repository with
-everything beneath it — written into a single `.alcifra` file and sealed so that only the people it was written
-for can open it. It is what you take on the road: without any connection, the desktop opens it very much like the
-installation itself.
+An *offline archive*#idx("offline archive") is one or more parts of the archive — whole repositories, folders, or
+documents, each with everything beneath it — written into a single `.alcifra` file and sealed so that only the
+people it was written for can open it. It is what you take on the road: without any connection, the desktop opens
+it very much like the installation itself.
 
 == Writing one
 
-Right-click the folder (or document) whose contents you want and choose *Save archive…*#idx("Save archive"); the
-dialog chooses where the file goes. The archive is sealed to *you*, to the recovery certificate of your
-organisation (so a lost key never loses the file), and to any further members named on the command line:
+Right-click the folder (or document) whose contents you want and choose *Save archive…*#idx("Save archive"): the
+dialog shows the archive's tree with checkboxes — the node you started from is already ticked — and every ticked
+repository or folder goes into the ONE file it then asks you to name, with everything beneath it. A tick inside an
+already ticked branch adds nothing new; several repositories, and your personal space, may be ticked together. The
+archive is sealed to *you*, to the recovery certificate of your organisation (so a lost key never loses the file),
+and to any further members named on the command line:
 
 ```sh
-alcifra document archive <document> --out <file> --member <address>
+alcifra document archive <document> --out <file> --member <address> --anchor <another-document>
 ```
 
 == Opening one

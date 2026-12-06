@@ -62,11 +62,25 @@ public sealed class SealedArchiveExporter(
         var recipients = await RecipientsAsync(request, cancellationToken);
         var signing = signingKey.Require();
 
-        var anchor = await dbContext.Documents.Where(d => d.Id == request.AnchorId).Select(d => new { d.Id, d.Name }).SingleOrDefaultAsync(cancellationToken);
-        if (anchor is null || !(await access.GetCallerRightsAsync(anchor.Id, cancellationToken)).CanSee)
+        // Every root the archive will carry must be visible to the caller — the additional anchors too (#2633): a
+        // selection with one unreadable root refuses the WHOLE archive rather than leaving that part out silently.
+        var roots = request.RootIds;
+        var visible = await dbContext.Documents.Where(d => roots.Contains(d.Id)).Select(d => d.Id).ToListAsync(cancellationToken);
+        if (visible.Count != roots.Count)
         {
             throw DocumentNotFoundException.NotFound();
         }
+
+        foreach (var rootId in roots)
+        {
+            if (!(await access.GetCallerRightsAsync(rootId, cancellationToken)).CanSee)
+            {
+                throw DocumentNotFoundException.NotFound();
+            }
+        }
+
+        // The primary anchor (the one the dialog was raised on) names the cover, and the audit line names it.
+        var anchor = await dbContext.Documents.Where(d => d.Id == request.AnchorId).Select(d => new { d.Id, d.Name }).SingleAsync(cancellationToken);
 
         var tenantId = currentTenant.TenantId ?? throw new InvalidOperationException("An offline archive needs a current tenant.");
         var tenantName = await dbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).SingleAsync(cancellationToken);
@@ -74,7 +88,7 @@ public sealed class SealedArchiveExporter(
 
         // The payload in the export layout, through the one producer of it, into a file that is gone when we are done.
         await using var payload = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
-        await exporter.ExportAsync(anchor.Id, new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.EveryReadableForCaller, null),
+        await exporter.ExportAsync(roots, new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.EveryReadableForCaller, null),
             includePermissions: false, payload, new OfflineExportAudience(currentUser.UserId, access.GetCallerRightsForManyAsync, Withholds: audience.WithholdsFromCallerAsync), cancellationToken);
         payload.Position = 0;
 

@@ -7884,4 +7884,7 @@
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Guardar archivo…</value>
   </data>
+  <data name="SaveArchiveHint" xml:space="preserve">
+    <value>Cada repositorio o carpeta marcada va a un único archivo, con todo lo que contiene. El punto de partida ya está marcado.</value>
+  </data>
 </root>

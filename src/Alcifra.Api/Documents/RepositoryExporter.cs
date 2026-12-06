@@ -42,36 +42,61 @@ public sealed class RepositoryExporter
     // Writes the export archive to the supplied stream. The root must be an existing, active document of the
     // caller's tenant (validated by the caller). The stream is written but not disposed/closed by this method.
     public Task ExportAsync(Guid rootId, RepositoryExportFilters filters, bool includePermissions, Stream output, CancellationToken cancellationToken) =>
-        ExportAsync(rootId, filters, includePermissions, output, audience: null, cancellationToken);
+        ExportAsync([rootId], filters, includePermissions, output, audience: null, cancellationToken);
 
     /// <param name="audience">An offline export's caller (ADR 0927): the archive holds only what they may read, at the
     /// version they may read, with the visible folder chain above the anchor. Null for the regular export.</param>
-    public async Task ExportAsync(Guid rootId, RepositoryExportFilters filters, bool includePermissions, Stream output,
+    public Task ExportAsync(Guid rootId, RepositoryExportFilters filters, bool includePermissions, Stream output,
+        OfflineExportAudience? audience, CancellationToken cancellationToken) =>
+        ExportAsync([rootId], filters, includePermissions, output, audience, cancellationToken);
+
+    /// <summary>
+    /// SEVERAL roots into ONE payload (#2633, owner decision 2026-12-06): a repository and a folder of another, or a
+    /// folder inside another chosen root. Each subtree is written once, an anchor inside another's subtree adds
+    /// nothing new, and a nested anchor's ancestors are not duplicated as chain rows.
+    /// </summary>
+    public async Task ExportAsync(IReadOnlyCollection<Guid> rootIds, RepositoryExportFilters filters, bool includePermissions, Stream output,
         OfflineExportAudience? audience, CancellationToken cancellationToken)
     {
-        // 1. Collect the active subtree (tenant + soft-delete filters apply automatically).
-        var documents = await CollectSubtreeAsync(_dbContext, [rootId], cancellationToken);
-        if (documents.Count == 0 || documents[0].Id != rootId)
+        var requested = rootIds.Distinct().ToList();
+
+        // 1. Collect the active subtrees (tenant + soft-delete filters apply automatically); every root must be one.
+        var documents = await CollectSubtreeAsync(_dbContext, requested, cancellationToken);
+        var roots = documents.Where(d => requested.Contains(d.Id)).ToList();
+        if (roots.Count != requested.Count)
         {
-            throw new InvalidOperationException("The export's root is not an active document of this tenant.");
+            throw new InvalidOperationException("An export root is not an active document of this tenant.");
         }
 
-        // An offline export: the folders above the anchor (metadata only), and only what the caller may see.
-        var chain = audience is null ? [] : await CollectAncestorsAsync(documents[0], cancellationToken);
+        var inScope = documents.Select(d => d.Id).ToHashSet();
+
+        // An offline export: the folders above EACH anchor (metadata only), and only what the caller may see.
+        IReadOnlyList<Document> chain = [];
         IReadOnlyDictionary<Guid, EffectiveRights> rights = new Dictionary<Guid, EffectiveRights>();
         if (audience is not null)
         {
-            rights = await audience.RightsForMany([.. documents.Concat(chain).Select(d => d.Id)], cancellationToken);
+            var chains = new List<List<Document>>();
+            foreach (var eachRoot in roots)
+            {
+                chains.Add(await CollectAncestorsAsync(eachRoot, cancellationToken));
+            }
+
+            rights = await audience.RightsForMany([.. documents.Concat(chains.SelectMany(c => c)).Select(d => d.Id)], cancellationToken);
             bool Sees(Document d) => rights.TryGetValue(d.Id, out var r) && r.CanSee;
+
+            // Each chain is cut at its first invisible ancestor, then the chains are united once — nearest first per
+            // anchor, each ancestor once. Chain rows that are THEMSELVES an exported root (an anchor inside another's
+            // subtree) are dropped: the documents rows already carry them, and writing both would double them.
+            var seenChain = new HashSet<Guid>();
+            chain = [.. chains.SelectMany(c => c.TakeWhile(Sees)).Where(c => !inScope.Contains(c.Id) && seenChain.Add(c.Id))];
             var seen = new HashSet<Guid>();
-            documents = [.. documents.Where(d => (d.Id == rootId || seen.Contains(d.ParentId ?? Guid.Empty)) && Sees(d) && seen.Add(d.Id))];
-            chain = [.. chain.TakeWhile(Sees)];
+            documents = [.. documents.Where(d => (requested.Contains(d.Id) || seen.Contains(d.ParentId ?? Guid.Empty)) && Sees(d) && seen.Add(d.Id))];
         }
 
         // An offline export follows the references in its scope (ADR 0959): each target comes in, a folder with what
         // the caller may see beneath it, and the visible folder chain above it. The repository export does not: it
         // stays a restorable snapshot of its subtree, with in-scope references only.
-        var followed = audience is null ? null : await new OfflineReferenceFollower(_dbContext, _logger).FollowAsync(rootId, documents, chain, audience, cancellationToken);
+        var followed = audience is null ? null : await new OfflineReferenceFollower(_dbContext, _logger).FollowAsync(roots[0].Id, documents, chain, audience, cancellationToken);
         if (followed is not null)
         {
             var broughtIds = followed.BroughtIn.Select(d => d.Id).ToHashSet();
@@ -158,7 +183,8 @@ public sealed class RepositoryExporter
         var documentById = documents.ToDictionary(d => d.Id);
         // An offline export's reference targets are anchors too: each is included, and the walk up from what lies
         // beneath one stops at it.
-        var included = new HashSet<Guid>(followed?.Targets ?? Enumerable.Empty<Guid>()) { rootId };
+        var included = new HashSet<Guid>(followed?.Targets ?? Enumerable.Empty<Guid>());
+        included.UnionWith(requested);
         foreach (var docId in exportedVersions.Select(v => v.DocumentId).Distinct())
         {
             for (var cursor = (Guid?)docId; cursor is { } id && included.Add(id); cursor = documentById.GetValueOrDefault(id)?.ParentId)
@@ -280,7 +306,7 @@ public sealed class RepositoryExporter
                 .Select(m => new { m.GroupId, m.UserId })
                 .ToListAsync(cancellationToken);
 
-        var root = documentById[rootId];
+        var root = roots[0];
         var tenant = await _dbContext.Tenants.SingleAsync(t => t.Id == root.TenantId, cancellationToken);
 
         // 9. Write the archive.

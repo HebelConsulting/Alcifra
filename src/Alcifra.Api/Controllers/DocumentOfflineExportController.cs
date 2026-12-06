@@ -53,13 +53,25 @@ public class DocumentOfflineExportController(
     /// <param name="member">Members to seal to besides the caller, by e-mail (repeated query keys): the sealed-archive
     /// design's own vocabulary (ADR 0961 — exporter, chosen members, external recipients, recovery), reaching the command
     /// and client that offer it. Each must be a member of THIS tenant and hold a certificate, refused by name otherwise.</param>
+    /// <param name="anchor">Further roots saved into the SAME archive (#2633): repositories and/or folders, one file,
+    /// one seal. Each is gated exactly like the primary anchor, and one unreadable root refuses the whole archive.</param>
     [HttpGet("offline-archive")]
-    public async Task<IActionResult> OfflineArchive(Guid documentId, [FromQuery(Name = "member")] string[]? member, CancellationToken cancellationToken)
+    public async Task<IActionResult> OfflineArchive(Guid documentId, [FromQuery(Name = "member")] string[]? member,
+        [FromQuery(Name = "anchor")] Guid[]? anchor, CancellationToken cancellationToken)
     {
-        var anchor = await GateAsync(documentId, cancellationToken);
-        if (anchor is null)
+        var primary = await GateAsync(documentId, cancellationToken);
+        if (primary is null)
         {
             return NotFound();
+        }
+
+        var additional = (anchor ?? []).Where(id => id != documentId).Distinct().ToList();
+        foreach (var extra in additional)
+        {
+            if (await GateAsync(extra, cancellationToken) is null)
+            {
+                return NotFound();
+            }
         }
 
         Response.ContentType = "application/octet-stream";
@@ -75,10 +87,11 @@ public class DocumentOfflineExportController(
             new OfflineArchives.SealedArchiveRequest(
                 documentId, Name: null, IncludePreviews: true,
                 MemberUserIds: await MembersAsync(member ?? [], cancellationToken), ExternalRecipients: [],
-                ApiRoot: $"{Request.Scheme}://{Request.Host}"),
+                ApiRoot: $"{Request.Scheme}://{Request.Host}", AdditionalAnchorIds: additional),
             Response.Body, cancellationToken);
-        await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", anchor.Value.Id, anchor.Value.Name,
-            "Sealed offline archive", cancellationToken: cancellationToken);
+        await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", primary.Value.Id, primary.Value.Name,
+            additional.Count == 0 ? "Sealed offline archive" : $"Sealed offline archive ({additional.Count + 1} roots)",
+            cancellationToken: cancellationToken);
         return new EmptyResult();
     }
 

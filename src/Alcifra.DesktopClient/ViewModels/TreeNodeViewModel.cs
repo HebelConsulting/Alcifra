@@ -204,6 +204,17 @@ public sealed partial class TreeNodeViewModel : ObservableObject
     [ObservableProperty]
     private bool _isExpanded;
 
+    /// <summary>
+    /// Whether this node is TICKED — the save-archive picker's checkbox (#2633, owner decision 2026-12-06): every
+    /// checked repository or folder goes into one <c>.alcifra</c>, with everything beneath it. False and unused in
+    /// the workbench tree and the single-target pickers.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isChecked;
+
+    /// <summary>The placeholder a lazy node shows while its children load — not a row a person can act on.</summary>
+    public bool IsPlaceholder => Id == Guid.Empty;
+
     /// <summary>Told whenever this node opens or closes, so the shape can be remembered between sessions.</summary>
     /// <remarks>
     /// Handed DOWN to children as they load rather than wired per node by whoever constructs them: children

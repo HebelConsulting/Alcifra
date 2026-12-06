@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:Alcifra.DesktopClient.Localization"
+        xmlns:vm="using:Alcifra.DesktopClient.ViewModels"
+        xmlns:i="using:Projektanker.Icons.Avalonia"
+        x:Class="Alcifra.DesktopClient.Views.SaveArchiveDialog"
+        x:DataType="vm:SaveArchiveViewModel"
+        Title="{Binding Title}" Width="480" Height="560" CanResize="True"
+        WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="14">
+
+        <!-- #2633 (owner decision 2026-12-06): every ticked repository or folder goes into ONE signed .alcifra,
+             with everything beneath it. The node the dialog was raised on is ticked and its branch opened. -->
+        <TextBlock DockPanel.Dock="Top" Text="{loc:Tr SaveArchiveHint}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource WbMuted}" Margin="0,0,0,10" />
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="{loc:Tr Cancel}" Click="OnCancel" IsCancel="True" />
+            <!-- Disabled with nothing ticked: an archive of nothing is not an export, and the server would refuse it. -->
+            <Button Content="{loc:Tr Save}" Click="OnSave" IsDefault="True" IsEnabled="{Binding CanSave}" />
+        </StackPanel>
+
+        <TreeView ItemsSource="{Binding Roots}">
+            <TreeView.Styles>
+                <Style Selector="TreeViewItem">
+                    <Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}" />
+                </Style>
+            </TreeView.Styles>
+            <TreeView.DataTemplates>
+                <TreeDataTemplate DataType="vm:TreeNodeViewModel" ItemsSource="{Binding Children}">
+                    <!-- A tick takes everything beneath it; ticking a parent unticks its descendants, so the tick
+                         reads as the selection it is (the server collapses overlaps anyway). -->
+                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsPlaceholder}">
+                        <i:Icon Value="{Binding IconValue}" FontSize="16" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Content="{Binding Name}" />
+                    </StackPanel>
+                </TreeDataTemplate>
+            </TreeView.DataTemplates>
+        </TreeView>
+    </DockPanel>
+</Window>
