@@ -5496,6 +5496,9 @@
   <data name="MobKeyHold" xml:space="preserve">
     <value>Hold the key to the back of the phone…</value>
   </data>
+  <data name="MobKeyUsePhone" xml:space="preserve">
+    <value>Use the phone's key</value>
+  </data>
   <data name="MobKeyPlugged" xml:space="preserve">
     <value>Opening the plugged-in key…</value>
   </data>

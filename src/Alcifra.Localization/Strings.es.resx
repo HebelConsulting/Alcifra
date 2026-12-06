@@ -5496,6 +5496,9 @@
   <data name="MobKeyHold" xml:space="preserve">
     <value>Acerque la llave a la parte trasera del teléfono…</value>
   </data>
+  <data name="MobKeyUsePhone" xml:space="preserve">
+    <value>Usar la clave del teléfono</value>
+  </data>
   <data name="MobKeyPlugged" xml:space="preserve">
     <value>Abriendo la llave conectada…</value>
   </data>
