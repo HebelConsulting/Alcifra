@@ -7848,6 +7848,9 @@
   <data name="MobArchiveKeyCancelled" xml:space="preserve">
     <value>La chiave non è stata presentata.</value>
   </data>
+  <data name="MobArchiveFreeTier" xml:space="preserve">
+    <value>Aprire e consultare un archivio offline (.alcifra) è gratuito: non serve un abbonamento.</value>
+  </data>
   <data name="MobNothingHere" xml:space="preserve">
     <value>Non disponibile qui (il server ha risposto {0}).</value>
   </data>

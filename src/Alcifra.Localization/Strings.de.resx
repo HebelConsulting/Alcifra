@@ -7848,6 +7848,9 @@
   <data name="MobArchiveKeyCancelled" xml:space="preserve">
     <value>Der Schlüssel wurde nicht vorgelegt.</value>
   </data>
+  <data name="MobArchiveFreeTier" xml:space="preserve">
+    <value>Das Öffnen und Durchsuchen eines Offline-Archivs (.alcifra) ist kostenlos: Es braucht kein Abonnement.</value>
+  </data>
   <data name="MobNothingHere" xml:space="preserve">
     <value>Hier nicht verfügbar (der Server antwortete {0}).</value>
   </data>
