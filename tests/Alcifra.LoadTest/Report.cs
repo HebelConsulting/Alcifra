@@ -185,6 +185,18 @@ public static class Report
         return sb.ToString();
     }
 
+    /// <summary>
+    /// The run as DATA — the same verdict the markdown states, machine-readable: the published benchmark report
+    /// (docs/benchmark, #2634) is compiled from this file, so the numbers a reader sees are the run's own and never
+    /// retyped.
+    /// </summary>
+    public static string Json(ScenarioResult result) =>
+        System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+        });
+
     /// <summary>Every timed attempt, so the verdict above can be checked rather than believed.</summary>
     public static string Csv(IEnumerable<ActionSample> samples)
     {

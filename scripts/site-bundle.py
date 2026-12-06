@@ -201,16 +201,18 @@ def attach_developers(args):
 
     # What the extract actually rendered, asked of the source — the claim the bundle is about to make. A section the
     # document marks not-portable appearing here means the extract was compiled without its site gate: refuse it.
-    sections = json.load(open(args.sections))
+    # Optional: a developer document with no such sections (the benchmark, #2634) passes none.
+    sections = json.load(open(args.sections)) if args.sections else []
     leaked = sorted(set(sections) & NON_PORTABLE)
     if leaked:
         sys.exit(f"the developer extract carries non-portable section(s) {leaked}: it must be compiled with the site gate on")
 
     os.makedirs(os.path.join(directory, "developers"), exist_ok=True)
-    target = "developers/harnesses.pdf"
+    target = f"developers/{args.id}.pdf"
     shutil.copyfile(args.pdf, os.path.join(directory, target))
-    manifest["developers"] = [{"id": "harnesses", "title": args.title, "lang": args.lang, "pdf": target,
-                               "sections": sections}]
+    entry = {"id": args.id, "title": args.title, "lang": args.lang, "pdf": target, "sections": sections}
+    kept = [d for d in (manifest.get("developers") or []) if d.get("id") != args.id]
+    manifest["developers"] = kept + [entry]
     write_manifest(directory, manifest)
     problems = check(directory, manifest)
     if problems:
@@ -330,8 +332,9 @@ def main():
     v.add_argument("path")
     d = sub.add_parser("attach-developers")
     d.add_argument("--dir", required=True, help="the built bundle directory; its .zip is rebuilt")
-    d.add_argument("--pdf", required=True, help="the developer extract, compiled with the site gate on")
-    d.add_argument("--sections", required=True, help="the JSON array of section ids the extract rendered")
+    d.add_argument("--pdf", required=True, help="the developer document (an extract compiled with the site gate on)")
+    d.add_argument("--id", default="harnesses", help="the document's id in the manifest's developers array")
+    d.add_argument("--sections", help="the JSON array of section ids the extract rendered (none for a document without them)")
     d.add_argument("--title", default="The harness landscape")
     d.add_argument("--lang", default="en", choices=sorted(LANGUAGES))
     args = parser.parse_args()

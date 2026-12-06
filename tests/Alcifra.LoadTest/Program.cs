@@ -194,6 +194,8 @@ var stamp = startedAt.ToString("yyyyMMdd-HHmmss");
 var markdownPath = Path.Combine(outDir, $"{scenario}-{stamp}.md");
 await File.WriteAllTextAsync(markdownPath, Report.Markdown(result));
 await File.WriteAllTextAsync(Path.Combine(outDir, $"{scenario}-{stamp}.csv"), Report.Csv(log.Samples));
+// The same verdict as DATA: the published benchmark report (#2634) is compiled from this file, never retyped.
+await File.WriteAllTextAsync(Path.Combine(outDir, $"{scenario}-{stamp}.json"), Report.Json(result));
 
 Console.WriteLine();
 Console.WriteLine(Report.Markdown(result));
