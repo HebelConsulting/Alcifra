@@ -31,13 +31,18 @@ public sealed record CmsRecipient(string? Issuer, string? Serial, string? Subjec
 public static class CmsRecipients
 {
     /// <summary>The recipients of a bare CMS <c>EnvelopedData</c>; empty when it cannot be read as one.</summary>
+    /// <remarks>
+    /// RFC 9629's KEM recipients are appended from the raw DER (core #2623, ADR 1139): the platform's
+    /// <c>EnvelopedCms</c> REFUSES TO DECODE an envelope carrying an <c>OtherRecipientInfo</c> at all, so without this
+    /// the "needs re-seal" comparison would see an envelope addressed to nobody and disagree with the sealing side.
+    /// </remarks>
     public static IReadOnlyList<CmsRecipient> Of(byte[] cms)
     {
+        var recipients = new List<CmsRecipient>();
         try
         {
             var envelope = new EnvelopedCms();
             envelope.Decode(cms);
-            var recipients = new List<CmsRecipient>();
             foreach (var info in envelope.RecipientInfos)
             {
                 recipients.Add(info.RecipientIdentifier.Value switch
@@ -47,12 +52,54 @@ public static class CmsRecipients
                     _ => new CmsRecipient(null, null, null),
                 });
             }
-
-            return recipients;
         }
         catch (Exception e) when (e is CryptographicException or ArgumentException or FormatException)
         {
-            return [];
+            // A platform refusal: the KEM recipients below are still read; nothing else is recoverable here.
+        }
+
+        recipients.AddRange(KemRecipients(cms));
+        return recipients;
+    }
+
+    private static readonly Org.BouncyCastle.Asn1.DerObjectIdentifier IdOriKem = new("1.2.840.113549.1.9.16.13.3");
+
+    // The id-ori-kem recipients of the envelope, in the same record shape the platform's recipients take: an issuer
+    // name rendered the way a certificate renders its own (so Is() compares like for like), or a subject key identifier.
+    private static IEnumerable<CmsRecipient> KemRecipients(byte[] cms)
+    {
+        Org.BouncyCastle.Asn1.Cms.EnvelopedData enveloped;
+        try
+        {
+            enveloped = Org.BouncyCastle.Asn1.Cms.EnvelopedData.GetInstance(
+                Org.BouncyCastle.Asn1.Cms.ContentInfo.GetInstance(Org.BouncyCastle.Asn1.Asn1Object.FromByteArray(cms)).Content);
+        }
+        catch (Exception e) when (e is Org.BouncyCastle.Asn1.Asn1Exception or InvalidCastException or ArgumentException)
+        {
+            yield break;
+        }
+
+        foreach (var entry in enveloped.RecipientInfos)
+        {
+            if (Org.BouncyCastle.Asn1.Cms.RecipientInfo.GetInstance(entry).Info is not Org.BouncyCastle.Asn1.Cms.OtherRecipientInfo other
+                || !other.OriType.Equals(IdOriKem))
+            {
+                continue;
+            }
+
+            var info = Org.BouncyCastle.Asn1.Cms.KemRecipientInfo.GetInstance(other.OriValue);
+            var rid = Org.BouncyCastle.Asn1.Cms.RecipientIdentifier.GetInstance(info.RecipientIdentifier.ToAsn1Object());
+            yield return rid.ID switch
+            {
+                Org.BouncyCastle.Asn1.Cms.IssuerAndSerialNumber issuerSerial => new CmsRecipient(
+                    new System.Security.Cryptography.X509Certificates.X500DistinguishedName(
+                        issuerSerial.Issuer.GetEncoded(Org.BouncyCastle.Asn1.Asn1Encodable.Der)).Name,
+                    issuerSerial.SerialNumber.Value.ToString(16).ToUpperInvariant(),
+                    null),
+                Org.BouncyCastle.Asn1.Asn1OctetString ski => new CmsRecipient(
+                    null, null, Convert.ToHexString(ski.GetOctets())),
+                _ => new CmsRecipient(null, null, null),
+            };
         }
     }
 
