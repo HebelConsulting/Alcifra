@@ -43,6 +43,69 @@ public class SealedArchiveTests
         }
     }
 
+    // #2613 (owner finding; the fix is 7a10e2931, #385): opening an archive must NOT read it into memory whole — the
+    // desktop opens a local file, which is seekable, and the reader then touches only the entries it needs. Counted on
+    // a stream, so a regression to "copy the file in" fails HERE rather than on somebody's road copy.
+    [Fact]
+    public async Task Opening_counts_on_the_stream_and_never_reads_the_whole_file()
+    {
+        var big = new byte[8 * 1024 * 1024]; // far more than the open should ever touch
+        new Random(1).NextBytes(big);
+        using var output = new MemoryStream();
+        await using (var writer = new SealedArchiveWriter(output))
+        {
+            await writer.AddAsync("manifest.json", "{\"formatVersion\":2}"u8.ToArray());
+            await writer.AddAsync("blobs/big", big);
+            await writer.CompleteAsync("Road copy", DateTimeOffset.Parse("2026-10-22T10:00:00Z"),
+                new ArchiveSource("https://archive.example/api", Guid.Parse("11111111-1111-1111-1111-111111111111"), "Acme", "1.0.0"),
+                Recipients, Installation, [PublicOnly(Installation)]);
+        }
+
+        using var file = new CountingStream(new MemoryStream(output.ToArray()));
+        using var opened = await SealedArchiveReader.OpenAsync(file, [PublicOnly(Installation)], OpenerFor(Recovery));
+
+        // The open reads the cover, the key envelope, the contents table and the central directory — never the blob.
+        Assert.True(file.BytesRead < big.Length / 2,
+            $"the open read {file.BytesRead} bytes of an {output.Length}-byte archive");
+
+        // Only an explicit read of that one entry pays for it, and only then.
+        Assert.NotNull(opened.Read("blobs/big"));
+        Assert.True(file.BytesRead >= output.Length / 2, "reading the blob must actually read it");
+    }
+
+    // Counts every byte the reader takes from the stream, whatever route it takes (Read, ReadByte, seeks over).
+    private sealed class CountingStream(Stream inner) : Stream
+    {
+        public long BytesRead { get; private set; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = inner.Read(buffer, offset, count);
+            BytesRead += read;
+            return read;
+        }
+        public override int Read(Span<byte> buffer)
+        {
+            var read = inner.Read(buffer);
+            BytesRead += read;
+            return read;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     [Fact]
     public async Task A_payload_file_added_from_a_stream_round_trips()
     {
