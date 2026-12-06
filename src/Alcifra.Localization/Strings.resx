@@ -5388,6 +5388,9 @@
   <data name="ApiErrStandardRepositoryInvalid" xml:space="preserve">
     <value>The standard repository must be one of this tenant's shared repositories — not a personal space and not in the recycle bin.</value>
   </data>
+  <data name="ApiErrPushServerInvalidAddress" xml:space="preserve">
+    <value>A push server needs an absolute http or https address.</value>
+  </data>
   <data name="ApiErrCoreOwnedMask" xml:space="preserve">
     <value>Only {Product} itself assigns the '{Product} Documentation' type, to the one folder it files its manuals into. Use an ordinary folder.</value>
   </data>
@@ -5657,6 +5660,21 @@
   </data>
   <data name="TenantGroupOfflineCache" xml:space="preserve">
     <value>Offline cache (phone app)</value>
+  </data>
+  <data name="TenantGroupPushServer" xml:space="preserve">
+    <value>Phone push server</value>
+  </data>
+  <data name="TenantPushServerLabel" xml:space="preserve">
+    <value>Push server</value>
+  </data>
+  <data name="TenantPushServerInfo" xml:space="preserve">
+    <value>The server a phone connects to for push notifications. Leave it empty to inherit the installation's default; the line below says what a phone registering now is offered.</value>
+  </data>
+  <data name="TenantPushServerEffective" xml:space="preserve">
+    <value>Offered to a phone registering now: {0}</value>
+  </data>
+  <data name="TenantPushServerNone" xml:space="preserve">
+    <value>none</value>
   </data>
   <data name="TenantOcAllowed" xml:space="preserve">
     <value>Phones may keep an offline cache</value>

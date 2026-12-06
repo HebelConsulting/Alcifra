@@ -210,6 +210,9 @@ public sealed class AdminClient(ApiCore core)
         string? SmtpFromAddress, string? SmtpFromName,
         // Where Alcifra files what it brings — the manuals folder first (ADR 0892).
         Guid? StandardRepositoryId,
+        // The tenant's own phone push server (ADR 1133, #2619): null inherits, and the effective address is what a
+        // phone registering now is offered.
+        string? PushServer = null, string? EffectivePushServer = null,
         LinkMap? Links = null);
 
     public async Task<TenantSettingsInfo> GetTenantSettingsAsync(CancellationToken cancellationToken = default)
@@ -251,11 +254,12 @@ public sealed class AdminClient(ApiCore core)
 
         if (response.StatusCode == HttpStatusCode.BadRequest)
         {
-            // The refusal's own code, localized, where it names one — the standard-repository refusal says what
-            // qualifies; anything else keeps the general hint.
-            throw new ApiActionException(await ApiCore.ErrorCodeAsync(response, cancellationToken) is "STANDARD_REPOSITORY_INVALID"
-                ? Alcifra.Localization.ApiErrorText.For("STANDARD_REPOSITORY_INVALID")
-                : "Check the entered values (name, OCR languages, retention, webhook URL/secret).");
+            // The code's own sentence when the ONE table knows it (ADR 1131) — the standard-repository refusal says
+            // what qualifies, the push server's address rule says what it accepts; anything else keeps the hint.
+            var code = await ApiCore.ErrorCodeAsync(response, cancellationToken);
+            throw new ApiActionException(Alcifra.Localization.ApiErrorKeys.For(code) is not null
+                ? Alcifra.Localization.ApiErrorText.For(code)
+                : "Check the entered values (name, OCR languages, retention, webhook URL/secret, push server).");
         }
 
         if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -773,6 +777,8 @@ public sealed class AdminClient(ApiCore core)
         j.TryGetProperty("smtpFromAddress", out var sfa) && sfa.ValueKind == JsonValueKind.String ? sfa.GetString() : null,
         j.TryGetProperty("smtpFromName", out var sfn) && sfn.ValueKind == JsonValueKind.String ? sfn.GetString() : null,
         j.TryGetProperty("standardRepositoryId", out var srid) && srid.ValueKind == JsonValueKind.String ? srid.GetGuid() : null,
+        j.TryGetProperty("pushServer", out var psv) && psv.ValueKind == JsonValueKind.String ? psv.GetString() : null,
+        j.TryGetProperty("effectivePushServer", out var pev) && pev.ValueKind == JsonValueKind.String ? pev.GetString() : null,
         ApiCore.ParseLinks(j));
 
     private async Task SetRightsCoreAsync(string path, SystemRightsData rights, CancellationToken cancellationToken)

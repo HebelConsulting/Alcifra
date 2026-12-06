@@ -240,6 +240,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsEditingTenantOutboundMail));
         OnPropertyChanged(nameof(CanEditTenantImapDefault)); // computed from BOTH inputs (#996; the wrong-hook trap)
         OnPropertyChanged(nameof(IsEditingTenantExternalLinks));
+        OnPropertyChanged(nameof(IsEditingTenantPushServer));
         OnPropertyChanged(nameof(IsEditingTenantAuditStreaming));
         OnPropertyChanged(nameof(IsEditingTenantOfflineCache));
         OnPropertyChanged(nameof(IsEditingTenantCertificates));
@@ -262,6 +263,7 @@ public sealed partial class MainWindowViewModel
     public bool IsEditingTenantOutboundMail => TenantEditingGroup == "outbound-mail";
 
     public bool IsEditingTenantExternalLinks => TenantEditingGroup == "external-links";
+    public bool IsEditingTenantPushServer => TenantEditingGroup == "push-server";
     public bool IsEditingTenantAuditStreaming => TenantEditingGroup == "audit-streaming";
 
     /// <summary>Hides the OTHER pencils while one group edits — starting a second edit would discard the first.</summary>
@@ -326,6 +328,8 @@ public sealed partial class MainWindowViewModel
                 smtpFromName = string.IsNullOrWhiteSpace(TenantSmtpFromName) ? null : TenantSmtpFromName,
             },
             "external-links" => new { allowExternalLinks = TenantAllowExternalLinks, externalLinkMaxDays = TenantExternalLinkMaxDays, externalLinkDefaultAccesses = TenantExternalLinkDefaultAccesses, showExternalLinkUrl = TenantShowExternalLinkUrl },
+            // NULL rather than empty: the server reads both as "inherit", and null states it once (#2619).
+            "push-server" => new { pushServer = string.IsNullOrWhiteSpace(TenantPushServer) ? null : TenantPushServer!.Trim() },
             "audit-streaming" => new
             {
                 auditWebhookUrl = string.IsNullOrWhiteSpace(TenantAuditWebhookUrl) ? null : TenantAuditWebhookUrl.Trim(),

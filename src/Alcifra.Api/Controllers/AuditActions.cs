@@ -216,6 +216,10 @@ public static class AuditActions
     public const string TenantSettingsExternalLinksUpdated = "Tenant.SettingsExternalLinksUpdated";
     public const string TenantSettingsAuditStreamingUpdated = "Tenant.SettingsAuditStreamingUpdated";
 
+    /// <summary>The tenant's own phone push server was set or cleared (#2619, ADR 1133) — which server a tenant's
+    /// phones are told to connect to is worth a line in the trail.</summary>
+    public const string TenantSettingsPushServerUpdated = "Tenant.SettingsPushServerUpdated";
+
     // A tenant admin listed the tenant's users' personal spaces (ADR 0377; since ADR 1066 that is the listing of the
     // Users folder's references) — admin access to private spaces is recorded, not silent.
     public const string AdminViewedPersonalSpaces = "Admin.ViewedPersonalSpaces";

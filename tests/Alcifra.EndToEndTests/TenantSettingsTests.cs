@@ -44,7 +44,7 @@ public class TenantSettingsTests
         Assert.Equal(0, settings.GetProperty("wormLockMode").GetInt32()); // Governance by default
         Assert.False(settings.GetProperty("requireMfa").GetBoolean()); // opt-in, off by default
         var rels = settings.GetProperty("links").EnumerateArray().Select(l => l.GetProperty("rel").GetString()).ToList();
-        foreach (var group in new[] { "general", "capture", "security", "records", "checkout", "storage", "external-links", "audit-streaming" })
+        foreach (var group in new[] { "general", "capture", "security", "records", "checkout", "storage", "external-links", "audit-streaming", "push-server" })
         {
             Assert.Contains($"settings-{group}", rels);
         }
@@ -91,6 +91,26 @@ public class TenantSettingsTests
         Assert.True(shared.GetProperty("allowExternalLinks").GetBoolean());
         Assert.Equal(30, shared.GetProperty("externalLinkMaxDays").GetInt32());
         Assert.Equal(2, shared.GetProperty("externalLinkDefaultAccesses").GetInt32());
+
+        // The tenant's own phone push server (#2619, ADR 1133): null by default — the tenant inherits — and the
+        // EFFECTIVE value says what a phone registering now would be offered (the installation's answer; another test
+        // may set the platform default on this shared installation, so the inherited value is compared, not assumed).
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, settings.GetProperty("pushServer").ValueKind);
+        var effectiveInherited = settings.GetProperty("effectivePushServer").GetString();
+        updated = await TestJson.Put(admin, "/api/tenant-settings/push-server", new { pushServer = "https://push.kristall.ch" });
+        Assert.Equal("https://push.kristall.ch", updated.GetProperty("pushServer").GetString());
+        Assert.Equal("https://push.kristall.ch", updated.GetProperty("effectivePushServer").GetString());
+
+        // An address a phone could not reach is refused at the write, with the one code both push-server surfaces use.
+        var invalidPush = await admin.PutAsJsonAsync("/api/tenant-settings/push-server", new { pushServer = "push.kristall.ch" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPush.StatusCode);
+        Assert.Equal("PUSH_SERVER_INVALID_ADDRESS",
+            (await invalidPush.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("errorCode").GetString());
+
+        // Empty clears the override: the installation's answer applies again.
+        updated = await TestJson.Put(admin, "/api/tenant-settings/push-server", new { pushServer = "" });
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, updated.GetProperty("pushServer").ValueKind);
+        Assert.Equal(effectiveInherited, updated.GetProperty("effectivePushServer").GetString());
 
         // The changes persisted.
         var reread = await TestJson.Get(admin, "/api/tenant-settings");

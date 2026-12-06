@@ -100,7 +100,8 @@ public partial class ExemptControllerShapeTests
         // at all — so "reads only" remains true of the User pair the ledger judges.
         // 14 since ADR 0892's standard-repository PUT — a TENANT setting under the tenant's contract, like the other
         // groups; its one document effect (moving the manuals folder) is a callee of that contract, not a new edit.
-        ["TenantSettingsController.cs"] = 14,
+        // 15 since #2619's push-server PUT (ADR 1133): also a TENANT setting under the same contract.
+        ["TenantSettingsController.cs"] = 15,
         ["TenantsController.cs"] = 2,   // + storage-migration (ADR 1000): objects between buckets, no Tenant row
         ["TokenController.cs"] = 1,
         ["TypedItemsController.cs"] = 2,

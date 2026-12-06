@@ -283,4 +283,9 @@ public sealed class PhonePushOptions
     /// platform default, else the deployment config; the first non-empty wins, and none offers no push server.</summary>
     public static string? Resolve(string? tenantOverride, string? platformDefault, string? configured) =>
         new[] { tenantOverride, platformDefault, configured }.FirstOrDefault(url => !string.IsNullOrWhiteSpace(url));
+
+    /// <summary>What a push-server setting may carry: an absolute http or https address (#2615). One rule for the
+    /// installation's default and a tenant's override (#2619), whichever surface is written.</summary>
+    public static bool IsAbsoluteHttpUrl(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
 }

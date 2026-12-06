@@ -5388,6 +5388,9 @@
   <data name="ApiErrStandardRepositoryInvalid" xml:space="preserve">
     <value>L'archivio standard deve essere uno degli archivi condivisi di questo tenant — non uno spazio personale e non nel cestino.</value>
   </data>
+  <data name="ApiErrPushServerInvalidAddress" xml:space="preserve">
+    <value>Un server push richiede un indirizzo http o https assoluto.</value>
+  </data>
   <data name="ApiErrCoreOwnedMask" xml:space="preserve">
     <value>Solo {Product} stesso assegna il tipo '{Product} Documentation', all'unica cartella in cui archivia i suoi manuali. Usa una cartella normale.</value>
   </data>
@@ -5657,6 +5660,21 @@
   </data>
   <data name="TenantGroupOfflineCache" xml:space="preserve">
     <value>Cache offline (app per telefono)</value>
+  </data>
+  <data name="TenantGroupPushServer" xml:space="preserve">
+    <value>Server push per telefoni</value>
+  </data>
+  <data name="TenantPushServerLabel" xml:space="preserve">
+    <value>Server push</value>
+  </data>
+  <data name="TenantPushServerInfo" xml:space="preserve">
+    <value>Il server a cui un telefono si collega per le notifiche push. Lasciare vuoto per ereditare il valore predefinito dell'installazione; la riga sotto indica cosa riceve un telefono che si registra ora.</value>
+  </data>
+  <data name="TenantPushServerEffective" xml:space="preserve">
+    <value>Offerto a un telefono che si registra ora: {0}</value>
+  </data>
+  <data name="TenantPushServerNone" xml:space="preserve">
+    <value>nessuno</value>
   </data>
   <data name="TenantOcAllowed" xml:space="preserve">
     <value>I telefoni possono tenere una cache offline</value>

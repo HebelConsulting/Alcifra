@@ -266,6 +266,20 @@
                         </StackPanel>
                     </StackPanel>
 
+                    <!-- ==== Phone push server (ADR 1133, #2619) ================================== -->
+                    <!-- Empty inherits the installation's default; the read-only line says what a phone
+                         registering NOW is offered, so "inherit" is not a blind choice. -->
+                    <v:TenantGroupHeader Title="{loc:Tr TenantGroupPushServer}" Group="push-server"
+                                         IsEditing="{Binding IsEditingTenantPushServer}" />
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{loc:Tr TenantPushServerLabel}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" Width="220" />
+                        <TextBox Text="{Binding TenantPushServer}" IsEnabled="{Binding IsEditingTenantPushServer}" MinWidth="260"
+                                 Watermark="https://push.example.com" />
+                        <i:Icon Value="mdi-information-outline" FontSize="14" Foreground="{DynamicResource WbFaint}" VerticalAlignment="Center" Cursor="Help"
+                                ToolTip.Tip="{loc:Tr TenantPushServerInfo}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding TenantPushServerEffectiveLine}" Foreground="{DynamicResource WbMuted}" FontSize="12" Margin="24,2,0,0" />
+
                     <!-- ==== Offline cache (phone app), #1742 / ADR 0923 ========================== -->
                     <!-- Its own resource (from /me), shown where the installation offers it to an administrator. The
                          info text says the limit plainly: the policy binds the app, it cannot force a phone. -->

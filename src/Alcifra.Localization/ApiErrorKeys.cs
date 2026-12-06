@@ -48,6 +48,9 @@ public static class ApiErrorKeys
         // readable rather than a dead end — another standard repository first, or an ordinary folder.
         "STANDARD_REPOSITORY_CANNOT_BE_DELETED" => "ApiErrStandardRepositoryCannotBeDeleted",
         "STANDARD_REPOSITORY_INVALID" => "ApiErrStandardRepositoryInvalid",
+        // A push-server setting (ADR 1133, #2619) given something a phone could not reach: the sentence states the
+        // rule, which is all a form can be told.
+        "PUSH_SERVER_INVALID_ADDRESS" => "ApiErrPushServerInvalidAddress",
         "CORE_OWNED_MASK" => "ApiErrCoreOwnedMask",
         "DOCUMENT_CHECKED_OUT" => "ApiErrDocumentCheckedOut",
         "ETAG_MISMATCH" => "ApiErrEtagMismatch",

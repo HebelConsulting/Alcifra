@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Errors.Exceptions.Concurrency;
 using Alcifra.Api.Errors.Exceptions.PlatformSettings;
+using Alcifra.Api.Errors.Exceptions.PushRegistrations;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Settings;
@@ -56,7 +57,9 @@ public class PlatformSettingsController(
             .SingleOrDefaultAsync(s => s.Key == PlatformSetting.PushServerKey, cancellationToken);
         return Ok(new SettingsResource
         {
-            PushServer = pushServer?.Value,
+            // A row holding the empty string IS "unset" (a clear writes ""): answering null for both keeps one state
+            // for one meaning, and mirrors the tenant resource, whose effective value resolves the same way (#2619).
+            PushServer = string.IsNullOrEmpty(pushServer?.Value) ? null : pushServer.Value,
             PushServerETag = pushServer is null ? null : $"\"{pushServer.ConcurrencyToken}\"",
             Links = [new Link("self", Self, "GET"), new Link("push-server", $"{Self}/push-server", "PUT")],
         });
@@ -75,12 +78,11 @@ public class PlatformSettingsController(
     {
         RequirePlatformAdministrator();
         var value = request.Value?.Trim();
-        if (value is { Length: > 0 }
-            && !(Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)))
+        if (value is { Length: > 0 } && !PhonePushOptions.IsAbsoluteHttpUrl(value))
         {
             // Refused at the write: the phone must reach it, and the app checks a distributor's endpoint against it — a
             // hostname nobody can resolve would be refused on every phone with no one to ask why.
-            throw new PlatformSettingsInvalidUrlException(PlatformSetting.PushServerKey);
+            throw new PushServerAddressInvalidException();
         }
 
         var setting = await dbContext.PlatformSettings.SingleOrDefaultAsync(s => s.Key == PlatformSetting.PushServerKey, cancellationToken);

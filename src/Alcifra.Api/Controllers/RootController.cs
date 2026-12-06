@@ -66,6 +66,9 @@ public class RootController : ControllerBase
         new Link("searchReindex", "/api/search/reindex", "GET"),
         // The installation's trusted attestation roots (ADR 0963): which hardware it accepts as attested.
         new Link("attestationRoots", "/api/attestation-roots", "GET"),
+        // The installation's platform-wide settings (ADR 1133, #2619): today the default phone push server, which a
+        // tenant's own override supersedes. `alcifra` follows this rel; both clients stay tenant-scoped.
+        new Link("platformSettings", "/api/platform-settings", "GET"),
     ];
 
     public class RootResource : HypermediaResource

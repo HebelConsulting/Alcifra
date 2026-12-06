@@ -288,6 +288,20 @@
         <OfflineCachePolicySection @ref="_offlineCache" Editing="@Editing("offline-cache")"
                                    Header="@GroupHeader("offline-cache", Strings.Get("TenantGroupOfflineCache"))" />
 
+        @* ---- Phone push server (ADR 1133, #2619): empty inherits the installation's default --------- *@
+        @GroupHeader("push-server", Strings.Get("TenantGroupPushServer"))
+        <div class="wb-setting-row mb-2">
+            <MudTextField T="string" Label="@Strings.Get("TenantPushServerLabel")" @bind-Value="_tenantEdit.PushServer"
+                          Disabled="@(!Editing("push-server"))" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1"
+                          Placeholder="https://push.example.com" />
+            <InfoButton Text="@(Strings.Get("TenantPushServerInfo"))" />
+        </div>
+        <div class="wb-setting-row mb-4">
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                @string.Format(Strings.Get("TenantPushServerEffective"), _tenant.EffectivePushServer ?? Strings.Get("TenantPushServerNone"))
+            </MudText>
+        </div>
+
         @* ---- Reader certificates, ADR 0936: its own resource and component -------------------------- *@
         <CertificateSettingsSection @ref="_certificates" Editing="@Editing("certificates")"
                                     Header="@GroupHeader("certificates", Strings.Get("TenantGroupCertificates"))" />
@@ -532,7 +546,7 @@
     private void SyncTenantEditFromTenant()
     {
         if (_tenant is null) return;
-        _tenantEdit = new TenantSettingsEdit { Name = _tenant.Name, AuditRetentionDays = _tenant.AuditRetentionDays, CheckoutTtlDays = _tenant.CheckoutTtlDays, CheckoutWarningDays = _tenant.CheckoutWarningDays, WormLockMode = _tenant.WormLockMode, RequireMfa = _tenant.RequireMfa, AllowPasskeyLogin = _tenant.AllowPasskeyLogin, RequireDispositionReview = _tenant.RequireDispositionReview, RestrictTagsToCatalog = _tenant.RestrictTagsToCatalog, EnforceClearance = _tenant.EnforceClearance, ImapShowAllDocumentsDefault = _tenant.ImapShowAllDocumentsDefault, AllowExternalLinks = _tenant.AllowExternalLinks, ShowExternalLinkUrl = _tenant.ShowExternalLinkUrl, ExternalLinkMaxDays = _tenant.ExternalLinkMaxDays, ExternalLinkDefaultAccesses = _tenant.ExternalLinkDefaultAccesses, StorageQuotaMb = _tenant.StorageQuotaBytes is { } b ? (int)(b / (1024 * 1024)) : null, IncompleteUploadCleanupDays = _tenant.IncompleteUploadCleanupDays, AuditWebhookUrl = _tenant.AuditWebhookUrl, AuditWebhookSecret = null, SmtpHost = _tenant.SmtpHost, SmtpPort = _tenant.SmtpPort == 0 ? 587 : _tenant.SmtpPort, SmtpUseStartTls = _tenant.SmtpUseStartTls, SmtpUser = _tenant.SmtpUser, SmtpPassword = null, SmtpFromAddress = _tenant.SmtpFromAddress, SmtpFromName = _tenant.SmtpFromName, StandardRepositoryId = _tenant.StandardRepositoryId };
+        _tenantEdit = new TenantSettingsEdit { Name = _tenant.Name, AuditRetentionDays = _tenant.AuditRetentionDays, CheckoutTtlDays = _tenant.CheckoutTtlDays, CheckoutWarningDays = _tenant.CheckoutWarningDays, WormLockMode = _tenant.WormLockMode, RequireMfa = _tenant.RequireMfa, AllowPasskeyLogin = _tenant.AllowPasskeyLogin, RequireDispositionReview = _tenant.RequireDispositionReview, RestrictTagsToCatalog = _tenant.RestrictTagsToCatalog, EnforceClearance = _tenant.EnforceClearance, ImapShowAllDocumentsDefault = _tenant.ImapShowAllDocumentsDefault, AllowExternalLinks = _tenant.AllowExternalLinks, ShowExternalLinkUrl = _tenant.ShowExternalLinkUrl, ExternalLinkMaxDays = _tenant.ExternalLinkMaxDays, ExternalLinkDefaultAccesses = _tenant.ExternalLinkDefaultAccesses, StorageQuotaMb = _tenant.StorageQuotaBytes is { } b ? (int)(b / (1024 * 1024)) : null, IncompleteUploadCleanupDays = _tenant.IncompleteUploadCleanupDays, AuditWebhookUrl = _tenant.AuditWebhookUrl, AuditWebhookSecret = null, SmtpHost = _tenant.SmtpHost, SmtpPort = _tenant.SmtpPort == 0 ? 587 : _tenant.SmtpPort, SmtpUseStartTls = _tenant.SmtpUseStartTls, SmtpUser = _tenant.SmtpUser, SmtpPassword = null, SmtpFromAddress = _tenant.SmtpFromAddress, SmtpFromName = _tenant.SmtpFromName, PushServer = _tenant.PushServer ?? string.Empty, StandardRepositoryId = _tenant.StandardRepositoryId };
         _tenantEditOcr = new HashSet<string>(_tenant.DefaultOcrLanguages.Split('+', StringSplitOptions.RemoveEmptyEntries));
     }
 
@@ -616,6 +630,8 @@
                 smtpFromName = _tenantEdit.SmtpFromName,
             },
             "external-links" => new { allowExternalLinks = _tenantEdit.AllowExternalLinks, externalLinkMaxDays = _tenantEdit.ExternalLinkMaxDays, externalLinkDefaultAccesses = _tenantEdit.ExternalLinkDefaultAccesses, showExternalLinkUrl = _tenantEdit.ShowExternalLinkUrl },
+            // NULL rather than empty: the server reads both as "inherit", and null states it once.
+            "push-server" => new { pushServer = string.IsNullOrWhiteSpace(_tenantEdit.PushServer) ? null : _tenantEdit.PushServer.Trim() },
             "audit-streaming" => new
             {
                 auditWebhookUrl = string.IsNullOrWhiteSpace(_tenantEdit.AuditWebhookUrl) ? null : _tenantEdit.AuditWebhookUrl.Trim(),
@@ -640,7 +656,9 @@
             {
             }
 
-            Snackbar.Add(code == "STANDARD_REPOSITORY_INVALID" ? Alcifra.Localization.ApiErrorText.For(code) : Strings.Get("StTenantCheckFields"), Severity.Warning);
+            // The code's own sentence when the ONE table knows it (ADR 1131) — the standard-repository refusal says
+            // what qualifies, the push server's address rule says what it accepts; anything else keeps the hint.
+            Snackbar.Add(Alcifra.Localization.ApiErrorKeys.For(code) is not null ? Alcifra.Localization.ApiErrorText.For(code) : Strings.Get("StTenantCheckFields"), Severity.Warning);
             return;
         }
         if (!resp.IsSuccessStatusCode) { Snackbar.Add(Strings.Get("StErrSaveSettings"), Severity.Error); return; }
@@ -842,6 +860,11 @@
         public int ExternalLinkMaxDays { get; set; } = 180;
         public int ExternalLinkDefaultAccesses { get; set; } = 5;
 
+        // Phone push server (ADR 1133, #2619): the tenant's own override (null = inherit) and — read-only — the
+        // address a phone registering now is actually offered.
+        public string? PushServer { get; set; }
+        public string? EffectivePushServer { get; set; }
+
         public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
@@ -892,6 +915,7 @@
         public bool ShowExternalLinkUrl { get; set; }
         public int ExternalLinkMaxDays { get; set; } = 180;
         public int ExternalLinkDefaultAccesses { get; set; } = 5;
+
         public int AuditRetentionDays { get; set; }
         public int CheckoutTtlDays { get; set; }
         public int CheckoutWarningDays { get; set; } = 1;
@@ -915,6 +939,9 @@
         public string? SmtpPassword { get; set; }
         public string? SmtpFromAddress { get; set; }
         public string? SmtpFromName { get; set; }
+
+        // Phone push server (ADR 1133, #2619): the text box binds to a string; blank means "inherit".
+        public string PushServer { get; set; } = string.Empty;
     }
 
     // Bytes → a human "N.N MB" / "N.N GB" for the storage-usage line (ADR "Per-tenant storage quota").

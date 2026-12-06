@@ -71,6 +71,18 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty] private bool _tenantAllowExternalLinks;
 
+    // The tenant's own phone push server (ADR 1133, #2619): empty inherits the installation's default. The
+    // effective line is read-only — what a phone registering NOW is offered, so "inherit" is not a blind choice.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TenantPushServerEffectiveLine))]
+    private string? _tenantPushServer;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TenantPushServerEffectiveLine))]
+    private string? _tenantPushServerEffective;
+
+    public string TenantPushServerEffectiveLine =>
+        string.Format(Strings.Get("TenantPushServerEffective"), TenantPushServerEffective ?? Strings.Get("TenantPushServerNone"));
+
     // Whether an existing link's URL may be revealed again (issue #412). Threaded through EVERY site below:
     // the tenant-settings PUT is a FULL replacement, so a field missing from the call would silently reset it
     // — which is exactly the bug #404 fixed.
@@ -179,6 +191,8 @@ public sealed partial class MainWindowViewModel
         TenantShowExternalLinkUrl = s.ShowExternalLinkUrl;
         TenantExternalLinkMaxDays = s.ExternalLinkMaxDays;
         TenantExternalLinkDefaultAccesses = s.ExternalLinkDefaultAccesses;
+        TenantPushServer = s.PushServer ?? string.Empty;
+        TenantPushServerEffective = s.EffectivePushServer;
         TenantStorageQuotaMb = s.StorageQuotaBytes is { } b ? (int)(b / (1024 * 1024)) : null;
         if (s.StorageQuotaBytes is { } quota && quota > 0)
         {

@@ -371,7 +371,7 @@ public static class SaConsoleApp
             });
             config.AddBranch("tenant", tenant =>
             {
-                tenant.SetDescription("Tenant administration: provisioning and the runtime brand (platform administrator), the tenant's standard repository, its recovery certificate and its offline-cache policy (tenant administrator).");
+                tenant.SetDescription("Tenant administration: provisioning and the runtime brand (platform administrator), the tenant's standard repository, its recovery certificate, its offline-cache policy and its phone push server (tenant administrator).");
                 tenant.AddCommand<TenantCreateCommand>("create")
                     .WithDescription("Provision a tenant with its first administrator and repository; --password-stdin supplies the first password.");
                 tenant.AddCommand<TenantListCommand>("list")
@@ -409,6 +409,30 @@ public static class SaConsoleApp
                         .WithDescription("Show the pack, the palette in force and the packs this installation carries.");
                     brand.AddCommand<TenantBrandSetCommand>("set")
                         .WithDescription("Assign the pack/palette and the self-service switch; options left out keep their value, 'none' clears.");
+                });
+                tenant.AddBranch("push-server", push =>
+                {
+                    push.SetDescription("The tenant's own phone push server (ADR 1133, #2619); empty inherits the installation's default.");
+                    push.AddCommand<TenantPushServerShowCommand>("show")
+                        .WithDescription("Show the tenant's own address and the one its phones are actually offered.");
+                    push.AddCommand<TenantPushServerSetCommand>("set")
+                        .WithDescription("Give the tenant its own push server: an absolute http(s) address.");
+                    push.AddCommand<TenantPushServerClearCommand>("clear")
+                        .WithDescription("Clear the tenant's override; the installation's answer applies again.");
+                });
+            });
+            config.AddBranch("platform-settings", settings =>
+            {
+                settings.SetDescription("The installation's platform-wide settings (ADR 1133, #2619; platform administrator).");
+                settings.AddBranch("push-server", push =>
+                {
+                    push.SetDescription("The default phone push server a tenant inherits when it sets none (ADR 1133).");
+                    push.AddCommand<PlatformSettingsShowCommand>("show")
+                        .WithDescription("Show the installation's default push server, or that none is set.");
+                    push.AddCommand<PlatformPushServerSetCommand>("set")
+                        .WithDescription("Set it: an absolute http(s) address the phones can reach.");
+                    push.AddCommand<PlatformPushServerClearCommand>("clear")
+                        .WithDescription("Clear it; the deployment configuration answers again.");
                 });
             });
         });

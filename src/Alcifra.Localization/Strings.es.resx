@@ -5388,6 +5388,9 @@
   <data name="ApiErrStandardRepositoryInvalid" xml:space="preserve">
     <value>El repositorio estándar debe ser uno de los repositorios compartidos de este inquilino — no un espacio personal ni estar en la papelera.</value>
   </data>
+  <data name="ApiErrPushServerInvalidAddress" xml:space="preserve">
+    <value>Un servidor push necesita una dirección http o https absoluta.</value>
+  </data>
   <data name="ApiErrCoreOwnedMask" xml:space="preserve">
     <value>Solo {Product} asigna el tipo '{Product} Documentation', a la única carpeta donde archiva sus manuales. Use una carpeta normal.</value>
   </data>
@@ -5657,6 +5660,21 @@
   </data>
   <data name="TenantGroupOfflineCache" xml:space="preserve">
     <value>Caché sin conexión (aplicación móvil)</value>
+  </data>
+  <data name="TenantGroupPushServer" xml:space="preserve">
+    <value>Servidor push para teléfonos</value>
+  </data>
+  <data name="TenantPushServerLabel" xml:space="preserve">
+    <value>Servidor push</value>
+  </data>
+  <data name="TenantPushServerInfo" xml:space="preserve">
+    <value>El servidor al que un teléfono se conecta para las notificaciones push. Déjelo vacío para heredar el valor predeterminado de la instalación; la línea siguiente indica lo que recibe un teléfono que se registra ahora.</value>
+  </data>
+  <data name="TenantPushServerEffective" xml:space="preserve">
+    <value>Ofrecido a un teléfono que se registra ahora: {0}</value>
+  </data>
+  <data name="TenantPushServerNone" xml:space="preserve">
+    <value>ninguno</value>
   </data>
   <data name="TenantOcAllowed" xml:space="preserve">
     <value>Los teléfonos pueden guardar una caché sin conexión</value>

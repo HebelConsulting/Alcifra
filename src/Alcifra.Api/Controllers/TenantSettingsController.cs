@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Ocr;
+using Alcifra.Api.Errors.Exceptions.PushRegistrations;
 using Alcifra.Api.Errors.Exceptions.Tenant;
 using Alcifra.Api.Errors.Exceptions.Storage;
 using Alcifra.Api.Hypermedia;
@@ -39,6 +40,7 @@ public class TenantSettingsController : ControllerBase
     private readonly IAuditRecorder _audit;
     private readonly Concurrency.TenantVerbs _tenants;
     private readonly Microsoft.Extensions.Options.IOptions<Imap.ImapOptions> _imapOptions;
+    private readonly Microsoft.Extensions.Options.IOptions<PhonePushOptions> _pushOptions;
 
     public TenantSettingsController(
         AlcifraDbContext dbContext,
@@ -53,6 +55,7 @@ public class TenantSettingsController : ControllerBase
         IOutboundAddressPolicy outbound,
         IAuditRecorder audit,
         Microsoft.Extensions.Options.IOptions<Imap.ImapOptions> imapOptions,
+        Microsoft.Extensions.Options.IOptions<PhonePushOptions> pushOptions,
         Concurrency.TenantVerbs tenants)
     {
         _tenants = tenants;
@@ -68,6 +71,7 @@ public class TenantSettingsController : ControllerBase
         _outbound = outbound;
         _audit = audit;
         _imapOptions = imapOptions;
+        _pushOptions = pushOptions;
     }
 
     public class TenantSettingsResource : HypermediaResource
@@ -110,6 +114,13 @@ public class TenantSettingsController : ControllerBase
         /// the tenant preference above (#996): without it, an IMAP-labelled switch on a listener-less
         /// deployment reads as "IMAP is enabled here", and the account dialog then contradicts it.</summary>
         public bool ImapServerAvailable { get; set; }
+
+        // The tenant's phone push server override (#2619, ADR 1133): read by the push offer after the installation's
+        // default and before the deployment config. Null means INHERIT; EffectivePushServer is what a phone
+        // registering now is offered, so an administrator sees what "inherit" means on this installation.
+        public string? PushServer { get; set; }
+
+        public string? EffectivePushServer { get; set; }
 
         // External links (ADR 0546). AllowExternalLinks is the tenant's master switch for sharing a document with
         // people who have no account — read at ACCESS time, so turning it off stops links already in the wild.
@@ -252,6 +263,13 @@ public class TenantSettingsController : ControllerBase
         public string? AuditWebhookSecret { get; set; }
     }
 
+    public class UpdatePushServerSettingsRequest
+    {
+        /// <summary>The tenant's own push server: an absolute http or https address; null/empty clears it and the
+        /// installation's default applies again (#2619).</summary>
+        public string? PushServer { get; set; }
+    }
+
     private async Task<bool> IsTenantAdminAsync(CancellationToken cancellationToken) =>
         _currentUserAccessor.UserId is { } userId
         && (await _userSystemRights.GetEffectiveSystemRightsAsync(userId, cancellationToken)).IsTenantAdmin;
@@ -274,7 +292,7 @@ public class TenantSettingsController : ControllerBase
         // did not, so a caller had nothing honest to send as If-Match until it had written once (found by ADR 0892's
         // standard-repository test, which is the first caller to send one).
         Concurrency.ConcurrencyHeaders.EmitETag(Response, tenant);
-        return Ok(ToResource(tenant));
+        return Ok(await ToResourceAsync(tenant, cancellationToken));
     }
 
     [HttpHead]
@@ -354,7 +372,7 @@ public class TenantSettingsController : ControllerBase
         // The token the caller sends back as If-Match (#1083) — emitted on the read AND on the write's
         // response, so a client doing two edits in a row need not re-read between them.
         Concurrency.ConcurrencyHeaders.EmitETag(Response, tenant);
-        return Ok(ToResource(tenant));
+        return Ok(await ToResourceAsync(tenant, cancellationToken));
     }
 
     [HttpPut("general")]
@@ -561,6 +579,26 @@ public class TenantSettingsController : ControllerBase
             }
         }, cancellationToken, secretProvided: !string.IsNullOrEmpty(request.AuditWebhookSecret));
 
+    /// <summary>
+    /// The tenant's own phone push server (#2619), read by the push offer after the installation's default and before
+    /// the deployment config (ADR 1133); an empty value clears it, so the platform's answer applies again.
+    /// </summary>
+    [HttpPut("push-server")]
+    public Task<IActionResult> UpdatePushServer([FromBody] UpdatePushServerSettingsRequest request, CancellationToken cancellationToken) =>
+        UpdateGroupAsync(AuditActions.TenantSettingsPushServerUpdated, tenant =>
+        {
+            var url = string.IsNullOrWhiteSpace(request.PushServer) ? null : request.PushServer.Trim();
+            if (url is not null && !PhonePushOptions.IsAbsoluteHttpUrl(url))
+            {
+                // One rule for both surfaces that carry the address: the phone must reach it, and the app checks a
+                // distributor's endpoint against it (ADR 1133).
+                throw new PushServerAddressInvalidException();
+            }
+
+            tenant.PushServerUrl = url;
+            return Task.CompletedTask;
+        }, cancellationToken);
+
     // A snapshot of the auditable settings — everything the PUT can change except the webhook secret's *value*
     // (only whether one is set is captured, so the secret can never leak into the audit log).
     private sealed record SettingsSnapshot(
@@ -568,14 +606,14 @@ public class TenantSettingsController : ControllerBase
         WormLockMode WormLockMode, bool RequireMfa, bool AllowPasskeyLogin, bool RequireDispositionReview,
         bool RestrictTagsToCatalog, bool EnforceClearance,
         long? StorageQuotaBytes, int IncompleteUploadCleanupDays, string? AuditWebhookUrl, bool HasWebhookSecret,
-        Guid? StandardRepositoryId)
+        Guid? StandardRepositoryId, string? PushServerUrl)
     {
         public static SettingsSnapshot From(Tenant t) => new(
             t.Name, t.DefaultOcrLanguages, t.AuditRetentionDays, t.CheckoutTtlDays, t.CheckoutWarningDays,
             t.WormLockMode, t.RequireMfa, t.AllowPasskeyLogin, t.RequireDispositionReview,
             t.RestrictTagsToCatalog, t.EnforceClearance,
             t.StorageQuotaBytes, t.IncompleteUploadCleanupDays, t.AuditWebhookUrl, t.AuditWebhookSecret is not null,
-            t.StandardRepositoryId);
+            t.StandardRepositoryId, t.PushServerUrl);
 
         // A human-readable list of "Field a→b" changes; empty when nothing changed. `secretProvided` distinguishes
         // "the URL/secret-presence didn't change" from "the same URL was saved with a fresh secret".
@@ -607,6 +645,7 @@ public class TenantSettingsController : ControllerBase
             Scalar("Incomplete-upload cleanup days", a.IncompleteUploadCleanupDays, b.IncompleteUploadCleanupDays);
             Text("Audit webhook URL", a.AuditWebhookUrl ?? "(none)", b.AuditWebhookUrl ?? "(none)");
             Scalar("Standard repository", a.StandardRepositoryId, b.StandardRepositoryId);
+            Text("Push server", a.PushServerUrl ?? "(inherit)", b.PushServerUrl ?? "(inherit)");
 
             // The secret is redacted: report only presence changes, plus an explicit "rotated" note when a fresh
             // secret was supplied for an already-configured webhook.
@@ -676,7 +715,7 @@ public class TenantSettingsController : ControllerBase
         // The token the caller sends back as If-Match (#1083) — emitted on the read AND on the write's
         // response, so a client doing two edits in a row need not re-read between them.
         Concurrency.ConcurrencyHeaders.EmitETag(Response, tenant);
-        return Ok(ToResource(tenant));
+        return Ok(await ToResourceAsync(tenant, cancellationToken));
     }
 
     public class TestWebhookResponse : HypermediaResource
@@ -825,47 +864,57 @@ public class TenantSettingsController : ControllerBase
         return Ok(new TestWebhookResponse { Success = result.Success, Error = result.Error, Links = [new Link("self", "/api/tenant-settings", "GET")] });
     }
 
-    private TenantSettingsResource ToResource(Tenant tenant) => new()
+    // What a phone registering now would be offered as its push server (#2619, ADR 1133): the tenant's override, else
+    // the installation's default, else the deployment config. Said HERE because "inherit" is not an answer a form can
+    // show — an administrator choosing not to override should still see what the phones get.
+    private async Task<TenantSettingsResource> ToResourceAsync(Tenant tenant, CancellationToken cancellationToken)
     {
-        Id = tenant.Id,
-        Name = tenant.Name,
-        Status = tenant.Status.ToString(),
-        CreatedAt = tenant.CreatedAt,
-        DefaultOcrLanguages = tenant.DefaultOcrLanguages,
-        AuditRetentionDays = tenant.AuditRetentionDays,
-        CheckoutTtlDays = tenant.CheckoutTtlDays,
-        CheckoutWarningDays = tenant.CheckoutWarningDays,
-        WormLockMode = tenant.WormLockMode,
-        RequireMfa = tenant.RequireMfa,
-        AllowPasskeyLogin = tenant.AllowPasskeyLogin,
-        RestrictTagsToCatalog = tenant.RestrictTagsToCatalog,
-        RequireDispositionReview = tenant.RequireDispositionReview,
-        ImapShowAllDocumentsDefault = tenant.ImapShowAllDocumentsDefault,
-        SmtpHost = tenant.SmtpHost,
-        SmtpPort = tenant.SmtpPort,
-        SmtpUseStartTls = tenant.SmtpUseStartTls,
-        SmtpUser = tenant.SmtpUser,
-        SmtpPasswordSet = !string.IsNullOrEmpty(tenant.SmtpPassword),
-        SmtpFromAddress = tenant.SmtpFromAddress,
-        SmtpFromName = tenant.SmtpFromName,
-        ImapServerAvailable = _imapOptions.Value.Enabled,
-        AllowExternalLinks = tenant.AllowExternalLinks,
-        ExternalLinkMaxDays = tenant.ExternalLinkMaxDays,
-        ExternalLinkDefaultAccesses = tenant.ExternalLinkDefaultAccesses,
-        ShowExternalLinkUrl = tenant.ShowExternalLinkUrl,
-        EnforceClearance = tenant.EnforceClearance,
-        StorageQuotaBytes = tenant.StorageQuotaBytes,
-        StorageUsedBytes = tenant.StorageUsedBytes,
-        IncompleteUploadCleanupDays = tenant.IncompleteUploadCleanupDays,
-        StandardRepositoryId = tenant.StandardRepositoryId,
-        AuditWebhookUrl = tenant.AuditWebhookUrl,
-        AuditWebhookConfigured = tenant.AuditWebhookSecret is not null,
-        AuditWebhookConsecutiveFailures = tenant.AuditWebhookConsecutiveFailures,
-        AuditWebhookLastSuccessAt = tenant.AuditWebhookLastSuccessAt,
-        AuditWebhookLastFailureAt = tenant.AuditWebhookLastFailureAt,
-        AuditWebhookNextAttemptAt = tenant.AuditWebhookNextAttemptAt,
-        AuditWebhookLastError = tenant.AuditWebhookLastError,
-        Links =
+        var platformDefault = await _dbContext.PlatformSettings.AsNoTracking()
+            .Where(s => s.Key == Alcifra.Domain.Settings.PlatformSetting.PushServerKey)
+            .Select(s => s.Value).SingleOrDefaultAsync(cancellationToken);
+        return new TenantSettingsResource
+        {
+            Id = tenant.Id,
+            Name = tenant.Name,
+            Status = tenant.Status.ToString(),
+            CreatedAt = tenant.CreatedAt,
+            DefaultOcrLanguages = tenant.DefaultOcrLanguages,
+            AuditRetentionDays = tenant.AuditRetentionDays,
+            CheckoutTtlDays = tenant.CheckoutTtlDays,
+            CheckoutWarningDays = tenant.CheckoutWarningDays,
+            WormLockMode = tenant.WormLockMode,
+            RequireMfa = tenant.RequireMfa,
+            AllowPasskeyLogin = tenant.AllowPasskeyLogin,
+            RestrictTagsToCatalog = tenant.RestrictTagsToCatalog,
+            RequireDispositionReview = tenant.RequireDispositionReview,
+            ImapShowAllDocumentsDefault = tenant.ImapShowAllDocumentsDefault,
+            SmtpHost = tenant.SmtpHost,
+            SmtpPort = tenant.SmtpPort,
+            SmtpUseStartTls = tenant.SmtpUseStartTls,
+            SmtpUser = tenant.SmtpUser,
+            SmtpPasswordSet = !string.IsNullOrEmpty(tenant.SmtpPassword),
+            SmtpFromAddress = tenant.SmtpFromAddress,
+            SmtpFromName = tenant.SmtpFromName,
+            ImapServerAvailable = _imapOptions.Value.Enabled,
+            PushServer = tenant.PushServerUrl,
+            EffectivePushServer = PhonePushOptions.Resolve(tenant.PushServerUrl, platformDefault, _pushOptions.Value.ServerUrl),
+            AllowExternalLinks = tenant.AllowExternalLinks,
+            ExternalLinkMaxDays = tenant.ExternalLinkMaxDays,
+            ExternalLinkDefaultAccesses = tenant.ExternalLinkDefaultAccesses,
+            ShowExternalLinkUrl = tenant.ShowExternalLinkUrl,
+            EnforceClearance = tenant.EnforceClearance,
+            StorageQuotaBytes = tenant.StorageQuotaBytes,
+            StorageUsedBytes = tenant.StorageUsedBytes,
+            IncompleteUploadCleanupDays = tenant.IncompleteUploadCleanupDays,
+            StandardRepositoryId = tenant.StandardRepositoryId,
+            AuditWebhookUrl = tenant.AuditWebhookUrl,
+            AuditWebhookConfigured = tenant.AuditWebhookSecret is not null,
+            AuditWebhookConsecutiveFailures = tenant.AuditWebhookConsecutiveFailures,
+            AuditWebhookLastSuccessAt = tenant.AuditWebhookLastSuccessAt,
+            AuditWebhookLastFailureAt = tenant.AuditWebhookLastFailureAt,
+            AuditWebhookNextAttemptAt = tenant.AuditWebhookNextAttemptAt,
+            AuditWebhookLastError = tenant.AuditWebhookLastError,
+            Links =
         [
             new Link("self", "/api/tenant-settings", "GET"),
             // One writable sub-resource per settings group (#530 tranche 10, ADR "Per-group tenant settings"):
@@ -885,6 +934,8 @@ public class TenantSettingsController : ControllerBase
             new Link("test-outbound-mail", "/api/tenant-settings/outbound-mail/test-deliveries", "POST"),
             new Link("settings-external-links", "/api/tenant-settings/external-links", "PUT"),
             new Link("settings-audit-streaming", "/api/tenant-settings/audit-streaming", "PUT"),
+            // The tenant's own phone push server (#2619, ADR 1133): empty inherits the installation's default.
+            new Link("settings-push-server", "/api/tenant-settings/push-server", "PUT"),
             // Maintenance actions on these settings, advertised where the client already is (issue #416):
             // recompute the storage figure shown here, and send a test delivery to the configured webhook.
             // The industry-module surface (ADRs 0740/0743) — a sibling admin resource, advertised here
@@ -893,5 +944,6 @@ public class TenantSettingsController : ControllerBase
             new Link("recompute-storage", "/api/tenant-settings/recompute-storage", "POST"),
             new Link("audit-webhook-test", "/api/tenant-settings/audit-webhook/test-deliveries", "POST"),
         ],
-    };
+        };
+    }
 }
