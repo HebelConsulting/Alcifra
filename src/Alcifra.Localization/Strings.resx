@@ -6018,6 +6018,54 @@
   <data name="MobCameraReason" xml:space="preserve">
     <value>The camera takes the photos you file and scans the QR code of a licence.</value>
   </data>
+  <data name="MobBookmarks" xml:space="preserve">
+    <value>Bookmarks</value>
+  </data>
+  <data name="MobBookmarkMine" xml:space="preserve">
+    <value>My bookmarks</value>
+  </data>
+  <data name="MobBookmarkNew" xml:space="preserve">
+    <value>New bookmark</value>
+  </data>
+  <data name="MobBookmarkNewFolder" xml:space="preserve">
+    <value>New folder</value>
+  </data>
+  <data name="MobBookmarkName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="MobBookmarkAddress" xml:space="preserve">
+    <value>Address</value>
+  </data>
+  <data name="MobBookmarkDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="MobBookmarkDeleteAsk" xml:space="preserve">
+    <value>Delete “{0}”? The change is written back to the file, for everyone who reads it; a change a colleague made meanwhile is kept.</value>
+  </data>
+  <data name="MobBookmarkEmpty" xml:space="preserve">
+    <value>Empty — no bookmarks in this file yet.</value>
+  </data>
+  <data name="MobBookmarkNone" xml:space="preserve">
+    <value>No bookmark files yet.</value>
+  </data>
+  <data name="MobBookmarkNoOpen" xml:space="preserve">
+    <value>This address cannot be opened here — only web addresses (http and https) open in the browser.</value>
+  </data>
+  <data name="MobBookmarkConflicts" xml:space="preserve">
+    <value>The same bookmarks were changed elsewhere too; the other versions were kept in a “Conflicts” folder.</value>
+  </data>
+  <data name="MobBookmarkUnreadable" xml:space="preserve">
+    <value>One file could not be read just now; it is shown without changes until it loads.</value>
+  </data>
+  <data name="MobBookmarkChanged" xml:space="preserve">
+    <value>Somebody else kept changing the file. Nothing was lost — try again.</value>
+  </data>
+  <data name="MobBookmarkGone" xml:space="preserve">
+    <value>The file is gone, or you may no longer read it.</value>
+  </data>
+  <data name="MobBookmarkUnreachable" xml:space="preserve">
+    <value>The server could not be reached.</value>
+  </data>
   <data name="MobCameraDenied" xml:space="preserve">
     <value>The camera is not allowed. Allow it for {Product} in the system settings to scan a licence.</value>
   </data>

@@ -6018,6 +6018,54 @@
   <data name="MobCameraReason" xml:space="preserve">
     <value>La cámara toma las fotos que archivas y escanea el código QR de una licencia.</value>
   </data>
+  <data name="MobBookmarks" xml:space="preserve">
+    <value>Marcadores</value>
+  </data>
+  <data name="MobBookmarkMine" xml:space="preserve">
+    <value>Mis marcadores</value>
+  </data>
+  <data name="MobBookmarkNew" xml:space="preserve">
+    <value>Nuevo marcador</value>
+  </data>
+  <data name="MobBookmarkNewFolder" xml:space="preserve">
+    <value>Nueva carpeta</value>
+  </data>
+  <data name="MobBookmarkName" xml:space="preserve">
+    <value>Nombre</value>
+  </data>
+  <data name="MobBookmarkAddress" xml:space="preserve">
+    <value>Dirección</value>
+  </data>
+  <data name="MobBookmarkDelete" xml:space="preserve">
+    <value>Eliminar</value>
+  </data>
+  <data name="MobBookmarkDeleteAsk" xml:space="preserve">
+    <value>¿Eliminar «{0}»? El cambio se escribe de vuelta en el archivo, para todos los que lo leen; un cambio que un colega haya hecho mientras tanto se conserva.</value>
+  </data>
+  <data name="MobBookmarkEmpty" xml:space="preserve">
+    <value>Vacío — todavía no hay marcadores en este archivo.</value>
+  </data>
+  <data name="MobBookmarkNone" xml:space="preserve">
+    <value>Todavía no hay archivos de marcadores.</value>
+  </data>
+  <data name="MobBookmarkNoOpen" xml:space="preserve">
+    <value>Esta dirección no se puede abrir aquí — solo las direcciones web (http y https) se abren en el navegador.</value>
+  </data>
+  <data name="MobBookmarkConflicts" xml:space="preserve">
+    <value>Los mismos marcadores también se cambiaron en otro sitio; las otras versiones se guardaron en una carpeta «Conflictos».</value>
+  </data>
+  <data name="MobBookmarkUnreadable" xml:space="preserve">
+    <value>Un archivo no se pudo leer ahora mismo; se muestra sin cambios hasta que cargue.</value>
+  </data>
+  <data name="MobBookmarkChanged" xml:space="preserve">
+    <value>Alguien más estuvo cambiando el archivo. No se perdió nada — inténtalo de nuevo.</value>
+  </data>
+  <data name="MobBookmarkGone" xml:space="preserve">
+    <value>El archivo ya no existe, o ya no puedes leerlo.</value>
+  </data>
+  <data name="MobBookmarkUnreachable" xml:space="preserve">
+    <value>No se pudo contactar con el servidor.</value>
+  </data>
   <data name="MobCameraDenied" xml:space="preserve">
     <value>La cámara no está permitida. Permítela para {Product} en los ajustes del sistema para escanear una licencia.</value>
   </data>

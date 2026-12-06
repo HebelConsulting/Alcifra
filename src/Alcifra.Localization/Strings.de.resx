@@ -6018,6 +6018,54 @@
   <data name="MobCameraReason" xml:space="preserve">
     <value>Die Kamera nimmt die Fotos auf, die Sie ablegen, und scannt den QR-Code einer Lizenz.</value>
   </data>
+  <data name="MobBookmarks" xml:space="preserve">
+    <value>Lesezeichen</value>
+  </data>
+  <data name="MobBookmarkMine" xml:space="preserve">
+    <value>Meine Lesezeichen</value>
+  </data>
+  <data name="MobBookmarkNew" xml:space="preserve">
+    <value>Neues Lesezeichen</value>
+  </data>
+  <data name="MobBookmarkNewFolder" xml:space="preserve">
+    <value>Neuer Ordner</value>
+  </data>
+  <data name="MobBookmarkName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="MobBookmarkAddress" xml:space="preserve">
+    <value>Adresse</value>
+  </data>
+  <data name="MobBookmarkDelete" xml:space="preserve">
+    <value>Löschen</value>
+  </data>
+  <data name="MobBookmarkDeleteAsk" xml:space="preserve">
+    <value>„{0}“ löschen? Die Änderung wird in die Datei zurückgeschrieben, für alle, die sie lesen; eine Änderung eines Kollegen in der Zwischenzeit bleibt erhalten.</value>
+  </data>
+  <data name="MobBookmarkEmpty" xml:space="preserve">
+    <value>Leer — noch keine Lesezeichen in dieser Datei.</value>
+  </data>
+  <data name="MobBookmarkNone" xml:space="preserve">
+    <value>Noch keine Lesezeichendateien.</value>
+  </data>
+  <data name="MobBookmarkNoOpen" xml:space="preserve">
+    <value>Diese Adresse lässt sich hier nicht öffnen — nur Webadressen (http und https) öffnen im Browser.</value>
+  </data>
+  <data name="MobBookmarkConflicts" xml:space="preserve">
+    <value>Dieselben Lesezeichen wurden auch anderswo geändert; die anderen Fassungen wurden in einem Ordner „Konflikte“ aufbewahrt.</value>
+  </data>
+  <data name="MobBookmarkUnreadable" xml:space="preserve">
+    <value>Eine Datei konnte gerade nicht gelesen werden; sie wird ohne Änderungsmöglichkeit angezeigt, bis sie lädt.</value>
+  </data>
+  <data name="MobBookmarkChanged" xml:space="preserve">
+    <value>Jemand anderes hat die Datei immer wieder geändert. Nichts ging verloren — bitte erneut versuchen.</value>
+  </data>
+  <data name="MobBookmarkGone" xml:space="preserve">
+    <value>Die Datei ist verschwunden, oder du darfst sie nicht mehr lesen.</value>
+  </data>
+  <data name="MobBookmarkUnreachable" xml:space="preserve">
+    <value>Der Server war nicht erreichbar.</value>
+  </data>
   <data name="MobCameraDenied" xml:space="preserve">
     <value>Die Kamera ist nicht erlaubt. Erlauben Sie sie für {Product} in den Systemeinstellungen, um eine Lizenz zu scannen.</value>
   </data>
