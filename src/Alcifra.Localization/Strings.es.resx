@@ -5496,6 +5496,9 @@
   <data name="MobKeyHold" xml:space="preserve">
     <value>Acerque la llave a la parte trasera del teléfono…</value>
   </data>
+  <data name="MobKeyNoPhone" xml:space="preserve">
+    <value>Todavía no hay ninguna clave en este teléfono.</value>
+  </data>
   <data name="MobKeyUsePhone" xml:space="preserve">
     <value>Usar la clave del teléfono</value>
   </data>
@@ -7823,6 +7826,18 @@
   </data>
   <data name="MobDeviceRemoveAsk" xml:space="preserve">
     <value>¿Quitar del dispositivo los archivos marcados? No se han archivado en otro lugar; esto no se puede deshacer.</value>
+  </data>
+  <data name="MobDeviceOtherOwner" xml:space="preserve">
+    <value>Estos archivos se compartieron en este teléfono mientras {0} tenía la sesión iniciada. Inicia sesión como {0} para archivarlos, o crea una nueva clave para este perfil.</value>
+  </data>
+  <data name="MobDeviceRekey" xml:space="preserve">
+    <value>Crear una nueva clave</value>
+  </data>
+  <data name="MobDeviceRekeyAsk" xml:space="preserve">
+    <value>¿Crear una nueva clave para este perfil? {0} archivo(s) sellados con la clave anterior ya no se podrán abrir y se eliminarán; los archivos aún no sellados se conservan.</value>
+  </data>
+  <data name="MobDeviceRekeyDone" xml:space="preserve">
+    <value>{0} archivo(s) conservados y sellados para este perfil; {1} eliminados.</value>
   </data>
   <data name="MobDeviceLocked" xml:space="preserve">
     <value>Estos archivos están sellados con la clave de {0}. Abre la clave para previsualizarlos o archivarlos.</value>

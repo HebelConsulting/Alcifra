@@ -5496,6 +5496,9 @@
   <data name="MobKeyHold" xml:space="preserve">
     <value>Halten Sie den Schlüssel an die Rückseite des Telefons…</value>
   </data>
+  <data name="MobKeyNoPhone" xml:space="preserve">
+    <value>Noch kein Schlüssel auf diesem Telefon.</value>
+  </data>
   <data name="MobKeyUsePhone" xml:space="preserve">
     <value>Schlüssel des Telefons verwenden</value>
   </data>
@@ -7823,6 +7826,18 @@
   </data>
   <data name="MobDeviceRemoveAsk" xml:space="preserve">
     <value>Die markierten Dateien von diesem Gerät entfernen? Sie sind nirgends abgelegt; das lässt sich nicht rückgängig machen.</value>
+  </data>
+  <data name="MobDeviceOtherOwner" xml:space="preserve">
+    <value>Diese Dateien wurden auf diesem Telefon geteilt, während {0} angemeldet war. Melden Sie sich als {0} an, um sie abzulegen, oder erzeugen Sie einen neuen Schlüssel für dieses Profil.</value>
+  </data>
+  <data name="MobDeviceRekey" xml:space="preserve">
+    <value>Neuen Schlüssel erzeugen</value>
+  </data>
+  <data name="MobDeviceRekeyAsk" xml:space="preserve">
+    <value>Einen neuen Schlüssel für dieses Profil erzeugen? {0} Datei(en), die mit dem alten Schlüssel versiegelt sind, lassen sich nicht mehr öffnen und werden entfernt; noch nicht versiegelte Dateien bleiben erhalten.</value>
+  </data>
+  <data name="MobDeviceRekeyDone" xml:space="preserve">
+    <value>{0} Datei(en) behalten und für dieses Profil versiegelt; {1} entfernt.</value>
   </data>
   <data name="MobDeviceLocked" xml:space="preserve">
     <value>Diese Dateien sind mit dem Schlüssel von {0} versiegelt. Öffnen Sie den Schlüssel, um sie anzusehen oder abzulegen.</value>

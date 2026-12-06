@@ -5496,6 +5496,9 @@
   <data name="MobKeyHold" xml:space="preserve">
     <value>Avvicina la chiave al retro del telefono…</value>
   </data>
+  <data name="MobKeyNoPhone" xml:space="preserve">
+    <value>Nessuna chiave su questo telefono per ora.</value>
+  </data>
   <data name="MobKeyUsePhone" xml:space="preserve">
     <value>Usa la chiave del telefono</value>
   </data>
@@ -7823,6 +7826,18 @@
   </data>
   <data name="MobDeviceRemoveAsk" xml:space="preserve">
     <value>Rimuovere i file selezionati da questo dispositivo? Non sono archiviati altrove; l'operazione non è reversibile.</value>
+  </data>
+  <data name="MobDeviceOtherOwner" xml:space="preserve">
+    <value>Questi file sono stati condivisi su questo telefono mentre era connesso {0}. Accedi come {0} per archiviarli, oppure crea una nuova chiave per questo profilo.</value>
+  </data>
+  <data name="MobDeviceRekey" xml:space="preserve">
+    <value>Crea una nuova chiave</value>
+  </data>
+  <data name="MobDeviceRekeyAsk" xml:space="preserve">
+    <value>Creare una nuova chiave per questo profilo? {0} file sigillati con la vecchia chiave non potranno più essere aperti e verranno rimossi; i file non ancora sigillati vengono conservati.</value>
+  </data>
+  <data name="MobDeviceRekeyDone" xml:space="preserve">
+    <value>{0} file conservati e sigillati per questo profilo; {1} rimossi.</value>
   </data>
   <data name="MobDeviceLocked" xml:space="preserve">
     <value>Questi file sono sigillati con la chiave di {0}. Apri la chiave per visualizzarli o archiviarli.</value>

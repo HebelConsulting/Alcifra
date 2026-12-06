@@ -5496,6 +5496,9 @@
   <data name="MobKeyHold" xml:space="preserve">
     <value>Hold the key to the back of the phone…</value>
   </data>
+  <data name="MobKeyNoPhone" xml:space="preserve">
+    <value>No key on this phone yet.</value>
+  </data>
   <data name="MobKeyUsePhone" xml:space="preserve">
     <value>Use the phone's key</value>
   </data>
@@ -7823,6 +7826,18 @@
   </data>
   <data name="MobDeviceRemoveAsk" xml:space="preserve">
     <value>Remove the ticked files from this device? They are not filed anywhere else; this cannot be undone.</value>
+  </data>
+  <data name="MobDeviceOtherOwner" xml:space="preserve">
+    <value>These files were shared on this phone while {0} was signed in. Sign in as {0} to file them, or start a new key for this profile.</value>
+  </data>
+  <data name="MobDeviceRekey" xml:space="preserve">
+    <value>Start a new key</value>
+  </data>
+  <data name="MobDeviceRekeyAsk" xml:space="preserve">
+    <value>Start a new key for this profile? {0} file(s) sealed with the old key cannot be opened again and are removed; files that are not sealed yet are kept.</value>
+  </data>
+  <data name="MobDeviceRekeyDone" xml:space="preserve">
+    <value>{0} file(s) kept and sealed to this profile; {1} removed.</value>
   </data>
   <data name="MobDeviceLocked" xml:space="preserve">
     <value>These files are sealed to {0}'s key. Open the key to preview or file them.</value>
