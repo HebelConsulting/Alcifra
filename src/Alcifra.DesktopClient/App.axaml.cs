@@ -81,10 +81,19 @@ public partial class App : Application
         Services.FileAssociation.Register();
 
         // …and handed over at RUNTIME (macOS open-file; Windows/macOS activations): the same flow, on the UI thread.
-        if (ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IActivatableLifetime activatable)
+        // The platform's activation seam — TryGetFeature, NOT a type test on ApplicationLifetime: on macOS the
+        // lifetime itself does not implement IActivatableLifetime (the platform registers one), so the type test
+        // silently left the handler UNSUBSCRIBED and double-clicking an .alcifra did nothing (#385). 11.3's
+        // Application.TryGetFeature takes the feature TYPE; the generic form is an extension elsewhere.
+        if (TryGetFeature(typeof(Avalonia.Controls.ApplicationLifetimes.IActivatableLifetime))
+            is Avalonia.Controls.ApplicationLifetimes.IActivatableLifetime activatable)
         {
+            Services.DesktopLog.Debug("Desktop activation: supported ({Lifetime})", activatable.GetType().Name);
             activatable.Activated += (_, activated) =>
             {
+                // Logged because this is the seam "double-clicking the archive does nothing" is decided at: did macOS
+                // deliver a file-open to the RUNNING app, and as which kind of activation?
+                Services.DesktopLog.Debug("Desktop activation: {Kind}", activated?.GetType().Name ?? "none");
                 if (activated is Avalonia.Controls.ApplicationLifetimes.FileActivatedEventArgs files)
                 {
                     foreach (var file in files.Files)
@@ -93,6 +102,7 @@ public partial class App : Application
                             && Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(local) is { } path
                             && path.EndsWith(Services.FileAssociation.Extension, StringComparison.OrdinalIgnoreCase))
                         {
+                            Services.DesktopLog.Debug("Desktop activation: archive opened from the OS: {Path}", path);
                             // The logon window offers it (language before the PIN, as for a launch); a signed-in app opens it.
                             if (ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: Views.LogonWindow logon })
                             {
@@ -106,6 +116,10 @@ public partial class App : Application
                     }
                 }
             };
+        }
+        else
+        {
+            Services.DesktopLog.Warn("Desktop activation is not available on this platform: an .alcifra opened from the OS will not reach this app");
         }
 
         SetMacDockIcon();

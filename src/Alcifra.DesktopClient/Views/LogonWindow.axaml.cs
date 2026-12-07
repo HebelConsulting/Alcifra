@@ -12,6 +12,7 @@ public partial class LogonWindow : Window
     public LogonWindow()
     {
         InitializeComponent();
+        Services.WindowCycling.Attach(this);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         // Once shown, let the VM run its network-backed self-update check (issue #271).
         Opened += (_, _) => (DataContext as ViewModels.LogonViewModel)?.Activate();
@@ -90,6 +91,16 @@ public partial class LogonWindow : Window
 
     private async void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.O && e.KeyModifiers.HasFlag(KeyModifiers.Shift)
+            && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+        {
+            // ⌘⇧O / Ctrl+Shift+O — the same chord the workbench uses for opening an archive (Shortcuts.OpenArchive),
+            // here reaching the button that offers it before any sign-in.
+            e.Handled = true;
+            OnOpenArchive(this, new RoutedEventArgs());
+            return;
+        }
+
         if (e.Key == Key.P && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
         {
             e.Handled = true;

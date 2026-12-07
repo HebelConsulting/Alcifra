@@ -17,4 +17,9 @@ internal static class Shortcuts
 {
     // Open the selected document in its native application.
     public static KeyGesture Open => new(Key.O, OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
+
+    // Open an .alcifra from disk: the Open family with Shift (owner's report, 2026-12-07) — ⌘⇧O / Ctrl+Shift+O.
+    // Distinct from Open, which belongs to the SELECTED DOCUMENT's native open (#482).
+    public static KeyGesture OpenArchive =>
+        new(Key.O, (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control) | KeyModifiers.Shift);
 }

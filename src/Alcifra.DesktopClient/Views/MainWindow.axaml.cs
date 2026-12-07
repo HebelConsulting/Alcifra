@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Services.WindowCycling.Attach(this);
 
         // Which server this client is talking to, named in the title (#1123). Set here rather than exposed as
         // a view-model property: a window title is the view's own business, the address is fixed for the life
@@ -744,6 +745,13 @@ public partial class MainWindow : Window
             case Key.P:
                 e.Handled = true;
                 _ = new ServerManagerWindow().ShowDialog(this);
+                break;
+
+            // The Open family: ⌘O opens the SELECTED DOCUMENT in its native application; ⌘⇧O opens an .alcifra from
+            // disk — the workbench's own entry beside the title bar's button and the tree's menu (owner, 2026-12-07).
+            case Key.O when e.KeyModifiers.HasFlag(KeyModifiers.Shift):
+                e.Handled = true;
+                OpenArchiveFromDisk();
                 break;
 
             // Handled unconditionally, not only when something is selected: the browser-style alternative — let

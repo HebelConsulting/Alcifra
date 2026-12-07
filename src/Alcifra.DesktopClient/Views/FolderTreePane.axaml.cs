@@ -11,7 +11,12 @@ public partial class FolderTreePane : UserControl
     // generated x:Name fields NULL, so FolderTree below would be null and the window's drag-drop wiring would
     // fail with a bare NullReferenceException at construction. The other extracted controls get away with
     // Load(this) only because none of them reads a named field.
-    public FolderTreePane() => InitializeComponent();
+    public FolderTreePane()
+    {
+        InitializeComponent();
+        // The chord is DISPLAYED by the menu item; the window's key handler performs it (the Ctrl/Cmd+P convention).
+        this.FindControl<MenuItem>("TreeOpenArchiveItem")?.InputGesture = Services.Shortcuts.OpenArchive;
+    }
 
     /// <summary>The TreeView itself, for the window's CROSS-PANE wiring.</summary>
     /// <remarks>
@@ -35,6 +40,8 @@ public partial class FolderTreePane : UserControl
     private void OnTreeMove(object? sender, RoutedEventArgs e) => Window()?.OnTreeMove(sender, e);
 
     private void OnTreeSaveArchive(object? sender, RoutedEventArgs e) => Window()?.OnTreeSaveArchive(sender, e);
+
+    private void OnTreeOpenArchive(object? sender, RoutedEventArgs e) => Window()?.OnTreeOpenArchive(sender, e);
 
     private void OnTreeManageAccess(object? sender, RoutedEventArgs e) => Window()?.OnTreeManageAccess(sender, e);
 

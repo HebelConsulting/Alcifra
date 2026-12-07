@@ -16,6 +16,12 @@
              the display name to its left (ADR "Desktop recycle bin parity"). The email is gone. -->
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsLoggedIn}">
 
+        <!-- Opening an .alcifra from the app (owner's report, 2026-12-07): a LOCAL act — no server to ask, so it is
+             never gated by a rel. The chord is ⌘⇧O / Ctrl+Shift+O (Shortcuts.OpenArchive). -->
+        <Button ToolTip.Tip="{loc:Tr LogonOpenArchive}" Background="Transparent" BorderThickness="0" Padding="4"
+                Click="OnOpenArchiveClick" AutomationProperties.AutomationId="open-archive-appbar">
+            <i:Icon Value="mdi-archive-outline" Foreground="{DynamicResource WbMuted}" FontSize="20" />
+        </Button>
         <!-- In-app notifications bell (ADR "Notification viewer + click-through"): unread badge + a flyout
              list; clicking a notification marks it read and navigates to its document. -->
         <!-- Light / Dark / System (ADR 0578). A menu rather than a cycling button, because "System" is not

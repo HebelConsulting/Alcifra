@@ -63,6 +63,11 @@
                 <MenuItem Header="{loc:Tr CtxSaveArchive}" Click="OnTreeSaveArchive" IsVisible="{Binding CanSaveArchive}">
                     <MenuItem.Icon><i:Icon Value="mdi-archive-arrow-down-outline" /></MenuItem.Icon>
                 </MenuItem>
+                <!-- Opens an .alcifra from the workbench (owner's report, 2026-12-07): a LOCAL act — there is no server
+                     to ask, so it is never gated by a rel, unlike Save archive… above. -->
+                <MenuItem x:Name="TreeOpenArchiveItem" Header="{loc:Tr LogonOpenArchive}" Click="OnTreeOpenArchive">
+                    <MenuItem.Icon><i:Icon Value="mdi-archive-outline" /></MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="{loc:Tr FolderSortLabel}" Click="OnTreeFolderSort" IsVisible="{Binding TreeContextCanEditIndexData}">
                     <MenuItem.Icon><i:Icon Value="mdi-sort" /></MenuItem.Icon>
                 </MenuItem>

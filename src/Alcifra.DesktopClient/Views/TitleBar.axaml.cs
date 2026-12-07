@@ -46,6 +46,8 @@ public partial class TitleBar : UserControl
 
     private void OnManageDevices(object? sender, RoutedEventArgs e) => Window()?.OnManageDevices(sender, e);
 
+    private void OnOpenArchiveClick(object? sender, RoutedEventArgs e) => Window()?.OpenArchiveFromDisk();
+
     private void OnSaveDemoProfile(object? sender, RoutedEventArgs e) => Window()?.OnSaveDemoProfile(sender, e);
 
 

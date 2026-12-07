@@ -282,6 +282,28 @@ public partial class MainWindow
         }
     });
 
+    // Opens an .alcifra from the signed-in workbench, with no OS association involved (owner's report, 2026-12-07:
+    // while signed in the app offered no such entry, and the file association was silenced by the activation bug).
+    // A LOCAL act: no server to ask, so — unlike Save archive… — it is never gated by a rel.
+    internal void OnTreeOpenArchive(object? sender, RoutedEventArgs e) => OpenArchiveFromDisk();
+
+    /// <summary>Opens an .alcifra picked from disk — shared by the tree's entry, the title bar's button and the
+    /// ⌘⇧O / Ctrl+Shift+O chord. A LOCAL act: no server to ask, so — unlike Save archive… — it is never gated by a
+    /// rel.</summary>
+    internal void OpenArchiveFromDisk() => Safe.Fire(async () =>
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = Alcifra.Localization.Strings.Get("LogonOpenArchive").TrimEnd('…'),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType($"{Alcifra.Localization.Strings.ProductName} archive") { Patterns = ["*.alcifra"] }],
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+        {
+            await Services.ArchiveLaunch.OpenAndShowAsync(path, this);
+        }
+    });
+
     // Puts the detail pane's folder-settings row into edit mode for the right-clicked folder (its contents sort
     // order) — the same editor its "Edit" button opens.
     internal void OnTreeFolderSort(object? sender, RoutedEventArgs e)
