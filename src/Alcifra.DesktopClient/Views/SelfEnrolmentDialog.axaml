@@ -21,10 +21,11 @@
             <TextBlock Text="{loc:Tr EnrolLabel}" FontWeight="SemiBold" FontSize="12" />
             <TextBox x:Name="LabelBox" Watermark="{loc:Tr EnrolLabelHint}" />
 
-            <!-- A certificate file, or straight from a card or token over PKCS#11 — the card's own certificate travels, its
-                 private key never leaves it. The same picker the S/MIME dialog uses, so the two read a card alike. -->
+            <!-- Straight from a card or token over PKCS#11 — the card's own certificate travels, its private key never
+                 leaves it, and the token's attestation comes with it. A certificate from a FILE is gone on purpose
+                 (owner, 2026-12-07): it carries no attestation, so the key it enrols never addresses a reader on a
+                 tenant that requires one (ADR 0963/1128), and the software identities retired with ADR 1021. -->
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="ChooseButton" Content="{loc:Tr EnrolChoose}" Click="OnChoose" />
                 <Button x:Name="CardButton" Content="{loc:Tr SmimeAddCard}" Click="OnFromCard" />
                 <!-- The bundle somebody else needs to SEAL a document to this key (ADR 0976): the certificate, its
                      attestation certificate and the token's, in that order. Offered only where a token supplied

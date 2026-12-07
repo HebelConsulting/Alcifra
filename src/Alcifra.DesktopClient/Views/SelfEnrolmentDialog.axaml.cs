@@ -109,35 +109,6 @@ public partial class SelfEnrolmentDialog : Window
     // One sentence per key, the same the key list says (#2278): its state, or when and why it was revoked.
     internal static string Describe(Alcifra.ApiClient.EnrolledCertificatesClient.Enrolled row) => $"{row.Label}: {KeysDialog.Describe(row)}";
 
-    private void OnChoose(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
-    {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = Strings.Get("EnrolChoose"),
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType(Strings.Get("EnrolFileType"))
-                {
-                    Patterns = ["*.pem", "*.crt", "*.cer", "*.der"],
-                },
-            ],
-        });
-
-        if (files.Count == 0)
-        {
-            return;
-        }
-
-        await using var stream = await files[0].OpenReadAsync();
-        using var buffer = new System.IO.MemoryStream();
-        await stream.CopyToAsync(buffer);
-
-        Accept(buffer.ToArray(), files[0].Name);
-        _attestation = null;   // a file carries no attestation; the tenant may still allow it
-        ExportButton.IsEnabled = false;   // ...and nothing can be exported for sealing without the chain
-    });
-
     // From a card or token (PKCS#11): the picker lists the device's certificates, flagging one that cannot receive
     // encrypted content, and hands back the chosen one's public certificate — which then takes the same path as a file.
     private void OnFromCard(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
