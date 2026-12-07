@@ -30,6 +30,20 @@ public class CmsRecipientsKemTests
         Assert.False(CmsRecipients.AddressedToExactly(recipients, [Certificate(EnvelopeKeys.MlKem768Oid, MlKem768PublicKey())]));
     }
 
+    [Fact]
+    public void A_KEM_recipient_with_an_unpadded_serial_is_still_a_recipient()
+    {
+        // The two spellings diverge for a serial whose top nibble is zero: the platform pads each byte to two hex
+        // digits, a BigInteger drops the leading zero — 1 in 8 random serials, which is how this flaked on the pool
+        // runner while passing on the Mac (2026-12-07).
+        using var certificate = Certificate(EnvelopeKeys.MlKem768Oid, MlKem768PublicKey(), serial: 0x0A3B);
+
+        var recipients = CmsRecipients.Of(KemEnvelope(certificate));
+
+        var found = Assert.Single(recipients);
+        Assert.True(found.Is(certificate));
+    }
+
     // The CMS: one id-ori-kem recipient, addressed by issuer and serial — the shape the sealer writes (Messenger #54).
     private static byte[] KemEnvelope(X509Certificate2 certificate)
     {
@@ -89,8 +103,8 @@ public class CmsRecipientsKemTests
 
     // A minimal DER certificate whose SubjectPublicKeyInfo carries the given algorithm and raw key (the shape
     // MlKemCertificateTests builds): the TBS completed first, signed, then assembled — an AsnWriter cannot encode a
-    // half-written sequence.
-    private static X509Certificate2 Certificate(string algorithm, byte[] rawKey)
+    // half-written sequence. A serial may be pinned, so a spelling-sensitive comparison has a deterministic case.
+    private static X509Certificate2 Certificate(string algorithm, byte[] rawKey, int? serial = null)
     {
         using var signing = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var name = Name();
@@ -103,7 +117,7 @@ public class CmsRecipientsKemTests
                 tbs.WriteInteger(2);   // v3
             }
 
-            tbs.WriteInteger(RandomNumberGenerator.GetInt32(1, int.MaxValue));
+            tbs.WriteInteger(serial ?? RandomNumberGenerator.GetInt32(1, int.MaxValue));
             WriteAlgorithm(tbs, "1.2.840.10045.4.3.2");
             tbs.WriteEncodedValue(name);
             using (tbs.PushSequence())

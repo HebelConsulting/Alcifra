@@ -16,11 +16,17 @@ public sealed record CmsRecipient(string? Issuer, string? Serial, string? Subjec
     /// runner while passing on macOS, 2026-12-07).</remarks>
     public bool Is(X509Certificate2 certificate) =>
         (Serial is not null && Issuer is not null
-            && string.Equals(Serial, certificate.SerialNumber, StringComparison.OrdinalIgnoreCase)
+            && SerialEquals(Serial, certificate.SerialNumber)
             && (IssuerRaw is { } raw ? raw.AsSpan().SequenceEqual(certificate.IssuerName.RawData) : string.Equals(Issuer, certificate.Issuer, StringComparison.Ordinal)))
         || (SubjectKeyIdentifier is not null
             && certificate.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { SubjectKeyIdentifier: { } ski }
             && string.Equals(SubjectKeyIdentifier, ski, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The serial as each side spells it: the platform pads every byte to two hex digits, while the KEM path's
+    /// BigInteger drops the leading zero — so both sides lose their leading zeros before the comparison, or roughly
+    /// one serial in eight would read as a different recipient (the flaky CmsRecipientsKemTests run, 2026-12-07).</summary>
+    private static bool SerialEquals(string left, string right) =>
+        left.TrimStart('0').Equals(right.TrimStart('0'), StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
