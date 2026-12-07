@@ -7947,6 +7947,9 @@
   <data name="LogonArchiveForeign" xml:space="preserve">
     <value>Questo archivio non è stato firmato da un'installazione nota a questa app — accedi una volta a quel server, poi aprilo.</value>
   </data>
+  <data name="LogonArchiveForeignSource" xml:space="preserve">
+    <value>Questo archivio dichiara di essere stato esportato da {0} (tenant {1}), un'installazione che questa app non conosce ancora — accedi una volta a quel server, poi aprilo di nuovo.</value>
+  </data>
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Salva archivio…</value>
   </data>

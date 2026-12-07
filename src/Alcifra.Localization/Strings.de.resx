@@ -7947,6 +7947,9 @@
   <data name="LogonArchiveForeign" xml:space="preserve">
     <value>Dieses Archiv wurde nicht von einer dieser App bekannten Installation signiert — melden Sie sich einmal bei diesem Server an, dann öffnen Sie es.</value>
   </data>
+  <data name="LogonArchiveForeignSource" xml:space="preserve">
+    <value>Dieses Archiv wurde laut eigener Angabe von {0} (Tenant {1}) exportiert — einer dieser App noch unbekannten Installation. Melden Sie sich einmal bei diesem Server an, dann öffnen Sie es erneut.</value>
+  </data>
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Archiv speichern…</value>
   </data>

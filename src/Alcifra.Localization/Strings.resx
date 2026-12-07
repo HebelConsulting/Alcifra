@@ -7947,6 +7947,9 @@
   <data name="LogonArchiveForeign" xml:space="preserve">
     <value>This archive was not signed by an installation this app knows yet — sign in to that server once, then open it.</value>
   </data>
+  <data name="LogonArchiveForeignSource" xml:space="preserve">
+    <value>This archive says it was exported from {0} (tenant {1}), an installation this app does not know yet — sign in to that server once, then open it again.</value>
+  </data>
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Save archive…</value>
   </data>

@@ -107,6 +107,25 @@ public static class SealedArchiveReader
         }
     }
 
+    /// <summary>
+    /// The cover as the archive CLAIMS it, verifying NOTHING — for wording a refusal ("the archive says it was exported
+    /// from X — sign in there once") and nothing else. Never a trust decision: only <see cref="ReadCover"/> checks the
+    /// signature against the reader's own keys, and a certificate the archive carries proves nothing (ADR 0961). Null
+    /// when the file is not an archive or its cover does not parse.
+    /// </summary>
+    public static ArchiveCover? PeekCover(Stream archive)
+    {
+        try
+        {
+            using var zip = OpenZip(archive);
+            return Read(zip, SealedArchiveLayout.Cover) is { } bytes ? ArchiveCover.FromBytes(bytes) : null;
+        }
+        catch (Exception e) when (e is SealedArchiveException or InvalidDataException or IOException)
+        {
+            return null;
+        }
+    }
+
     private static ArchiveCover VerifiedCover(ZipArchive zip, IReadOnlyCollection<X509Certificate2> trustedSigningKeys)
     {
         var coverBytes = Read(zip, SealedArchiveLayout.Cover) ?? throw new ArchiveFormatException("it has no cover");

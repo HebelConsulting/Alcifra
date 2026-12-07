@@ -7947,6 +7947,9 @@
   <data name="LogonArchiveForeign" xml:space="preserve">
     <value>Este archivo no fue firmado por una instalación que esta aplicación conozca — inicia sesión una vez en ese servidor y vuelve a abrirlo.</value>
   </data>
+  <data name="LogonArchiveForeignSource" xml:space="preserve">
+    <value>Este archivo dice haberse exportado desde {0} (tenant {1}), una instalación que esta aplicación aún no conoce — inicia sesión una vez en ese servidor y vuelve a abrirlo.</value>
+  </data>
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Guardar archivo…</value>
   </data>

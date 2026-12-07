@@ -44,7 +44,7 @@ public static class ArchiveLaunch
             }
             else
             {
-                await NoticeAsync(Alcifra.Localization.Strings.Get("LogonArchiveForeign"), owner);
+                await NoticeAsync(ForeignMessage(path), owner);
             }
         }
         catch (OperationCanceledException)
@@ -59,6 +59,31 @@ public static class ArchiveLaunch
             // NAMED refusal of the open, not a defect to crash on — it took the desktop down once mid-walk.
             await NoticeAsync(e.Message, owner);
         }
+    }
+
+    /// <summary>The refusal when no cached signing key verifies the cover: what the client KNOWS is only that. The
+    /// archive CLAIMS a source, so the message names it as a claim and gives the one next step — sign in to that
+    /// installation once, and the client keeps its signing keys. The peek is UNVERIFIED and only words the message;
+    /// the trust decision stays "sign in and let the server say which keys are its own" (ADR 0961).</summary>
+    private static string ForeignMessage(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            if (SealedArchiveReader.PeekCover(stream) is { } cover)
+            {
+                return string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    Alcifra.Localization.Strings.Get("LogonArchiveForeignSource"),
+                    cover.Source.ApiRoot, cover.Source.TenantName);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A file that cannot be reopened still gets the fixed refusal, which is also true.
+        }
+
+        return Alcifra.Localization.Strings.Get("LogonArchiveForeign");
     }
 
     /// <summary>The opened archive, or null when NO profile's cached signing keys verify its cover (an installation
