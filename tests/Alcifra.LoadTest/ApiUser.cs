@@ -1,0 +1,133 @@
+using Alcifra.ApiClient;
+
+namespace Alcifra.LoadTest;
+
+/// <summary>
+/// One simulated person on a NATIVE client — the desktop app or the mobile app — doing the same everyday work the
+/// browser user does, through the SAME shared client those two apps are built on (#705, ADR 0917).
+/// </summary>
+/// <remarks>
+/// <para>
+/// The logical actions deliberately carry the browser user's names ("open repository", "open document", "search",
+/// "upload") so the report compares like with like; what differs is the transport — no rendering, no WebAssembly,
+/// just the API round trips the native clients make. The two kinds differ only in the client registration they sign
+/// in with (each app's own), which is what makes their sessions and refresh behaviour the real ones.
+/// </para>
+/// <para>
+/// Everything is timed and nothing is asserted, as in <see cref="BrowserUser"/>: a failure is recorded and the loop
+/// carries on. A failed action never throws out of <see cref="IterateAsync"/> — the log records it and the next
+/// iteration starts from the beginning, which is also what a person does.
+/// </para>
+/// </remarks>
+public sealed class ApiUser(
+    string baseUrl, string clientId, string redirectUri, ActionLog log, string kind, int user, string email,
+    string password, Pacing pacing)
+{
+    private readonly Random _think = new(user * 7919);
+    private DocumentsClient? _documents;
+    private SearchClient? _search;
+
+    private Task ThinkAsync(CancellationToken cancellationToken) =>
+        Task.Delay(pacing.Next(_think), cancellationToken);
+
+    private static readonly string[] SearchTerms = ["invoice", "contract", "report", "demo", "concert"];
+
+    /// <summary>Signs in through the real native PKCE flow and wires the shared clients over the session.</summary>
+    public async Task<bool> LoginAsync()
+    {
+        var sample = await log.TimeAsync("login", kind, user, async () =>
+        {
+            var session = await SignIn.NativeAsync(baseUrl, clientId, redirectUri, email, password);
+            // One store per simulated person: the shared client's store is keyed by SERVER, so N users over one
+            // store would share a slot and the second would silently become the first. A store per user keeps each
+            // session (and each refresh) its own.
+            var store = new InMemoryTokenSessionStore();
+            store.Set(baseUrl, new TokenSession(session.AccessToken, session.RefreshToken, session.ExpiresAt));
+            var core = ApiCore.Bound(baseUrl, store)
+                ?? throw new InvalidOperationException("The store held no session straight after sign-in.");
+            _documents = new DocumentsClient(core, () => throw new InvalidOperationException("the load harness uses no reminders"));
+            _search = new SearchClient(core);
+        });
+
+        return !sample.Failed;
+    }
+
+    /// <summary>One pass of the mixed workload, the browser user's actions against the API.</summary>
+    public async Task IterateAsync(int iteration, CancellationToken cancellationToken)
+    {
+        if (_documents is not { } documents || _search is not { } search)
+        {
+            return;
+        }
+
+        string? childrenHref = null;
+        string? documentHref = null;
+        string? versionsHref = null;
+
+        await log.TimeAsync("open repository", kind, user, async () =>
+        {
+            var repositories = await documents.GetRepositoriesAsync(cancellationToken);
+            var repository = repositories.FirstOrDefault(r => r.Name == "Demo Repository") ?? repositories.FirstOrDefault()
+                ?? throw new InvalidOperationException("the repositories listing returned no repository this user can see");
+            childrenHref = repository.Href("children");
+            var (children, _, _) = await documents.GetFolderContentsAsync(childrenHref, cancellationToken);
+
+            // A row with a version, so "open document" has something to preview — a folder would time a cheaper
+            // action and flatter the result (the browser user makes the same choice).
+            var document = children.FirstOrDefault(child =>
+                !child.IsFolder
+                && (child.Links?.Href("self") ?? child.Links?.Href("document")) is not null
+                && child.Links?.Href("versions") is not null)
+                ?? throw new InvalidOperationException("the repository listing carried no document with a versions rel");
+            documentHref = document.Links!.Href("self") ?? document.Links!.Href("document");
+            versionsHref = document.Links!.Href("versions");
+        });
+
+        await ThinkAsync(cancellationToken);
+
+        await log.TimeAsync("open document", kind, user, async () =>
+        {
+            if (documentHref is null || versionsHref is null)
+            {
+                throw new InvalidOperationException("open document had no address: the repository pass failed");
+            }
+
+            // The detail read the desktop's pane and the phone's Details tab make…
+            await documents.GetDocumentDetailAsync(documentHref, cancellationToken);
+
+            // …and the preview fetch the pane makes right after it. The download address is a presigned object-store
+            // URL, so this also loads the storage side, exactly as the browser's preview pane does.
+            var preview = await documents.GetPreviewAsync(versionsHref, cancellationToken);
+            var download = preview.DownloadUrl
+                ?? throw new InvalidOperationException("the version advertised no download rel to fetch");
+            _ = await ApiCore.ReadContentAsync(download, cancellationToken);
+        });
+
+        await ThinkAsync(cancellationToken);
+
+        await log.TimeAsync("search", kind, user, async () =>
+        {
+            _ = await search.SearchAsync(SearchTerms[iteration % SearchTerms.Length], cancellationToken);
+        });
+
+        if (iteration % 4 == 3)
+        {
+            await ThinkAsync(cancellationToken);
+
+            await log.TimeAsync("upload", kind, user, async () =>
+            {
+                if (childrenHref is null)
+                {
+                    throw new InvalidOperationException("upload had no folder address: the repository pass failed");
+                }
+
+                // Small on purpose, as the browser user's upload is: this measures the round trip (create, presign,
+                // PUT, finalize, classify), not throughput.
+                await documents.UploadFileAsync(childrenHref, $"load-{Guid.NewGuid():N}.txt",
+                    System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken);
+            });
+        }
+
+        await ThinkAsync(cancellationToken);
+    }
+}

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Load-test a running Alcifra deployment (#705, ADR 0700) — MANUAL ONLY, never CI.
+# Load-test a running Alcifra deployment (#705, ADR 0700) — never a PR gate.
 #
-# WHY NEVER CI. A load test in a PR gate is cost with no verdict value: it cannot fail a change honestly (the
+# WHY NEVER A GATE. A load test in a PR gate is cost with no verdict value: it cannot fail a change honestly (the
 # runner is not the deployment) and it cannot pass one meaningfully. It is a question somebody asks on purpose,
-# about a specific machine, at a time when loading it is acceptable.
+# about a specific machine, at a time when loading it is acceptable. A SCHEDULED caller exists — the nightly
+# benchmark on the owner's Mac measures the published 30/60 populations (ADR 1141, scripts/benchmark-kiosk.sh) —
+# but it records a measurement, it does not gate a change.
 #
 # NIGHT-WINDOW DISCIPLINE. Run against the kiosk at roughly 01:00-03:30. Degradation then reaches few visitors,
 # and everything the run creates — uploads, sessions — is erased by the 04:00 reset (`reset.sh`, `down -v`), so
@@ -15,9 +17,9 @@
 # traffic somebody else has to explain.
 #
 # Usage:
-#   scripts/load-test.sh --scenario steady10                       # against the kiosk
-#   scripts/load-test.sh --scenario steady10 --local               # self-host one and prove the harness
-#   scripts/load-test.sh --scenario steady10 --target https://…    # needs --i-know-what-im-doing
+#   scripts/load-test.sh --scenario steady --users 30            # against the kiosk, thirds across client kinds
+#   scripts/load-test.sh --scenario steady --users 6 --mix 2,2,2 --local   # self-host one and prove the harness
+#   scripts/load-test.sh --scenario steady --target https://…    # needs --i-know-what-im-doing
 #
 # Exit: 0 PASS · 1 FAIL (the target degraded) · 2 usage · 3 INVALID (the generator saturated; nothing learned)
 
@@ -27,7 +29,7 @@ KIOSK_URL="https://demo.alcifra.dev"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 README="$ROOT/publish/README.public.md"
 
-SCENARIO="steady10"
+SCENARIO="steady"
 TARGET="$KIOSK_URL"
 LOCAL=0
 OVERRIDE=0
@@ -40,7 +42,7 @@ while [ $# -gt 0 ]; do
     --target) TARGET="$2"; shift 2 ;;
     --local) LOCAL=1; shift ;;
     --i-know-what-im-doing) OVERRIDE=1; shift ;;
-    --users|--minutes|--out|--think-ms|--think-max-ms) EXTRA+=("$1" "$2"); shift 2 ;;
+    --users|--mix|--minutes|--out|--think-ms|--think-max-ms) EXTRA+=("$1" "$2"); shift 2 ;;
     # Deliberately drive the target to saturation. Announced here as well as in the report, because against the
     # KIOSK this is a decision to make a public demo slow on purpose, not a tuning detail.
     --aggressive) EXTRA+=("$1"); AGGRESSIVE=1; shift ;;

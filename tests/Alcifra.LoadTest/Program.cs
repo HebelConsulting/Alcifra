@@ -1,13 +1,19 @@
 using Microsoft.Playwright;
+using Alcifra.ApiClient;
 using Alcifra.LoadTest;
 using Alcifra.SelfHosting;
 
-// The kiosk load harness (#705, ADR 0700). Invoked by scripts/load-test.sh; never by CI.
+// The kiosk load harness (#705, ADR 0700; mixed clients and the nightly run, owner decisions 2026-12-07).
+// Invoked by scripts/load-test.sh; never by a PR gate.
 //
 //   --target <url>        the instance to load. Omit to self-host one, which is how the harness is proved
 //                         before it is ever pointed at the kiosk.
-//   --scenario steady10   the only scenario in this slice; `ramp` follows in its own.
-//   --users N             overrides the scenario's user count (for calibrating on a small machine).
+//   --scenario steady     the only scenario in this slice; `ramp` follows in its own.
+//   --users N             how many concurrent users, across all client kinds.
+//   --mix b,d,m           COUNTS per client kind — browser, desktop, mobile — adding up to --users. Default is
+//                         thirds with the browser taking the remainder (30 → 10/10/10). The native users drive the
+//                         SAME shared client the desktop and mobile apps are built on (ADR 0917) and sign in through
+//                         each app's own OIDC registration.
 //   --minutes M           steady-state duration after warm-up.
 //   --out <dir>           where the report and CSV land (default loadtest-results/).
 //   --aggressive          pace far harder than any real user, to drive the target to SATURATION on purpose —
@@ -23,7 +29,7 @@ using Alcifra.SelfHosting;
 //                         published README, as the other kiosk checks do.
 
 var target = Arg("--target");
-var scenario = Arg("--scenario") ?? "steady10";
+var scenario = Arg("--scenario") ?? "steady";
 var users = int.TryParse(Arg("--users"), out var u) ? u : 10;
 var minutes = double.TryParse(Arg("--minutes"), out var m) ? m : 15;
 var outDir = Arg("--out") ?? "loadtest-results";
@@ -53,15 +59,37 @@ if (target is not null && (Arg("--email") is null || Arg("--password") is null))
     return 2;
 }
 
-if (scenario != "steady10")
+if (users < 1)
 {
-    Console.Error.WriteLine($"Unknown scenario '{scenario}'. This build has: steady10.");
+    Console.Error.WriteLine($"--users {users}: the run needs at least one simulated user.");
     return 2;
 }
 
+IReadOnlyDictionary<string, int> mix;
+try
+{
+    mix = Arg("--mix") is { } spec ? Mix.Parse(spec, users) : Mix.Default(users);
+}
+catch (ArgumentException e)
+{
+    Console.Error.WriteLine(e.Message);
+    return 2;
+}
+
+if (scenario != "steady")
+{
+    Console.Error.WriteLine($"Unknown scenario '{scenario}'. This build has: steady (with --users and --mix).");
+    return 2;
+}
+
+// The scenario's name carries the population, so a report, a staged directory and a trend line all say which run
+// they are without a separate lookup (steady10 was the old fixed-name form of exactly this).
+var scenarioName = $"{scenario}{users}";
+
 // The boot engine, pointed at a remote target or asked to make one. Everything downstream reads BaseUrl only.
 var app = new SelfHostedApp { RemoteTarget = target };
-await using var _ = app;
+// NOT named `_`: a top-level discard name would collide with every `_ =` discard in the project's classes (CS8801).
+await using var hosting = app;
 
 if (target is null)
 {
@@ -70,6 +98,10 @@ if (target is null)
 
 await app.StartAsync();
 Console.WriteLine($"Target: {app.BaseUrl}");
+
+// The shared client's static settings answer "is this address our installation" for the content funnel — one run,
+// one target, so this is set once.
+ApiClientSettings.ApiRootUrl = app.BaseUrl;
 
 using var playwright = await Playwright.CreateAsync();
 await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
@@ -88,65 +120,94 @@ var sampling = generator.SampleAsync(generatorStop.Token);
 var startedAt = DateTimeOffset.UtcNow;
 var runClock = System.Diagnostics.Stopwatch.StartNew();
 
-// ---- Baseline: ONE user, alone, right now ------------------------------------------------------------------
+// ---- Baseline: ONE user of each kind, alone, right now -------------------------------------------------------
 //
 // Measured here rather than configured, so the yardstick belongs to this machine, this dataset and this build.
-// A number written into a file would be wrong the first time anything changed, and wrong silently.
-Console.WriteLine("Measuring single-user baseline…");
+// A number written into a file would be wrong the first time anything changed, and wrong silently. One baseline
+// PER KIND, because the same logical action costs differently on a browser and on a native client: a browser
+// renders, an API call round-trips. Comparing one kind against another kind's baseline would compare two
+// different things.
+Console.WriteLine("Measuring the single-user baseline, one user per kind…");
 var baselineLog = new ActionLog();
-await using (var baselineContext = await browser.NewContextAsync())
+var baseline = new Dictionary<string, IReadOnlyDictionary<string, TimeSpan>>();
+foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 {
-    var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, email, password, user: 0, pacing);
-    if (await solo.LoginAsync())
+    if (kind == "browser")
     {
-        for (var i = 0; i < 4; i++)
+        await using var baselineContext = await browser.NewContextAsync();
+        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, email, password, user: 0, pacing);
+        if (await solo.LoginAsync())
         {
-            await solo.IterateAsync(i, CancellationToken.None);
+            for (var i = 0; i < 4; i++)
+            {
+                await solo.IterateAsync(i, CancellationToken.None);
+            }
         }
+    }
+    else
+    {
+        var solo = ApiUserFor(kind, baselineLog, user: 0);
+        if (await solo.LoginAsync())
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                await solo.IterateAsync(i, CancellationToken.None);
+            }
+        }
+    }
+
+    baseline[kind] = baselineLog.Actions(kind).ToDictionary(a => a, a => baselineLog.P95(a, kind: kind) ?? TimeSpan.Zero);
+    foreach (var (action, p95) in baseline[kind].OrderBy(kv => kv.Key))
+    {
+        Console.WriteLine($"  baseline {kind,-7} {action,-18} p95 {p95.TotalSeconds,6:F2} s");
     }
 }
 
-var baseline = baselineLog.Actions().ToDictionary(a => a, a => baselineLog.P95(a) ?? TimeSpan.Zero);
-foreach (var (action, p95) in baseline.OrderBy(kv => kv.Key))
-{
-    Console.WriteLine($"  baseline {action,-18} p95 {p95.TotalSeconds,6:F2} s");
-}
-
-// ---- Steady state: N users, together --------------------------------------------------------------------
-Console.WriteLine($"Warming up {users} users…");
+// ---- Steady state: N users across the kinds, together --------------------------------------------------------
+Console.WriteLine($"Warming up {users} users ({Mix.Describe(mix)})…");
 using var stop = new CancellationTokenSource();
 var contexts = new List<IBrowserContext>();
 var loops = new List<Task>();
+var userIndex = 0;
 
-for (var i = 0; i < users; i++)
+foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 {
-    var context = await browser.NewContextAsync();
-    contexts.Add(context);
-    var user = new BrowserUser(context, app.BaseUrl, log, email, password, user: i + 1, pacing);
-
-    loops.Add(Task.Run(async () =>
+    for (var i = 0; i < mix[kind]; i++)
     {
-        if (!await user.LoginAsync())
+        userIndex++;
+        if (kind == "browser")
         {
-            return; // recorded as a failed action; the run continues and the report will say so
+            var context = await browser.NewContextAsync();
+            contexts.Add(context);
+            var user = new BrowserUser(context, app.BaseUrl, log, email, password, userIndex, pacing);
+            loops.Add(Task.Run(async () =>
+            {
+                if (!await user.LoginAsync())
+                {
+                    return; // recorded as a failed action; the run continues and the report will say so
+                }
+
+                await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token));
+            }));
+        }
+        else
+        {
+            var user = ApiUserFor(kind, log, userIndex);
+            loops.Add(Task.Run(async () =>
+            {
+                if (!await user.LoginAsync())
+                {
+                    return;
+                }
+
+                await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token));
+            }));
         }
 
-        for (var iteration = 0; !stop.IsCancellationRequested; iteration++)
-        {
-            try
-            {
-                await user.IterateAsync(iteration, stop.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-        }
-    }));
-
-    // Staggered: ten browsers starting in the same second is a thundering herd, which measures a spike rather
-    // than ten people working.
-    await Task.Delay(TimeSpan.FromSeconds(2));
+        // Staggered: sixty clients starting in the same second is a thundering herd, which measures a spike rather
+        // than sixty people working. Browsers take longer to bring up than an HTTP session, so the pause matches.
+        await Task.Delay(kind == "browser" ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(500));
+    }
 }
 
 // Warm-up is excluded from the verdict — first paint, WASM boot and an empty cache are one-off costs that a
@@ -176,26 +237,32 @@ await sampling;
 // Only actions that actually produced steady-state samples. A null p95 must NOT become a zero: that reads as
 // a fast, healthy action in the report, for something nobody measured (calibration showed exactly that for
 // "login", which by design only happens during warm-up).
-var steady = log.Actions()
-    .Select(a => (Action: a, P95: log.P95(a, steadyFrom)))
-    .Where(x => x.P95 is not null)
-    .ToDictionary(x => x.Action, x => x.P95!.Value);
+var kinds = new Dictionary<string, KindResult>();
+foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
+{
+    var steady = log.Actions(kind)
+        .Select(a => (Action: a, P95: log.P95(a, steadyFrom, kind)))
+        .Where(x => x.P95 is not null)
+        .ToDictionary(x => x.Action, x => x.P95!.Value);
+    kinds[kind] = new KindResult(mix[kind], baseline[kind], steady, log.FailuresByAction(steadyFrom, kind));
+}
+
 var result = new ScenarioResult(
-    scenario, app.BaseUrl, users, startedAt, runClock.Elapsed, baseline, steady, pacing,
-    log.Failures(steadyFrom), log.FailuresByAction(steadyFrom),
+    scenarioName, app.BaseUrl, users, mix, startedAt, runClock.Elapsed, kinds, pacing,
+    log.Failures(steadyFrom), log.FailuresByKind(steadyFrom),
     // Everything that failed before steady state began — total minus steady, so it needs no second predicate.
     log.Failures() - log.Failures(steadyFrom),
     log.UsersAffected(steadyFrom),
-    [.. log.Samples.Where(s => s.Failed && s.StartedAt >= steadyFrom).Select(s => $"{s.Action}: {s.Error}").Distinct()],
+    [.. log.Samples.Where(s => s.Failed && s.StartedAt >= steadyFrom).Select(s => $"{s.Kind} {s.Action}: {s.Error}").Distinct()],
     generator.PeakPercent, generator.RunIsValid);
 
 Directory.CreateDirectory(outDir);
 var stamp = startedAt.ToString("yyyyMMdd-HHmmss");
-var markdownPath = Path.Combine(outDir, $"{scenario}-{stamp}.md");
+var markdownPath = Path.Combine(outDir, $"{scenarioName}-{stamp}.md");
 await File.WriteAllTextAsync(markdownPath, Report.Markdown(result));
-await File.WriteAllTextAsync(Path.Combine(outDir, $"{scenario}-{stamp}.csv"), Report.Csv(log.Samples));
+await File.WriteAllTextAsync(Path.Combine(outDir, $"{scenarioName}-{stamp}.csv"), Report.Csv(log.Samples));
 // The same verdict as DATA: the published benchmark report (#2634) is compiled from this file, never retyped.
-await File.WriteAllTextAsync(Path.Combine(outDir, $"{scenario}-{stamp}.json"), Report.Json(result));
+await File.WriteAllTextAsync(Path.Combine(outDir, $"{scenarioName}-{stamp}.json"), Report.Json(result));
 
 Console.WriteLine();
 Console.WriteLine(Report.Markdown(result));
@@ -204,6 +271,32 @@ Console.WriteLine($"Report: {markdownPath}");
 // INVALID is its own exit code: a caller must not read "not 0" as "the server failed" when the truth is that
 // this machine could not answer the question.
 return !result.GeneratorValid ? 3 : Report.Passed(result) ? 0 : 1;
+
+async Task IterateUntilStoppedAsync(Func<int, Task> iterate)
+{
+    for (var iteration = 0; !stop.IsCancellationRequested; iteration++)
+    {
+        try
+        {
+            await iterate(iteration);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+    }
+}
+
+// The one place a kind becomes a client: each native kind signs in through its own app's registration, so the
+// session (and its refresh) is the real one, not a stand-in.
+ApiUser ApiUserFor(string kind, ActionLog actionLog, int user) => kind switch
+{
+    "desktop" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri,
+        actionLog, kind, user, email, password, pacing),
+    "mobile" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.MobileClientId, Alcifra.Presentation.WireNames.MobileRedirectUri,
+        actionLog, kind, user, email, password, pacing),
+    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
+};
 
 string? Arg(string name)
 {

@@ -1,66 +1,102 @@
 #!/usr/bin/env bash
 #
-# benchmark-kiosk.sh — the PUBLISHED benchmark evidence (#2634, owner decisions 2026-12-06: LOAD ONLY against the
-# kiosk — no resource-exhaustion run; the report goes to docs/, the manual appendix and the website extract).
+# benchmark-kiosk.sh — one NIGHT of the published benchmark (#2634, ADR 1138; nightly and mixed clients, owner
+# decisions 2026-12-07): the 30-user and the 60-user scenario, back to back, staged under
+# docs/benchmark/runs/<label>/ so the report and its trend are compiled from the runs' OWN artefacts.
 #
-# It wraps scripts/load-test.sh — the harness of ADR 0700 — and stages the run's OWN artefacts under
-# docs/benchmark/runs/<label>/, so the report is compiled from them (docs/benchmark/benchmark.typ reads summary.json
-# and samples.csv) rather than from numbers somebody retyped.
+# It wraps scripts/load-test.sh — the harness of ADR 0700. Each scenario mixes the client kinds a third each
+# (browser / desktop / mobile); the harness signs the native users in through the real desktop and mobile OIDC
+# registrations, so their sessions renew like the apps' do.
 #
-# THE NIGHT WINDOW IS load-test.sh's OWN (01:00–03:30): degradation reaches few visitors, and the 04:00 reset
-# (`reset.sh`, `down -v`) erases what the run creates. This script adds no second rule; it simply publishes.
+# THE NIGHT WINDOW (01:00–03:30 local) is load-test.sh's own rule. For the NIGHTLY run outside it, pass
+# --require-night-window: a scheduled job whose Mac woke up late must SKIP the night (a visible gap in the
+# history) rather than load a public demo in office hours. The 04:00 reset (`reset.sh`, `down -v`) erases what
+# the run creates.
 #
 # Usage:
-#   scripts/benchmark-kiosk.sh [--label <name>]
+#   scripts/benchmark-kiosk.sh [--label <name>] [--require-night-window]
 #
 # Then:  scripts/compile-benchmark.sh --run <name>
 #
-# Exit: the load test's own (0 PASS · 1 the target degraded · 2 usage · 3 INVALID, the generator saturated).
+# Exit: the WORST of the two runs' own statuses (0 PASS · 1 the target degraded · 2 usage · 3 INVALID).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
 label="$(date +%Y-%m-%d)"
-if [[ "${1:-}" == --label ]]; then
-  label="${2:?--label needs a name}"
+require_window=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --label) label="${2:?--label needs a name}"; shift 2 ;;
+    --require-night-window) require_window=1; shift ;;
+    *) echo "benchmark-kiosk: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$require_window" = 1 ]; then
+  hour=$(date +%H)
+  if [ "$hour" -lt 1 ] || [ "$hour" -gt 3 ]; then
+    # A skipped night is a gap the trend shows honestly; loading the demo at office hours is the failure this
+    # guard exists to prevent (the scheduled job can start late when its Mac was asleep).
+    echo "SKIPPED: it is $(date +%H:%M) local — outside the 01:00–03:30 night window; not loading the demo." >&2
+    exit 2
+  fi
 fi
 
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-echo "Benchmark run '$label' — the harness prints the verdict; its artefacts are staged under docs/benchmark/runs/$label/."
-# A DEGRADED verdict (exit 1) is still a verdict with evidence: the harness's exit status decides what is PUBLISHED,
-# never whether the artefacts live (they were deleted by set -e's early exit on the first night run, 2026-12-07).
-# Exit 3 (INVALID, the generator saturated) is staged too, so a bad run leaves its record; compiling it is the
-# caller's gate.
-rc=0
-scripts/load-test.sh --scenario steady10 --out "$out" || rc=$?
-
 run_dir="docs/benchmark/runs/$label"
 mkdir -p "$run_dir"
 
-# The harness names its files by the run's own stamp; the report wants stable names — a run is its directory.
-md="$(ls "$out"/steady10-*.md | head -1)"
-csv="$(ls "$out"/steady10-*.csv | head -1)"
-json="$(ls "$out"/steady10-*.json | head -1)"
-cp "$md" "$run_dir/verdict.md"
-cp "$csv" "$run_dir/samples.csv"
-cp "$json" "$run_dir/summary.json"
+# 30 and 60 the same night, in one report (owner decision 2026-12-07): ten users were not significant, and the
+# population is two thirds native. Both runs stage whatever they produced — a DEGRADED (1) or INVALID (3) run's
+# artefacts are evidence too (set -e once deleted them, 2026-12-07), and compiling them is the caller's gate.
+worst=0
+staged=()
+for users in 30 60; do
+  scenario="steady$users"
+  rc=0
+  scripts/load-test.sh --scenario steady --users "$users" --out "$out/$scenario" || rc=$?
+  case "$rc" in
+    3) worst=3 ;;
+    1) [ "$worst" = 0 ] && worst=1 ;;
+  esac
 
-# What the run was against: the installation names its build, and the date is the label.
+  mkdir -p "$run_dir/$scenario"
+  # The harness names its files by the run's own stamp; the report wants stable names — a scenario is its directory.
+  # Each copy is guarded: a scenario that died before writing (usage error, transport failure) must not abort the
+  # night's other artefacts — the record is evidence, including of a run that produced none.
+  md="$(ls "$out"/"$scenario"/steady"$users"-*.md 2>/dev/null | head -1 || true)"
+  csv="$(ls "$out"/"$scenario"/steady"$users"-*.csv 2>/dev/null | head -1 || true)"
+  json="$(ls "$out"/"$scenario"/steady"$users"-*.json 2>/dev/null | head -1 || true)"
+  [ -n "$md" ] && cp "$md" "$run_dir/$scenario/verdict.md"
+  [ -n "$csv" ] && cp "$csv" "$run_dir/$scenario/samples.csv"
+  if [ -n "$json" ]; then
+    cp "$json" "$run_dir/$scenario/summary.json"
+    staged+=("$scenario")
+  fi
+done
+
+# Only the scenarios that actually produced a summary are declared: run.json must never name a scenario the report
+# would then try to read from a file that does not exist.
+scenarios_json="$(printf '%s\n' "${staged[@]+"${staged[@]}"}" | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
+
+# What the night was against: the installation names its build, and the date is the label.
 server_version="$(curl -fsS https://demo.alcifra.dev/api | python3 -c 'import json,sys; print(json.load(sys.stdin).get("serverVersion",""))' 2>/dev/null || true)"
-python3 - "$run_dir" "$label" "$server_version" <<'PY'
+python3 - "$run_dir" "$label" "$server_version" "$scenarios_json" <<'PY'
 import json, sys
 from datetime import datetime, timezone
-run_dir, label, version = sys.argv[1:4]
+run_dir, label, version, scenarios = sys.argv[1:5]
 json.dump(
-    {"label": label, "target": "https://demo.alcifra.dev", "scenario": "steady10",
+    {"label": label, "target": "https://demo.alcifra.dev", "scenarios": json.loads(scenarios),
+     "mix": {"browser": "one third", "desktop": "one third", "mobile": "one third"},
      "serverVersion": version, "publishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-     "note": "load only (owner decision 2026-12-06): no resource-exhaustion run"},
+     "note": "load only (owner decision 2026-12-06): no resource-exhaustion run; mixed clients (2026-12-07)"},
     open(f"{run_dir}/run.json", "w"), indent=2)
 PY
 
-echo "Staged $run_dir (verdict.md, samples.csv, summary.json, run.json)."
+echo "Staged $run_dir (steady30/, steady60/, run.json)."
 echo "Compile the report with: scripts/compile-benchmark.sh --run $label"
-exit "$rc"
+exit "$worst"

@@ -59,7 +59,7 @@ public sealed class BrowserUser(
     /// <summary>Signs in. Its duration is the first thing a degrading server makes visible.</summary>
     public async Task<bool> LoginAsync()
     {
-        var sample = await log.TimeAsync("login", user, async () =>
+        var sample = await log.TimeAsync("login", "browser", user, async () =>
         {
             // The desktop-client promo modal would sit over everything on a fresh profile, and every later step
             // would time out against its overlay — measuring a modal rather than a server.
@@ -102,7 +102,7 @@ public sealed class BrowserUser(
             return;
         }
 
-        await log.TimeAsync("open repository", user, async () =>
+        await log.TimeAsync("open repository", "browser", user, async () =>
         {
             await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
             await page.GetByText("Demo Repository").First.ClickAsync();
@@ -111,7 +111,7 @@ public sealed class BrowserUser(
 
         await ThinkAsync(cancellationToken);
 
-        await log.TimeAsync("open document", user, async () =>
+        await log.TimeAsync("open document", "browser", user, async () =>
         {
             // A row with a version, so the preview pane genuinely renders something — clicking a folder would
             // time a cheaper action and flatter the result.
@@ -195,7 +195,7 @@ public sealed class BrowserUser(
 
         await ThinkAsync(cancellationToken);
 
-        await log.TimeAsync("search", user, async () =>
+        await log.TimeAsync("search", "browser", user, async () =>
         {
             await page.Locator(".wb-tab[aria-label='Search']").First.ClickAsync();
             var field = page.Locator("[data-tour='search-field'] input, .wb-search input").First;
@@ -209,7 +209,7 @@ public sealed class BrowserUser(
         {
             await ThinkAsync(cancellationToken);
 
-            await log.TimeAsync("upload", user, async () =>
+            await log.TimeAsync("upload", "browser", user, async () =>
             {
                 await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
                 await page.GetByText("Demo Repository").First.ClickAsync();

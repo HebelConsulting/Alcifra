@@ -43,10 +43,19 @@ public class LoadTestWarmUpFailureReportingTests
         "steady10",
         "http://target",
         Users: 10,
+        // One client kind (the browser-only shape the first recorded night still has); the report's lines this
+        // test pins are kind-independent.
+        new Dictionary<string, int> { ["browser"] = 10 },
         DateTimeOffset.UtcNow,
         TimeSpan.FromMinutes(16),
-        new Dictionary<string, TimeSpan> { ["search"] = TimeSpan.FromMilliseconds(400) },
-        new Dictionary<string, TimeSpan> { ["search"] = TimeSpan.FromMilliseconds(420) },
+        new Dictionary<string, KindResult>
+        {
+            ["browser"] = new(
+                Users: 10,
+                new Dictionary<string, TimeSpan> { ["search"] = TimeSpan.FromMilliseconds(400) },
+                new Dictionary<string, TimeSpan> { ["search"] = TimeSpan.FromMilliseconds(420) },
+                new Dictionary<string, int>()),
+        },
         Pacing.Realistic,
         failures,
         new Dictionary<string, int>(),

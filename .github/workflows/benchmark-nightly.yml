@@ -1,0 +1,96 @@
+# The nightly benchmark (owner decisions 2026-12-07): every night, inside the harness's own window, measure the
+# public demo at 30 and 60 concurrent users — a third each on the browser, the desktop client and the mobile
+# client — and COMMIT the night's run, so the published report's trend grows from the recorded history
+# (ADR 1138, ADR 1141).
+#
+# It runs on the owner's Macs ([self-hosted, macos], ADR 1122): they carry Chrome — the browser users need it —
+# and the dotnet SDK, and no hosted macOS minutes are billed. The Mac must be AWAKE when the scheduler dispatches;
+# docs/deploy/macos-runners.md carries the pmset wake rule. caffeinate holds it awake for the run itself (a laptop
+# takes Maintenance sleep with no user activity — the release workflows carry the same guard).
+#
+# A night whose Mac slept through the dispatch is a GAP in the history, never a run at office hours:
+# benchmark-kiosk.sh --require-night-window refuses to start outside 01:00–03:30 local, and that refusal FAILS this
+# job — a skipped night is a finding, not a silence. A degraded (1) or invalid (3) run is committed too (its
+# evidence is the point) and then fails the job, so a red nightly run means "the demo degraded or the measurement
+# was not valid", while the numbers are already recorded.
+name: Benchmark nightly
+
+on:
+  schedule:
+    # 00:17 UTC sits inside the 01:00–03:30 LOCAL window both in CET (01:17) and in CEST (02:17) — the one UTC
+    # slot that is never outside it year-round. Off the hour on purpose: GitHub's scheduler queues on the hour.
+    - cron: '17 0 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write   # the night's own commit
+
+concurrency:
+  group: benchmark-nightly
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    # Private repository only, like every scheduled job here (the public mirror has no kiosk to load).
+    if: ${{ vars.REPO_ROLE == 'private' }}
+    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macos"]') }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the harness
+        run: dotnet build tests/Alcifra.LoadTest -c Release
+
+      # The night's exit status decides the JOB, never whether its evidence survives: a degraded or invalid run is
+      # staged and committed by the steps below, and only then does the job go red with the harness's own code.
+      - name: Measure the night — 30 and 60 users, mixed clients
+        id: measure
+        run: |
+          rc=0
+          caffeinate -dimsu scripts/benchmark-kiosk.sh --label "$(date +%F)" --require-night-window || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      # samples.csv is NOT committed per night (hundreds of kilobytes a night, hundreds of megabytes a year —
+      # ADR 1141): each workflow run carries the night's raw samples as its artifact, and a locally staged
+      # published run keeps its own beside the report. The verdict, the summary and run.json are committed.
+      - name: Set aside the raw samples as this run's artefact
+        if: ${{ always() }}
+        run: |
+          # The NIGHT's directory only — history already committed keeps its own files (the first recorded night has
+          # its samples beside it; nothing here may sweep them out of the tree).
+          mkdir -p "$RUNNER_TEMP/benchmark-samples"
+          night="docs/benchmark/runs/$(date +%F)"
+          if [ -d "$night" ]; then
+            find "$night" -name samples.csv -exec mv {} "$RUNNER_TEMP/benchmark-samples/" \;
+          fi
+          ls -la "$RUNNER_TEMP/benchmark-samples" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: benchmark-samples-${{ github.run_id }}
+          path: ${{ runner.temp }}/benchmark-samples
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Commit the night
+        # Only main pushes the record; a dispatch from a branch measures and commits nothing (manual.yml's rule).
+        if: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          git config user.name "alcifra-benchmark-bot"
+          git config user.email "benchmark-bot@users.noreply.github.com"
+          git add docs/benchmark/runs
+          if git diff --cached --quiet; then
+            echo "The night staged nothing (skipped or failed before its first artefact)."
+          else
+            # [skip ci]: a data commit; the site bundle is rebuilt by the next ordinary main push, and the report is
+            # compiled at release time from whatever nights are recorded.
+            git commit -m "docs(benchmark): record the night's run [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: The night's verdict
+        run: |
+          # 0 PASS · 1 the target degraded · 2 usage or the night window refused · 3 INVALID (generator saturated).
+          # Every non-zero code fails the job AFTER the evidence is committed.
+          exit "${{ steps.measure.outputs.rc }}"

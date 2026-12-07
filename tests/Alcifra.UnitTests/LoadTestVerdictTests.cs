@@ -18,8 +18,14 @@ public class LoadTestVerdictTests
         double generatorCpu = 10,
         bool generatorValid = true,
         int warmUpFailures = 0) =>
-        new("steady10", "http://target", 10, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(16),
-            baseline, steady, Pacing.Realistic, failures, failuresByAction ?? [], warmUpFailures, usersAffected,
+        // One client kind — these pin the verdict RULE, which is per kind and identical for all of them.
+        new("steady10", "http://target", 10, new Dictionary<string, int> { ["browser"] = 10 },
+            DateTimeOffset.UtcNow, TimeSpan.FromMinutes(16),
+            new Dictionary<string, KindResult>
+            {
+                ["browser"] = new(10, baseline, steady, failuresByAction ?? []),
+            },
+            Pacing.Realistic, failures, new Dictionary<string, int>(), warmUpFailures, usersAffected,
             [], generatorCpu, generatorValid);
 
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);

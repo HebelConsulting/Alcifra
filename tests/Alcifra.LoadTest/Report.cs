@@ -3,23 +3,30 @@ using System.Text;
 
 namespace Alcifra.LoadTest;
 
-/// <summary>What a scenario concluded, and the evidence for it (#705).</summary>
-/// <param name="Baseline">Per-action p95 measured by a single user at run start — the yardstick.</param>
+/// <summary>One client kind's part of a scenario: its users, its yardstick and its own steady state.</summary>
+/// <param name="Baseline">Per-action p95 measured by ONE user of this kind, alone, at run start.</param>
 /// <param name="Steady">
 /// Per-action p95 during steady state. An action absent from this map produced NO steady-state samples and is
 /// reported as such rather than as a zero — see the verdict rule.
 /// </param>
+public sealed record KindResult(
+    int Users,
+    IReadOnlyDictionary<string, TimeSpan> Baseline,
+    IReadOnlyDictionary<string, TimeSpan> Steady,
+    IReadOnlyDictionary<string, int> FailuresByAction);
+
+/// <summary>What a scenario concluded, and the evidence for it (#705).</summary>
 public sealed record ScenarioResult(
     string Scenario,
     string Target,
     int Users,
+    IReadOnlyDictionary<string, int> Mix,
     DateTimeOffset StartedAt,
     TimeSpan Duration,
-    IReadOnlyDictionary<string, TimeSpan> Baseline,
-    IReadOnlyDictionary<string, TimeSpan> Steady,
+    IReadOnlyDictionary<string, KindResult> Kinds,
     Pacing Pacing,
     int Failures,
-    IReadOnlyDictionary<string, int> FailuresByAction,
+    IReadOnlyDictionary<string, int> FailuresByKind,
     /// <summary>
     /// Failures BEFORE steady state. Reported rather than dropped: excluding a warm-up sample from a
     /// percentile is right (cold start is not latency), but excluding a warm-up FAILURE discards evidence —
@@ -31,7 +38,12 @@ public sealed record ScenarioResult(
     int UsersAffected,
     IReadOnlyList<string> FailureExamples,
     double GeneratorPeakCpu,
-    bool GeneratorValid);
+    bool GeneratorValid)
+{
+    /// <summary>The verdict as ONE word, for the JSON beside the markdown — the trend reads it rather than
+    /// re-deriving the rule from percentiles in another language.</summary>
+    public string Verdict => !GeneratorValid ? "INVALID" : Report.Passed(this) ? "PASS" : "FAIL";
+}
 
 /// <summary>
 /// Writes the run up: a markdown verdict a person reads, and a CSV of every timed action.
@@ -43,7 +55,7 @@ public sealed record ScenarioResult(
 /// </remarks>
 public static class Report
 {
-    /// <summary>PASS iff nothing failed and no action's p95 exceeded twice its baseline (#705's rule).</summary>
+    /// <summary>PASS iff nothing failed and no action's p95 exceeded twice its own kind's baseline (#705's rule).</summary>
     public const double SteadyP95Multiple = 2.0;
 
     /// <summary>
@@ -65,18 +77,21 @@ public static class Report
     public static bool Passed(ScenarioResult result) =>
         result.GeneratorValid
         && result.Failures == 0
-        && result.Steady.All(kv =>
-            !result.Baseline.TryGetValue(kv.Key, out var baseline) || !Degraded(baseline, kv.Value));
+        // A kind that produced NO steady sample never got in (its logins failed during warm-up, and warm-up
+        // failures are deliberately kept out of the count above) — that is never a PASS.
+        && result.Kinds.Values.All(kind => kind.Steady.Count > 0)
+        && result.Kinds.Values.All(kind => kind.Steady.All(kv =>
+            !kind.Baseline.TryGetValue(kv.Key, out var baseline) || !Degraded(baseline, kv.Value)));
 
     public static string Markdown(ScenarioResult r)
     {
         var sb = new StringBuilder();
-        var verdict = !r.GeneratorValid ? "INVALID" : Passed(r) ? "PASS" : "FAIL";
+        var verdict = r.Verdict;
 
         sb.AppendLine(CultureInfo.InvariantCulture, $"# Load test — {r.Scenario} — {verdict}");
         sb.AppendLine();
         sb.AppendLine(CultureInfo.InvariantCulture, $"- **Target**: {r.Target}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"- **Users**: {r.Users}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"- **Users**: {r.Users} ({Mix.Describe(r.Mix)})");
         // Without this line two runs are not comparable and nothing on the page says so.
         sb.AppendLine(CultureInfo.InvariantCulture, $"- **Pacing**: {r.Pacing.Describe()}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"- **Started**: {r.StartedAt:u}");
@@ -127,56 +142,61 @@ public static class Report
             // the samples carried no user — so when the answer is available, the report states it.
             sb.AppendLine();
             sb.AppendLine("> Every simulated user hit a failure, so this is the target being unavailable rather");
-            sb.AppendLine("> than one browser getting stuck. Check the server's own logs for the window above.");
+            sb.AppendLine("> than one client getting stuck. Check the server's own logs for the window above.");
         }
 
-        sb.AppendLine();
-        sb.AppendLine("## Per action");
-        sb.AppendLine();
-        sb.AppendLine("| Action | Baseline p95 | Steady p95 | Ratio | Failures | Verdict |");
-        sb.AppendLine("|---|---:|---:|---:|---:|:--|");
-
-        foreach (var action in r.Baseline.Keys.Union(r.Steady.Keys).Union(r.FailuresByAction.Keys).Order())
+        // One table per client kind: the same logical action costs differently on a browser and on a native
+        // client (one renders, the other does not), so a pooled percentile would compare two different things.
+        foreach (var (kind, result) in r.Kinds.OrderBy(kv => Mix.Order(kv.Key)))
         {
-            r.Baseline.TryGetValue(action, out var baseline);
-            r.FailuresByAction.TryGetValue(action, out var failed);
-            var failures = failed == 0 ? "—" : failed.ToString(CultureInfo.InvariantCulture);
+            sb.AppendLine();
+            sb.AppendLine(CultureInfo.InvariantCulture, $"## {kind} users ({result.Users})");
+            sb.AppendLine();
+            sb.AppendLine("| Action | Baseline p95 | Steady p95 | Ratio | Failures | Verdict |");
+            sb.AppendLine("|---|---:|---:|---:|---:|:--|");
 
-            // NO STEADY SAMPLES is its own answer, never a zero. Login is the standing example: every user signs
-            // in once, during warm-up, so steady state contains none — and reporting that as "0.00 s, within 2×"
-            // is a healthy-looking row for an action nobody measured. It read exactly that way in calibration.
-            if (!r.Steady.TryGetValue(action, out var steady))
+            foreach (var action in result.Baseline.Keys.Union(result.Steady.Keys).Union(result.FailuresByAction.Keys).Order())
             {
+                result.Baseline.TryGetValue(action, out var baseline);
+                result.FailuresByAction.TryGetValue(action, out var failed);
+                var failures = failed == 0 ? "—" : failed.ToString(CultureInfo.InvariantCulture);
+
+                // NO STEADY SAMPLES is its own answer, never a zero. Login is the standing example: every user signs
+                // in once, during warm-up, so steady state contains none — and reporting that as "0.00 s, within 2×"
+                // is a healthy-looking row for an action nobody measured. It read exactly that way in calibration.
+                if (!result.Steady.TryGetValue(action, out var steady))
+                {
+                    sb.AppendLine(CultureInfo.InvariantCulture,
+                        $"| {action} | {baseline.TotalSeconds:F2} s | — | — | {failures} | no steady-state samples |");
+                    continue;
+                }
+
+                if (baseline <= TimeSpan.Zero)
+                {
+                    sb.AppendLine(CultureInfo.InvariantCulture,
+                        $"| {action} | — | {steady.TotalSeconds:F2} s | — | {failures} | no baseline |");
+                    continue;
+                }
+
+                var ratio = steady.TotalMilliseconds / baseline.TotalMilliseconds;
+
+                // A row with FAILURES is never "ok", whatever its percentile says. A timeout is excluded from the
+                // percentile (its duration is a ceiling, not a latency), so on the first kiosk run an eight-minute
+                // outage rendered as two rows reading "ok" with a failure count only in the summary above. The
+                // failure is the more important fact about the row, so it wins the verdict cell.
+                var note = failed > 0
+                    ? $"**{failed} failed**"
+                    : !Degraded(baseline, steady)
+                        ? (ratio > SteadyP95Multiple ? $"within 2× of nothing — under the {RatioFloor.TotalMilliseconds:F0} ms floor" : "ok")
+                        : "**degraded**";
+
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"| {action} | {baseline.TotalSeconds:F2} s | — | — | {failures} | no steady-state samples |");
-                continue;
+                    $"| {action} | {baseline.TotalSeconds:F2} s | {steady.TotalSeconds:F2} s | {ratio:F2}× | {failures} | {note} |");
             }
-
-            if (baseline <= TimeSpan.Zero)
-            {
-                sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"| {action} | — | {steady.TotalSeconds:F2} s | — | {failures} | no baseline |");
-                continue;
-            }
-
-            var ratio = steady.TotalMilliseconds / baseline.TotalMilliseconds;
-
-            // A row with FAILURES is never "ok", whatever its percentile says. A timeout is excluded from the
-            // percentile (its duration is a ceiling, not a latency), so on the first kiosk run an eight-minute
-            // outage rendered as two rows reading "ok" with a failure count only in the summary above. The
-            // failure is the more important fact about the row, so it wins the verdict cell.
-            var note = failed > 0
-                ? $"**{failed} failed**"
-                : !Degraded(baseline, steady)
-                    ? (ratio > SteadyP95Multiple ? $"within 2× of nothing — under the {RatioFloor.TotalMilliseconds:F0} ms floor" : "ok")
-                    : "**degraded**";
-
-            sb.AppendLine(CultureInfo.InvariantCulture,
-                $"| {action} | {baseline.TotalSeconds:F2} s | {steady.TotalSeconds:F2} s | {ratio:F2}× | {failures} | {note} |");
         }
 
         sb.AppendLine();
-        sb.AppendLine("The baseline is measured by a single user at the start of this same run, against this same");
+        sb.AppendLine("The baseline is measured by ONE user of each kind at the start of this same run, against this same");
         sb.AppendLine("target — so it stays valid across hardware and dataset changes, and there are no absolute");
         sb.AppendLine("thresholds to go stale. It does carry cold-start cost (first render, WASM boot), so an");
         sb.AppendLine(CultureInfo.InvariantCulture,
@@ -200,13 +220,14 @@ public static class Report
     /// <summary>Every timed attempt, so the verdict above can be checked rather than believed.</summary>
     public static string Csv(IEnumerable<ActionSample> samples)
     {
-        // `user` is here so a reader can tell an outage from one stuck browser — see ActionSample.User.
-        var sb = new StringBuilder("started_at,user,action,duration_ms,failed,error\n");
+        // `user` is here so a reader can tell an outage from one stuck browser — see ActionSample.User; `kind` so a
+        // failure is attributable to the client that met it.
+        var sb = new StringBuilder("started_at,kind,user,action,duration_ms,failed,error\n");
         foreach (var s in samples)
         {
             var error = (s.Error ?? string.Empty).Replace('"', '\'').Replace(',', ';');
             sb.AppendLine(CultureInfo.InvariantCulture,
-                $"{s.StartedAt:O},{s.User},{s.Action},{s.Duration.TotalMilliseconds:F0},{(s.Failed ? 1 : 0)},\"{error}\"");
+                $"{s.StartedAt:O},{s.Kind},{s.User},{s.Action},{s.Duration.TotalMilliseconds:F0},{(s.Failed ? 1 : 0)},\"{error}\"");
         }
 
         return sb.ToString();

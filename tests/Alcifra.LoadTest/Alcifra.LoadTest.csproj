@@ -19,6 +19,9 @@
     <!-- The shared boot engine, purely for its remote-target seam: pointed at a running deployment it starts
          nothing at all, and BaseUrl is the one property everything downstream consumes. -->
     <ProjectReference Include="..\Alcifra.SelfHosting\Alcifra.SelfHosting.csproj" />
+    <!-- The products' shared API client (ADR 0917): the desktop and mobile users drive the SAME client the two
+         apps are built on, and sign in through the same OIDC registrations. -->
+    <ProjectReference Include="..\..\src\Alcifra.ApiClient\Alcifra.ApiClient.csproj" />
     <!-- The product's name the server shows (core #1117). -->
     <ProjectReference Include="..\..\src\Alcifra.Localization\Alcifra.Localization.csproj" />
     <!-- Built, not linked: proving the harness against a locally self-hosted instance needs the Api to run. -->

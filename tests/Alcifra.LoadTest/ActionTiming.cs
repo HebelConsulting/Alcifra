@@ -4,6 +4,10 @@ namespace Alcifra.LoadTest;
 
 /// <summary>One attempt at one named action: how long it took, and whether it worked.</summary>
 /// <param name="Action">The workload step — "login", "open preview", "search", … — as reported.</param>
+/// <param name="Kind">
+/// Which client the user was on — "browser", "desktop" or "mobile". The same logical action costs differently per
+/// kind (a browser renders, a native client does not), so every comparison the report makes is per kind.
+/// </param>
 /// <param name="User">
 /// Which simulated user made the attempt.
 /// </param>
@@ -21,7 +25,7 @@ namespace Alcifra.LoadTest;
 /// per-user column the data could not distinguish them, and the write-up had to say so.
 /// </remarks>
 public sealed record ActionSample(
-    string Action, int User, DateTimeOffset StartedAt, TimeSpan Duration, bool Failed, string? Error = null);
+    string Action, string Kind, int User, DateTimeOffset StartedAt, TimeSpan Duration, bool Failed, string? Error = null);
 
 /// <summary>
 /// Times workload actions. It never fails one.
@@ -56,7 +60,7 @@ public sealed class ActionLog
     }
 
     /// <summary>Runs <paramref name="action"/>, timing it, and records the outcome either way.</summary>
-    public async Task<ActionSample> TimeAsync(string name, int user, Func<Task> action)
+    public async Task<ActionSample> TimeAsync(string name, string kind, int user, Func<Task> action)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = Stopwatch.StartNew();
@@ -74,7 +78,7 @@ public sealed class ActionLog
         }
 
         stopwatch.Stop();
-        var sample = new ActionSample(name, user, startedAt, stopwatch.Elapsed, error is not null, error);
+        var sample = new ActionSample(name, kind, user, startedAt, stopwatch.Elapsed, error is not null, error);
         lock (_gate)
         {
             _samples.Add(sample);
@@ -89,14 +93,15 @@ public sealed class ActionLog
     /// letting it into the percentile would make an outage look like slowness — the report counts failures
     /// separately, where they carry more weight than any percentile.
     /// </remarks>
-    public TimeSpan? P95(string action, DateTimeOffset? since = null) => Percentile(action, 0.95, since);
+    public TimeSpan? P95(string action, DateTimeOffset? since = null, string? kind = null) => Percentile(action, 0.95, since, kind);
 
-    public TimeSpan? Median(string action, DateTimeOffset? since = null) => Percentile(action, 0.50, since);
+    public TimeSpan? Median(string action, DateTimeOffset? since = null, string? kind = null) => Percentile(action, 0.50, since, kind);
 
-    private TimeSpan? Percentile(string action, double quantile, DateTimeOffset? since)
+    private TimeSpan? Percentile(string action, double quantile, DateTimeOffset? since, string? kind)
     {
         var durations = Samples
-            .Where(s => s.Action == action && !s.Failed && (since is null || s.StartedAt >= since))
+            .Where(s => s.Action == action && !s.Failed && (since is null || s.StartedAt >= since)
+                && (kind is null || s.Kind == kind))
             .Select(s => s.Duration)
             .OrderBy(d => d)
             .ToList();
@@ -112,10 +117,18 @@ public sealed class ActionLog
         return durations[Math.Clamp(rank, 0, durations.Count - 1)];
     }
 
-    public IReadOnlyList<string> Actions() => [.. Samples.Select(s => s.Action).Distinct().Order()];
+    public IReadOnlyList<string> Actions(string? kind = null) =>
+        [.. Samples.Where(s => kind is null || s.Kind == kind).Select(s => s.Action).Distinct().Order()];
 
     public int Failures(DateTimeOffset? since = null) =>
         Samples.Count(s => s.Failed && (since is null || s.StartedAt >= since));
+
+    /// <summary>Failures per client kind, so the summary can say which kind met them.</summary>
+    public IReadOnlyDictionary<string, int> FailuresByKind(DateTimeOffset? since = null) =>
+        Samples
+            .Where(s => s.Failed && (since is null || s.StartedAt >= since))
+            .GroupBy(s => s.Kind)
+            .ToDictionary(g => g.Key, g => g.Count());
 
     /// <summary>Failures per action, so the per-action table can carry them beside the percentile.</summary>
     /// <remarks>
@@ -123,9 +136,9 @@ public sealed class ActionLog
     /// a timeout is excluded from the percentile — so a TOTAL OUTAGE rendered as two healthy rows and one
     /// number above them. The count belongs on the row it describes.
     /// </remarks>
-    public IReadOnlyDictionary<string, int> FailuresByAction(DateTimeOffset? since = null) =>
+    public IReadOnlyDictionary<string, int> FailuresByAction(DateTimeOffset? since = null, string? kind = null) =>
         Samples
-            .Where(s => s.Failed && (since is null || s.StartedAt >= since))
+            .Where(s => s.Failed && (since is null || s.StartedAt >= since) && (kind is null || s.Kind == kind))
             .GroupBy(s => s.Action)
             .ToDictionary(g => g.Key, g => g.Count());
 

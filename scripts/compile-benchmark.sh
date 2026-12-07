@@ -3,6 +3,13 @@
 # compile-benchmark.sh --run <label> [--out <pdf>] — the published benchmark (#2634) from
 # docs/benchmark/benchmark.typ, compiled from the run's own staged artefacts under docs/benchmark/runs/<label>/.
 #
+# A run is ONE NIGHT: since the nightly benchmark (owner decisions 2026-12-07) a night stages BOTH scenarios
+# (steady30/, steady60/) plus run.json. The older single-scenario shape (summary.json at the run's root) is
+# still read, so the first recorded night keeps compiling.
+#
+# The report also carries the trend over the recorded nights: history.json is GENERATED here from every staged
+# run's summary.json, so the chart is drawn from the data and never from a retyped number.
+#
 # The same PDF serves the manual appendix's source of truth and the WEBSITE (site-bundle.py
 # attach-developers --id benchmark): there is nothing private in it, so one source, one file.
 #
@@ -29,7 +36,11 @@ if [ -z "$run" ]; then
   [ -n "$run" ] || { echo "compile-benchmark: no staged run under docs/benchmark/runs (run scripts/benchmark-kiosk.sh at night first)" >&2; exit 2; }
 fi
 
-[ -f "docs/benchmark/runs/$run/summary.json" ] || { echo "compile-benchmark: docs/benchmark/runs/$run/summary.json is missing" >&2; exit 2; }
+# A night's summaries live in its scenario directories; the first recorded run kept one at the root.
+if [ ! -f "docs/benchmark/runs/$run/summary.json" ] && ! compgen -G "docs/benchmark/runs/$run/steady*/summary.json" >/dev/null; then
+  echo "compile-benchmark: docs/benchmark/runs/$run holds no summary.json (neither at its root nor in a scenario directory)" >&2
+  exit 2
+fi
 
 SOURCE_DATE_EPOCH="$(git log -1 --format=%ct -- docs/benchmark/benchmark.typ 2>/dev/null || true)"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
@@ -39,6 +50,74 @@ stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/docs"
 cp -R docs/benchmark "$stage/docs/"
 cp -R "$BRAND_DIR" "$stage/brand"
+
+# The trend's data: one entry per (night, scenario), normalised across the old single-scenario shape and the new
+# multi-scenario one. TimeSpans arrive as "hh:mm:ss.fffffff" and are turned into seconds here, so the Typst chart
+# does arithmetic rather than string parsing — and a reader can check every point against the summary beside it.
+python3 - "$repo_root/docs/benchmark/runs" "$stage/docs/benchmark/history.json" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+runs_dir, target = Path(sys.argv[1]), Path(sys.argv[2])
+TIME = re.compile(r"^(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$")
+
+def seconds(value):
+    if isinstance(value, (int, float)):
+        return float(value)
+    m = TIME.match(str(value))
+    if not m:
+        return None
+    h, mm, ss, frac = m.groups()
+    return int(h) * 3600 + int(mm) * 60 + int(ss) + (float("0." + frac) if frac else 0.0)
+
+def convert(times):
+    out = {}
+    for action, value in (times or {}).items():
+        s = seconds(value)
+        if s is not None:
+            out[action] = round(s, 3)
+    return out
+
+entries = []
+for night in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
+    summaries = [night / "summary.json"] if (night / "summary.json").is_file() else sorted(night.glob("steady*/summary.json"))
+    for path in summaries:
+        try:
+            summary = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        # New shape: kinds map. Old shape: one browser population in the flat maps.
+        kinds = summary.get("kinds") or {
+            "browser": {
+                "users": summary.get("users", 0),
+                "baseline": summary.get("baseline", {}),
+                "steady": summary.get("steady", {}),
+                "failuresByAction": summary.get("failuresByAction", {}),
+            }
+        }
+        entries.append({
+            "label": night.name,
+            "scenario": summary.get("scenario", "steady"),
+            "users": summary.get("users", 0),
+            "kinds": {kind: {
+                "users": data.get("users", 0),
+                "baseline": convert(data.get("baseline")),
+                "steady": convert(data.get("steady")),
+                "failures": data.get("failuresByAction", {}),
+            } for kind, data in kinds.items()},
+            "failures": summary.get("failures", 0),
+            "valid": summary.get("generatorValid", False),
+            # A summary written before the verdict became a field: derive it from the same rule the harness uses
+            # (generator validity, then failures) — degradation-only runs of that era are already known good.
+            "verdict": summary.get("verdict") or (
+                "INVALID" if not summary.get("generatorValid", False)
+                else "PASS" if summary.get("failures", 0) == 0 else "FAIL"),
+            "generatorPeakCpu": round(summary.get("generatorPeakCpu", 0), 1),
+        })
+
+target.write_text(json.dumps(entries, indent=1))
+print(f"history: {len(entries)} (night, scenario) point(s) from {runs_dir.name}/")
+PY
 
 mkdir -p "$(dirname "$out")"
 typst compile --root "$stage" --font-path "$stage/brand/assets/fonts" \
