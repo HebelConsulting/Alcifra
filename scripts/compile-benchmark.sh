@@ -130,4 +130,9 @@ typst compile --root "$stage" --font-path "$stage/brand/assets/fonts" \
 typst eval 'query(<benchmark-section>).map(it => it.value.id)' --in "$stage/docs/benchmark/benchmark.typ" --root "$stage" \
   --font-path "$stage/brand/assets/fonts" --input "product=$BRAND_NAME" --input "run=$run" > "$out.sections.json"
 
+# The manual's benchmark appendix embeds this report's PAGES; the count is queried from the same source, beside the
+# PDF, so a report that grows a page grows the appendix with it.
+typst eval 'query(<benchmark-pages>).first().value.pages' --in "$stage/docs/benchmark/benchmark.typ" --root "$stage" \
+  --font-path "$stage/brand/assets/fonts" --input "product=$BRAND_NAME" --input "run=$run" > "$out.pages"
+
 echo "$out"

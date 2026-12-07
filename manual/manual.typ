@@ -2580,6 +2580,25 @@ a destructive migration without a stated reason, and on a compiler warning. The 
 thousand automated tests, including end-to-end suites that drive the real application over HTTP and a real
 browser. That is the only reason a document like this one can be published rather than merely written.
 
+#pagebreak()
+= Appendix — the benchmark under load <benchmark>
+
+#product is published with a benchmark: how the public demo installation behaves under the load of concurrent people
+working in it — a third in a browser, a third on the desktop client, a third on the phone. The measurement runs every
+night inside the installation's quiet window, records what it finds, and the report grows with it; the pages that
+follow are that report, compiled from the runs' own data rather than written by hand. The website publishes the same
+document as a developer page, and `docs/benchmark` in the repository carries the method, the per-night records and the
+raw samples of a locally staged run.
+
+The report answers one narrow question — whether the demo is getting slower — and deliberately not a broad one: it
+is not a capacity ceiling, not a promise about another machine, and not a statement about behaviour under saturation.
+Its own pages say so, and they show the trend over the recorded nights beside the last night's numbers.
+
+#let benchmark-pages = int(read("/docs/benchmark.pages").trim())
+#for page in range(1, benchmark-pages + 1) [
+  #image("/docs/benchmark.pdf", page: page, width: 100%)
+]
+
 // ─────────────────────────────────────────────────────────────────────────────
 #pagebreak()
 = Index

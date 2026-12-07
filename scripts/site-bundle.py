@@ -99,6 +99,14 @@ def build(args):
     atexit.register(shutil.rmtree, stage, ignore_errors=True)
     shutil.copytree(os.path.join(root, "manual"), os.path.join(stage, "manual"))
     shutil.copytree(resolved_brand(root), os.path.join(stage, "brand"))
+    # The manual's benchmark appendix embeds the published report and asks it for its page count (#2634): these are
+    # the SAME two files the manual's own compile stages (as /docs/benchmark.pdf and /docs/benchmark.pages), and
+    # without them the queries below cannot even evaluate the source.
+    os.makedirs(os.path.join(stage, "docs"), exist_ok=True)
+    shutil.copyfile(os.path.join(root, "docs", "benchmark", "alcifra-benchmark.pdf"),
+                    os.path.join(stage, "docs", "benchmark.pdf"))
+    shutil.copyfile(os.path.join(root, "docs", "benchmark", "alcifra-benchmark.pdf.pages"),
+                    os.path.join(stage, "docs", "benchmark.pages"))
     query_typ = os.path.join(stage, relative)
 
     figures = []

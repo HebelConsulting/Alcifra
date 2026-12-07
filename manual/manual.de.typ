@@ -2704,6 +2704,26 @@ durchgesickerten Geheimnis, bei einer zerstörenden Migration ohne angegebene Be
 halten rund zweitausend automatisierte Tests, darunter End-to-End-Testreihen, die die echte Anwendung über HTTP und einen echten
 Browser bedienen. Nur deshalb kann ein Dokument wie dieses veröffentlicht und nicht bloss geschrieben werden.
 
+#pagebreak()
+= Anhang — der Benchmark unter Last <benchmark>
+
+#product wird mit einem Benchmark veröffentlicht: wie sich die öffentliche Demo-Installation unter der Last
+gleichzeitig arbeitender Personen verhält — je ein Drittel im Browser, im Desktop-Client und auf dem Telefon. Die
+Messung läuft jede Nacht im ruhigen Fenster der Installation, hält ihre Befunde fest, und der Bericht wächst mit ihr;
+die folgenden Seiten sind dieser Bericht, aus den Daten der Läufe erzeugt statt von Hand geschrieben. Die Website
+veröffentlicht dasselbe Dokument als Entwicklerseite, und `docs/benchmark` im Repository trägt die Methode, die
+Aufzeichnungen je Nacht und die Rohproben eines lokal erzeugten Laufs.
+
+Der Bericht beantwortet eine einzige, enge Frage — ob die Demo langsamer wird — und bewusst keine weite: Er ist keine
+Kapazitätsgrenze, kein Versprechen für eine andere Maschine und keine Aussage über das Verhalten unter Sättigung. Das
+steht auf seinen eigenen Seiten, und sie zeigen den Verlauf über die aufgezeichneten Nächte neben den Zahlen der
+letzten Nacht.
+
+#let benchmark-pages = int(read("/docs/benchmark.pages").trim())
+#for page in range(1, benchmark-pages + 1) [
+  #image("/docs/benchmark.pdf", page: page, width: 100%)
+]
+
 // ─────────────────────────────────────────────────────────────────────────────
 #pagebreak()
 = Stichwortverzeichnis
