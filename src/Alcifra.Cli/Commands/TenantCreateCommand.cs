@@ -34,6 +34,10 @@ public sealed class TenantCreateCommand(ILogger<TenantCreateCommand> logger) : A
         [Description("Read the administrator's initial password from stdin, for a seed that must know it up front. Never an option: it would land in the shell's history. Without it a random one is generated.")]
         public bool PasswordFromStdin { get; init; }
 
+        [CommandOption("--recovery-certificate <FILE>")]
+        [Description("The PUBLIC recovery certificate (PEM) for offline exports, set at birth (ADR 0960/1142). The setup mints the pair beside the installation and sends only the certificate; a tenant administrator can replace it later.")]
+        public string? RecoveryCertificate { get; init; }
+
         public override ValidationResult Validate() => this switch
         {
             _ when base.Validate() is { Successful: false } failed => failed,
@@ -41,6 +45,8 @@ public sealed class TenantCreateCommand(ILogger<TenantCreateCommand> logger) : A
             { AdministratorEmail: null or "" } => ValidationResult.Error("Missing required option --admin-email."),
             { AdministratorDisplayName: null or "" } => ValidationResult.Error("Missing required option --admin-name."),
             { RepositoryName: null or "" } => ValidationResult.Error("Missing required option --repository."),
+            { RecoveryCertificate: { Length: > 0 } file } when !File.Exists(file) =>
+                ValidationResult.Error($"No file at {file}."),
             _ => ValidationResult.Success(),
         };
     }
@@ -70,6 +76,9 @@ public sealed class TenantCreateCommand(ILogger<TenantCreateCommand> logger) : A
                 administratorDisplayName = settings.AdministratorDisplayName,
                 repositoryName = settings.RepositoryName,
                 administratorPassword = supplied,
+                recoveryCertificatePem = settings.RecoveryCertificate is { Length: > 0 } file
+                    ? await File.ReadAllTextAsync(file, cancellationToken)
+                    : null,
             }, cancellationToken);
 
         var administrator = created.GetProperty("tenantAdministrator");

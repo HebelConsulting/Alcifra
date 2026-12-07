@@ -42,6 +42,39 @@ public class TenantCommandTests(E2EApiFactory factory)
     }
 
     [Fact]
+    public async Task A_recovery_certificate_supplied_at_creation_is_the_tenants_from_birth()
+    {
+        // ADR 0960/1142: a setup mints the recovery pair BESIDE the installation and hands the certificate over at
+        // tenant creation; without one, every offline export of that tenant is refused with "no recovery certificate".
+        var (admin, _) = await PlatformAdminAsync();
+        var name = $"Recovery {Guid.NewGuid():N}";
+        var email = $"recovery-{Guid.NewGuid():N}@e2e.local";
+        const string password = "ShowcaseDemo2026!";
+
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var request = new System.Security.Cryptography.X509Certificates.CertificateRequest(
+            "CN=Kiosk recovery (test)", key, System.Security.Cryptography.HashAlgorithmName.SHA256);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
+
+        await TestJson.Post(admin, "/api/tenants", new
+        {
+            name,
+            administratorEmail = email,
+            administratorDisplayName = "Recovery Admin",
+            repositoryName = "Recovery Repository",
+            administratorPassword = password,
+            recoveryCertificatePem = certificate.ExportCertificatePem(),
+        });
+
+        // The tenant's own administrator reads it back through the settings door — the same resource a replacement
+        // (and the refusal that names a missing one) reads.
+        var tenantAdmin = factory.CreateAuthedClient(await factory.GetUserTokenAsync(email, password));
+        var resource = await tenantAdmin.GetFromJsonAsync<JsonElement>("/api/tenant-settings/recovery-certificate");
+        Assert.True(resource.GetProperty("configured").GetBoolean());
+        Assert.Equal(certificate.ExportCertificatePem().Trim(), resource.GetProperty("certificatePem").GetString()!.Trim());
+    }
+
+    [Fact]
     public async Task A_supplied_password_is_held_to_the_policy_like_any_other()
     {
         var (admin, _) = await PlatformAdminAsync();

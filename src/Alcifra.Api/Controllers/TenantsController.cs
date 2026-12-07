@@ -94,6 +94,14 @@ public class TenantsController : ControllerBase
         /// held to <c>PasswordPolicy</c> like any password a person chooses.
         /// </summary>
         public string? AdministratorPassword { get; set; }
+
+        /// <summary>
+        /// The tenant's recovery certificate for offline exports, supplied at birth (ADR 0960/1142): the setup that
+        /// creates the tenant has minted the pair BESIDE the installation and sends only the certificate. Omitted,
+        /// every offline export is refused until a tenant administrator sets one; replaceable later through the
+        /// tenant settings door.
+        /// </summary>
+        public string? RecoveryCertificatePem { get; set; }
     }
 
     public class TenantAdministratorResource
@@ -151,7 +159,8 @@ public class TenantsController : ControllerBase
             request.AdministratorDisplayName,
             request.RepositoryName,
             administratorPassword: request.AdministratorPassword,
-            cancellationToken);
+            cancellationToken: cancellationToken,
+            recoveryCertificatePem: request.RecoveryCertificatePem);
 
         // Alcifra's own manual, filed into the new tenant's standard repository at its founding (ADR 0891) — after
         // the provisioning commit, in a scope of its own whose tenant is the new one. A refusal is logged, never thrown.

@@ -85,7 +85,8 @@ public static class DemoDataSeeder
             idFor: slug => slug == "tenant" ? demoTenantId : DemoId.For(demoTenantId, slug),
             // createdAt (#832): the Tenant tab renders Created, and a real-clock stamp made every reseed —
             // and every manual capture — show the boot minute there.
-            createdAt: clock.GetUtcNow());
+            createdAt: clock.GetUtcNow(),
+            recoveryCertificatePem: ConfiguredRecoveryCertificate.Read(services, "Demo"));
 
         // The archive reads masks/field definitions and relies on SaveChanges' required-field validation, all
         // tenant-filtered — so set the tenant on the accessor the DbContext reads from (nothing did, since this

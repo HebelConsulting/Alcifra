@@ -57,7 +57,8 @@ public static class CryptoDemoSeeder
             configuration["CryptoDemo:Administrator:DisplayName"] ?? "Crypto Admin",
             configuration["CryptoDemo:RepositoryName"],
             password,
-            idFor: slug => slug == "tenant" ? tenantId : DemoId.For(tenantId, slug));
+            idFor: slug => slug == "tenant" ? tenantId : DemoId.For(tenantId, slug),
+            recoveryCertificatePem: ConfiguredRecoveryCertificate.Read(services, "CryptoDemo"));
 
         await DeclareIdentityDomainsAsync(dbContext, provisioned.TenantId, configuration);
 

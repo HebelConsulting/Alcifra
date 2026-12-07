@@ -56,7 +56,8 @@ public static class ManualDemoSeeder
             configuration["ManualDemo:RepositoryName"] ?? "Kristall Holding AG",
             password,
             idFor: slug => slug == "tenant" ? tenantId : DemoId.For(tenantId, slug),
-            createdAt: now);
+            createdAt: now,
+            recoveryCertificatePem: ConfiguredRecoveryCertificate.Read(services, "ManualDemo"));
 
         services.GetRequiredService<CurrentTenantAccessor>().TenantId = provisioned.TenantId;
 

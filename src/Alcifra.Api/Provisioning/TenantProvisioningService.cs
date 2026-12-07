@@ -44,7 +44,8 @@ public interface ITenantProvisioningService
         string? administratorPassword,
         CancellationToken cancellationToken = default,
         Func<string, Guid>? idFor = null,
-        DateTimeOffset? createdAt = null);
+        DateTimeOffset? createdAt = null,
+        string? recoveryCertificatePem = null);
 }
 
 public sealed class TenantProvisioningService : ITenantProvisioningService
@@ -81,13 +82,22 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
         string? administratorPassword,
         CancellationToken cancellationToken = default,
         Func<string, Guid>? idFor = null,
-        DateTimeOffset? createdAt = null)
+        DateTimeOffset? createdAt = null,
+        string? recoveryCertificatePem = null)
     {
         // createdAt rides along with idFor (#832, same reason as #781's ids): the demo tenant is torn down
         // and reseeded nightly, and a real-clock Created stamp made every reseed — and every manual capture —
         // produce a tenant "created" at whatever minute the process booted. Null everywhere else: a real
         // tenant's Created is genuinely the moment of this call.
         var at = createdAt ?? DateTimeOffset.UtcNow;
+
+        // The recovery certificate a SETUP supplies at birth (ADR 1142, owner decision 2026-12-07): every new
+        // installation comes with one, and the tenant administrator can replace it later. Validated by the same
+        // rule the tenant settings door applies, so a bad certificate fails the creation rather than lying in wait
+        // ("the organisation has no recovery certificate" is what every offline export says without one).
+        var recoveryCertificate = recoveryCertificatePem is { Length: > 0 }
+            ? Alcifra.Api.OfflineArchives.RecoveryCertificate.Validate(recoveryCertificatePem, at).CertificatePem
+            : null;
 
         var tenant = new Tenant
         {
@@ -100,6 +110,7 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
             Name = name,
             Status = TenantStatus.Active,
             CreatedAt = at,
+            OfflineExportRecoveryCertificatePem = recoveryCertificate,
         };
 
         // Create the tenant's own object-storage bucket BEFORE the transaction, not inside it (#1226). Its id
