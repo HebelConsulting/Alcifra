@@ -6,15 +6,18 @@ using System.Security.Cryptography.Xml;
 namespace Alcifra.SealedArchive;
 
 /// <summary>One recipient a CMS envelope names, in the clear: by issuer and serial number, or by subject key identifier.</summary>
-public sealed record CmsRecipient(string? Issuer, string? Serial, string? SubjectKeyIdentifier)
+public sealed record CmsRecipient(string? Issuer, string? Serial, string? SubjectKeyIdentifier, byte[]? IssuerRaw = null)
 {
     /// <summary>Whether <paramref name="certificate"/> is this recipient.</summary>
     /// <remarks>The serial compared case-insensitively (a hex string whose casing is the producer's), the issuer as an
-    /// ordinal string (both sides render one distinguished name through the same formatter).</remarks>
+    /// ordinal string (both sides render one distinguished name through the same formatter) — or, where the raw
+    /// distinguished name was read, by those DER bytes: the platform renders a name differently on macOS and Linux, and
+    /// the KEM recipient path reads its issuer from the envelope itself (the fixed comparison failed on the Linux
+    /// runner while passing on macOS, 2026-12-07).</remarks>
     public bool Is(X509Certificate2 certificate) =>
         (Serial is not null && Issuer is not null
             && string.Equals(Serial, certificate.SerialNumber, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(Issuer, certificate.Issuer, StringComparison.Ordinal))
+            && (IssuerRaw is { } raw ? raw.AsSpan().SequenceEqual(certificate.IssuerName.RawData) : string.Equals(Issuer, certificate.Issuer, StringComparison.Ordinal)))
         || (SubjectKeyIdentifier is not null
             && certificate.Extensions.OfType<X509SubjectKeyIdentifierExtension>().FirstOrDefault() is { SubjectKeyIdentifier: { } ski }
             && string.Equals(SubjectKeyIdentifier, ski, StringComparison.OrdinalIgnoreCase));
@@ -95,7 +98,8 @@ public static class CmsRecipients
                     new System.Security.Cryptography.X509Certificates.X500DistinguishedName(
                         issuerSerial.Issuer.GetEncoded(Org.BouncyCastle.Asn1.Asn1Encodable.Der)).Name,
                     issuerSerial.SerialNumber.Value.ToString(16).ToUpperInvariant(),
-                    null),
+                    null,
+                    issuerSerial.Issuer.GetEncoded(Org.BouncyCastle.Asn1.Asn1Encodable.Der)),
                 Org.BouncyCastle.Asn1.Asn1OctetString ski => new CmsRecipient(
                     null, null, Convert.ToHexString(ski.GetOctets())),
                 _ => new CmsRecipient(null, null, null),

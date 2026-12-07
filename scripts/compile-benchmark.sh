@@ -45,4 +45,10 @@ typst compile --root "$stage" --font-path "$stage/brand/assets/fonts" \
   --input "product=$BRAND_NAME" --input "run=$run" \
   "$stage/docs/benchmark/benchmark.typ" "$out" >&2
 
+# What the report renders, asked of the same source (the bundle's contract wants each developer document's section
+# ids; a document with none is refused — found by the site attach's first CI run, 2026-12-07). Written beside the PDF
+# so the workflow attaches both from the same build.
+typst eval 'query(<benchmark-section>).map(it => it.value.id)' --in "$stage/docs/benchmark/benchmark.typ" --root "$stage" \
+  --font-path "$stage/brand/assets/fonts" --input "product=$BRAND_NAME" --input "run=$run" > "$out.sections.json"
+
 echo "$out"

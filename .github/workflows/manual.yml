@@ -204,7 +204,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I scripts/site-bundle.py attach-developers --dir "$RUNNER_TEMP/site-bundle" \
-            --pdf docs/benchmark/alcifra-benchmark.pdf --id benchmark --title "The public demo under load"
+            --pdf docs/benchmark/alcifra-benchmark.pdf --id benchmark --title "The public demo under load" \
+            --sections docs/benchmark/alcifra-benchmark.pdf.sections.json
           python3 -I scripts/site-bundle.py validate "$RUNNER_TEMP/site-bundle.zip"
 
       - name: Upload the site bundle
