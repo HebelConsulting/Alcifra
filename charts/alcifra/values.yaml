@@ -111,7 +111,7 @@ extraEnv: []
 deps:
   tika:
     enabled: false
-    image: apache/tika:3.3.1.0-full
+    image: apache/tika:3.4.0.0-full
     resources:
       requests: { cpu: 100m, memory: 512Mi }
       limits: { cpu: "1", memory: 1Gi }
@@ -130,7 +130,7 @@ deps:
       limits: { cpu: "1", memory: 512Mi }
   valkey:
     enabled: false
-    image: valkey/valkey:8.1.10-alpine
+    image: valkey/valkey:8.1.12-alpine
     resources:
       requests: { cpu: 50m, memory: 64Mi }
       limits: { cpu: 250m, memory: 128Mi }
@@ -138,7 +138,7 @@ deps:
   # Secret (idempotent via lookup); phase 3 moves them under OpenBao.
   postgres:
     enabled: false
-    image: postgres:16.15-alpine
+    image: postgres:16.16-alpine
     database: alcifra
     storage: 5Gi
     resources:
@@ -153,7 +153,7 @@ deps:
       limits: { cpu: "1", memory: 512Mi }
   opensearch:
     enabled: false
-    image: opensearchproject/opensearch:2.19.6
+    image: opensearchproject/opensearch:2.19.8
     storage: 5Gi
     javaOpts: "-Xms512m -Xmx512m"
     # A privileged initContainer sets vm.max_map_count=262144 (OpenSearch requires it; the node must allow it).
@@ -165,7 +165,7 @@ deps:
   # kiosk (isolated network); the app reads them + the OpenBao-managed DB creds / OIDC certs at runtime.
   openbao:
     enabled: false
-    image: openbao/openbao:2.6.2
+    image: openbao/openbao:2.7.3
     storage: 1Gi
     roleId: "alcifra-role"
     secretId: "alcifra-secret"
