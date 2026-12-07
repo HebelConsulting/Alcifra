@@ -1,0 +1,349 @@
+@using System.Net.Http.Json
+@using Alcifra.Client.Hypermedia
+@using Alcifra.Client.Models
+@using Alcifra.Client.Services
+@using Alcifra.Presentation
+
+@* The save-archive picker (#2633, ADR 1136 — the web's own surface, ADR 0511's rule): the workbench's filing roots
+   as a CHECKBOX tree, the node the dialog was raised on ticked and its branch opened, and every ticked subtree saved
+   into ONE signed .alcifra. The SAME roots the tree and the pickers show (ADR 0689), reached through advertised rels
+   (ADR 0543); a ticked node takes everything beneath it, and ticking a parent unticks its descendants, so the tick
+   reads as the selection it is. The raised node is always part of the export: it is what the user was looking at. *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Strings.Get("CtxSaveArchive").TrimEnd('…')</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div style="min-width: 440px; height: 420px; overflow: auto;">
+            @if (_loading)
+            {
+                <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+            }
+            else
+            {
+                <MudTreeView T="ArcNode" Items="_roots" ServerData="LoadChildrenAsync" Hover="true" Dense="true">
+                    <ItemTemplate Context="item">
+                        <MudTreeViewItem Value="@item.Value" CanExpand="@item.Expandable" Items="@item.Children">
+                            <BodyContent>
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <MudCheckBox T="bool" Value="@item.Value!.Checked" ValueChanged="@(v => SetChecked(item.Value!, v))"
+                                                 Dense="true" Color="Color.Primary" />
+                                    @* The NAME toggles too: a checkbox tree whose labels do nothing is read as broken. *@
+                                    <MudText Typo="Typo.body2" Style="@RowStyle(item.Value!)"
+                                             @onclick="() => SetChecked(item.Value!, !item.Value!.Checked)">@item.Value!.Name</MudText>
+                                </div>
+                            </BodyContent>
+                        </MudTreeViewItem>
+                    </ItemTemplate>
+                </MudTreeView>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mr-auto ml-2">
+            @(CheckedCount == 0 ? Strings.Get("SaveArchiveHint") : string.Format(Strings.Get("SaveArchiveSelected"), CheckedCount))
+        </MudText>
+        <MudButton OnClick="Cancel">@Strings.Get("Cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(BuildSelection() is null)" OnClick="Save">@Strings.Get("Save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter] public Guid RaisedId { get; set; }
+
+    [Parameter] public string RaisedName { get; set; } = string.Empty;
+
+    /// <summary>The raised row's advertised rels (<c>document</c>/<c>self</c>, <c>parent</c>) — how the save resolves the
+    /// document and its own <c>offlineArchive</c> rel without composing a path.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? RaisedLinks { get; set; }
+
+    [Inject] private HttpClient Http { get; set; } = null!;
+    [Inject] private ApiRoot ApiRoot { get; set; } = null!;
+    [Inject] private BrowseService Browse { get; set; } = null!;
+
+    private IReadOnlyCollection<TreeItemData<ArcNode>> _roots = [];
+    private bool _loading = true;
+
+    // Children per loaded node, so a parent's tick can clear a descendant's tick that was set before the parent
+    // was opened (MudBlazor hands the loaded items back only through the tree).
+    private readonly Dictionary<Guid, List<TreeItemData<ArcNode>>> _loaded = [];
+
+
+    private int CheckedCount => Checked().Count;
+
+    // A repository or folder row; a tick takes everything beneath it.
+    private sealed class ArcNode(Guid id, string name, bool hasSubfolders, string? childrenHref, string? documentHref)
+    {
+        public Guid Id { get; } = id;
+        public string Name { get; } = name;
+        public bool HasSubfolders { get; } = hasSubfolders;
+        public string? ChildrenHref { get; } = childrenHref;
+        public string? DocumentHref { get; } = documentHref;
+        public bool Checked { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var shared = new List<ArcNode>();
+            var url = await ApiRoot.RequireAsync("repositories");
+            while (url is not null)
+            {
+                var page = await Http.GetFromJsonAsync<RepositoryListResponse>(url);
+                foreach (var r in page?.Repositories ?? [])
+                {
+                    shared.Add(new ArcNode(r.Id, r.Name, r.HasSubfolders, Links.Href(r.Links, "children"),
+                        Links.Href(r.Links, "document") ?? Links.Href(r.Links, "self")));
+                }
+                url = Links.Href(page?.Links, "next");
+            }
+
+            // The personal space, which GET /repositories deliberately excludes (ADR 0689) — here it IS a valid
+            // selection: the copy is the user's own (ADR 1136).
+            var personal = await Browse.EnsurePersonalRepositoryAsync();
+            var personalNode = personal is null
+                ? null
+                : new ArcNode(personal.Id, personal.Name, true, Links.Href(personal.Links, "children"),
+                    Links.Href(personal.Links, "document") ?? Links.Href(personal.Links, "self"));
+
+            // Composed by the shared rule rather than restated here (ADR 0689); the personal space's root is TICKABLE
+            // in this dialog even though it is not a filing target (#634 answers a different question).
+            _roots = [.. FilingRoots.Compose(personalNode, shared, n => n.Name)
+                .Select(root => ToItem(root.Node))];
+
+            var reveal = await ResolveRevealAsync();
+            if (reveal.Count > 0 && _roots.FirstOrDefault(root => root.Value?.Id == reveal[0]) is { } top)
+            {
+                await RevealAsync(top, reveal, 0);
+            }
+            else
+            {
+                AddFallbackRoot();
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            // The raised node still stands as a ticked root of its own (below), so the starting point is never lost.
+            AddFallbackRoot();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static TreeItemData<ArcNode> ToItem(ArcNode n) => new() { Value = n, Text = n.Name, Expandable = n.HasSubfolders };
+
+    private static string RowStyle(ArcNode node) => node.Checked ? "cursor:pointer; font-weight:600;" : "cursor:pointer;";
+
+    // The picker's exact shape: MudTreeView's ServerData accepts this and nothing looser (IEnumerable<T> is not
+    // convertible to IReadOnlyCollection<T>).
+    private async Task<IReadOnlyCollection<TreeItemData<ArcNode>>> LoadChildrenAsync(ArcNode node)
+    {
+        if (node.ChildrenHref is not { } url)
+        {
+            return [];
+        }
+
+        var children = new List<TreeItemData<ArcNode>>();
+        while (url is not null)
+        {
+            var page = await Http.GetFromJsonAsync<DocumentChildrenResponse>(url);
+            foreach (var c in (page?.Children ?? []).Where(c => c.IsFolder ?? !c.HasVersions))
+            {
+                children.Add(ToItem(new ArcNode(c.Id, c.Name, c.HasSubfolders, Links.Href(c.Links, "children"),
+                    Links.Href(c.Links, "document") ?? Links.Href(c.Links, "self"))));
+            }
+            url = Links.Href(page?.Links, "next");
+        }
+        _loaded[node.Id] = children;
+        return children;
+    }
+
+    // A tick on a parent clears its descendants' ticks: the selection reads as the subtrees it is, and the server's
+    // own collapse (an anchor inside another's subtree adds nothing) then only confirms what the dialog showed.
+    private void SetChecked(ArcNode node, bool value)
+    {
+        node.Checked = value;
+        if (value)
+        {
+            foreach (var descendant in DescendantsOf(node))
+            {
+                descendant.Checked = false;
+            }
+        }
+        StateHasChanged();
+    }
+
+    private IEnumerable<ArcNode> DescendantsOf(ArcNode node)
+    {
+        var queue = new Queue<Guid>();
+        queue.Enqueue(node.Id);
+        while (queue.Count > 0)
+        {
+            if (!_loaded.TryGetValue(queue.Dequeue(), out var children))
+            {
+                continue;
+            }
+            foreach (var child in children)
+            {
+                if (child.Value is not { } value)
+                {
+                    continue;
+                }
+                yield return value;
+                queue.Enqueue(value.Id);
+            }
+        }
+    }
+
+    // Ticked nodes in TREE order (roots first, then loaded children) — the first becomes the primary anchor.
+    private List<ArcNode> Checked()
+    {
+        var found = new List<ArcNode>();
+        void Walk(ITreeItemData<ArcNode> item)
+        {
+            if (item.Value is not { } value)
+            {
+                return;
+            }
+            if (value.Checked)
+            {
+                found.Add(value);
+                return; // a ticked parent IS the subtree; its descendants are un-ticked by the rule above
+            }
+            foreach (var child in item.Children ?? [])
+            {
+                Walk(child);
+            }
+        }
+        foreach (var root in _roots)
+        {
+            Walk(root);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// What the dialog commits: the ticks in tree order, the first carrying an address as the primary anchor. Null
+    /// with nothing ticked — asked of the same list the button and the commit use, so they cannot disagree.
+    /// </summary>
+    private SaveArchiveSelection? BuildSelection()
+    {
+        var checkedNodes = Checked();
+        var primary = checkedNodes.FirstOrDefault(n => n.DocumentHref is { Length: > 0 });
+        return primary is null
+            ? null
+            : new SaveArchiveSelection(primary.Id, primary.Name, primary.DocumentHref!,
+                [.. checkedNodes.Where(n => n.Id != primary.Id).Select(n => n.Id)]);
+    }
+
+    // The raised node's path, root first: the row advertises its own address and, when it has a parent, a `parent`
+    // rel. The ids are READ off the advertised hrefs, never composed from a template; a hop that fails or repeats
+    // ends the walk (the desktop's rule, SaveArchiveViewModel.ResolveRevealAsync).
+    private async Task<List<Guid>> ResolveRevealAsync()
+    {
+        var reveal = new List<Guid> { RaisedId };
+        var links = RaisedLinks;
+
+        if (links is null || !links.ContainsKey("parent"))
+        {
+            if ((RaisedLinkMap.GetValueOrDefault("document") ?? RaisedLinkMap.GetValueOrDefault("self")) is not { } own)
+            {
+                return reveal;
+            }
+
+            try
+            {
+                links = (await Http.GetFromJsonAsync<DocumentLinksResponse>(own))?.Links?.ToDictionary(l => l.Rel, l => l.Href);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                return reveal;
+            }
+        }
+
+        for (var hops = 0; hops < 256 && links?.GetValueOrDefault("parent") is { } parentHref; hops++)
+        {
+            if (IdFromHref(parentHref) is not { } parentId || reveal.Contains(parentId))
+            {
+                break;
+            }
+
+            reveal.Insert(0, parentId);
+            try
+            {
+                links = (await Http.GetFromJsonAsync<DocumentLinksResponse>(parentHref))?.Links?.ToDictionary(l => l.Rel, l => l.Href);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                break;
+            }
+        }
+
+        return reveal;
+    }
+
+    // Opens the branch down to the raised node and ticks it. The walk follows OUR loaded items (TreeItemData), which
+    // are the ones whose Expanded can be set before the tree renders them.
+    private async Task RevealAsync(TreeItemData<ArcNode> item, List<Guid> reveal, int index)
+    {
+        if (item.Value is not { } value)
+        {
+            return;
+        }
+        if (index == reveal.Count - 1)
+        {
+            value.Checked = true;
+            return;
+        }
+
+        if (!_loaded.TryGetValue(value.Id, out var children))
+        {
+            children = [.. await LoadChildrenAsync(value)];
+            item.Children = children;
+        }
+        item.Expanded = true;
+        if (children.FirstOrDefault(child => child.Value?.Id == reveal[index + 1]) is { } next)
+        {
+            await RevealAsync(next, reveal, index + 1);
+        }
+    }
+
+    private void AddFallbackRoot()
+    {
+        if (RaisedId == Guid.Empty || _roots.Any(root => root.Value?.Id == RaisedId))
+        {
+            return;
+        }
+
+        // The raised row's links come along: they are how the save resolves the document and its offlineArchive rel.
+        var node = new ArcNode(RaisedId, RaisedName, false, null,
+            RaisedLinkMap.GetValueOrDefault("document") ?? RaisedLinkMap.GetValueOrDefault("self"))
+        {
+            Checked = true,
+        };
+        _roots = [ToItem(node), .. _roots];
+    }
+
+    // NOT named `Links`: that would shadow the hypermedia helper class of the same name.
+    private IReadOnlyDictionary<string, string> RaisedLinkMap => RaisedLinks ?? new Dictionary<string, string>();
+
+    private static Guid? IdFromHref(string href) =>
+        href.Split('?', '#')[0].TrimEnd('/').Split('/').LastOrDefault() is { } last && Guid.TryParse(last, out var id)
+            ? id
+            : null;
+
+    private void Save()
+    {
+        if (BuildSelection() is { } selection)
+        {
+            Dialog.Close(DialogResult.Ok(selection));
+        }
+    }
+
+    private void Cancel() => Dialog.Cancel();
+}

@@ -603,6 +603,7 @@
                             {
                                 <MudMenuItem Icon="@Icons.Material.Filled.Archive" OnClick="OpenExportDialogAsync">@Strings.Get("HomeExport")</MudMenuItem>
                             }
+                            @if (_canSaveArchive) { <MudMenuItem Icon="@Icons.Material.Filled.FileDownload" OnClick="() => SaveArchiveFromTreeAsync(tn)">@Strings.Get("CtxSaveArchive")</MudMenuItem> }
                             @* Take over a user's personal space (ADR 0672). Drawn ONLY where the listing
                                advertised the rel — a missing rel means "not available to you, here, now",
                                so a caller without CanManageUsers sees no item rather than one that 403s. *@
@@ -1146,7 +1147,7 @@
             _canManageClassification = me?.CanManageClassification ?? false;
             _canOverrideCheckout = me?.CanOverrideCheckout ?? false;
             _canImpersonate = me?.CanImpersonate ?? false;
-            _canExport = me?.CanExport ?? false;
+            _canExport = me?.CanExport ?? false; _canSaveArchive = await ApiRoot.HrefAsync("offlineArchive") is not null;
             _canImport = me?.CanImport ?? false;
             _canManageIntrays = me?.CanManageIntrays ?? false;
             Catalogs.MayRouteMail = me?.CanManageMailRouting ?? false;
@@ -1163,7 +1164,7 @@
             _canResetMfa = false;
             _canLegalHold = false;
             _canManageClassification = false;
-            _canExport = false;
+            _canExport = false; _canSaveArchive = false;
             _canImport = false;
         }
 

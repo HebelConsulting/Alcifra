@@ -7953,4 +7953,13 @@
   <data name="SaveArchiveHint" xml:space="preserve">
     <value>Jede markierte Ablage und jeder markierte Ordner kommt mit allem darunter in ein Archiv. Der Ausgangspunkt ist bereits markiert.</value>
   </data>
+  <data name="SaveArchiveSelected" xml:space="preserve">
+    <value>{0} ausgewählt — jedes angehakte Repository bzw. jeder Ordner kommt mit allem darunter in ein Archiv.</value>
+  </data>
+  <data name="SaveArchiveUnavailable" xml:space="preserve">
+    <value>Der Server bietet hier kein Offline-Archiv an.</value>
+  </data>
+  <data name="StErrSaveArchive" xml:space="preserve">
+    <value>Das Archiv konnte nicht gespeichert werden: {0}</value>
+  </data>
 </root>

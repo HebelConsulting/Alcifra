@@ -209,7 +209,12 @@ public class WorkbenchShellSizeTests
     // version (<c>DocumentChanged="RefreshAsync"</c>). It cannot go anywhere else by the report's own shape: the
     // pane does not know what is selected, and should not — the refresh is the shell's own work, and the line is
     // the shell's charge for being told. The behaviour (re-list, reselect) already lives in Home's RefreshAsync.
-    private const int Ceiling = 1_710;
+    // 1,710 -> 1,711 for #2633's web save-archive surface (ADR 1136): ONE menu entry in the tree's context menu,
+    // gated on the root's `offlineArchive` rel, written in the house one-line form the neighbouring items use.
+    // Everything else went outside the shell first — the dialog is its own component, the fetch-and-save is a
+    // service, and the handler lives in Home.SaveArchive.razor.cs — so the shell is charged the markup a menu
+    // entry genuinely costs, plus the `@if` that makes its absence say "not available here, now" (ADR 0543).
+    private const int Ceiling = 1_711;
 
     [Fact]
     public void The_workbench_shell_does_not_grow()

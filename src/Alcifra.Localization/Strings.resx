@@ -7953,4 +7953,13 @@
   <data name="SaveArchiveHint" xml:space="preserve">
     <value>Every ticked repository or folder goes into one archive, with everything beneath it. The node you started from is already ticked.</value>
   </data>
+  <data name="SaveArchiveSelected" xml:space="preserve">
+    <value>{0} selected — every ticked repository or folder goes into one archive, with everything beneath it.</value>
+  </data>
+  <data name="SaveArchiveUnavailable" xml:space="preserve">
+    <value>The server does not offer an offline archive here.</value>
+  </data>
+  <data name="StErrSaveArchive" xml:space="preserve">
+    <value>The archive could not be saved: {0}</value>
+  </data>
 </root>

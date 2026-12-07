@@ -973,6 +973,7 @@ Right-click the folder (or document) whose contents you want and choose *Save ar
 dialog shows the archive's tree with checkboxes — the node you started from is already ticked — and every ticked
 repository or folder goes into the ONE file it then asks you to name, with everything beneath it. A tick inside an
 already ticked branch adds nothing new; several repositories, and your personal space, may be ticked together. The
+browser workbench offers the same *Save archive…* from the tree's context menu, with the same checkbox tree. The
 archive is sealed to *you*, to the recovery certificate of your organisation (so a lost key never loses the file),
 and to any further members named on the command line:
 
