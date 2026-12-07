@@ -37,43 +37,49 @@ public sealed class CiCdApplySettings : SessionSettings
 /// <summary>
 /// Lists, and on request sets, a CI/CD store's secrets and variables on their targets (ADR 1084): what is missing, or
 /// older on the target than the secret's last change, and nothing else. <c>apply &lt;store&gt;</c> alone LISTS the plan —
-/// entries with the targets each key goes to — and sets nothing; applying takes an explicit scope on BOTH axes, an entry
-/// (<c>&lt;entry&gt;</c>) or <c>--all-entries</c>, and <c>--target</c> or <c>--all-targets</c> (owner decision,
-/// 2026-12-02: a destructive default is what this explicit scope exists to prevent). One PIN per run once the scope is
-/// complete; each value goes to <c>gh</c> on its standard input and is never printed.
+/// entries with the targets each key goes to — and sets nothing; applying takes an explicit scope, an entry
+/// (<c>&lt;entry&gt;</c>) or <c>--all-entries</c>, and a target (<c>--target</c>, or <c>--all-targets</c>) (owner
+/// decision, 2026-12-02: a destructive default is what this explicit scope exists to prevent). A switch may be omitted
+/// when there is nothing to choose between: <c>--all-entries</c> when the store holds at most one entry, and the target
+/// switch when the selected entries name at most one target (owner decision, 2026-12-07, ADR 1143). One PIN per run once
+/// the scope is complete; each value goes to <c>gh</c> on its standard input and is never printed.
 /// </summary>
 public sealed class CiCdApplyCommand(ILogger<CiCdApplyCommand> logger) : AsyncCommand<CiCdApplySettings>
 {
     /// <summary>The platform; a test hands in its own.</summary>
     internal static Func<ILogger, ICiCdPlatform> Platform { get; set; } = log => new GitHubCli(log);
 
-    /// <summary>What the scope flags resolved to: null when the command may act, else what to add to apply.</summary>
-    internal static string? MissingScope(bool entryNamed, bool allEntries, bool targetNamed, bool allTargets)
+    /// <summary>What the entry axis still needs: null when it is complete, and also when the store holds at most ONE
+    /// entry — there is nothing to choose between (owner decision 2026-12-07, ADR 1143). Naming it twice is refused.</summary>
+    internal static string? MissingEntryScope(bool entryNamed, bool allEntries, int entryCount)
     {
         if (entryNamed && allEntries)
         {
             throw new PassException("Name an entry, or --all-entries — not both.");
         }
 
+        return entryNamed || allEntries || entryCount <= 1 ? null : "an entry, or --all-entries";
+    }
+
+    /// <summary>What the target axis still needs: null when it is complete, and also when the selected entries name at
+    /// most ONE target — the switch exists so SEVERAL targets are never set unwittingly, and with one there is nothing
+    /// to guard (owner decision 2026-12-07, ADR 1143). The count is resolved from the store's plain index, so this needs
+    /// no key.</summary>
+    internal static string? MissingTargetScope(bool targetNamed, bool allTargets, int targetCount)
+    {
         if (targetNamed && allTargets)
         {
             throw new PassException("Name a target with --target, or --all-targets — not both.");
         }
 
-        return (entryNamed || allEntries, targetNamed || allTargets) switch
-        {
-            (true, true) => null,
-            (false, true) => "an entry, or --all-entries",
-            (true, false) => "--target <TARGET>, or --all-targets",
-            _ => "an entry (or --all-entries) and --target <TARGET> (or --all-targets)",
-        };
+        return targetNamed || allTargets || targetCount <= 1 ? null : "--target <TARGET>, or --all-targets";
     }
 
     protected override async Task<int> ExecuteAsync(CommandContext context, CiCdApplySettings settings, CancellationToken cancellationToken)
     {
-        var missing = MissingScope(settings.Entry is { Length: > 0 }, settings.AllEntries, settings.Target is { Length: > 0 }, settings.AllTargets);
-        var willApply = missing is null && !settings.DryRun;
-        using var session = Session.FromEnvironment(willApply ? new CardOpener() : null, settings.Url);
+        // The opener is inert until an ENTRY is actually opened, so listing — and resolving the scope from the store's
+        // plain index — never touches the card and never asks for a PIN.
+        using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
         var all = store.Items.Where(i => !i.IsFolder && i.CiCd is not null).ToList();
 
@@ -83,6 +89,11 @@ public sealed class CiCdApplyCommand(ILogger<CiCdApplyCommand> logger) : AsyncCo
             : all;
 
         var storeTargets = entries.SelectMany(e => e.CiCd!.Targets).Distinct(StringComparer.Ordinal).ToList();
+        // Both axes are resolved from the store's plain index (names and targets need no key, ADR 1084): a switch is
+        // demanded only where there is actually a choice to make.
+        var missing = MissingEntryScope(settings.Entry is { Length: > 0 }, settings.AllEntries, all.Count)
+            ?? MissingTargetScope(settings.Target is { Length: > 0 }, settings.AllTargets, storeTargets.Count);
+        var willApply = missing is null && !settings.DryRun;
         if (settings.Target is { Length: > 0 } wanted && !storeTargets.Contains(wanted, StringComparer.Ordinal))
         {
             throw new PassException($"'{store.Label}' names no target '{wanted}'. Its targets: {string.Join(", ", storeTargets)}.");
