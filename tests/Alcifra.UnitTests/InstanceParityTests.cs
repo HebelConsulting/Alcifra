@@ -188,6 +188,44 @@ public class InstanceParityTests
         Assert.Contains("modules-data:/app/Modules", text, StringComparison.Ordinal);
     }
 
+    // A YAML merge key REPLACES a mapping's lists; it does not append to them. So a service that declares its
+    // own `volumes:` silently drops the anchor's ENTIRE list, and the container recreated from it mounts none
+    // of the shared volumes. Measured at the v0.67.0 kiosk rollout (2026-12-07): the recovery-certificate bind
+    // (ADR 1142) was added as a per-service `volumes:` on both instances, the rolled `api` came up with ONLY
+    // /recovery — no modules volume at all — and refused to start on the Crypto tenant's Strict mode ("no
+    // module ... answers the reader-certificate capability"). Its 18-hour-old sibling kept serving, so the
+    // stack looked alive while one instance crash-looped; the next reset would have rebuilt both from the same
+    // file and taken the whole demo down.
+    [Theory]
+    [MemberData(nameof(ComposeFiles))]
+    public void Shared_mounts_live_in_the_anchor_and_never_in_a_service_block(string file, string _, string buildAnchor)
+    {
+        if (Withheld(file))
+        {
+            return; // the public mirror has no tools/, by design
+        }
+
+        var text = Read(file);
+        foreach (var service in new[] { "api", "api-b" })
+        {
+            Assert.False(Regex.IsMatch(ServiceBlock(text, service), @"^\s*volumes:", RegexOptions.Multiline),
+                $"{file}: `{service}` declares its own `volumes:` — a YAML merge key REPLACES the anchor's list, "
+                + "so the recreated container loses every shared mount above it (v0.67.0: no modules volume, and "
+                + $"the instance refused to start). Put the mount in the `x-{buildAnchor}` anchor instead, where "
+                + "both instances inherit it by construction.");
+        }
+
+        var anchor = Between(text, $"x-{buildAnchor}: &{buildAnchor}", "\nservices:");
+        Assert.Contains("modules-data:/app/Modules", anchor, StringComparison.Ordinal);
+        if (file.Contains("kiosk", StringComparison.Ordinal))
+        {
+            foreach (var mount in new[] { "./client-manuals:/client-manuals:ro", "./brand-packs:/brand-packs:ro", "./state/recovery:/recovery:ro" })
+            {
+                Assert.Contains(mount, anchor, StringComparison.Ordinal);
+            }
+        }
+    }
+
     // The rolling update must INSTALL the modules before it replaces anything (#1310).
     //
     // Every `up -d` in that script carries --no-deps — correct, and what makes the cutover one-at-a-time
