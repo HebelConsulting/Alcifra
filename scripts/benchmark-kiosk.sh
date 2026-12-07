@@ -30,7 +30,12 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
 echo "Benchmark run '$label' — the harness prints the verdict; its artefacts are staged under docs/benchmark/runs/$label/."
-scripts/load-test.sh --scenario steady10 --out "$out"
+# A DEGRADED verdict (exit 1) is still a verdict with evidence: the harness's exit status decides what is PUBLISHED,
+# never whether the artefacts live (they were deleted by set -e's early exit on the first night run, 2026-12-07).
+# Exit 3 (INVALID, the generator saturated) is staged too, so a bad run leaves its record; compiling it is the
+# caller's gate.
+rc=0
+scripts/load-test.sh --scenario steady10 --out "$out" || rc=$?
 
 run_dir="docs/benchmark/runs/$label"
 mkdir -p "$run_dir"
@@ -58,3 +63,4 @@ PY
 
 echo "Staged $run_dir (verdict.md, samples.csv, summary.json, run.json)."
 echo "Compile the report with: scripts/compile-benchmark.sh --run $label"
+exit "$rc"
