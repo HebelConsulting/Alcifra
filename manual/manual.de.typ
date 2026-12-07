@@ -2719,9 +2719,9 @@ Kapazitätsgrenze, kein Versprechen für eine andere Maschine und keine Aussage 
 steht auf seinen eigenen Seiten, und sie zeigen den Verlauf über die aufgezeichneten Nächte neben den Zahlen der
 letzten Nacht.
 
-#let benchmark-pages = int(read("/docs/benchmark.pages").trim())
+#let benchmark-pages = int(read("/manual/benchmark/alcifra-benchmark.pdf.pages").trim())
 #for page in range(1, benchmark-pages + 1) [
-  #image("/docs/benchmark.pdf", page: page, width: 100%)
+  #image("/manual/benchmark/alcifra-benchmark.pdf", page: page, width: 100%)
 ]
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -22,7 +22,7 @@ cd "$repo_root"
 source scripts/brand.sh
 
 run=""
-out="docs/benchmark/alcifra-benchmark.pdf"
+out="manual/benchmark/alcifra-benchmark.pdf"
 while [ $# -gt 0 ]; do
   case "$1" in
     --run) run="${2:?--run needs the label of a staged run}"; shift 2 ;;

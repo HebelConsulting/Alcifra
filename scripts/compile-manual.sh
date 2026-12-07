@@ -34,10 +34,6 @@ pdf="${1:-$default_pdf}"
 # swaps the screenshots in the staged copy.
 root="$(mktemp -d)"; trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/docs"
-# The benchmark appendix embeds the compiled report itself (one source — the site publishes the SAME PDF), so the
-# stage carries it where the manual reads it: /docs/benchmark.pdf.
-cp docs/benchmark/alcifra-benchmark.pdf "$root/docs/benchmark.pdf"
-cp docs/benchmark/alcifra-benchmark.pdf.pages "$root/docs/benchmark.pages"
 cp -R manual "$root/"
 cp -R "$BRAND_DIR" "$root/brand"
 if [[ -n "$variant" ]]; then

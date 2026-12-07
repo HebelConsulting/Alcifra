@@ -2594,9 +2594,9 @@ The report answers one narrow question — whether the demo is getting slower �
 is not a capacity ceiling, not a promise about another machine, and not a statement about behaviour under saturation.
 Its own pages say so, and they show the trend over the recorded nights beside the last night's numbers.
 
-#let benchmark-pages = int(read("/docs/benchmark.pages").trim())
+#let benchmark-pages = int(read("/manual/benchmark/alcifra-benchmark.pdf.pages").trim())
 #for page in range(1, benchmark-pages + 1) [
-  #image("/docs/benchmark.pdf", page: page, width: 100%)
+  #image("/manual/benchmark/alcifra-benchmark.pdf", page: page, width: 100%)
 ]
 
 // ─────────────────────────────────────────────────────────────────────────────
