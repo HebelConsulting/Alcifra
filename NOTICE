@@ -1,0 +1,38 @@
+Alcifra
+Copyright 2026 HebelConsulting GmbH
+
+This product is licensed under the Apache License, Version 2.0 (the "LICENSE" file in this
+distribution). You may not use this product except in compliance with that licence.
+
+Trademark
+---------
+An application for registration of the "Alcifra" trademark has been filed, but the mark is not
+yet granted. Nothing in the Apache License 2.0 grants permission to use the names, logos or
+other brand features of HebelConsulting GmbH, except as required for reasonable and customary
+use in describing the origin of the software.
+
+Separately licensed parts
+-------------------------
+The industry modules and the commercial editions of the product are licensed separately from
+this Apache-2.0 core. Their terms are provided with the respective edition or module.
+
+Licensing and evaluation
+------------------------
+For licensing questions, evaluation copies and commercial editions, see https://www.alcifra.com
+or write to licensing@alcifra.com.
+
+Bundled third-party components
+------------------------------
+This distribution bundles the following components under their own licences (the full licence
+texts accompany the files):
+
+* Noto Sans Math and Noto Sans Symbols 2 (documentation typography) — SIL Open Font License 1.1;
+  the licence texts are beside the fonts under manual/fonts/.
+* Material Design Icons webfont (the clients' icon set) — Apache License 2.0;
+  the licence text accompanies the font.
+* pdf.js (the web client's document renderer) — Apache License 2.0; the licence text is beside
+  the library under src/Alcifra.Client/wwwroot/lib/pdfjs/.
+
+All other dependencies are consumed as published packages under licences compatible with the
+Apache License 2.0; their licence metadata is carried by the packages themselves and is checked
+at build time.

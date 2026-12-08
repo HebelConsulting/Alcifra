@@ -30,7 +30,7 @@ PROBE="$(cd "$(dirname "$0")" && pwd)/probe-brand-anonymous.sh"
 # local part : password key, matching tools/kiosk/brands-seed.sh's seed_brand lines.
 ACCOUNTS=("bund:SHOWCASE_BUND_PASSWORD" "easyname:SHOWCASE_EASYNAME_PASSWORD" "pfeiffer:SHOWCASE_PFEIFFER_PASSWORD" "axpo:SHOWCASE_AXPO_PASSWORD" "aventerra:SHOWCASE_AVENTERRA_PASSWORD")
 
-# A value from .env as compose would read it (quotes stripped), like saconsole-session.sh's env_value.
+# A value from .env as compose would read it (quotes stripped), like alcifra-session.sh's env_value.
 env_value() {
   [ -r "$ENV_FILE" ] || return 0
   sed -n "s/^$1=//p" "$ENV_FILE" | head -1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"

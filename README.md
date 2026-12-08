@@ -196,4 +196,8 @@ issue is just as welcome.
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Copyright 2026 HebelConsulting GmbH.
+
+Licensed under the [Apache License 2.0](LICENSE); the [NOTICE](NOTICE) file names the trademark position, the licensing
+and evaluation contact, and the bundled third-party components with their licences. The industry modules and
+commercial editions are licensed separately from this Apache-2.0 core.

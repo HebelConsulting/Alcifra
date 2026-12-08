@@ -11,6 +11,9 @@
          compile mid-task. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <!-- The holder every package and assembly states (#2687): the public LICENSE does not carry assembly metadata. -->
+    <Company>HebelConsulting GmbH</Company>
+    <Copyright>Copyright 2026 HebelConsulting GmbH</Copyright>
   </PropertyGroup>
   <!-- The brand source (ADR 1124, pointer-only since ADR 1126): ONE model for the build brand and the kiosk's runtime
        packs. brand/brand.json is a POINTER — {"brand": "<dir relative to brand/>"} — naming the ONE source directory
