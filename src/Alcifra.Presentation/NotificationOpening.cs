@@ -7,6 +7,13 @@ namespace Alcifra.Presentation;
 /// </summary>
 public static class NotificationOpening
 {
+    /// <summary>
+    /// The API's type name for a module's "something new" signal (ABI 1.22, core #1811). The signal's document IS what
+    /// it is about — for the Messenger's "new messages", the conversation itself — so a client opens that document as
+    /// the conversation before falling back to its ordinary document path.
+    /// </summary>
+    public const string ModuleSignalType = "ModuleSignal";
+
     /// <summary>Whether a notification of <paramref name="type"/> (the API's type name) opens its item's chat.</summary>
     public static bool OpensChat(string type) => type is "ChatMentioned" or "ChatMessagePosted";
 }

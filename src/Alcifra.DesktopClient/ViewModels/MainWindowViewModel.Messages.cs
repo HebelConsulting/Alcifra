@@ -49,8 +49,9 @@ public partial class MainWindowViewModel
         }
     }
 
-    /// <summary>The wire name of a module's "something new" notification (core ABI 1.22): the Messenger's names its conversation.</summary>
-    public const string ModuleSignalType = "ModuleSignal";
+    /// <summary>The wire name of a module's "something new" notification (core ABI 1.22): the Messenger's names its
+    /// conversation. The one literal lives in the shared leaf, so the phone and the desktop cannot disagree.</summary>
+    public const string ModuleSignalType = Alcifra.Presentation.NotificationOpening.ModuleSignalType;
 
     /// <summary>
     /// The conversations the unread signals in <paramref name="items"/> are about, once each — for the Messenger's
