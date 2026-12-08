@@ -7992,4 +7992,7 @@
   <data name="StErrSaveArchive" xml:space="preserve">
     <value>The archive could not be saved: {0}</value>
   </data>
+  <data name="MobEnrolPhoneKeyNotRecoverable" xml:space="preserve">
+    <value>This phone's key is created on this device. If the app is reinstalled or the phone reset, enrolling again makes a NEW key, and what was sealed to the old one can no longer be opened with it. A security key such as a YubiKey keeps its key on the card and can be enrolled again and again.</value>
+  </data>
 </root>

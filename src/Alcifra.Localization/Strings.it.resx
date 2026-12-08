@@ -7992,4 +7992,7 @@
   <data name="StErrSaveArchive" xml:space="preserve">
     <value>Impossibile salvare l'archivio: {0}</value>
   </data>
+  <data name="MobEnrolPhoneKeyNotRecoverable" xml:space="preserve">
+    <value>La chiave di questo telefono viene creata su questo dispositivo. Se l'app viene reinstallata o il telefono ripristinato, una nuova registrazione crea una NUOVA chiave e ciò che era stato sigillato con quella vecchia non può più essere aperto. Una chiave di sicurezza come una YubiKey conserva la chiave sulla scheda e può essere registrata più e più volte.</value>
+  </data>
 </root>

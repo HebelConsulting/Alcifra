@@ -1920,6 +1920,19 @@ certificates per person being confusable later, and it is worth a moment's thoug
 addressed to *all* of them: the card on your desk and the identity on your laptop open the same document,
 with nothing having to guess which one you are at.
 
+#note[
+  *A key on your phone is different from a key on a card.* The phone app makes its own key on the device, and
+  enrolling again on the same phone with the same protection setting re-enrols that same key — nothing is lost.
+  But a phone key cannot leave the phone: once it is gone — the app reinstalled (its keys do not survive that on
+  every platform), the phone reset, lost or replaced — enrolling again creates a *new* key, and what was sealed
+  to the old one (sealed documents, the password and CI/CD stores) can no longer be opened with it. A card or a
+  security key is the opposite: its key is generated once, on the token, and any device enrols the same
+  certificate again and again. After a lost phone key, revoke the old certificate here; the stores then show
+  the sealed entries as *needs re-seal*, and a manager re-seals them to the new audience. Raising the phone
+  key's protection setting mints a new key under its own name — the earlier one stays on the device and still
+  opens what it sealed until it is removed.
+]
+
 *A refusal names which of four things happened*, because the remedy differs every time and only one of them
 is yours to act on (and a fifth, *you already hold two*, where the limit applies: revoke one first): enrolment is
 not open to you here (an administrator's), the certificate is not one the

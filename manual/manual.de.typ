@@ -1997,6 +1997,22 @@ verhindert, dass mehrere Zertifikate pro Person später verwechselt werden, und 
 weil ein Dokument an *alle* adressiert wird: Die Karte auf Ihrem Schreibtisch und die Identität auf Ihrem
 Laptop öffnen dasselbe Dokument, ohne dass irgendetwas raten muss, an welchem Gerät Sie gerade sitzen.
 
+#note[
+  *Ein Schlüssel auf dem Telefon ist etwas anderes als ein Schlüssel auf einer Karte.* Die Telefon-App erzeugt
+  ihren Schlüssel auf dem Gerät, und ein erneutes Hinterlegen auf demselben Telefon mit derselben
+  Schutz-Einstellung hinterlegt denselben Schlüssel — nichts geht verloren. Ein Telefon-Schlüssel kann das
+  Telefon aber nicht verlassen: Sobald er weg ist — die App neu installiert (auf nicht jeder Plattform
+  überleben ihre Schlüssel das), das Telefon zurückgesetzt, verloren oder ersetzt —, erzeugt ein erneutes
+  Hinterlegen einen *neuen* Schlüssel, und was an den alten versiegelt war (versiegelte Dokumente, die
+  Passwort- und CI/CD-Speicher), lässt sich damit nicht mehr öffnen. Eine Karte oder ein Sicherheitsschlüssel
+  ist das Gegenteil: Ihr Schlüssel entsteht einmal auf dem Token, und jedes Gerät hinterlegt dasselbe
+  Zertifikat beliebig oft. Nach einem verlorenen Telefon-Schlüssel widerrufen Sie hier das alte Zertifikat; die
+  Speicher zeigen die versiegelten Einträge danach als *muss neu versiegelt werden*, und eine Verwaltungsperson
+  versiegelt sie an das neue Publikum. Eine strengere Schutz-Einstellung erzeugt einen neuen Schlüssel unter
+  eigenem Namen — der frühere bleibt auf dem Gerät und öffnet weiterhin, was er versiegelt hat, bis er entfernt
+  wird.
+]
+
 *Eine Ablehnung nennt, welcher von vier Fällen eingetreten ist*, weil die Abhilfe jedes Mal eine andere ist und
 nur einer davon bei Ihnen liegt (und ein fünfter, *Sie führen bereits zwei*, wo die Grenze gilt: Widerrufen Sie zuerst
 eines): Das Hinterlegen steht Ihnen hier nicht offen (Sache der Administration); das
