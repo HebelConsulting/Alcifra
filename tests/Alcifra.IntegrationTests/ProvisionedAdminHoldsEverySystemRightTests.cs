@@ -108,6 +108,8 @@ public class ProvisionedAdminHoldsEverySystemRightTests
             new SensitivityLabelSeeder(db),
             new InMemoryObjectStorage(),
             new Alcifra.Api.Documents.PersonalRepositoryProvisioner(db, new NoOpAuditRecorder()),
+            // The installation default for client diagnostics (#2684): Off here, which is what an E2E-less tenant expects.
+            Microsoft.Extensions.Options.Options.Create(new Alcifra.Infrastructure.Diagnostics.ClientDiagnosticsOptions()),
             NullLogger<TenantProvisioningService>.Instance);
 
     private static AlcifraDbContext Ctx(SqliteConnection connection) =>

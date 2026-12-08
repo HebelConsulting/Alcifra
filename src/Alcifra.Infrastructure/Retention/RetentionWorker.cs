@@ -51,6 +51,10 @@ public sealed class RetentionWorker : BackgroundService
             using var scope = _scopeFactory.CreateScope();
             var retention = scope.ServiceProvider.GetRequiredService<IRetentionService>();
             var disposed = await retention.SweepAsync(cancellationToken);
+            // Client diagnostics (#2684, ADR 1146): the expiry of uploaded client logs and presence rows rides the same
+            // schedule. A pure age-delete — no claim (see ClientDiagnosticsSweep).
+            await scope.ServiceProvider.GetRequiredService<Alcifra.Infrastructure.Diagnostics.ClientDiagnosticsSweep>()
+                .SweepAsync(DateTimeOffset.UtcNow, cancellationToken);
             if (disposed > 0)
             {
                 _logger.LogInformation("Retention sweep disposed {Count} document(s).", disposed);

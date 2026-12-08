@@ -258,6 +258,7 @@ if (!string.IsNullOrWhiteSpace(webAuthnBaseUrl))
 // used by both TenantsController and the Compose demo-data seeder below — see ADR "Compose demo-data
 // seeding".
 builder.Services.AddScoped<ITenantProvisioningService, TenantProvisioningService>();
+builder.Services.AddScoped<Alcifra.Api.Diagnostics.ClientDiagnosticsService>();
 // Which zone a caller's DATE filters are expressed in (ADR 0801). Registered once so search and export ask one
 // question rather than two that can drift — which is exactly what happened while it was private to search.
 builder.Services.AddScoped<Alcifra.Api.Documents.ICallerTimeZone, Alcifra.Api.Documents.CallerTimeZoneResolver>();

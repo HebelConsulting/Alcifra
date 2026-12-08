@@ -273,4 +273,13 @@ public class Tenant : IConcurrencyTracked
     /// <summary>This tenant's own phone push server (owner decision 2026-12-05, #2615), overriding the platform default;
     /// null or empty inherits it. The push offer reads tenant → platform → the deployment config (ADR 0920).</summary>
     public string? PushServerUrl { get; set; }
+
+    /// <summary>
+    /// How much of a client's log this tenant asks its clients to send (#2684, ADR 1146). Off is the default AND the
+    /// switch — there is no separate enabled flag, because "enabled but which level" is one answer. A user may carry an
+    /// override (<see cref="Users.User.ClientDiagnosticsLevelOverride"/>), and an administrator may force it.
+    /// </summary>
+    /// The values are <c>Alcifra.Presentation.ClientDiagnosticLevel</c> (Domain depends on nothing, so this is the
+    /// plain int and the API layer translates).
+    public int ClientDiagnosticsLevel { get; set; }
 }

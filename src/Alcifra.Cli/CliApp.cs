@@ -103,6 +103,9 @@ public static class CliApp
                 .WithDescription("Sign in through the device grant; the session is kept for this tool and apass.");
             config.AddCommand<LogoutCommand>("logout")
                 .WithDescription("End the session, on the installation and on this machine.");
+            config.AddCommand<LogsCommand>("logs")
+                .WithDescription("Read the client diagnostics this installation collected — filter by user, level or time (#2684, ADR 1146).")
+                .WithExample("logs", "--level", "Warning", "--since", "2026-12-08T08:00:00Z");
             config.AddCommand<WhoAmICommand>("whoami")
                 .WithDescription("Name the installation and identity the current session acts as.");
             // What a sealed file is and who can open it (#2007): local, no session, no key.

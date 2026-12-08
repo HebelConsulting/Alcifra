@@ -3,11 +3,13 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Alcifra.Api.Diagnostics;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Diagnostics;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Application.Abstractions;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Controllers;
 
@@ -27,6 +29,7 @@ public class DiagnosticsController : ControllerBase
     private readonly ICurrentUserAccessor _currentUserAccessor;
     private readonly AlcifraDbContext _dbContext;
     private readonly IUserSystemRightsResolver _userSystemRights;
+    private readonly ClientDiagnosticsService _clientDiagnostics;
 
     private readonly ICurrentImpersonationAccessor _currentImpersonationAccessor;
 
@@ -36,7 +39,8 @@ public class DiagnosticsController : ControllerBase
         ICurrentUserAccessor currentUserAccessor,
         AlcifraDbContext dbContext,
         IUserSystemRightsResolver userSystemRights,
-        ICurrentImpersonationAccessor currentImpersonationAccessor)
+        ICurrentImpersonationAccessor currentImpersonationAccessor,
+        ClientDiagnosticsService clientDiagnostics)
     {
         _currentTenantAccessor = currentTenantAccessor;
         _currentServiceAccountAccessor = currentServiceAccountAccessor;
@@ -44,6 +48,7 @@ public class DiagnosticsController : ControllerBase
         _dbContext = dbContext;
         _userSystemRights = userSystemRights;
         _currentImpersonationAccessor = currentImpersonationAccessor;
+        _clientDiagnostics = clientDiagnostics;
     }
 
     // Plain mutable properties with a parameterless constructor (implicit, since there's no other
@@ -193,6 +198,18 @@ public class DiagnosticsController : ControllerBase
             hasPhoto = await _dbContext.UserProfilePhotos.AnyAsync(p => p.UserId == userId, cancellationToken);
         }
 
+        // Client diagnostics (#2684, ADR 1146): the effective level, and — because whoami is the one call every
+        // client makes after sign-in — the moment the server learns the install's build and OS. Off records nothing.
+        var clientDiagnostics = ClientDiagnosticLevel.Off;
+        if (_currentUserAccessor.UserId is { } diagnosticsUserId)
+        {
+            (clientDiagnostics, _) = await _clientDiagnostics.EffectiveAsync(diagnosticsUserId, cancellationToken);
+            if (clientDiagnostics != ClientDiagnosticLevel.Off)
+            {
+                await _clientDiagnostics.RecordPresenceAsync(diagnosticsUserId, Request.Headers, cancellationToken);
+            }
+        }
+
         // When this is an impersonation session, name the acting admin so the clients can show a banner
         // (ADR "User impersonation").
         string? impersonatedBy = null;
@@ -229,10 +246,33 @@ public class DiagnosticsController : ControllerBase
             // the app bar already holds, so the rel belongs here rather than making the layout compose
             // /users/{id}/photo from an id it happens to be carrying — and its presence is the same fact
             // HasPhoto states, arrived at by the server instead of inferred by two clients separately.
-            Links = hasPhoto && _currentUserAccessor.UserId is { } photoUserId
-                ? [new Link("self", Url.Action(nameof(WhoAmI))!, "GET"), new Link("photo", $"/api/users/{photoUserId}/photo", "GET")]
-                : [new Link("self", Url.Action(nameof(WhoAmI))!, "GET")],
+            //
+            // Client diagnostics (#2684, ADR 1146): the rel appears only when the caller's effective level is not
+            // Off — "absent means send nothing", so a client never infers the off state. The policy rel is the
+            // tenant administrator's door to the level and the per-user overrides.
+            Links = BuildLinks(hasPhoto, clientDiagnostics, isTenantAdmin),
         });
+    }
+
+    private List<Link> BuildLinks(bool hasPhoto, ClientDiagnosticLevel clientDiagnostics, bool isTenantAdmin)
+    {
+        var links = new List<Link> { new("self", Url.Action(nameof(WhoAmI))!, "GET") };
+        if (hasPhoto && _currentUserAccessor.UserId is { } photoUserId)
+        {
+            links.Add(new Link("photo", $"/api/users/{photoUserId}/photo", "GET"));
+        }
+
+        if (clientDiagnostics != ClientDiagnosticLevel.Off)
+        {
+            links.Add(new Link(WireNames.ClientDiagnosticsRel, "/api/client-diagnostics", "GET"));
+        }
+
+        if (isTenantAdmin)
+        {
+            links.Add(new Link("client-diagnostics-policy", "/api/client-diagnostics/policy", "GET"));
+        }
+
+        return links;
     }
 
     // Standing convention: every GET action gets a companion HEAD action — a separate action, not

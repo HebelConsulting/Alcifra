@@ -177,6 +177,21 @@ public class User : ITenantScoped, IConcurrencyTracked
     /// </remarks>
     public string? DisplayTimeZoneId { get; set; }
 
+    /// <summary>
+    /// This user's own client-log level, overriding the tenant's (#2684, ADR 1146). Null = inherit; Off = this user's
+    /// clients send nothing even when the tenant collects.
+    /// </summary>
+    /// The values are <c>Alcifra.Presentation.ClientDiagnosticLevel</c> (Domain depends on nothing, so this is the
+    /// plain int and the API layer translates).
+    public int? ClientDiagnosticsLevelOverride { get; set; }
+
+    /// <summary>
+    /// When true, the client may NOT silence collection locally: the administrator's effective level applies whatever
+    /// the person prefers. When false the user may stop sending on their device without changing any setting (the
+    /// visible opt-out, #2684).
+    /// </summary>
+    public bool ClientDiagnosticsForced { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>

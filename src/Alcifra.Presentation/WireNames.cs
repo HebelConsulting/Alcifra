@@ -29,6 +29,17 @@ public static class WireNames
     /// <summary>The mobile app's autofill extension's OAuth client id (ADR 0981).</summary>
     public const string MobileAutofillClientId = $"{Product}-mobile-autofill";
 
+    /// <summary>The rel on <c>whoami</c> that advertises client log collection (#2684, ADR 1146): ABSENT means the
+    /// server asks for nothing, so a client never has to infer the off state.</summary>
+    public const string ClientDiagnosticsRel = "client-diagnostics";
+
+    /// <summary>The request headers a client reports itself with (#2684, ADR 1146) — wire names: any client of any
+    /// brand may send them, and a server of any brand reads them.</summary>
+    public const string ClientKindHeader = "X-Client-Kind";
+    public const string ClientVersionHeader = "X-Client-Version";
+    public const string ClientOperatingSystemHeader = "X-Client-OS";
+    public const string ClientInstanceHeader = "X-Client-Instance";
+
     /// <summary>The administrative CLI's (<c>alcifra</c>) OAuth client id.</summary>
     public const string CliClientId = $"{Product}-cli";
 

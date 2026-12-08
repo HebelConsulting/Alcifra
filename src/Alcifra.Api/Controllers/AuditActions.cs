@@ -206,6 +206,14 @@ public static class AuditActions
     public const string TenantSettingsStorageUpdated = "Tenant.SettingsStorageUpdated";
     public const string TenantSettingsMailUpdated = "Tenant.SettingsMailUpdated";
 
+    /// <summary>The tenant's client-diagnostics level changed (#2684, ADR 1146) — it decides that the installation's
+    /// clients start sending their logs, or stop.</summary>
+    public const string TenantSettingsDiagnosticsUpdated = "Tenant.SettingsDiagnosticsUpdated";
+
+    /// <summary>An administrator set a user's client-diagnostics override or the forced flag (#2684, ADR 1146) — an act
+    /// on one person's telemetry, which belongs in the trail beside the other per-user administrative acts.</summary>
+    public const string ClientDiagnosticsUserUpdated = "User.ClientDiagnosticsUpdated";
+
     /// <summary>The tenant's own outbound SMTP account was changed (#1337).</summary>
     /// <remarks>
     /// Recorded like every other settings group — and worth more than most, because it decides WHICH ACCOUNT

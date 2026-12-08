@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Alcifra.Api.Diagnostics;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Tenant;
 using Alcifra.Application.Abstractions;
@@ -59,8 +61,11 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
     private readonly Documents.PersonalRepositoryProvisioner _personalSpaces;
     private readonly ILogger<TenantProvisioningService> _logger;
 
-    public TenantProvisioningService(AlcifraDbContext dbContext, IWellKnownMaskSeeder wellKnownMaskSeeder, ISensitivityLabelSeeder sensitivityLabelSeeder, IObjectStorageClient objectStorage, Documents.PersonalRepositoryProvisioner personalSpaces, ILogger<TenantProvisioningService> logger)
+    private readonly IOptions<Alcifra.Infrastructure.Diagnostics.ClientDiagnosticsOptions> _diagnostics;
+
+    public TenantProvisioningService(AlcifraDbContext dbContext, IWellKnownMaskSeeder wellKnownMaskSeeder, ISensitivityLabelSeeder sensitivityLabelSeeder, IObjectStorageClient objectStorage, Documents.PersonalRepositoryProvisioner personalSpaces, IOptions<Alcifra.Infrastructure.Diagnostics.ClientDiagnosticsOptions> diagnostics, ILogger<TenantProvisioningService> logger)
     {
+        _diagnostics = diagnostics;
         _personalSpaces = personalSpaces;
         _logger = logger;
         _dbContext = dbContext;
@@ -111,6 +116,9 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
             Status = TenantStatus.Active,
             CreatedAt = at,
             OfflineExportRecoveryCertificatePem = recoveryCertificate,
+            // The installation's default level (#2684, ADR 1146) — the kiosk sets Information so every demo tenant
+            // collects client logs from birth; a tenant administrator changes each tenant's own level afterwards.
+            ClientDiagnosticsLevel = ClientDiagnosticsLevels.FromName(_diagnostics.Value.DefaultLevel),
         };
 
         // Create the tenant's own object-storage bucket BEFORE the transaction, not inside it (#1226). Its id

@@ -184,6 +184,8 @@ public static class DependencyInjection
         services.AddScoped<ILegalHoldService, LegalHolds.LegalHoldService>();
         services.AddScoped<IRetentionService, Retention.RetentionService>();
         services.AddOptions<Retention.RetentionSweepOptions>().Bind(configuration.GetSection("Retention"));
+        services.AddOptions<Alcifra.Infrastructure.Diagnostics.ClientDiagnosticsOptions>().Bind(configuration.GetSection("ClientDiagnostics"));
+        services.AddScoped<Alcifra.Infrastructure.Diagnostics.ClientDiagnosticsSweep>();
         services.AddHostedService<Retention.RetentionWorker>();
         services.AddScoped<IStaleCheckoutService, Checkout.StaleCheckoutService>();
         services.AddHostedService<Checkout.StaleCheckoutWorker>();

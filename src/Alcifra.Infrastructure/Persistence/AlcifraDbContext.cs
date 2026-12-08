@@ -136,6 +136,10 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
 
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
 
+    public DbSet<Alcifra.Domain.Diagnostics.ClientDiagnosticEntry> ClientDiagnosticEntries => Set<Alcifra.Domain.Diagnostics.ClientDiagnosticEntry>();
+
+    public DbSet<Alcifra.Domain.Diagnostics.ClientInstance> ClientInstances => Set<Alcifra.Domain.Diagnostics.ClientInstance>();
+
     public DbSet<Alcifra.Domain.LegalHolds.LegalHold> LegalHolds => Set<Alcifra.Domain.LegalHolds.LegalHold>();
 
     public DbSet<Alcifra.Domain.Imap.ImapMailbox> ImapMailboxes => Set<Alcifra.Domain.Imap.ImapMailbox>();

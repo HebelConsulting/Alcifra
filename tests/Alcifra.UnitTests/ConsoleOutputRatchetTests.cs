@@ -61,6 +61,7 @@ public class ConsoleOutputRatchetTests
         ["src/Alcifra.Pass/Commands/GenerateCommand.cs"] = 1,   // data output only: the secret it generated
         ["src/Alcifra.Pass/Commands/CompletionCommand.cs"] = 1,   // data output only: the completion script
         ["src/Alcifra.Pass/Infrastructure/Completion.cs"] = 1,   // data output only: candidates a shell captures
+        ["src/Alcifra.Cli/Commands/LogsCommand.cs"] = 1,   // data output only: one diagnostic entry per line with --json (ADR 1146)
     };
 
     /// <summary>
