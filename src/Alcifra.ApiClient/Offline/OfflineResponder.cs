@@ -1,3 +1,5 @@
+using Alcifra.Presentation;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -390,10 +392,34 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
 
         // The content half (owner, 2026-12-03): built on the first search, from what the copy can actually read.
         await Text.EnsureBuiltAsync(cancellationToken);
+        // The shared filter (#2674): offline it is the SAME tree and the SAME evaluator as the server — an unparseable
+        // text is a problem rather than results for a silently dropped filter, and workflow state is refused BY NAME
+        // (the archive carries none; the server refuses it too, so a filter means the same thing on every surface).
+        DocumentFilterNode? tree = null;
+        if (QueryValue(queryString, "filter") is { Length: > 0 } filterText)
+        {
+            if (!DocumentFilterText.TryParse(filterText, out tree, out var filterProblem))
+            {
+                return Problem(HttpStatusCode.BadRequest, "SEARCH_FILTER_INVALID",
+                    $"The filter does not parse: {filterProblem}.");
+            }
+
+            if (MentionsWorkflowState(tree!))
+            {
+                return Problem(HttpStatusCode.BadRequest, "SEARCH_FILTER_FIELD_UNSUPPORTED",
+                    "The filter on 'workflowState' cannot be answered by search: the archive carries no workflow state.");
+            }
+        }
+
         var term = query.Trim();
         var hits = new List<(OfflineArchive.ArchivedDocument Document, string? Snippet)>();
         foreach (var d in archive.AllDocuments())
         {
+            if (tree is not null && !MatchesFilter(tree, d))
+            {
+                continue;
+            }
+
             if (d.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
                 || archive.Fields(d.Id).Any(field => field.Values.Any(value => value.Contains(term, StringComparison.CurrentCultureIgnoreCase))))
             {
@@ -415,6 +441,70 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                 .Select(h => SearchHit(h.Document, h.Snippet)),
             links = new[] { Link("self", "/offline/search") },
         });
+    }
+
+    // The archive's rows mapped onto the shared leaf's records (#2674): the ONE evaluator decides, so a filter means the
+    // same thing offline as online. What the archive carries and the server's index does not: the label NAME (the rank
+    // joins on it), while label-by-ID and workflow state are absent — the former simply never matches, the latter is
+    // refused at the door above.
+    private bool MatchesFilter(DocumentFilterNode tree, OfflineArchive.ArchivedDocument document)
+    {
+        var current = archive.Versions(document.Id).FirstOrDefault();   // newest first
+        DateOnly day = default;
+        TimeOnly? time = null;
+        if (current?.DocumentDate is { Length: > 0 } documentDate)
+        {
+            if (documentDate.Contains(':'))
+            {
+                if (DateTimeOffset.TryParse(documentDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out var both))
+                {
+                    day = DateOnly.FromDateTime(both.DateTime);
+                    time = TimeOnly.FromDateTime(both.DateTime);
+                }
+            }
+            else if (DateOnly.TryParse(documentDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out var onlyDay))
+            {
+                day = onlyDay;
+            }
+        }
+
+        var values = archive.Fields(document.Id)
+            .GroupBy(field => field.Name)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.SelectMany(field => field.Values)]);
+        var subject = new DocumentFilterSubject(
+            document.Name,
+            document.CreatedAt,
+            [document.CreatedBy],
+            archive.MaskName(document),
+            SensitivityLabelId: null,
+            document.SensitivityLabel,
+            archive.SensitivityRank(document),
+            WorkflowStateName: null,
+            values);
+        var version = new DocumentFilterVersionSubject(
+            current?.FiledAt ?? document.CreatedAt,
+            day,
+            time,
+            current is null ? [document.CreatedBy] : [current.CreatedBy]);
+        return DocumentFilterEvaluator.Matches(tree, subject, version);
+    }
+
+    private static bool MentionsWorkflowState(DocumentFilterNode node) => node switch
+    {
+        DocumentFilterAll all => all.Children.Any(MentionsWorkflowState),
+        DocumentFilterAny any => any.Children.Any(MentionsWorkflowState),
+        DocumentFilterTest test => test.Condition.Field == DocumentFilterField.WorkflowState,
+        _ => false,
+    };
+
+    private static HttpResponseMessage Problem(HttpStatusCode status, string errorCode, string title)
+    {
+        var refusal = new HttpResponseMessage(status)
+        {
+            Content = JsonContent.Create(new { title, errorCode }),
+        };
+        refusal.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/problem+json");
+        return refusal;
     }
 
     // Where the term sits in the text, with room around it: the hit says WHY it matched without shipping the document.

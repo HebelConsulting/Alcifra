@@ -118,9 +118,14 @@ public sealed class SearchState
     /// cleared: they describe the last search that ran, and blanking them would make the tab look broken until
     /// the next one completes.
     /// </remarks>
+    /// <summary>The shared document filter (#2674), the archive dialog's own grammar — carried as canonical text in the
+    /// request's <c>filter=</c>; saved filters reach the tab through its saved searches, which store the query string.</summary>
+    public string FilterText { get; set; } = string.Empty;
+
     public void ResetCriteria()
     {
         Query = string.Empty;
+        FilterText = string.Empty;
         RepositoryId = null;
         DocDateFrom = DocDateTo = CreatedFrom = CreatedTo = null;
         CreatedBy = string.Empty;

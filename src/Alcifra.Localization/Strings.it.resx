@@ -7995,4 +7995,10 @@
   <data name="MobEnrolPhoneKeyNotRecoverable" xml:space="preserve">
     <value>La chiave di questo telefono viene creata su questo dispositivo. Se l'app viene reinstallata o il telefono ripristinato, una nuova registrazione crea una NUOVA chiave e ciò che era stato sigillato con quella vecchia non può più essere aperto. Una chiave di sicurezza come una YubiKey conserva la chiave sulla scheda e può essere registrata più e più volte.</value>
   </data>
+  <data name="SearchFilterLabel" xml:space="preserve">
+    <value>Filtro</value>
+  </data>
+  <data name="SearchFilterHint" xml:space="preserve">
+    <value>Restringe i risultati — per esempio name ~ "fattura*" E filingDate &gt;= 2024-01-01. Lascia vuoto per cercare tutto.</value>
+  </data>
 </root>

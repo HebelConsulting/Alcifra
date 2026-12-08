@@ -85,6 +85,15 @@
                     <TextBox Width="220" Watermark="{loc:Tr FilterNameContains}" Text="{Binding CreatedByFilter}"
                              v:SearchField.Clearable="True" />
                 </StackPanel>
+                <!-- The shared document filter (#2674): the archive dialog's own field and grammar, so a filter built
+                     there pastes here; saved filters arrive through the saved searches below. -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{loc:Tr SearchFilterLabel}" Width="100" VerticalAlignment="Center" Foreground="{DynamicResource WbMuted}" />
+                    <TextBox Width="420" Watermark="{loc:Tr SearchFilterHint}" Text="{Binding FilterText, Mode=TwoWay}"
+                             v:SearchField.Clearable="True" />
+                </StackPanel>
+                <TextBlock Text="{Binding FilterInvalidMessage}" IsVisible="{Binding FilterInvalid}" Margin="108,0,0,0"
+                           TextWrapping="Wrap" Foreground="{DynamicResource SystemErrorTextColor}" />
                 <ItemsControl ItemsSource="{Binding FieldFilters}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:CompileBindings="False">

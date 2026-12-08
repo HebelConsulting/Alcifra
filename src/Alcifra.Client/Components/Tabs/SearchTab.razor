@@ -152,6 +152,17 @@
                 <span class="wb-filter-label">@Strings.Get("FilterCreatedBy")</span>
                 <SearchField @bind-Value="S.CreatedBy" Placeholder="@Strings.Get("FilterNameContains")" Style="max-width:240px;" />
             </div>
+            @* The shared document filter (#2674): the archive dialog's field and grammar, so a filter built there
+               pastes here; saved filters arrive through the saved searches listed above. *@
+            <div class="wb-filter-row">
+                <span class="wb-filter-label">@Strings.Get("SearchFilterLabel")</span>
+                <MudTextField @bind-Value="S.FilterText" Immediate="true" Placeholder="@Strings.Get("SearchFilterHint")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:440px;" />
+            </div>
+            @if (FilterProblem is { } filterProblem)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Error">@string.Format(Strings.Get("SaveArchiveFilterInvalid"), filterProblem)</MudText>
+            }
 
             @foreach (var row in S.FieldFilters)
             {
@@ -652,6 +663,9 @@
 
     // ---- Running a search ----------------------------------------------------------------------------
 
+    private string? FilterProblem =>
+        string.IsNullOrWhiteSpace(S.FilterText) || DocumentFilterText.TryParse(S.FilterText, out _, out var problem) ? null : problem;
+
     private async Task OnSearchKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")
@@ -682,6 +696,19 @@
         if (!string.IsNullOrWhiteSpace(S.CreatedBy))
         {
             parameters.Add($"system[createdBy][contains]={Uri.EscapeDataString(S.CreatedBy.Trim())}");
+        }
+
+        // The shared filter (#2674): canonical text, as the server's door parses it. An invalid text does NOT search —
+        // running unfiltered over an ignored filter is the failure this slice exists to prevent.
+        if (!string.IsNullOrWhiteSpace(S.FilterText))
+        {
+            if (!DocumentFilterText.TryParse(S.FilterText, out var filterTree, out var filterError))
+            {
+                Snackbar.Add(string.Format(Strings.Get("SaveArchiveFilterInvalid"), filterError), Severity.Warning);
+                return;
+            }
+
+            parameters.Add($"filter={Uri.EscapeDataString(DocumentFilterText.Format(filterTree))}");
         }
 
         foreach (var row in S.FieldFilters)

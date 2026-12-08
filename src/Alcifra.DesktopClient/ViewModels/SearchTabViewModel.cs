@@ -104,6 +104,22 @@ public partial class SearchTabViewModel : ObservableObject
 
     [ObservableProperty] private string _createdByFilter = string.Empty;
 
+    /// <summary>The shared document filter (#2674): the SAME grammar and validation as the archive dialog's field —
+    /// one editor, so a filter a person built there pastes here and means the same thing. Saved filters reach the tab
+    /// through the saved searches it already lists (a saved filter IS a saved search carrying <c>filter=</c>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilterInvalid))]
+    [NotifyPropertyChangedFor(nameof(FilterInvalidMessage))]
+    private string _filterText = string.Empty;
+
+    public bool FilterInvalid => FilterProblem is not null;
+
+    public string? FilterProblem =>
+        string.IsNullOrWhiteSpace(FilterText) || Alcifra.Presentation.DocumentFilterText.TryParse(FilterText, out _, out var problem) ? null : problem;
+
+    public string? FilterInvalidMessage =>
+        FilterProblem is { } problem ? string.Format(Strings.Get("SaveArchiveFilterInvalid"), problem) : null;
+
     private IReadOnlyList<string> _availableFieldNames = [];
 
     private IReadOnlyDictionary<string, int> _fieldTypes = new Dictionary<string, int>();
@@ -165,6 +181,7 @@ public partial class SearchTabViewModel : ObservableObject
         SelectedSearchRepository = SearchRepositories.Count > 0 ? SearchRepositories[0] : null;
         DocDateFrom = DocDateTo = CreatedFrom = CreatedTo = null;
         CreatedByFilter = string.Empty;
+        FilterText = string.Empty;
         FieldFilters.Clear();
         ClearFacetSelections();
         SelectedSearchResult = null;
@@ -209,6 +226,19 @@ public partial class SearchTabViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(CreatedByFilter))
         {
             parameters.Add($"system[createdBy][contains]={Uri.EscapeDataString(CreatedByFilter.Trim())}");
+        }
+
+        // The shared filter (#2674): canonical text, as the server's door parses it. An invalid text does NOT search —
+        // running unfiltered over an ignored filter is the failure this whole slice exists to prevent.
+        if (!string.IsNullOrWhiteSpace(FilterText))
+        {
+            if (!Alcifra.Presentation.DocumentFilterText.TryParse(FilterText, out var filterTree, out _))
+            {
+                SearchStatus = FilterInvalidMessage ?? string.Empty;
+                return;
+            }
+
+            parameters.Add($"filter={Uri.EscapeDataString(Alcifra.Presentation.DocumentFilterText.Format(filterTree))}");
         }
 
         foreach (var row in FieldFilters)
@@ -615,6 +645,7 @@ public partial class SearchTabViewModel : ObservableObject
         _availableFieldNames = ["Amount", "Keywords", "Status"];
         _fieldTypes = new Dictionary<string, int> { ["Amount"] = 1, ["Keywords"] = 0, ["Status"] = 4 };
         CreatedByFilter = "Demo Admin";
+        FilterText = "mask = \"Invoice\" and filingDate >= 2026-01-01";
         FieldFilters.Add(new FieldFilterRowViewModel(_availableFieldNames, _fieldTypes) { FieldName = "Amount", Value = "100" });
         FiltersExpanded = true;
     }

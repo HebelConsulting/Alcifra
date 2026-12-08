@@ -16,7 +16,7 @@ public sealed class OfflineArchive
 {
     private static string[] FieldTypeNames => OfflineArchiveFieldTypes.Names;
 
-    public sealed record ArchivedDocument(Guid Id, Guid? ParentId, string Name, Guid? MaskVersionId, string CreatedBy, DateTimeOffset CreatedAt);
+    public sealed record ArchivedDocument(Guid Id, Guid? ParentId, string Name, Guid? MaskVersionId, string CreatedBy, DateTimeOffset CreatedAt, string? SensitivityLabel = null);
 
     public sealed record ArchivedVersion(Guid Id, Guid DocumentId, int Number, string? DocumentDate, DateTimeOffset FiledAt, string CreatedBy, string Sha256, string FileExtension,
         string? ContentType = null);
@@ -49,6 +49,7 @@ public sealed class OfflineArchive
     private readonly ILookup<Guid, ArchivedReference> _references;
     private readonly IReadOnlyList<ArchivedNotification>? _notifications;
     private readonly ILookup<Guid, ArchivedPreview> _previews;
+    private readonly Dictionary<string, int> _labelRanks = new(StringComparer.OrdinalIgnoreCase);
 
     private OfflineArchive(IArchiveStorage storage, IReadOnlyDictionary<string, byte[]?> files)
     {
@@ -69,6 +70,19 @@ public sealed class OfflineArchive
             (row.TryGetProperty("createdByUserId", out var u) && u.ValueKind == JsonValueKind.String && people.TryGetValue(u.GetGuid(), out var user) ? user : null)
             ?? (row.TryGetProperty("createdByServiceAccountId", out var s) && s.ValueKind == JsonValueKind.String && people.TryGetValue(s.GetGuid(), out var account) ? account : null)
             ?? string.Empty;
+
+        // The label RANKS the shared filter compares (ADR "Data classification"): the archive carries the definitions
+        // with their ranks, and each document row carries its label's NAME — the rank joins on the name (#2674).
+        if (Json("labels/labels.json") is { ValueKind: JsonValueKind.Array } labels)
+        {
+            foreach (var label in labels.EnumerateArray())
+            {
+                if (label.TryGetProperty("name", out var labelName) && label.TryGetProperty("rank", out var rank) && rank.TryGetInt32(out var labelRank))
+                {
+                    _labelRanks[labelName.GetString() ?? string.Empty] = labelRank;
+                }
+            }
+        }
 
         var masks = Json("masks/masks.json");
         _maskNames = [];
@@ -95,7 +109,9 @@ public sealed class OfflineArchive
             d.GetProperty("name").GetString() ?? string.Empty,
             d.TryGetProperty("maskVersionId", out var mv) && mv.ValueKind == JsonValueKind.String ? mv.GetGuid() : null,
             Who(d),
-            d.TryGetProperty("createdAt", out var c) && c.TryGetDateTimeOffset(out var created) ? created : default)).ToDictionary(d => d.Id);
+            d.TryGetProperty("createdAt", out var c) && c.TryGetDateTimeOffset(out var created) ? created : default,
+            d.TryGetProperty("sensitivityLabel", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null))
+            .ToDictionary(d => d.Id);
         _children = _documents.Values.ToLookup(d => d.ParentId);
 
         _versions = Lines("tree/versions.jsonl").Select(v => new ArchivedVersion(
@@ -193,8 +209,8 @@ public sealed class OfflineArchive
 
     /// <summary>The index files the model is built from, read once.</summary>
     private static readonly string[] IndexFiles =
-        ["manifest.json", "principals/principals.json", "masks/masks.json", "tree/documents.jsonl", "tree/versions.jsonl", "tree/index-data.jsonl",
-         "tree/chat.jsonl", "tree/notifications.jsonl", "tree/references.jsonl", "tree/previews.jsonl"];
+        ["manifest.json", "principals/principals.json", "masks/masks.json", "labels/labels.json", "tree/documents.jsonl", "tree/versions.jsonl",
+         "tree/index-data.jsonl", "tree/chat.jsonl", "tree/notifications.jsonl", "tree/references.jsonl", "tree/previews.jsonl"];
 
     public static async Task<OfflineArchive> OpenAsync(IArchiveStorage storage, CancellationToken cancellationToken = default)
     {
@@ -232,6 +248,10 @@ public sealed class OfflineArchive
 
     public string MaskName(ArchivedDocument document) =>
         document.MaskVersionId is { } mv ? _maskNames.GetValueOrDefault(mv) ?? string.Empty : string.Empty;
+
+    /// <summary>The document's label rank, joined by the NAME the row carries, or null when the archive does not say.</summary>
+    public int? SensitivityRank(ArchivedDocument document) =>
+        document.SensitivityLabel is { } label && _labelRanks.TryGetValue(label, out var rank) ? rank : null;
 
     private static Dictionary<Guid, string> People(JsonElement? principals)
     {
