@@ -87,10 +87,10 @@ public partial class MainWindow
             // door, with its values sealed on this machine first, so a client that would ask only for a name must never be
             // offered it. This client has the editor, so it adds the entry itself for a node wearing the store's token;
             // the store's own rel then says whether this person may make one.
-            if (node.MaskIconToken == "cicd-store")
+            if (node.MaskIconToken is "cicd-store" or "cicd-folder")
             {
                 vm.TreeContextAdmits.Add(TreeMenuEntry.Create(Strings.Get("CiCdNewSecret"), Services.MaskIcon.For("cicd-secret") ?? "mdi-shield-key",
-                    () => Safe.Fire(() => vm.CreateCiCdSecretAsync(node.Id))));
+                    () => Safe.Fire(() => vm.CreateCiCdSecretAsync(node.Id, node.DocumentSelfHref))));
             }
 
             // A password ENTRY (ADR 0964) has the same shape for the same reason (ADR 0982): its content is sealed on this

@@ -26,7 +26,7 @@ public sealed record SealedStoreFamily(
         AuditActions.PasswordEntryExposed, AuditActions.PasswordEntryAbandonedRemoved);
 
     public static SealedStoreFamily CiCd { get; } = new(
-        WellKnownMaskIds.CiCdStore, null, WellKnownMaskIds.CiCdSecret,
+        WellKnownMaskIds.CiCdStore, WellKnownMaskIds.CiCdFolder, WellKnownMaskIds.CiCdSecret,
         AuditActions.CiCdSecretCreated, AuditActions.CiCdSecretChanged, AuditActions.CiCdSecretResealed,
         AuditActions.CiCdSecretExposed, AuditActions.CiCdSecretAbandonedRemoved);
 

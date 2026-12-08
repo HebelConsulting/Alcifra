@@ -53,6 +53,35 @@ internal static class Completion
                 return 0;
             }
 
+            // The CI/CD commands take POSITIONAL arguments (#2663): `cicd <verb> <store> [<path>]` — the verb, then the
+            // store's name from the installation, then a path inside that store.
+            if (command == "cicd")
+            {
+                if (last.StartsWith('-'))
+                {
+                    Print(OptionsFor("cicd"));
+                    return 0;
+                }
+
+                switch (words.Count)
+                {
+                    case 2 when words[1] is "ls" or "set" or "show" or "apply":
+                        return 0;
+                    case 2:
+                        Print(new[] { "ls", "set", "show", "apply" }.Where(v => v.StartsWith(last, StringComparison.Ordinal)));
+                        return 0;
+                    case 3 when words[1] is "set" or "show" or "apply":
+                        await NamesAsync(CiCdStoreNamesAsync(timeout.Token), last);
+                        return 0;
+                    case 4 when words[1] is "set" or "show" or "apply":
+                        var cicdPartial = PasswordTree.Normalise(last);
+                        await NamesAsync(CiCdPathNamesAsync(words[2], cicdPartial, timeout.Token), cicdPartial);
+                        return 0;
+                    default:
+                        return 0;
+                }
+            }
+
             if (last.StartsWith('-'))
             {
                 Print(OptionsFor(command));
@@ -112,9 +141,37 @@ internal static class Completion
         ];
     }
 
+
+    /// <summary>The CI/CD stores' names, for the positional store argument of <c>cicd set|show|apply</c> (#2663).</summary>
+    private static async Task<IReadOnlyList<string>> CiCdStoreNamesAsync(CancellationToken cancellationToken)
+    {
+        using var session = Session.FromEnvironment();
+        var stores = await session.CiCd.ListStoresAsync(cancellationToken);
+        return [.. stores.Select(s => s.DisplayName)];
+    }
+
+    /// <summary>A CI/CD store's folders and entries as paths — the same per-folder listing the password store's is.</summary>
+    private static async Task<IReadOnlyList<string>> CiCdPathNamesAsync(string storeName, string partial, CancellationToken cancellationToken)
+    {
+        using var session = Session.FromEnvironment();
+        var store = await CiCdStores.StoreAsync(session, storeName, cancellationToken);
+        var rows = await new StoreCatalog(session).RowsAsync(store, refresh: false, cancellationToken);
+
+        var slash = partial.LastIndexOf('/');
+        var folder = slash >= 0 ? partial[..slash] : string.Empty;
+        var leaf = slash >= 0 ? partial[(slash + 1)..] : partial;
+
+        return
+        [
+            .. PasswordTree.Children(rows, folder)
+                .Where(r => r.Name.StartsWith(leaf, StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.IsFolder ? $"{folder}/{r.Name}/".TrimStart('/') : $"{folder}/{r.Name}".TrimStart('/')),
+        ];
+    }
+
     private static string[] OptionsFor(string command) => command switch
     {
-        "login" => ["--url", "--verbose", "--help"],
+        "login" or "cicd" => ["--url", "--verbose", "--help"],
         "insert" => ["--store", "--refresh", "--user", "--entry-url", "--verbose", "--help"],
         "generate" => ["--store", "--refresh", "--length", "--user", "--entry-url", "--verbose", "--help"],
         _ => ["--store", "--refresh", "--verbose", "--help"],

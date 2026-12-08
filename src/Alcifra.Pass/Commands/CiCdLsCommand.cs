@@ -46,16 +46,30 @@ public sealed class CiCdLsCommand(ILogger<CiCdLsCommand> logger) : AsyncCommand<
         }
 
         var opened = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
-        var entries = opened.Items.Where(i => !i.IsFolder && i.CiCd is not null).ToList();
-        if (entries.Count == 0)
+        var rows = await new StoreCatalog(session).RowsAsync(opened, refresh: false, cancellationToken);
+        if (rows.Count == 0)
         {
             logger.LogInformation("'{Store}' holds no secrets.", opened.Label);
             return 0;
         }
 
-        foreach (var entry in entries)
+        // The store's TREE (#2663): folders and entries by path, another level indented by two spaces; each entry
+        // with its index — one request per entry, because the descendant listing carries no index data, and names
+        // and targets need no key. A path below is what set/show/apply take.
+        foreach (var row in rows.OrderBy(r => r.Path, StringComparer.Ordinal))
         {
-            logger.LogInformation("{Line}", DescribeEntry(entry.Name, entry.CiCd!));
+            var indent = new string(' ', row.Path.Count(c => c == '/') * 2);
+            if (row.IsFolder)
+            {
+                logger.LogInformation("{Folder}/", indent + row.Name);
+                continue;
+            }
+
+            var entry = await session.CiCd.GetEntryAsync(row.Href, cancellationToken);
+            if (entry.CiCd is { } index)
+            {
+                logger.LogInformation("{Line}", DescribeEntry(indent + row.Name, index));
+            }
         }
 
         return 0;

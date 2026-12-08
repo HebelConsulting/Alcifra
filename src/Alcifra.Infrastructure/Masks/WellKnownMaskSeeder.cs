@@ -364,6 +364,7 @@ public class WellKnownMaskSeeder : IWellKnownMaskSeeder
         // The CI/CD store (ADR 1084): a fieldless flat folder, and its rotation units. Everything a dry run compares is plain
         // index data (targets, key names, variables); only the secret values are sealed, in the content.
         await EnsureMaskAsync(tenantId, WellKnownMaskIds.CiCdStore, "CI/CD Store", [], cancellationToken);
+        await EnsureMaskAsync(tenantId, WellKnownMaskIds.CiCdFolder, "CI/CD Folder", [], cancellationToken);
         await EnsureMaskAsync(tenantId, WellKnownMaskIds.CiCdSecret, "CI/CD Secret",
         [
             new FieldSpec(WellKnownMaskIds.CiCdSecretFields.Targets, FieldDataType.Text, IsRequired: false, IsList: true),

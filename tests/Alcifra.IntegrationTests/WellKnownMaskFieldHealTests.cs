@@ -144,8 +144,8 @@ public class WellKnownMaskFieldHealTests
             // hidden at the author's choice.
             // 33 → 34 with Bookmarks (ADR 1062); 34 → 36 with Administration and Users (ADR 1066); 36 → 38 with the CI/CD
             // Store and Secret (ADR 1084); 38 → 41 with the core's own tree (ADR 1095) — the container, the Installation
-            // folder and the Public keys the archive signing keys wear.
-            Assert.Equal(41, maskCount); // + Alcifra Documentation, Manual (ADR 0891); Reader certificates, Certificate policy (ADR 0936)
+            // folder and the Public keys the archive signing keys wear; 41 → 42 with the CI/CD Folder (#2663, ADR 1144).
+            Assert.Equal(42, maskCount); // + Alcifra Documentation, Manual (ADR 0891); Reader certificates, Certificate policy (ADR 0936)
             Assert.Equal(maskCount, await db.MaskVersions.IgnoreQueryFilters().CountAsync(v => v.TenantId == _tenantId));
         }
     }

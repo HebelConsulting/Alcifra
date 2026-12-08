@@ -28,21 +28,20 @@ public partial class MainWindowViewModel
         && string.Equals(selected.DocumentType, CiCdSecretMask, StringComparison.Ordinal);
 
     /// <summary>
-    /// The selected secret's preview. A CI/CD store is flat, so the folder on show is its store: its listing carries every
-    /// row's plain index, and the entry's own resource the rels its values are opened and saved through.
+    /// The selected secret's preview, addressed from the CLICKED ROW (ADR 0559): its own resource carries the rels its
+    /// values are opened and saved through, so a secret filed in a CI/CD folder (#2663) resolves like one at the root.
     /// </summary>
     private async Task ShowCiCdSecretAsync()
     {
-        var (documentId, storeId) = (_selectedDocumentId, _currentFolderId);
+        var documentId = _selectedDocumentId;
         Preview.Reset(Strings.Get("PwOpening"));
         try
         {
             var client = CiCd;
-            var store = await StoreOfAsync(client, storeId)
-                ?? throw new InvalidOperationException(Strings.Get("CiCdNotYours"));
-            var row = store.Items.FirstOrDefault(i => i.Id == documentId)
-                ?? throw new InvalidOperationException(Strings.Get("CiCdNotYours"));
-            var entry = await client.GetEntryAsync(row.Href);
+            var href = SelectedItem is { } clicked && clicked.Id == documentId
+                ? clicked.DocumentSelfHref
+                : throw new InvalidOperationException(Strings.Get("CiCdNotYours"));
+            var entry = await client.GetEntryAsync(href);
             if (_selectedDocumentId == documentId)
             {
                 var preview = new CiCdEntryPreviewViewModel(entry, client, SecretServices)
@@ -60,8 +59,13 @@ public partial class MainWindowViewModel
         }
     }
 
-    /// <summary>A new secret in the CI/CD store <paramref name="storeId"/>, from the editor: nothing is sent before Save.</summary>
-    public async Task CreateCiCdSecretAsync(Guid storeId)
+    /// <summary>A new secret in the CI/CD store or folder at <paramref name="folderHref"/>, from the editor: nothing is sent before Save.</summary>
+    /// <remarks>
+    /// The target is the folder the menu was opened on (#2663) — a store at the root, or a folder inside it; the folder
+    /// resource carries the same create rel and the same availability the store does. The href addresses it because a
+    /// folder is not in the store-summary list.
+    /// </remarks>
+    public async Task CreateCiCdSecretAsync(Guid folderId, string folderHref)
     {
         if (_api is null || ShowCiCdEditor is not { } show)
         {
@@ -71,16 +75,16 @@ public partial class MainWindowViewModel
         var client = CiCd;
         var editor = new CiCdEntryEditorViewModel(null, async (name, content) =>
         {
-            var store = await StoreOfAsync(client, storeId) ?? throw new InvalidOperationException(Strings.Get("CiCdNotYours"));
-            await client.CreateAsync(store, name, content);
+            // The client's own door refuses where the person may not create (ADR 0982), with the shared sentence.
+            await client.CreateAsync(await client.GetStoreAsync(folderHref), name, content);
         });
         if (await show(editor))
         {
             Status = string.Format(Strings.Get("CiCdCreated"), editor.Name.Trim());
-            await ShowNewChildInTreeAsync(storeId);
-            if (_currentFolderId == storeId)
+            await ShowNewChildInTreeAsync(folderId);
+            if (_currentFolderId == folderId)
             {
-                await LoadFolderContentsAsync(storeId);
+                await LoadFolderContentsAsync(folderId);
             }
         }
     }
@@ -111,10 +115,4 @@ public partial class MainWindowViewModel
             await ShowCiCdSecretAsync();
         }
     }
-
-    // The CI/CD store with this id, as its listing shows it to the caller: null when it is not one they can decrypt.
-    private static async Task<PasswordFolderInfo?> StoreOfAsync(CiCdStoreClient client, Guid? storeId) =>
-        (await client.ListStoresAsync()).FirstOrDefault(s => s.Id == storeId) is { } summary
-            ? await client.GetStoreAsync(summary.Href)
-            : null;
 }

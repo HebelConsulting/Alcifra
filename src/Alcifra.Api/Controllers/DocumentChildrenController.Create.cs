@@ -145,7 +145,8 @@ public partial class DocumentChildrenController
         if (request.MaskId == WellKnownMaskIds.CiCdSecret
             || (request.MaskId is null && request.FolderMask is not { Length: > 0 }
                 && parent.MaskVersionId is { } cicdParentVersion
-                && await _dbContext.MaskVersions.AnyAsync(v => v.Id == cicdParentVersion && v.MaskId == WellKnownMaskIds.CiCdStore, cancellationToken)))
+                && await _dbContext.MaskVersions.AnyAsync(v => v.Id == cicdParentVersion
+                    && (v.MaskId == WellKnownMaskIds.CiCdStore || v.MaskId == WellKnownMaskIds.CiCdFolder), cancellationToken)))
         {
             throw new Errors.Exceptions.PasswordStores.CiCdSecretUsesItsStoreException();
         }

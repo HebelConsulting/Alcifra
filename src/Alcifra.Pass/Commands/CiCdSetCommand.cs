@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Alcifra.ApiClient.CiCd;
+using Alcifra.ApiClient.PasswordStore;
 using Alcifra.ConsoleLogging;
 using Alcifra.Pass.Infrastructure;
 using Microsoft.Extensions.Logging;
@@ -14,9 +15,9 @@ public sealed class CiCdSetSettings : SessionSettings
     [Description("The CI/CD store, by name.")]
     public string Store { get; init; } = string.Empty;
 
-    [CommandArgument(1, "<entry>")]
-    [Description("The secret's name: made when it does not exist, replaced whole when it does.")]
-    public string Entry { get; init; } = string.Empty;
+    [CommandArgument(1, "<path>")]
+    [Description("The secret's path inside the store, e.g. Deploy/Prod token: folders are created as needed; made when it does not exist, replaced whole when it does.")]
+    public string Path { get; init; } = string.Empty;
 
     [CommandOption("--target <TARGET>")]
     [Description("Where it is set: github:owner/name or github:owner/name@environment. Repeatable.")]
@@ -68,23 +69,40 @@ public sealed class CiCdSetCommand(ILogger<CiCdSetCommand> logger) : AsyncComman
             secrets, [.. settings.Variables.Select(v => Alcifra.Presentation.CiCdEntryRules.SplitVariable(v)!.Value).Select(v => new CiCdVariable(v.Name, v.Value))]);
         if (content.Problems is { Count: > 0 } problems)
         {
-            throw new PassException($"'{settings.Entry}' cannot be saved: {string.Join(", ", problems)}.");
+            throw new PassException($"'{settings.Path}' cannot be saved: {string.Join(", ", problems)}.");
         }
 
         using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
-        if (CiCdStores.Secret(store, settings.Entry) is { } existing)
+
+        // The path model is the Password Store's (#2663): the same split, the same cached tree and the same ONE folder
+        // walk — a path names a secret, and the missing folders in it are created.
+        var (folderPath, secretName) = Passwords.Split(settings.Path);
+        if (secretName.Length == 0)
+        {
+            throw new PassException($"'{settings.Path}' does not name a secret; give a path like Deploy/Prod token.");
+        }
+
+        var rows = await new StoreCatalog(session).RowsAsync(store, refresh: false, cancellationToken);
+        var existing = rows.FirstOrDefault(r => string.Equals(r.Path, PasswordTree.Normalise(settings.Path), StringComparison.Ordinal));
+        if (existing is { IsFolder: true })
+        {
+            throw new PassException($"'{existing.Path}' is a folder; name a secret inside it.");
+        }
+
+        if (existing is not null)
         {
             var opened = await session.CiCd.OpenAsync(await session.CiCd.GetEntryAsync(existing.Href, cancellationToken), cancellationToken);
             await session.CiCd.SaveAsync(opened, content, cancellationToken);
-            logger.LogInformation("Replaced {Entry} in {Store}: {Secrets} secret(s), {Variables} variable(s), {Targets} target(s).",
-                settings.Entry, store.Label, secrets.Count, settings.Variables.Length, settings.Targets.Length);
+            logger.LogInformation("Replaced {Path} in {Store}: {Secrets} secret(s), {Variables} variable(s), {Targets} target(s).",
+                existing.Path, store.Label, secrets.Count, settings.Variables.Length, settings.Targets.Length);
         }
         else
         {
-            await session.CiCd.CreateAsync(store, settings.Entry, content, cancellationToken);
-            logger.LogInformation("Made {Entry} in {Store}: {Secrets} secret(s), {Variables} variable(s), {Targets} target(s).",
-                settings.Entry, store.Label, secrets.Count, settings.Variables.Length, settings.Targets.Length);
+            var folder = await StoreFolders.EnsureAsync(session, store, rows, folderPath, cancellationToken);
+            await session.CiCd.CreateAsync(folder, secretName, content, cancellationToken);
+            logger.LogInformation("Made {Path} in {Store}: {Secrets} secret(s), {Variables} variable(s), {Targets} target(s).",
+                settings.Path, store.Label, secrets.Count, settings.Variables.Length, settings.Targets.Length);
         }
 
         return 0;

@@ -36,9 +36,10 @@ public sealed partial class PasswordStoreTests
     {
         var (client, store) = await CiCdStoreAsync(rig);
 
-        // A flat store: entries, no folders.
+        // A sealed store like the password one: entries, and folders since #2663 (ADR 1144) — the family carries the
+        // FolderMask, so the store's resource offers the folder door exactly as a password store's does.
         Assert.True(store.CanCreateEntries);
-        Assert.False(store.CanCreateFolders);
+        Assert.True(store.CanCreateFolders);
 
         var entry = await client.CreateAsync(store, "Developer ID certificate", SigningEntry());
 

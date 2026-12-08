@@ -323,6 +323,17 @@ public static partial class WellKnownMaskIds
     /// </remarks>
     public static readonly Guid CiCdStore = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E54");
 
+    /// <summary>
+    /// A folder inside a CI/CD store (ADR 1084; #2663): a secret can be organized under (nested) folders instead of
+    /// sitting flat, and <c>apass cicd</c> addresses it by path.
+    /// </summary>
+    /// <remarks>
+    /// The Password Store's folder rule, applied to this family (its FolderMask in <c>SealedStoreFamily</c>): nested,
+    /// any reader creates and renames one, and a missing folder in a path is created implicitly. Existing secrets stay
+    /// at the store's root — nothing is migrated. A folder is NOT sealed content (it holds no bytes).
+    /// </remarks>
+    public static readonly Guid CiCdFolder = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E59");
+
     /// <summary>One rotation unit of CI/CD secrets and variables (ADR 1084), set on its targets by <c>apass cicd apply</c>.</summary>
     /// <remarks>
     /// <b>Its content is declared SEALED</b> (<see cref="SealedContentMasks"/>): the secret values, as one envelope sealed on
@@ -377,7 +388,7 @@ public static partial class WellKnownMaskIds
     /// hold a superseded secret beyond it.
     /// </summary>
     public static readonly IReadOnlySet<Guid> SealedStoreMasks =
-        new HashSet<Guid> { PasswordStore, PasswordFolder, PasswordEntry, CiCdStore, CiCdSecret };
+        new HashSet<Guid> { PasswordStore, PasswordFolder, PasswordEntry, CiCdStore, CiCdFolder, CiCdSecret };
 
     /// <summary>
     /// The masks only the CORE assigns (ADR 0891): not offered by any picker, refused by SaveChanges when a document
@@ -445,8 +456,11 @@ public static partial class WellKnownMaskIds
         // nobody sealed.
         new(PasswordStore, "Password Store", [(PasswordFolder, "Password Folder"), (PasswordEntry, "Password Entry")]),
         new(PasswordFolder, "Password Folder", [(PasswordFolder, "Password Folder"), (PasswordEntry, "Password Entry")]),
-        // A CI/CD store is flat and holds only its secrets (ADR 1084), two-directionally for the same reason.
-        new(CiCdStore, "CI/CD Store", [(CiCdSecret, "CI/CD Secret")]),
+        // A CI/CD store and its folders hold only folders and secrets of the store (ADR 1084; folders since #2663),
+        // two-directionally for the same reason as the password store's rows: a secret outside a store has nobody to be
+        // sealed to, and a plain document inside one would be a secret nobody sealed.
+        new(CiCdStore, "CI/CD Store", [(CiCdFolder, "CI/CD Folder"), (CiCdSecret, "CI/CD Secret")]),
+        new(CiCdFolder, "CI/CD Folder", [(CiCdFolder, "CI/CD Folder"), (CiCdSecret, "CI/CD Secret")]),
         // The administrators' branch (ADR 1066), two-directionally: the root holds only its Users folder, and a Users
         // folder lives nowhere else. Users itself declares nothing — its contents are references the core places.
         new(Administration, "Administration", [(Users, "Users")]),
@@ -518,7 +532,7 @@ public static partial class WellKnownMaskIds
     /// </para>
     /// </remarks>
     public static readonly IReadOnlySet<Guid> FolderMasks =
-        new HashSet<Guid> { Folder, Repository, UserFolder, MyDocuments, Mailbox, ImapSpecial, ImapFolder, Notebook, NotebookSection, Addressbook, Calendar, MeetingRoom, Schedule, Blockers, Availability, Documentation, ReaderCertificates, PasswordStore, PasswordFolder, Administration, Users, CiCdStore, CoreFolder, Installation };
+        new HashSet<Guid> { Folder, Repository, UserFolder, MyDocuments, Mailbox, ImapSpecial, ImapFolder, Notebook, NotebookSection, Addressbook, Calendar, MeetingRoom, Schedule, Blockers, Availability, Documentation, ReaderCertificates, PasswordStore, PasswordFolder, Administration, Users, CiCdStore, CiCdFolder, CoreFolder, Installation };
 
     /// <summary>
     /// The file extensions that make a well-known mask the automatic choice for an upload (#671).

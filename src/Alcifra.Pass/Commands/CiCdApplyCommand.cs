@@ -81,14 +81,29 @@ public sealed class CiCdApplyCommand(ILogger<CiCdApplyCommand> logger) : AsyncCo
         // plain index — never touches the card and never asks for a PIN.
         using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
-        var all = store.Items.Where(i => !i.IsFolder && i.CiCd is not null).ToList();
 
+        // Entries are addressed by PATH (#2663): the store's tree is read once, and each entry's resource is followed
+        // for its plain index (targets and key names need no key, ADR 1084) — one request per entry, where the
+        // descendant listing carries no index data.
+        var rows = await new StoreCatalog(session).RowsAsync(store, refresh: false, cancellationToken);
+        var byPath = new Dictionary<string, PasswordEntryInfo>(StringComparer.Ordinal);
+        foreach (var row in rows.Where(r => !r.IsFolder))
+        {
+            var item = await session.CiCd.GetEntryAsync(row.Href, cancellationToken);
+            if (item.CiCd is not null)
+            {
+                byPath[row.Path] = item;
+            }
+        }
+
+        var all = byPath.Keys.Order(StringComparer.Ordinal).ToList();
         var entries = settings.Entry is { Length: > 0 } named
-            ? [all.SingleOrDefault(i => string.Equals(i.Name, named, StringComparison.OrdinalIgnoreCase))
-                ?? throw new PassException($"'{store.Label}' holds no secret named '{named}'. Its entries: {string.Join(", ", all.Select(i => i.Name))}.")]
+            ? [PasswordTree.Normalise(named) is var normalised && byPath.ContainsKey(normalised)
+                ? normalised
+                : throw new PassException($"'{store.Label}' holds no secret at '{normalised}'. Its entries: {string.Join(", ", all)}.")]
             : all;
 
-        var storeTargets = entries.SelectMany(e => e.CiCd!.Targets).Distinct(StringComparer.Ordinal).ToList();
+        var storeTargets = entries.SelectMany(e => byPath[e].CiCd!.Targets).Distinct(StringComparer.Ordinal).ToList();
         // Both axes are resolved from the store's plain index (names and targets need no key, ADR 1084): a switch is
         // demanded only where there is actually a choice to make.
         var missing = MissingEntryScope(settings.Entry is { Length: > 0 }, settings.AllEntries, all.Count)
@@ -105,7 +120,7 @@ public sealed class CiCdApplyCommand(ILogger<CiCdApplyCommand> logger) : AsyncCo
             targets[target] = await Platform(logger).ReadAsync(target, cancellationToken);
         }
 
-        var steps = CiCdPlan.For([.. entries.Select(e => (e.Name, e.CiCd!))], targets, settings.Target);
+        var steps = CiCdPlan.For([.. entries.Select(e => (e, byPath[e].CiCd!))], targets, settings.Target);
         var due = steps.Where(s => s.State != CiCdKeyState.Unchanged).ToList();
         foreach (var step in steps)
         {
@@ -131,11 +146,10 @@ public sealed class CiCdApplyCommand(ILogger<CiCdApplyCommand> logger) : AsyncCo
         var opened = new Dictionary<string, OpenedCiCdEntry>(StringComparer.Ordinal);
         foreach (var step in due)
         {
-            var row = entries.Single(e => e.Name == step.Entry);
-            var entry = await session.CiCd.GetEntryAsync(row.Href, cancellationToken);
+            var entry = byPath[step.Entry];
             if (step.IsVariable)
             {
-                var value = Alcifra.Presentation.CiCdEntryRules.SplitVariable(row.CiCd!.Variables.First(v => v.StartsWith($"{step.Key}=", StringComparison.Ordinal)))!.Value.Value;
+                var value = Alcifra.Presentation.CiCdEntryRules.SplitVariable(entry.CiCd!.Variables.First(v => v.StartsWith($"{step.Key}=", StringComparison.Ordinal)))!.Value.Value;
                 await Platform(logger).SetVariableAsync(step.Target, step.Key, value, cancellationToken);
             }
             else

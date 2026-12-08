@@ -34,6 +34,10 @@ public class ImmutableStructuralMaskTests
             // that decides who they are sealed to, and could then sit in an ordinary folder as unreadable blobs.
             WellKnownMaskIds.PasswordStore,
             WellKnownMaskIds.PasswordFolder,
+            // ADR 1084 / #2663: a CI/CD folder for the password folder's reason — re-type it and the secrets inside
+            // lose the store that decides who they are sealed to. (The store itself is made anywhere a folder may be,
+            // so nothing admits it as a child and the derivation does not list it, exactly as no root is listed.)
+            WellKnownMaskIds.CiCdFolder,
             // ADR 1066: the Users folder lives only under the Administration root — re-type it and the references the
             // core keeps there, one per personal space, sit in a folder nothing reconciles any more. (The root itself is
             // protected by the core-owned rule, not by this derivation: nothing constrains where a root lives.)
