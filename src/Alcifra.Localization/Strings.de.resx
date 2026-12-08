@@ -7995,6 +7995,15 @@
   <data name="MobEnrolPhoneKeyNotRecoverable" xml:space="preserve">
     <value>Der Schlüssel dieses Telefons entsteht auf diesem Gerät. Wird die App neu installiert oder das Telefon zurückgesetzt, erzeugt ein erneutes Hinterlegen einen NEUEN Schlüssel, und was an den alten versiegelt war, lässt sich damit nicht mehr öffnen. Ein Sicherheitsschlüssel wie ein YubiKey behält seinen Schlüssel auf der Karte und lässt sich beliebig oft hinterlegen.</value>
   </data>
+  <data name="ClientDiagnosticsNotice" xml:space="preserve">
+    <value>Diagnose: {0} und höher werden mit Ihrer Administration geteilt.</value>
+  </data>
+  <data name="ClientDiagnosticsSilence" xml:space="preserve">
+    <value>Meine Protokolle von diesem Gerät nicht senden</value>
+  </data>
+  <data name="ClientDiagnosticsForced" xml:space="preserve">
+    <value>Ihre Administration verlangt diese Protokolle.</value>
+  </data>
   <data name="SearchFilterLabel" xml:space="preserve">
     <value>Filter</value>
   </data>

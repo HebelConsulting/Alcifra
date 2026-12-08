@@ -7995,6 +7995,15 @@
   <data name="MobEnrolPhoneKeyNotRecoverable" xml:space="preserve">
     <value>This phone's key is created on this device. If the app is reinstalled or the phone reset, enrolling again makes a NEW key, and what was sealed to the old one can no longer be opened with it. A security key such as a YubiKey keeps its key on the card and can be enrolled again and again.</value>
   </data>
+  <data name="ClientDiagnosticsNotice" xml:space="preserve">
+    <value>Diagnostics: {0} and above are shared with your administrator.</value>
+  </data>
+  <data name="ClientDiagnosticsSilence" xml:space="preserve">
+    <value>Do not send my logs from this device</value>
+  </data>
+  <data name="ClientDiagnosticsForced" xml:space="preserve">
+    <value>Your administrator requires these logs.</value>
+  </data>
   <data name="SearchFilterLabel" xml:space="preserve">
     <value>Filter</value>
   </data>

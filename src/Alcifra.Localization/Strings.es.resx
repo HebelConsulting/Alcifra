@@ -7995,6 +7995,15 @@
   <data name="MobEnrolPhoneKeyNotRecoverable" xml:space="preserve">
     <value>La clave de este teléfono se crea en este dispositivo. Si se reinstala la aplicación o se restablece el teléfono, volver a inscribirla crea una clave NUEVA y lo que se selló con la anterior ya no se podrá abrir con ella. Una llave de seguridad como una YubiKey conserva su clave en la tarjeta y puede inscribirse una y otra vez.</value>
   </data>
+  <data name="ClientDiagnosticsNotice" xml:space="preserve">
+    <value>Diagnóstico: {0} y superiores se comparten con su administración.</value>
+  </data>
+  <data name="ClientDiagnosticsSilence" xml:space="preserve">
+    <value>No enviar mis registros desde este dispositivo</value>
+  </data>
+  <data name="ClientDiagnosticsForced" xml:space="preserve">
+    <value>Su administración requiere estos registros.</value>
+  </data>
   <data name="SearchFilterLabel" xml:space="preserve">
     <value>Filtro</value>
   </data>

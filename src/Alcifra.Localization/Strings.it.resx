@@ -7995,6 +7995,15 @@
   <data name="MobEnrolPhoneKeyNotRecoverable" xml:space="preserve">
     <value>La chiave di questo telefono viene creata su questo dispositivo. Se l'app viene reinstallata o il telefono ripristinato, una nuova registrazione crea una NUOVA chiave e ciò che era stato sigillato con quella vecchia non può più essere aperto. Una chiave di sicurezza come una YubiKey conserva la chiave sulla scheda e può essere registrata più e più volte.</value>
   </data>
+  <data name="ClientDiagnosticsNotice" xml:space="preserve">
+    <value>Diagnostica: {0} e superiori sono condivisi con l'amministrazione.</value>
+  </data>
+  <data name="ClientDiagnosticsSilence" xml:space="preserve">
+    <value>Non inviare i miei registri da questo dispositivo</value>
+  </data>
+  <data name="ClientDiagnosticsForced" xml:space="preserve">
+    <value>L'amministrazione richiede questi registri.</value>
+  </data>
   <data name="SearchFilterLabel" xml:space="preserve">
     <value>Filtro</value>
   </data>
