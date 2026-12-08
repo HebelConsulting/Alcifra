@@ -46,5 +46,10 @@ internal sealed class LegacySchemaContext(
         // The push server's tenant override (ADR 1133, #2621): additive like the brand columns, and written by the
         // same fixtures at a revision that predates it.
         modelBuilder.Entity<Tenant>().Ignore(t => t.PushServerUrl);
+
+        // Client diagnostics (#2684, ADR 1146): additive like the rest, and the insert that broke first (42703 on
+        // Tenants."ClientDiagnosticsLevel", caught on main — the migration tests run only in the heavy tier).
+        modelBuilder.Entity<Tenant>().Ignore(t => t.ClientDiagnosticsLevel);
+        modelBuilder.Entity<User>().Ignore(u => u.ClientDiagnosticsLevelOverride).Ignore(u => u.ClientDiagnosticsForced);
     }
 }

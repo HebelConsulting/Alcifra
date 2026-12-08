@@ -49,11 +49,13 @@ public class ClientDiagnosticsController(
         }
 
         var (level, forced) = await diagnostics.EffectiveAsync(userId, cancellationToken);
-        var links = new List<Link> { new("self", Url.Action(nameof(GetInfo))!, "GET") };
-        if (level != ClientDiagnosticLevel.Off)
+        // Always advertised (ADR 1148): a door a rel never leads to is unreachable through the hypermedia
+        // (ApiReachabilityTests). Off is stated in the BODY, and a client sends nothing until the level is above it.
+        var links = new List<Link>
         {
-            links.Add(new Link("entries", Url.Action(nameof(UploadEntries))!, "POST"));
-        }
+            new("self", Url.Action(nameof(GetInfo))!, "GET"),
+            new("entries", Url.Action(nameof(UploadEntries))!, "POST"),
+        };
 
         return Ok(new ClientDiagnosticsInfoResource
         {
@@ -150,15 +152,7 @@ public class ClientDiagnosticsController(
 
         userVerbs.EmitETag(Response, user);
         var (effective, _) = await diagnostics.EffectiveAsync(userId, cancellationToken);
-        return Ok(new ClientDiagnosticsUserPolicyResource
-        {
-            UserId = user.Id,
-            DisplayName = user.DisplayName,
-            LevelOverride = user.ClientDiagnosticsLevelOverride,
-            Forced = user.ClientDiagnosticsForced,
-            EffectiveLevel = (int)effective,
-            EffectiveLevelName = effective.ToString(),
-        });
+        return Ok(UserPolicyResource(user, effective));
     }
 
     [HttpHead("users/{userId:guid}")]
@@ -197,15 +191,7 @@ public class ClientDiagnosticsController(
 
         userVerbs.EmitETag(Response, user);
         var (effective, _) = await diagnostics.EffectiveAsync(userId, cancellationToken);
-        return Ok(new ClientDiagnosticsUserPolicyResource
-        {
-            UserId = user.Id,
-            DisplayName = user.DisplayName,
-            LevelOverride = user.ClientDiagnosticsLevelOverride,
-            Forced = user.ClientDiagnosticsForced,
-            EffectiveLevel = (int)effective,
-            EffectiveLevelName = effective.ToString(),
-        });
+        return Ok(UserPolicyResource(user, effective));
     }
 
     /// <summary>The stored entries, newest first — the administrator's reading surface (<c>alcifra logs</c>).</summary>
@@ -346,6 +332,23 @@ public class ClientDiagnosticsController(
         Links = [new Link("stored", Url.Action(nameof(ListStored))!, "GET")],
     };
 
+    // The per-user row's own verbs (ADR 1148): its href and the PUT that sets the override — a client holding the
+    // row reaches the write by following its link, never by composing the address.
+    private ClientDiagnosticsUserPolicyResource UserPolicyResource(Alcifra.Domain.Users.User user, ClientDiagnosticLevel effective) => new()
+    {
+        UserId = user.Id,
+        DisplayName = user.DisplayName,
+        LevelOverride = user.ClientDiagnosticsLevelOverride,
+        Forced = user.ClientDiagnosticsForced,
+        EffectiveLevel = (int)effective,
+        EffectiveLevelName = effective.ToString(),
+        Links =
+        [
+            new Link("self", Url.Action(nameof(GetUserPolicy), new { userId = user.Id })!, "GET"),
+            new Link("assign", Url.Action(nameof(SetUserPolicy), new { userId = user.Id })!, "PUT"),
+        ],
+    };
+
     // ---- Request/response shapes (mutable classes: XmlSerializer-compatible, ADR 0187) --------------------------
 
     public class ClientDiagnosticsUploadResultResource
@@ -387,7 +390,7 @@ public class ClientDiagnosticsController(
         public bool Forced { get; set; }
     }
 
-    public class ClientDiagnosticsUserPolicyResource
+    public class ClientDiagnosticsUserPolicyResource : HypermediaResource
     {
         public Guid UserId { get; set; }
         public string? DisplayName { get; set; }

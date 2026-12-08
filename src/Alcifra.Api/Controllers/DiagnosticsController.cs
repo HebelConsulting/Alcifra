@@ -247,9 +247,11 @@ public class DiagnosticsController : ControllerBase
             // /users/{id}/photo from an id it happens to be carrying — and its presence is the same fact
             // HasPhoto states, arrived at by the server instead of inferred by two clients separately.
             //
-            // Client diagnostics (#2684, ADR 1146): the rel appears only when the caller's effective level is not
-            // Off — "absent means send nothing", so a client never infers the off state. The policy rel is the
-            // tenant administrator's door to the level and the per-user overrides.
+            // Client diagnostics (#2684, ADR 1146, amended by ADR 1148): the rel is ALWAYS advertised. It used to
+            // appear only when the effective level was not Off — which made the resource unreachable through the
+            // hypermedia by design (ApiReachabilityTests, caught on main: a door a rel never leads to cannot be
+            // followed, and "Off" is a STATE the resource itself states). The administrator's policy rel and the
+            // caller's own per-user row ride only for tenant administrators.
             Links = BuildLinks(hasPhoto, clientDiagnostics, isTenantAdmin),
         });
     }
@@ -262,14 +264,19 @@ public class DiagnosticsController : ControllerBase
             links.Add(new Link("photo", $"/api/users/{photoUserId}/photo", "GET"));
         }
 
-        if (clientDiagnostics != ClientDiagnosticLevel.Off)
-        {
-            links.Add(new Link(WireNames.ClientDiagnosticsRel, "/api/client-diagnostics", "GET"));
-        }
+        links.Add(new Link(WireNames.ClientDiagnosticsRel, "/api/client-diagnostics", "GET"));
 
         if (isTenantAdmin)
         {
             links.Add(new Link("client-diagnostics-policy", "/api/client-diagnostics/policy", "GET"));
+
+            // The per-user override's door (ADR 1148): the administrator's OWN row, so the template is reached by a
+            // rel rather than composed. Another user's row is addressed the same way once a users listing carries
+            // such a rel per row — today no listing does.
+            if (_currentUserAccessor.UserId is { } selfUserId)
+            {
+                links.Add(new Link("client-diagnostics-user", $"/api/client-diagnostics/users/{selfUserId}", "GET"));
+            }
         }
 
         return links;

@@ -39,11 +39,15 @@ public class ClientDiagnosticsTests(E2EApiFactory factory)
         var memberId = await factory.SeedUserAsync(tenantId, memberEmail, memberPassword, "Diag Member");
         using var member = factory.CreateAuthedClient(await factory.GetUserTokenAsync(memberEmail, memberPassword));
 
-        // Off (the E2E installation sets no default level): whoami advertises NO collection rel, but the administrator
-        // still sees the policy door.
+        // Off (the E2E installation sets no default level): the rel is ALWAYS advertised (ADR 1148) and the resource
+        // itself states Off — a door no rel leads to cannot be followed (ApiReachabilityTests). The administrator
+        // also sees the policy door and their own per-user row.
         var meOff = await TestJson.Get(admin, "/api/diagnostics/whoami");
-        Assert.Null(Href(meOff, WireNames.ClientDiagnosticsRel));
+        var adminInfoHref = Assert.IsType<string>(Href(meOff, WireNames.ClientDiagnosticsRel));
+        Assert.IsType<string>(Href(meOff, "client-diagnostics-user"));
         var policyHref = Assert.IsType<string>(Href(meOff, "client-diagnostics-policy"));
+        var infoOff = await TestJson.Get(admin, adminInfoHref);
+        Assert.Equal(0, infoOff.GetProperty("level").GetInt32());
 
         // The policy reads at 0 and an administrator raises it to Information, under its ETag.
         var policy = await admin.GetAsync(policyHref);
@@ -99,18 +103,25 @@ public class ClientDiagnosticsTests(E2EApiFactory factory)
         var stored = await TestJson.Get(admin, storedHref);
         var rows = stored.GetProperty("entries").EnumerateArray().ToList();
         Assert.Equal(2, rows.Count);
-        var newest = rows[0];
-        Assert.Equal("Index was outside the bounds of the array.", newest.GetProperty("message").GetString());
-        Assert.Equal("Error", newest.GetProperty("levelName").GetString());
-        Assert.Equal("iOS 27.0.1", newest.GetProperty("operatingSystem").GetString());
-        Assert.Equal("Diag Member", newest.GetProperty("userName").GetString());
 
-        // The override: Off for THIS user closes their door alone — no rel, and an upload is refused by name.
-        var userPolicyHref = $"/api/client-diagnostics/users/{memberId}";
-        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(userPolicyHref,
+        // The TIE is real: both entries were made in the same tick, so the listing's (CreatedAt, Id) order between
+        // them is by the random id — assert the PAIR, never rows[0] (a latent flake that cost a debug cycle).
+        var error = Assert.Single(rows, r => r.GetProperty("message").GetString() == "Index was outside the bounds of the array.");
+        Assert.Equal("Error", error.GetProperty("levelName").GetString());
+        Assert.Equal("iOS 27.0.1", error.GetProperty("operatingSystem").GetString());
+        Assert.Equal("Diag Member", error.GetProperty("userName").GetString());
+        Assert.Contains(rows, r => r.GetProperty("message").GetString() == "opened a conversation");
+
+        // The override: Off for THIS user closes their door alone — the rel stays (ADR 1148), the resource states
+        // Off, and an upload is refused by name. The administrator's OWN row rides a rel; another user's row is
+        // addressed by substituting the id, because no users listing carries per-user rels yet (ADR 1148).
+        var ownRowHref = Assert.IsType<string>(Href(await TestJson.Get(admin, "/api/diagnostics/whoami"), "client-diagnostics-user"));
+        var memberRowHref = ownRowHref[..ownRowHref.LastIndexOf('/')] + $"/{memberId}";
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(memberRowHref,
             new { levelOverride = (int)ClientDiagnosticLevel.Off, forced = true })).StatusCode);
         var meClosed = await TestJson.Get(member, "/api/diagnostics/whoami");
-        Assert.Null(Href(meClosed, WireNames.ClientDiagnosticsRel));
+        var closedInfoHref = Assert.IsType<string>(Href(meClosed, WireNames.ClientDiagnosticsRel));
+        Assert.Equal(0, (await TestJson.Get(member, closedInfoHref)).GetProperty("level").GetInt32());
         var refused = await member.PostAsync(uploadHref, Gzipped(batch));
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Contains("CLIENT_DIAGNOSTICS_NOT_ENABLED", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
