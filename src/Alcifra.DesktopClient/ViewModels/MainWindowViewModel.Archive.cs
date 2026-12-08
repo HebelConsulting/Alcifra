@@ -128,6 +128,13 @@ public sealed partial class MainWindowViewModel
                 + string.Join('&', additional.Select(id => $"anchor={id:D}"));
         }
 
+        // The optional filter rides as a query value on the SAME advertised href (#2633) — appending a query is
+        // following, not composing (ADR 0557) — in the shared grammar's canonical spelling.
+        if (selection.Filter is { Length: > 0 } filter)
+        {
+            href += (href.Contains('?') ? "&" : "?") + "filter=" + Uri.EscapeDataString(filter);
+        }
+
         using var response = await _api.Core.Http.GetAsync(href, cancellationToken);
         await ApiCore.ThrowIfProblemAsync(response, "The archive could not be exported.", cancellationToken);
         await using var file = File.Create(path);

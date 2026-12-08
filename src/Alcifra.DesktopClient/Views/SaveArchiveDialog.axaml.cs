@@ -20,11 +20,23 @@ public partial class SaveArchiveDialog : Window
             if (DataContext is SaveArchiveViewModel vm)
             {
                 await vm.LoadAsync();
+                await vm.LoadSavedFiltersAsync();
             }
         });
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(null);
+
+    // A saved filter (#2633 slice 3): the current filter text becomes a saved SEARCH, filed under the name typed
+    // beside it; the picker beside it lists the ones already saved.
+    private void OnSaveFilter(object? sender, RoutedEventArgs e) =>
+        Safe.Fire(async () =>
+        {
+            if (DataContext is SaveArchiveViewModel vm)
+            {
+                await vm.SaveFilterAsync();
+            }
+        });
 
     private void OnSave(object? sender, RoutedEventArgs e) =>
         Close(DataContext is SaveArchiveViewModel vm ? vm.BuildSelection() : null);

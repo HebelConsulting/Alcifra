@@ -77,6 +77,7 @@ public class DocumentTransferController : ControllerBase
         [FromQuery] DateTimeOffset? filedTo,
         [FromQuery] string? versions,
         [FromQuery] string? createdBy,
+        [FromQuery] string? filter,
         [FromQuery] bool includePermissions,
         CancellationToken cancellationToken)
     {
@@ -103,7 +104,12 @@ public class DocumentTransferController : ControllerBase
         // cannot mean one thing in a search and another in an export of the very same documents.
         var filters = new Documents.RepositoryExportFilters(
             documentDateFrom, documentDateTo, filedFrom, filedTo, selection, createdBy,
-            await _callerTimeZone.ResolveAsync(Request, cancellationToken));
+            await _callerTimeZone.ResolveAsync(Request, cancellationToken))
+        {
+            // The shared filter (#2633, owner refinement 2026-12-08): the SAME grammar the save-archive dialog speaks,
+            // so an export can be refined without the legacy query parameters spelling each bound.
+            Filter = Documents.DocumentFilterQuery.Parse(filter),
+        };
 
         var fileName = $"{SanitizeFileName(root.Name)}-export-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.zip";
         Response.ContentType = "application/zip";
@@ -121,8 +127,9 @@ public class DocumentTransferController : ControllerBase
     }
 
     [HttpHead("export")]
-    public async Task<IActionResult> ExportHead(Guid documentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportHead(Guid documentId, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
     {
+        _ = Documents.DocumentFilterQuery.Parse(filter);
         if (!await _access.HasExportRightAsync(cancellationToken))
         {
             return Forbid();

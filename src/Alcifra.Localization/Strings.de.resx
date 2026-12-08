@@ -7953,6 +7953,33 @@
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Archiv speichern…</value>
   </data>
+  <data name="SaveArchiveFilterNameTaken" xml:space="preserve">
+    <value>Sie haben bereits einen gespeicherten Filter mit diesem Namen.</value>
+  </data>
+  <data name="SaveArchiveFilterSaveFailed" xml:space="preserve">
+    <value>Der Filter konnte nicht gespeichert werden.</value>
+  </data>
+  <data name="SaveArchiveFilterName" xml:space="preserve">
+    <value>Filtername</value>
+  </data>
+  <data name="SaveArchiveFilterSaveAs" xml:space="preserve">
+    <value>Filter speichern</value>
+  </data>
+  <data name="SaveArchiveFilterLoad" xml:space="preserve">
+    <value>Filter laden…</value>
+  </data>
+  <data name="SaveArchiveFilterSaved" xml:space="preserve">
+    <value>Filter gespeichert.</value>
+  </data>
+  <data name="SaveArchiveFilterLabel" xml:space="preserve">
+    <value>Filter (optional)</value>
+  </data>
+  <data name="SaveArchiveFilterHint" xml:space="preserve">
+    <value>Schränkt ein, was innerhalb der markierten Ordner gesichert wird — zum Beispiel filingDate >= 2024-01-01 AND mask = Invoice. Die Ordner selbst kommen immer mit; leer lassen heisst alles sichern.</value>
+  </data>
+  <data name="SaveArchiveFilterInvalid" xml:space="preserve">
+    <value>Der Filter ist ungültig: {0}</value>
+  </data>
   <data name="SaveArchiveHint" xml:space="preserve">
     <value>Jede markierte Ablage und jeder markierte Ordner kommt mit allem darunter in ein Archiv. Der Ausgangspunkt ist bereits markiert.</value>
   </data>

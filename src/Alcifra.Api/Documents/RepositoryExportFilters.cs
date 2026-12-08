@@ -29,4 +29,12 @@ public sealed record RepositoryExportFilters(
     DateTimeOffset? FiledTo,
     ExportVersionSelection Versions,
     string? CreatedBy,
-    string? TimeZoneId = null);
+    string? TimeZoneId = null)
+{
+    /// <summary>
+    /// The shared filter TREE (#2633): refines which documents inside the exported subtrees travel — a document stays
+    /// when one of its candidate versions matches, the folder skeleton always travels. Null exports everything the
+    /// legacy bounds above leave in.
+    /// </summary>
+    public Alcifra.Presentation.DocumentFilterNode? Filter { get; init; }
+}

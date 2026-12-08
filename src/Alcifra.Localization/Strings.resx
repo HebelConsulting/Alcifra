@@ -7953,6 +7953,33 @@
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Save archive…</value>
   </data>
+  <data name="SaveArchiveFilterNameTaken" xml:space="preserve">
+    <value>You already have a saved filter with that name.</value>
+  </data>
+  <data name="SaveArchiveFilterSaveFailed" xml:space="preserve">
+    <value>The filter could not be saved.</value>
+  </data>
+  <data name="SaveArchiveFilterName" xml:space="preserve">
+    <value>Filter name</value>
+  </data>
+  <data name="SaveArchiveFilterSaveAs" xml:space="preserve">
+    <value>Save filter</value>
+  </data>
+  <data name="SaveArchiveFilterLoad" xml:space="preserve">
+    <value>Load filter…</value>
+  </data>
+  <data name="SaveArchiveFilterSaved" xml:space="preserve">
+    <value>Filter saved.</value>
+  </data>
+  <data name="SaveArchiveFilterLabel" xml:space="preserve">
+    <value>Filter (optional)</value>
+  </data>
+  <data name="SaveArchiveFilterHint" xml:space="preserve">
+    <value>Narrows what inside the ticked folders is saved — for example filingDate >= 2024-01-01 AND mask = Invoice. The folders themselves always travel; leave it empty to save everything.</value>
+  </data>
+  <data name="SaveArchiveFilterInvalid" xml:space="preserve">
+    <value>The filter is not valid: {0}</value>
+  </data>
   <data name="SaveArchiveHint" xml:space="preserve">
     <value>Every ticked repository or folder goes into one archive, with everything beneath it. The node you started from is already ticked.</value>
   </data>

@@ -14,7 +14,37 @@
         <MudText Typo="Typo.h6">@Strings.Get("CtxSaveArchive").TrimEnd('…')</MudText>
     </TitleContent>
     <DialogContent>
-        <div style="min-width: 440px; height: 420px; overflow: auto;">
+        @* The optional filter (#2633): the shared grammar, validated live by the SAME parser the server refuses with —
+           an invalid filter disables Save instead of failing after a request. *@
+        <div style="min-width: 440px; margin-bottom: 8px;">
+            <MudTextField @bind-Value="_filterText" Immediate="true" Label="@Strings.Get("SaveArchiveFilterLabel")"
+                          Placeholder="@Strings.Get("SaveArchiveFilterHint")" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+            @if (FilterProblem is { } problem)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Error">@string.Format(Strings.Get("SaveArchiveFilterInvalid"), problem)</MudText>
+            }
+            @* Saved filters are saved SEARCHES (#2633 slice 3): the canonical text rides as filter= in the saved
+               query string, so the Search tab's saved searches and this picker are ONE store. *@
+            <div style="display:flex; gap:6px; align-items:center; margin-top:6px;">
+                <MudTextField @bind-Value="_saveFilterName" Label="@Strings.Get("SaveArchiveFilterName")" Margin="Margin.Dense"
+                              Variant="Variant.Outlined" Style="max-width:180px;" />
+                <MudButton Variant="Variant.Outlined" OnClick="SaveFilterAsync"
+                           Disabled="@(CanSaveFilter is false)">@Strings.Get("SaveArchiveFilterSaveAs")</MudButton>
+                <MudSelect T="SavedSearchDto" Value="_selectedSavedFilter" ValueChanged="ApplySavedFilter" Label="@Strings.Get("SaveArchiveFilterLoad")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:200px;">
+                    @foreach (var saved in _savedFilters)
+                    {
+                        <MudSelectItem T="SavedSearchDto" Value="@saved">@saved.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            @if (_savedFilterStatus is { Length: > 0 })
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@_savedFilterStatus</MudText>
+            }
+        </div>
+        <div style="min-width: 440px; height: 380px; overflow: auto;">
             @if (_loading)
             {
                 <MudProgressCircular Indeterminate="true" Size="Size.Small" />
@@ -73,6 +103,82 @@
 
     private int CheckedCount => Checked().Count;
 
+    private string _filterText = string.Empty;
+
+    /// <summary>The shared parser's refusal, or null when the text is empty or valid.</summary>
+    private string? FilterProblem =>
+        string.IsNullOrWhiteSpace(_filterText) || DocumentFilterText.TryParse(_filterText, out _, out var problem) ? null : problem;
+
+    // ---- Saved filters (#2633 slice 3): saved SEARCHES whose query string carries filter= (owner decision
+    // 2026-12-08 — extend SavedSearch, not a second saved-X concept). ----
+
+    private string _saveFilterName = string.Empty;
+    private string? _savedFilterStatus;
+    private SavedSearchDto? _selectedSavedFilter;
+    private List<SavedSearchDto> _savedFilters = [];
+
+    private bool CanSaveFilter =>
+        FilterProblem is null && !string.IsNullOrWhiteSpace(_filterText) && !string.IsNullOrWhiteSpace(_saveFilterName);
+
+    private void ApplySavedFilter(SavedSearchDto? saved)
+    {
+        _selectedSavedFilter = saved;
+        if (saved is not null && SavedFilterQuery.FilterOf(saved.QueryString) is { } filter)
+        {
+            _filterText = filter;
+        }
+    }
+
+    // The problem's machine code — what the client maps to its own sentence (#424); null when unreadable.
+    private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            return problem.TryGetProperty("errorCode", out var code) ? code.GetString() : null;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or HttpRequestException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private async Task LoadSavedFiltersAsync()
+    {
+        try
+        {
+            var page = await Http.GetFromJsonAsync<SavedSearchesResponse>(await ApiRoot.RequireAsync("savedSearches"));
+            _savedFilters = [.. (page?.SavedSearches ?? []).Where(s => SavedFilterQuery.FilterOf(s.QueryString) is not null)];
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            _savedFilters = [];   // the picker is an aid: failing to list never blocks saving an archive
+        }
+    }
+
+    private async Task SaveFilterAsync()
+    {
+        if (!CanSaveFilter || !DocumentFilterText.TryParse(_filterText, out var tree, out _))
+        {
+            return;
+        }
+
+        using var response = await Http.PostAsJsonAsync(await ApiRoot.RequireAsync("savedSearches"),
+            new { name = _saveFilterName.Trim(), queryString = SavedFilterQuery.QueryFor(DocumentFilterText.Format(tree)) });
+        if (!response.IsSuccessStatusCode)
+        {
+            // The CODE, never the server's English detail (#424): the client owns the words.
+            _savedFilterStatus = await ErrorCodeAsync(response) == "SAVED_SEARCH_NAME_CONFLICT"
+                ? Strings.Get("SaveArchiveFilterNameTaken")
+                : Strings.Get("SaveArchiveFilterSaveFailed");
+            return;
+        }
+
+        _savedFilterStatus = Strings.Get("SaveArchiveFilterSaved");
+        _saveFilterName = string.Empty;
+        await LoadSavedFiltersAsync();
+    }
+
     // A repository or folder row; a tick takes everything beneath it.
     private sealed class ArcNode(Guid id, string name, bool hasSubfolders, string? childrenHref, string? documentHref)
     {
@@ -113,6 +219,8 @@
             // in this dialog even though it is not a filing target (#634 answers a different question).
             _roots = [.. FilingRoots.Compose(personalNode, shared, n => n.Name)
                 .Select(root => ToItem(root.Node))];
+
+            await LoadSavedFiltersAsync();
 
             var reveal = await ResolveRevealAsync();
             if (reveal.Count > 0 && _roots.FirstOrDefault(root => root.Value?.Id == reveal[0]) is { } top)
@@ -235,10 +343,17 @@
     {
         var checkedNodes = Checked();
         var primary = checkedNodes.FirstOrDefault(n => n.DocumentHref is { Length: > 0 });
-        return primary is null
+        if (primary is null || FilterProblem is not null)
+        {
+            return null;
+        }
+
+        // The filter rides NORMALISED (the formatter's spelling): what the user saw accepted is what is sent.
+        var filter = string.IsNullOrWhiteSpace(_filterText) || !DocumentFilterText.TryParse(_filterText, out var tree, out _)
             ? null
-            : new SaveArchiveSelection(primary.Id, primary.Name, primary.DocumentHref!,
-                [.. checkedNodes.Where(n => n.Id != primary.Id).Select(n => n.Id)]);
+            : DocumentFilterText.Format(tree);
+        return new SaveArchiveSelection(primary.Id, primary.Name, primary.DocumentHref!,
+            [.. checkedNodes.Where(n => n.Id != primary.Id).Select(n => n.Id)], filter);
     }
 
     // The raised node's path, root first: the row advertises its own address and, when it has a parent, a `parent`

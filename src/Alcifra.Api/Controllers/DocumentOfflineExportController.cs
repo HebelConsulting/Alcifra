@@ -55,10 +55,13 @@ public class DocumentOfflineExportController(
     /// and client that offer it. Each must be a member of THIS tenant and hold a certificate, refused by name otherwise.</param>
     /// <param name="anchor">Further roots saved into the SAME archive (#2633): repositories and/or folders, one file,
     /// one seal. Each is gated exactly like the primary anchor, and one unreadable root refuses the whole archive.</param>
+    /// <param name="filter">The shared document-filter GRAMMAR (#2633): refines which documents inside the chosen
+    /// subtrees travel — folders always do. Parsed by the one shared parser; an invalid filter is refused by name.</param>
     [HttpGet("offline-archive")]
     public async Task<IActionResult> OfflineArchive(Guid documentId, [FromQuery(Name = "member")] string[]? member,
-        [FromQuery(Name = "anchor")] Guid[]? anchor, CancellationToken cancellationToken)
+        [FromQuery(Name = "anchor")] Guid[]? anchor, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
     {
+        var tree = Documents.DocumentFilterQuery.Parse(filter);
         var primary = await GateAsync(documentId, cancellationToken);
         if (primary is null)
         {
@@ -87,7 +90,8 @@ public class DocumentOfflineExportController(
             new OfflineArchives.SealedArchiveRequest(
                 documentId, Name: null, IncludePreviews: true,
                 MemberUserIds: await MembersAsync(member ?? [], cancellationToken), ExternalRecipients: [],
-                ApiRoot: $"{Request.Scheme}://{Request.Host}", AdditionalAnchorIds: additional),
+                ApiRoot: $"{Request.Scheme}://{Request.Host}", AdditionalAnchorIds: additional)
+            { Filter = tree },
             Response.Body, cancellationToken);
         await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", primary.Value.Id, primary.Value.Name,
             additional.Count == 0 ? "Sealed offline archive" : $"Sealed offline archive ({additional.Count + 1} roots)",
@@ -122,12 +126,16 @@ public class DocumentOfflineExportController(
     }
 
     [HttpHead("offline-archive")]
-    public async Task<IActionResult> OfflineArchiveHead(Guid documentId, CancellationToken cancellationToken) =>
-        await GateAsync(documentId, cancellationToken) is null ? NotFound() : Ok();
+    public async Task<IActionResult> OfflineArchiveHead(Guid documentId, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
+    {
+        _ = Documents.DocumentFilterQuery.Parse(filter);   // HEAD answers the same parameters as GET: an invalid filter is refused here too
+        return await GateAsync(documentId, cancellationToken) is null ? NotFound() : Ok();
+    }
 
     [HttpGet("offline-export")]
-    public async Task<IActionResult> OfflineExport(Guid documentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> OfflineExport(Guid documentId, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
     {
+        var tree = Documents.DocumentFilterQuery.Parse(filter);
         var anchor = await GateAsync(documentId, cancellationToken);
         if (anchor is null)
         {
@@ -160,7 +168,7 @@ public class DocumentOfflineExportController(
 
         await exporter.ExportAsync(
             documentId,
-            new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.CurrentForCaller, null),
+            new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.CurrentForCaller, null) { Filter = tree },
             includePermissions: false,
             Response.Body,
             new OfflineExportAudience(currentUser.UserId, access.GetCallerRightsForManyAsync, envelope, seal, contentAudience.WithholdsFromCallerAsync),
@@ -170,8 +178,11 @@ public class DocumentOfflineExportController(
     }
 
     [HttpHead("offline-export")]
-    public async Task<IActionResult> OfflineExportHead(Guid documentId, CancellationToken cancellationToken) =>
-        await GateAsync(documentId, cancellationToken) is null ? NotFound() : Ok();
+    public async Task<IActionResult> OfflineExportHead(Guid documentId, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
+    {
+        _ = Documents.DocumentFilterQuery.Parse(filter);
+        return await GateAsync(documentId, cancellationToken) is null ? NotFound() : Ok();
+    }
 
     // The policy, the strict tier, and an anchor the caller may see (an unseen one is not named: 404).
     private async Task<(Guid Id, string Name)?> GateAsync(Guid documentId, CancellationToken cancellationToken)

@@ -11,7 +11,9 @@ namespace Alcifra.Client.Services;
 /// The save-archive dialog's outcome (#2633): the ticked nodes in tree order — the first is the archive's primary
 /// anchor (the endpoint's path) — and its own document address, from the row's advertised rels (ADR 0543).
 /// </summary>
-public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds);
+/// <param name="Filter">The optional filter in the shared grammar (#2633), already normalised by the dialog's parser;
+/// null saves everything inside the ticked subtrees.</param>
+public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds, string? Filter = null);
 
 /// <summary>
 /// Saves the ticked subtrees as ONE signed <c>.alcifra</c> (ADR 0961/1136, #2633): follows the primary's
@@ -37,6 +39,10 @@ public static class SaveArchiveDownload
             var url = selection.AdditionalIds.Count == 0
                 ? href
                 : $"{href}{(href.Contains('?') ? "&" : "?")}{string.Join('&', selection.AdditionalIds.Select(id => $"anchor={id:D}"))}";
+            if (selection.Filter is { Length: > 0 } filter)
+            {
+                url += $"{(url.Contains('?') ? "&" : "?")}filter={Uri.EscapeDataString(filter)}";
+            }
 
             using var response = await http.GetAsync(url, cancellationToken);
             response.EnsureSuccessStatusCode();

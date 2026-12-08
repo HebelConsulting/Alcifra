@@ -88,7 +88,7 @@ public sealed class SealedArchiveExporter(
 
         // The payload in the export layout, through the one producer of it, into a file that is gone when we are done.
         await using var payload = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
-        await exporter.ExportAsync(roots, new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.EveryReadableForCaller, null),
+        await exporter.ExportAsync(roots, new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.EveryReadableForCaller, null) { Filter = request.Filter },
             includePermissions: false, payload, new OfflineExportAudience(currentUser.UserId, access.GetCallerRightsForManyAsync, Withholds: audience.WithholdsFromCallerAsync), cancellationToken);
         payload.Position = 0;
 
@@ -120,7 +120,9 @@ public sealed class SealedArchiveExporter(
         var previewCount = request.IncludePreviews ? await WritePreviewsAsync(writer, versionRows, cancellationToken) : 0;
 
         var cover = await writer.CompleteAsync(request.Name ?? anchor.Name, exportedAt,
-            new ArchiveSource(request.ApiRoot, tenantId, tenantName, ServerBuildInfo.Version), recipients, signing, signingKey.History, cancellationToken);
+            new ArchiveSource(request.ApiRoot, tenantId, tenantName, ServerBuildInfo.Version), recipients, signing, signingKey.History,
+            request.Filter is { } partialFilter ? Alcifra.Presentation.DocumentFilterText.Format(partialFilter) : null,
+            cancellationToken);
         logger.LogInformation("Wrote an offline archive of {AnchorId}: {Documents} document(s), {Versions} version(s), {Previews} preview(s), "
             + "sealed to {Recipients} certificate(s)", anchor.Id, documentIds.Count, versionRows.Count, previewCount, recipients.Count);
         return new SealedArchiveWritten(cover, documentIds.Count, versionRows.Count, previewCount);

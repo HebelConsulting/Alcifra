@@ -25,10 +25,16 @@ public sealed class DocumentArchiveSettings : TenantSessionSettings
     [Description("Also save this repository or folder into the SAME archive (#2633); repeat for more. An anchor inside another's subtree adds nothing new.")]
     public Guid[] Anchors { get; init; } = [];
 
+    [CommandOption("--filter <EXPRESSION>")]
+    [Description("Refine what INSIDE the chosen subtrees is saved (#2633), in the shared grammar — e.g. \"filingDate >= 2024-01-01 AND mask = Invoice\". The folders themselves always travel. Quote it as one shell argument.")]
+    public string? Filter { get; init; }
+
     public override ValidationResult Validate() =>
         Members.Any(m => !m.Contains('@', StringComparison.Ordinal))
             ? ValidationResult.Error("--member takes an e-mail address.")
-            : ValidationResult.Success();
+            : Filter is { Length: > 0 } text && !Alcifra.Presentation.DocumentFilterText.TryParse(text, out _, out var problem)
+                ? ValidationResult.Error($"--filter does not parse: {problem}")
+                : ValidationResult.Success();
 }
 
 /// <summary>
@@ -70,6 +76,14 @@ public sealed class DocumentArchiveCommand(ILogger<DocumentArchiveCommand> logge
         {
             archiveHref += (archiveHref.Contains('?') ? "&" : "?")
                 + string.Join('&', additional.Select(id => $"anchor={id:D}"));
+        }
+
+        // The filter rides the same way, NORMALISED by the one shared parser the server refuses with (#2633).
+        if (settings.Filter is { Length: > 0 } filterText
+            && Alcifra.Presentation.DocumentFilterText.TryParse(filterText, out var filterTree, out _))
+        {
+            archiveHref += (archiveHref.Contains('?') ? "&" : "?")
+                + "filter=" + Uri.EscapeDataString(Alcifra.Presentation.DocumentFilterText.Format(filterTree));
         }
 
         using var response = await http.GetAsync(archiveHref, cancellationToken);

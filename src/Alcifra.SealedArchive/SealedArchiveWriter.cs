@@ -77,6 +77,7 @@ public sealed class SealedArchiveWriter : IAsyncDisposable
         IReadOnlyList<SealedArchiveRecipient> recipients,
         X509Certificate2 signingCertificate,
         IReadOnlyList<X509Certificate2> signingKeys,
+        string? filterDescription = null,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_completed, this);
@@ -109,7 +110,7 @@ public sealed class SealedArchiveWriter : IAsyncDisposable
             [.. recipients.Select(r => new ArchiveRecipientLabel(r.Label, r.Kind, Thumbprint(r.Certificate), r.Certificate.NotAfter.ToUniversalTime()))],
             PayloadCipher.Sha256(contents),
             PayloadCipher.Sha256(envelope),
-            PayloadCipher.Sha256(keys));
+            PayloadCipher.Sha256(keys), filterDescription);
         var coverBytes = cover.ToBytes();
         await WriteEntryAsync(SealedArchiveLayout.Cover, coverBytes, cancellationToken);
         await WriteEntryAsync(SealedArchiveLayout.CoverSignature, Sign(coverBytes, signingCertificate, exportedAt), cancellationToken);

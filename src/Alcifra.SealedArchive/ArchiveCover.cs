@@ -42,7 +42,10 @@ public sealed record ArchiveCover(
     IReadOnlyList<ArchiveRecipientLabel> Recipients,
     string ContentsSha256,
     string KeyEnvelopeSha256,
-    string SigningKeysSha256)
+    string SigningKeysSha256,
+    string? Filter = null)
+// ^ Filter: the RENDERED description of the document filter that made this archive partial (#2633), never the raw
+//   tree — a reader learns the copy is a selection without learning a grammar. Null carries everything.
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 

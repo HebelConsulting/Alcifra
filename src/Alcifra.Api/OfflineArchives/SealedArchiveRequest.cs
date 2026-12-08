@@ -27,6 +27,12 @@ public sealed record SealedArchiveRequest(
     /// <summary>The archive's roots, the anchor first, each once.</summary>
     public IReadOnlyList<Guid> RootIds =>
         [AnchorId, .. (AdditionalAnchorIds ?? []).Where(id => id != AnchorId).Distinct()];
+
+    /// <summary>
+    /// The shared filter TREE (#2633): refines which documents inside the chosen subtrees travel — the folders always
+    /// do. Null carries everything; the cover records its RENDERED description, never the tree.
+    /// </summary>
+    public Alcifra.Presentation.DocumentFilterNode? Filter { get; init; }
 }
 
 /// <summary>What was written: the cover, and the counts the job's audit line names (#1696).</summary>

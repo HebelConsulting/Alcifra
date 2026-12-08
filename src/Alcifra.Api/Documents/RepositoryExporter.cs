@@ -125,6 +125,10 @@ public sealed class RepositoryExporter
         var gated = gatedStates.Select(w => w.DocumentVersionId).ToHashSet();
         var reviewing = audience?.UserId is { } reviewer ? gatedStates.Where(w => w.AssignedToUserId == reviewer).Select(w => w.DocumentVersionId).ToHashSet() : [];
 
+        // The shared filter's facts (#2633): names, labels, states and index values are per DOCUMENT and loaded once;
+        // dates and authors are per version and read in the matcher. Loaded only when a filter travels.
+        DocumentFilterFacts? filterFacts = filters.Filter is null ? null : await DocumentFilterFacts.LoadAsync(_dbContext, documents, cancellationToken);
+
         // 3. Principal name lookups (for the CreatedBy filter + the principals manifest). Tenant-bounded.
         var userById = await _dbContext.Users
             .Select(u => new UserLite(u.Id, u.Email, u.DisplayName, u.IsActive, u.ClearanceRank))
@@ -175,7 +179,11 @@ public sealed class RepositoryExporter
                 candidates = active is null ? [] : [active];
             }
 
-            exportedVersions.AddRange(candidates.Where(v => MatchesFilters(v, filters, userById, serviceAccountById)));
+            var documentFacts = filterFacts?.For(document);
+            exportedVersions.AddRange(candidates.Where(v => MatchesFilters(v, filters, userById, serviceAccountById)
+                && (filters.Filter is not { } tree || (documentFacts is not null
+                    && DocumentFilterMatcher.Matches(tree, documentFacts, v,
+                        (user, service) => CreatorNamesOf(user, service, userById, serviceAccountById))))));
         }
 
         // 5. Included documents = those with a surviving version, plus every ancestor up to the root (keep the
@@ -703,6 +711,25 @@ public sealed class RepositoryExporter
         {
             return null;
         }
+    }
+
+    private static IReadOnlyList<string> CreatorNamesOf(
+        Guid? userId, Guid? serviceAccountId,
+        IReadOnlyDictionary<Guid, UserLite> userById, IReadOnlyDictionary<Guid, ServiceAccountLite> serviceAccountById)
+    {
+        var names = new List<string>();
+        if (userId is { } u && userById.TryGetValue(u, out var user))
+        {
+            names.Add(user.DisplayName);
+            names.Add(user.Email);
+        }
+
+        if (serviceAccountId is { } s && serviceAccountById.TryGetValue(s, out var svc))
+        {
+            names.Add(svc.Name);
+        }
+
+        return names;
     }
 
     private static bool MatchesFilters(

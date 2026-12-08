@@ -31,7 +31,9 @@ public class WebSaveArchiveTests
 
         // The raised node is ticked, and the footer states the selection — the ticks ARE the selection.
         await Expect(dialog.GetByText("1 selected")).ToBeVisibleAsync();
-        var save = dialog.GetByRole(AriaRole.Button, new() { Name = "Save" });
+        // Exact: the saved-filter row's own button ("Save filter") shares the prefix, and GetByRole's Name is a
+        // SUBSTRING match (ADR 0875) — without Exact this locator resolves to two buttons.
+        var save = dialog.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true });
         await Expect(save).ToBeEnabledAsync();
 
         var raisedRow = dialog.Locator(".mud-treeview-item-content").Filter(new() { HasText = "Demo Repository" }).First;

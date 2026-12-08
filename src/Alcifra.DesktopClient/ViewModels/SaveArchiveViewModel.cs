@@ -14,7 +14,9 @@ namespace Alcifra.DesktopClient.ViewModels;
 
 /// <summary>The save-archive dialog's outcome (#2633): the ticked roots — the first its primary anchor (the endpoint's
 /// path) — and the primary's own document address, from the node's advertised rels (ADR 0543).</summary>
-public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds);
+/// <param name="Filter">The optional filter in the shared grammar (#2633): refines what inside the ticked subtrees
+/// travels; the folders themselves always do. Null saves everything.</param>
+public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds, string? Filter = null);
 
 /// <summary>
 /// The save-archive picker (#2633, owner decision 2026-12-06): the workbench's filing roots as a checkbox tree, the
@@ -48,8 +50,128 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
 
     public ObservableCollection<TreeNodeViewModel> Roots { get; } = [];
 
-    /// <summary>Whether there is anything to save — a tick somewhere: the ticks ARE the selection.</summary>
-    public bool CanSave => CheckedNodes.Count > 0;
+    /// <summary>Whether there is anything to save — a tick somewhere (the ticks ARE the selection), and a filter
+    /// that parses (an invalid one is refused before a request, by the SAME shared parser the server uses).</summary>
+    public bool CanSave => CheckedNodes.Count > 0 && FilterProblem is null;
+
+    private string _filterText = string.Empty;
+
+    /// <summary>The optional filter, in the shared grammar (#2633): validated live by the one parser both sides use.</summary>
+    public string FilterText
+    {
+        get => _filterText;
+        set
+        {
+            if (SetProperty(ref _filterText, value))
+            {
+                OnPropertyChanged(nameof(FilterProblem));
+                OnPropertyChanged(nameof(FilterInvalid));
+                OnPropertyChanged(nameof(FilterInvalidMessage));
+                OnPropertyChanged(nameof(CanSave));
+            }
+        }
+    }
+
+    /// <summary>The parser's refusal, or null when the text is empty or valid.</summary>
+    public string? FilterProblem =>
+        string.IsNullOrWhiteSpace(FilterText) || DocumentFilterText.TryParse(FilterText, out _, out var problem) ? null : problem;
+
+    public bool FilterInvalid => FilterProblem is not null;
+
+    // ---- Saved filters (#2633 slice 3): a saved SEARCH carrying the canonical filter text (owner decision
+    // 2026-12-08 — extend SavedSearch, not a second saved-X concept). ---- 
+
+    /// <summary>One saved filter as the picker shows it: the saved search's name and the filter it carries.</summary>
+    public sealed record SavedFilterItem(string Name, string Filter);
+
+    public ObservableCollection<SavedFilterItem> SavedFilters { get; } = [];
+
+    private string _saveFilterName = string.Empty;
+
+    /// <summary>The name a new saved filter is filed under.</summary>
+    public string SaveFilterName
+    {
+        get => _saveFilterName;
+        set
+        {
+            if (SetProperty(ref _saveFilterName, value))
+            {
+                OnPropertyChanged(nameof(CanSaveFilter));
+            }
+        }
+    }
+
+    /// <summary>Whether the current filter can be saved: it parses, and it has a name.</summary>
+    public bool CanSaveFilter => FilterProblem is null && !string.IsNullOrWhiteSpace(FilterText) && !string.IsNullOrWhiteSpace(SaveFilterName);
+
+    private SavedFilterItem? _selectedSavedFilter;
+
+    /// <summary>Choosing a saved filter fills the field; the ONE parser validates it like typed text.</summary>
+    public SavedFilterItem? SelectedSavedFilter
+    {
+        get => _selectedSavedFilter;
+        set
+        {
+            if (SetProperty(ref _selectedSavedFilter, value) && value is not null)
+            {
+                FilterText = value.Filter;
+            }
+        }
+    }
+
+    private string? _savedFilterStatus;
+
+    /// <summary>What the last save said — saved, or the server's reason (a name already taken).</summary>
+    public string? SavedFilterStatus
+    {
+        get => _savedFilterStatus;
+        private set => SetProperty(ref _savedFilterStatus, value);
+    }
+
+    /// <summary>The saved searches that carry a filter, for the picker; a plain saved search is not one.</summary>
+    public async Task LoadSavedFiltersAsync()
+    {
+        try
+        {
+            foreach (var search in await _api.Search.GetSavedSearchesAsync())
+            {
+                if (SavedFilterQuery.FilterOf(search.QueryString) is { } filter
+                    && !SavedFilters.Any(existing => string.Equals(existing.Name, search.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    SavedFilters.Add(new SavedFilterItem(search.Name, filter));
+                }
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ApiActionException or InvalidOperationException)
+        {
+            // The picker is an aid: failing to list saved filters never blocks saving an archive.
+            Services.AppExceptions.Report(e);
+        }
+    }
+
+    /// <summary>Saves the current filter as a saved search (sharing is the saved-search feature's own business).</summary>
+    public async Task SaveFilterAsync()
+    {
+        if (!CanSaveFilter || !DocumentFilterText.TryParse(FilterText, out var tree, out _))
+        {
+            return;
+        }
+
+        try
+        {
+            await _api.Search.SaveSearchAsync(SaveFilterName.Trim(), SavedFilterQuery.QueryFor(DocumentFilterText.Format(tree)));
+            SavedFilterStatus = Strings.Get("SaveArchiveFilterSaved");
+            SaveFilterName = string.Empty;
+            await LoadSavedFiltersAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ApiActionException or InvalidOperationException)
+        {
+            SavedFilterStatus = e.Message;
+        }
+    }
+
+    public string? FilterInvalidMessage =>
+        FilterProblem is { } problem ? string.Format(Strings.Get("SaveArchiveFilterInvalid"), problem) : null;
 
     /// <summary>The ticked nodes, in tree order; the first becomes the archive's primary anchor (the endpoint's path).</summary>
     public IReadOnlyList<TreeNodeViewModel> CheckedNodes => [.. Walk(Roots).Where(node => node.IsChecked)];
@@ -61,9 +183,21 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
     /// What the dialog commits: the ticks in tree order, the first as the primary anchor. Null with nothing ticked —
     /// asked of the same list the commit uses, so the button and the outcome cannot disagree (the picker's rule).
     /// </summary>
-    public SaveArchiveSelection? BuildSelection() => CheckedNodes is [var primary, ..]
-        ? new SaveArchiveSelection(primary.Id, primary.Name, primary.DocumentSelfHref, [.. CheckedNodes.Skip(1).Select(node => node.Id)])
-        : null;
+    public SaveArchiveSelection? BuildSelection()
+    {
+        if (CheckedNodes is not [var primary, ..])
+        {
+            return null;
+        }
+
+        // The filter rides NORMALISED (the formatter's spelling), so what the user sees accepted is what is sent.
+        var filter = FilterProblem is null && !string.IsNullOrWhiteSpace(FilterText)
+            && DocumentFilterText.TryParse(FilterText, out var tree, out _)
+                ? DocumentFilterText.Format(tree)
+                : null;
+        return new SaveArchiveSelection(primary.Id, primary.Name, primary.DocumentSelfHref,
+            [.. CheckedNodes.Skip(1).Select(node => node.Id)], filter);
+    }
 
     /// <summary>Fills the roots and reveals the raised node, once — the dialog fills itself when it opens.</summary>
     public Task LoadAsync() => _loading ??= LoadCoreAsync();

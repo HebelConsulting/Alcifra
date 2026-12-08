@@ -7953,6 +7953,33 @@
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Guardar archivo…</value>
   </data>
+  <data name="SaveArchiveFilterNameTaken" xml:space="preserve">
+    <value>Ya tiene un filtro guardado con ese nombre.</value>
+  </data>
+  <data name="SaveArchiveFilterSaveFailed" xml:space="preserve">
+    <value>No se pudo guardar el filtro.</value>
+  </data>
+  <data name="SaveArchiveFilterName" xml:space="preserve">
+    <value>Nombre del filtro</value>
+  </data>
+  <data name="SaveArchiveFilterSaveAs" xml:space="preserve">
+    <value>Guardar filtro</value>
+  </data>
+  <data name="SaveArchiveFilterLoad" xml:space="preserve">
+    <value>Cargar filtro…</value>
+  </data>
+  <data name="SaveArchiveFilterSaved" xml:space="preserve">
+    <value>Filtro guardado.</value>
+  </data>
+  <data name="SaveArchiveFilterLabel" xml:space="preserve">
+    <value>Filtro (opcional)</value>
+  </data>
+  <data name="SaveArchiveFilterHint" xml:space="preserve">
+    <value>Limita lo que se guarda dentro las carpetas marcadas — por ejemplo filingDate >= 2024-01-01 AND mask = Invoice. Las carpetas siempre viajan; vacío significa todo.</value>
+  </data>
+  <data name="SaveArchiveFilterInvalid" xml:space="preserve">
+    <value>El filtro no es válido: {0}</value>
+  </data>
   <data name="SaveArchiveHint" xml:space="preserve">
     <value>Cada repositorio o carpeta marcada va a un único archivo, con todo lo que contiene. El punto de partida ya está marcado.</value>
   </data>
