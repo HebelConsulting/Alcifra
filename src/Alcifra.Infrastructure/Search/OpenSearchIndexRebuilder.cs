@@ -96,7 +96,9 @@ public sealed class OpenSearchIndexRebuilder
             // Named individually rather than diffed wholesale: a mapping carries analyzer settings and
             // per-field options that differ harmlessly between versions, and a blanket comparison would
             // request a full rebuild on every startup.
-            return !body.Contains("\"documentInstant\"", StringComparison.Ordinal);
+            // Each probe names ONE field a version added; nameKeyword is the shared filter's exact-name keyword (#2674).
+            return !body.Contains("\"documentInstant\"", StringComparison.Ordinal)
+                || !body.Contains("\"nameKeyword\"", StringComparison.Ordinal);
         }
         catch (Exception)
         {
@@ -210,6 +212,9 @@ public sealed class OpenSearchIndexRebuilder
                     indexedVersionId = new { type = "keyword" },
                     isFolder = new { type = "boolean" },
                     name = new { type = "text" },
+                    // The exact name as ONE keyword, for the shared filter's name globs (#2674): a wildcard on the
+                    // ANALYZED text matches terms, so a hyphenated name never matched its own exact value.
+                    nameKeyword = new { type = "keyword" },
                     indexValues = new { type = "text" },
                     content = new { type = "text" },
                     // Annotation text — note bodies, stamp captions, text-box content (ADR 0526), searchable.
@@ -394,6 +399,7 @@ public sealed class OpenSearchIndexRebuilder
             content,
             allowedPrincipals,
             fields = typedFields,
+            nameKeyword = doc.Name,
             createdAt = doc.CreatedAt,
             createdBy,
             versionCreatedAt = version?.CreatedAt,

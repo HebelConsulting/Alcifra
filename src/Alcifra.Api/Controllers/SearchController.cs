@@ -170,7 +170,30 @@ public partial class SearchController : ControllerBase
         // from the request rather than from the stored preference, because the preference is null for most
         // people BY DESIGN — it means "follow my device", and only the device knows what that is. The stored
         // value is the override, so it wins when set.
-        var filters = new SearchFilters(fieldFilters, systemFilters, null, await _callerTimeZone.ResolveAsync(Request, cancellationToken));
+        // The shared document filter (#2674): ONE grammar with the archive's — parsed HERE so an unparseable filter is a
+        // 400 by name, then carried to the engines as canonical text (the Application layer stays free of Presentation).
+        string? filterText = null;
+        if (Request.Query["filter"].ToString() is { Length: > 0 } filter)
+        {
+            if (!Alcifra.Presentation.DocumentFilterText.TryParse(filter, out var tree, out var problem))
+            {
+                throw new Errors.Exceptions.Search.SearchFilterInvalidException(problem ?? "unparseable");
+            }
+
+            // Search cannot answer workflow state yet (#2674): the index does not carry it, and the Postgres fallback
+            // must not answer what the primary engine cannot — the refusal is BY NAME, at the one door both engines
+            // sit behind, so a filter never means one thing on one engine and something else on another.
+            if (MentionsWorkflowState(tree))
+            {
+                throw new Errors.Exceptions.Search.SearchFilterFieldUnsupportedException(
+                    "workflowState", "the search index does not carry workflow state yet (tracked in #2674)");
+            }
+
+            filterText = Alcifra.Presentation.DocumentFilterText.Format(tree);
+        }
+
+        var filters = new SearchFilters(fieldFilters, systemFilters, null, await _callerTimeZone.ResolveAsync(Request, cancellationToken),
+            FilterText: filterText);
 
         if (string.IsNullOrWhiteSpace(q) && filters.IsEmpty)
         {
@@ -293,6 +316,16 @@ public partial class SearchController : ControllerBase
     // Matches a typed field-filter query key: fields[<name>][<op>].
     [GeneratedRegex(@"^fields\[(?<name>[^\]]+)\]\[(?<op>[^\]]+)\]$", RegexOptions.IgnoreCase)]
     private static partial Regex FieldFilterKeyRegex();
+
+    // Does the shared filter tree test workflow state (search does not carry it yet, #2674)?
+    private static bool MentionsWorkflowState(Alcifra.Presentation.DocumentFilterNode node) => node switch
+    {
+        Alcifra.Presentation.DocumentFilterAll all => all.Children.Any(MentionsWorkflowState),
+        Alcifra.Presentation.DocumentFilterAny any => any.Children.Any(MentionsWorkflowState),
+        Alcifra.Presentation.DocumentFilterTest test =>
+            test.Condition.Field == Alcifra.Presentation.DocumentFilterField.WorkflowState,
+        _ => false,
+    };
 
     // Matches a system-field filter query key: system[<name>][<op>].
     [GeneratedRegex(@"^system\[(?<name>[^\]]+)\]\[(?<op>[^\]]+)\]$", RegexOptions.IgnoreCase)]

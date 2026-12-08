@@ -1,3 +1,4 @@
+using Alcifra.Infrastructure.Documents;
 using Alcifra.Api.Documents;
 using Alcifra.Domain.Documents;
 using Alcifra.Presentation;

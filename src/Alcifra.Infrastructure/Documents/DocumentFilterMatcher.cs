@@ -4,7 +4,7 @@ using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Presentation;
 
-namespace Alcifra.Api.Documents;
+namespace Alcifra.Infrastructure.Documents;
 
 /// <summary>
 /// Evaluates the shared document filter (#2633) inside the export walk — one function over the facts an export already
@@ -17,10 +17,10 @@ namespace Alcifra.Api.Documents;
 /// document. This is the walk's own shape — it already decides per candidate version — so no second selection rule
 /// appears beside it.
 /// </remarks>
-internal static class DocumentFilterMatcher
+public static class DocumentFilterMatcher
 {
     /// <summary>What the matcher may read about one DOCUMENT (loaded once; the version travels per candidate).</summary>
-    internal sealed record Facts(
+    public sealed record Facts(
         Document Document,
         string MaskName,
         string? SensitivityLabelName,

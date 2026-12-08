@@ -164,6 +164,7 @@ public sealed class OpenSearchDocumentIndexer : IDocumentIndexer
                 indexedVersionId = version?.Id,
                 isFolder = await _dbContext.IsFolderAsync(doc.MaskVersionId, cancellationToken),   // by mask (#1708)
                 name = doc.Name,
+                nameKeyword = doc.Name,
                 indexValues = string.Join(" ", indexValues),
                 content,
                 annotations = annotationText,

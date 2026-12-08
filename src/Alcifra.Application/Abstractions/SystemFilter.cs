@@ -19,9 +19,13 @@ public sealed record SearchFilters(
     // filter is a question about a CALENDAR DAY — "the documents I filed on the 16th" — and the stored value
     // is an instant, so the two only agree once somebody says whose day is meant. Null keeps the old
     // behaviour for callers that do not care (an export filter, a script).
-    string? TimeZoneId = null)
+    string? TimeZoneId = null,
+    // The shared document filter (#2674) in its CANONICAL TEXT form — the same grammar the clients validate with and
+    // the archive cover records. Carried as text because the typed model lives in Alcifra.Presentation, which this
+    // layer deliberately does not reference; the engines parse it with the one parser. Null = no tree.
+    string? FilterText = null)
 {
     public static readonly SearchFilters None = new([], []);
 
-    public bool IsEmpty => Fields.Count == 0 && System.Count == 0;
+    public bool IsEmpty => Fields.Count == 0 && System.Count == 0 && string.IsNullOrEmpty(FilterText);
 }

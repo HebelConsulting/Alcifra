@@ -3,14 +3,14 @@ using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Persistence;
 
-namespace Alcifra.Api.Documents;
+namespace Alcifra.Infrastructure.Documents;
 
 /// <summary>
 /// The document-level facts the shared filter tests (#2633), loaded once per export walk: mask name, sensitivity
 /// label, workflow state, and the document's index-field values by field NAME. Dates and authors are per version and
 /// stay in <see cref="DocumentFilterMatcher"/>.
 /// </summary>
-internal sealed class DocumentFilterFacts
+public sealed class DocumentFilterFacts
 {
     private readonly Dictionary<Guid, DocumentFilterMatcher.Facts> _byDocument;
 

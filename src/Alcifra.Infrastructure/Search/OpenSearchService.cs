@@ -119,6 +119,21 @@ public sealed class OpenSearchService : ISearchService
             }
         }
 
+        // The shared document filter (#2674): ONE clause added to the base filters — an and/or tree mapped to bool
+        // queries by the same semantics the export matcher applies. Refused at the door for predicates this index
+        // cannot answer (workflowState), so nothing here needs a per-engine exception.
+        if (filters.FilterText is { Length: > 0 } filterText)
+        {
+            if (Alcifra.Presentation.DocumentFilterText.TryParse(filterText, out var tree, out _))
+            {
+                baseClauses.Add(DocumentFilterOpenSearch.Clause(tree));
+            }
+            else
+            {
+                baseClauses.Add(new { @bool = new { must_not = new[] { (object)new { match_all = new { } } } } });   // matches nothing
+            }
+        }
+
         // Typed index-field filters (ADR 0043): a Select eq/in is a facet selection; everything else is a base
         // filter (Number/Date ranges, Text contains, Boolean).
         foreach (var fieldFilter in filters.Fields)
