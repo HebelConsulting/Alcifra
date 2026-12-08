@@ -131,11 +131,14 @@ if [ -n "$NEW_TAG" ]; then TO=$(private_sha_of "$NEW_TAG"); else TO=$(git rev-pa
 git cat-file -e "$FROM^{commit}" 2>/dev/null || die "private commit $FROM ($PREVIOUS_TAG) is not in this clone"
 git cat-file -e "$TO^{commit}" 2>/dev/null || die "private commit $TO is not in this clone"
 
-# The PR numbers, oldest first, from the merge commits git itself wrote. A read loop rather than `mapfile`, which
-# macOS's stock bash 3.2 does not have — and this runs on the releaser's machine.
+# The PR numbers, oldest first — from BOTH shapes a PR leaves on main, because this repository uses both:
+# a merge commit ("Merge pull request #N from …") and a SQUASH, whose single commit's subject ends "(#N)".
+# A merges-only walk silently dropped every squash-landed PR: caught cutting v0.68.0, where the list omitted
+# half the day's changes and still looked plausible. A read loop rather than `mapfile`, which macOS's stock
+# bash 3.2 does not have — and this runs on the releaser's machine.
 NUMBERS=()
-while IFS= read -r n; do NUMBERS+=("$n"); done < <(git log --first-parent --merges --reverse --format='%s' "$FROM..$TO" \
-  | sed -n 's/^Merge pull request #\([0-9][0-9]*\) from .*/\1/p')
+while IFS= read -r n; do NUMBERS+=("$n"); done < <(git log --first-parent --reverse --format='%s' "$FROM..$TO" \
+  | sed -n -e 's/^Merge pull request #\([0-9][0-9]*\) from .*/\1/p' -e 's/.*(#\([0-9][0-9]*\))$/\1/p')
 [ "${#NUMBERS[@]}" -gt 0 ] || { echo "release-notes: no PRs merged between $PREVIOUS_TAG and ${NEW_TAG:-origin/main}" >&2; exit 0; }
 
 # Titles in ONE call (the query #1589 names), then kept only for the exact set above.
@@ -147,7 +150,11 @@ LINES=()
 DEPENDENCIES=()
 for n in "${NUMBERS[@]}"; do
   row=$(jq -r --argjson n "$n" '.[] | select(.number == $n) | [.author.login, .title] | @tsv' <<<"$TITLES_JSON")
-  [ -n "$row" ] || row=$(gh pr view "$n" --repo "$PRIVATE_REPO" --json author,title --jq '[.author.login, .title] | @tsv')
+  if [ -z "$row" ]; then
+    # A subject ending "(#N)" that names no merged PR is not a PR (a hand-written message, say): skip it rather
+    # than abort the whole notes run on a number that happens not to exist.
+    row=$(gh pr view "$n" --repo "$PRIVATE_REPO" --json author,title --jq '[.author.login, .title] | @tsv' 2>/dev/null) || continue
+  fi
   author=${row%%$'\t'*}
   title=${row#*$'\t'}
   # A human's explicit replacement for a refused title — matched EXACTLY, never by pattern, so a rephrase can only
