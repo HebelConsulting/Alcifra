@@ -51,7 +51,7 @@
     <!-- A test PDF to export, and the parser that reads the annotated result back (ADR 1106). -->
     <ProjectReference Include="..\..\src\Alcifra.PdfAnnotations\Alcifra.PdfAnnotations.csproj" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
-    <!-- saconsole, so the device-flow CLIENT is exercised against a real server rather than only compiled.
+    <!-- alcifra, so the device-flow CLIENT is exercised against a real server rather than only compiled.
          The polling contract (interval, slow_down, access_denied) is the half a unit test cannot check. -->
     <ProjectReference Include="..\..\src\Alcifra.Cli\Alcifra.Cli.csproj" />
     <ProjectReference Include="..\..\src\Alcifra.Pass\Alcifra.Pass.csproj" />

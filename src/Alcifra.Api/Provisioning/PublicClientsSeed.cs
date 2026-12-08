@@ -18,7 +18,7 @@ public static class PublicClientsSeed
         await DesktopClientSeeder.SeedAsync(applications, cancellationToken);
         await MobileClientSeeder.SeedAsync(applications, cancellationToken);
         await AutofillClientSeeder.SeedAsync(applications, cancellationToken);
-        await SaConsoleClientSeeder.SeedAsync(applications, cancellationToken);
+        await CliClientSeeder.SeedAsync(applications, cancellationToken);
         await PassClientSeeder.SeedAsync(applications, cancellationToken);
         await RetiredClients.RemoveAsync(applications, cancellationToken);
     }

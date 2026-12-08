@@ -26,7 +26,7 @@ public static class CliSessionPolicy
     // Travels in the refresh token only: a claim with no destination never reaches an access token.
     internal const string StartedClaim = "alcifra_cli_session_started";
 
-    public static bool Governs(string? clientId) => clientId is SaConsoleClientSeeder.ClientId or PassClientSeeder.ClientId;
+    public static bool Governs(string? clientId) => clientId is CliClientSeeder.ClientId or PassClientSeeder.ClientId;
 
     /// <summary>A new login: the hard limit counts from here.</summary>
     public static void Begin(ClaimsPrincipal principal, DateTimeOffset now)

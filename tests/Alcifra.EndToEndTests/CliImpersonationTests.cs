@@ -11,10 +11,10 @@ namespace Alcifra.EndToEndTests;
 // now carries the grant. What the token then does is ordinary API work, already covered elsewhere.
 [Collection(E2ECollection.Name)]
 [Trait("Area", "e2e-1")]
-public class SaConsoleImpersonationTests(E2EApiFactory factory)
+public class CliImpersonationTests(E2EApiFactory factory)
 {
     [Fact]
-    public async Task An_administrator_allowed_to_impersonate_acts_as_the_user_through_saconsoles_client()
+    public async Task An_administrator_allowed_to_impersonate_acts_as_the_user_through_alcifras_client()
     {
         var (_, _, tenantId) = await factory.SeedServiceAccountAsync(canManageRepositories: false);
         var actorEmail = $"mover-{Guid.NewGuid():N}@e2e.local";
@@ -56,17 +56,17 @@ public class SaConsoleImpersonationTests(E2EApiFactory factory)
     {
         using var scope = factory.Services.CreateScope();
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-        var client = await applications.FindByClientIdAsync(SaConsoleClientSeeder.ClientId) ?? throw new InvalidOperationException("no saconsole client");
+        var client = await applications.FindByClientIdAsync(CliClientSeeder.ClientId) ?? throw new InvalidOperationException("no alcifra client");
         var stale = new OpenIddictApplicationDescriptor();
         await applications.PopulateAsync(stale, client);
-        stale.Permissions.Remove(SaConsoleClientSeeder.TokenExchange);   // as an installation seeded before it
+        stale.Permissions.Remove(CliClientSeeder.TokenExchange);   // as an installation seeded before it
         await applications.UpdateAsync(client, stale);
 
-        await SaConsoleClientSeeder.SeedAsync(applications);
+        await CliClientSeeder.SeedAsync(applications);
 
         var healed = new OpenIddictApplicationDescriptor();
-        await applications.PopulateAsync(healed, (await applications.FindByClientIdAsync(SaConsoleClientSeeder.ClientId))!);
-        Assert.Contains(SaConsoleClientSeeder.TokenExchange, healed.Permissions);
+        await applications.PopulateAsync(healed, (await applications.FindByClientIdAsync(CliClientSeeder.ClientId))!);
+        Assert.Contains(CliClientSeeder.TokenExchange, healed.Permissions);
         Assert.Contains(OpenIddictConstants.Permissions.GrantTypes.DeviceCode, healed.Permissions);   // nothing else lost
     }
 }

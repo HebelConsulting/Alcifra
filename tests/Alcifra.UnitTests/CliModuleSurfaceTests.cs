@@ -16,7 +16,7 @@ namespace Alcifra.UnitTests;
 /// those drove the API directly and never this client. The fake server below answers as the real one does for that
 /// caller: the root advertises both rels, tenant settings refuses.
 /// </remarks>
-public sealed class SaConsoleModuleSurfaceTests
+public sealed class CliModuleSurfaceTests
 {
     private sealed class ServiceAccountView : HttpMessageHandler
     {

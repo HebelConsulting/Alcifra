@@ -5,7 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>apass</AssemblyName>
     <RootNamespace>Alcifra.Pass</RootNamespace>
-    <!-- A CLI installed from the feed, like saconsole: it talks to the Api over HTTP and references no application
+    <!-- A CLI installed from the feed, like alcifra: it talks to the Api over HTTP and references no application
          project. Its key path is the shared HardwareKeys leaf, so the desktop and this tool open the same envelopes
          through ONE implementation (C_Initialize is per process, ADR 0832). -->
     <IsPackable>true</IsPackable>

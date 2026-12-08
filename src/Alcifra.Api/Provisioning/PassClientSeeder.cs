@@ -6,7 +6,7 @@ namespace Alcifra.Api.Provisioning;
 /// Seeds the OpenIddict client for <c>apass</c>, the password-store CLI (ADR 0964; apass decisions 2026-10-25).
 /// </summary>
 /// <remarks>
-/// Its own file beside <see cref="SaConsoleClientSeeder"/>, and for its reason: one client per file keeps
+/// Its own file beside <see cref="CliClientSeeder"/>, and for its reason: one client per file keeps
 /// <c>Program.cs</c> under the line guard, and keeps "who may sign in this way" readable as a list rather than a
 /// block in a startup method.
 /// </remarks>

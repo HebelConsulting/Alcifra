@@ -8,7 +8,7 @@ namespace Alcifra.UnitTests;
 /// The guardrails and the failure messages — the parts of a CLI an administrator actually meets. The happy
 /// path announces itself; a refusal is where a tool either explains itself or wastes someone's afternoon.
 /// </summary>
-public sealed class SaConsoleTests
+public sealed class CliTests
 {
     private static TenantCreateCommand.Settings Valid(string? secret = "s3cret", string url = "https://archive.example.com") =>
         new()

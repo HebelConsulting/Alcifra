@@ -39,7 +39,7 @@ public partial class CertificateEnrolmentTests
     }
 
     [Fact]
-    public async Task The_platform_administrator_manages_roots_with_saconsole_and_the_catalogue_ships_switched_off()
+    public async Task The_platform_administrator_manages_roots_with_alcifra_and_the_catalogue_ships_switched_off()
     {
         var (clientId, secret) = await _factory.SeedPlatformAdministratorAsync();
         var http = _factory.CreateAuthedClient(await _factory.GetTokenAsync(clientId, secret));

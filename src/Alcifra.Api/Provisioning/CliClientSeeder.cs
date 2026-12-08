@@ -10,7 +10,7 @@ namespace Alcifra.Api.Provisioning;
 /// and the 1000-line guard refused, which is the guard doing its job — an exception there is the owner's to
 /// grant, and "one more client" is exactly the kind of growth the rule exists to stop being automatic.
 /// </remarks>
-public static class SaConsoleClientSeeder
+public static class CliClientSeeder
 {
     public const string ClientId = Alcifra.Presentation.WireNames.CliClientId;
 

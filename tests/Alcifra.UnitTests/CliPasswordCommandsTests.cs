@@ -13,7 +13,7 @@ namespace Alcifra.UnitTests;
 /// <c>alcifra passwords</c> (ADR 0966): the secret arrives on stdin only, a re-run writes nothing, and nothing is
 /// created that nobody could read. The fake server answers as the real one does for a service account.
 /// </summary>
-public sealed class SaConsolePasswordCommandsTests
+public sealed class CliPasswordCommandsTests
 {
     private static readonly Guid StoreId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid EntryId = Guid.Parse("22222222-2222-2222-2222-222222222222");

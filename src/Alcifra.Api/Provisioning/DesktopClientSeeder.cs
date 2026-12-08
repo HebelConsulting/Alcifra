@@ -9,7 +9,7 @@ namespace Alcifra.Api.Provisioning;
 /// <remarks>
 /// <para>
 /// Its own file rather than a block in <c>Program.cs</c>, which was at 992 lines when the revocation permission
-/// needed adding — the same reason <see cref="SaConsoleClientSeeder"/> moved out.
+/// needed adding — the same reason <see cref="CliClientSeeder"/> moved out.
 /// </para>
 /// <para>
 /// <b>Healed, not merely created-if-absent</b>, by <see cref="PublicClientSeeder"/>, which the mobile app's client

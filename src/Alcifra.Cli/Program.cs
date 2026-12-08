@@ -1,4 +1,4 @@
 using Alcifra.Cli;
 
-// The whole of the entry point: the wiring lives in SaConsoleApp so a test can run it.
-return SaConsoleApp.Run(args);
+// The whole of the entry point: the wiring lives in CliApp so a test can run it.
+return CliApp.Run(args);

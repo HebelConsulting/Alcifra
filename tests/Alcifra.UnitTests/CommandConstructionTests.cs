@@ -48,11 +48,11 @@ public class CommandConstructionTests
     {
         // A guard over an empty set passes for the wrong reason.
         Assert.Contains(CommandTypes(), t => t.Assembly == typeof(PassApp).Assembly);
-        Assert.Contains(CommandTypes(), t => t.Assembly == typeof(SaConsoleApp).Assembly);
+        Assert.Contains(CommandTypes(), t => t.Assembly == typeof(CliApp).Assembly);
     }
 
     private static IEnumerable<Type> CommandTypes() =>
-        new[] { typeof(PassApp).Assembly, typeof(SaConsoleApp).Assembly }
+        new[] { typeof(PassApp).Assembly, typeof(CliApp).Assembly }
             .SelectMany(assembly => assembly.GetTypes())
             .Where(t => t is { IsAbstract: false, IsGenericTypeDefinition: false } && typeof(ICommand).IsAssignableFrom(t));
 }

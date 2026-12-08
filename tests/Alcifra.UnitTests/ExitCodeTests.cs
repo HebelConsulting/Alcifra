@@ -28,11 +28,11 @@ public class ExitCodeTests
     [Theory]
     [MemberData(nameof(AlcifraScenarios))]
     public void Alcifra_gives_each_failure_scenario_its_own_exit_code(Exception failure, int expected) =>
-        Assert.Equal(expected, SaConsoleApp.ExitCodeFor(failure));
+        Assert.Equal(expected, CliApp.ExitCodeFor(failure));
 
     [Fact]
     public void Alcifra_answers_a_wrong_command_line_with_the_usage_code() =>
-        Assert.Equal(ExitCodes.Usage, SaConsoleApp.Run(["definitely-not-a-command"]));
+        Assert.Equal(ExitCodes.Usage, CliApp.Run(["definitely-not-a-command"]));
 
     public static TheoryData<Exception, int> PassScenarios => new()
     {
@@ -64,7 +64,7 @@ public class ExitCodeTests
 
         foreach (var failure in shared)
         {
-            Assert.Equal(SaConsoleApp.ExitCodeFor(failure), PassApp.Fail(new SilentLoggerFactory(), failure));
+            Assert.Equal(CliApp.ExitCodeFor(failure), PassApp.Fail(new SilentLoggerFactory(), failure));
         }
     }
 

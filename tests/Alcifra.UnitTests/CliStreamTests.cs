@@ -13,7 +13,7 @@ namespace Alcifra.UnitTests;
 // same handler wrote every other failure there too. It was found by running the binary and reading the two
 // streams separately; every build and every test until then was green.
 [Collection("console")]
-public class SaConsoleStreamTests
+public class CliStreamTests
 {
     [Theory]
     // A wrong command line — Spectre's own parse failure.
@@ -39,7 +39,7 @@ public class SaConsoleStreamTests
             Environment.SetEnvironmentVariable("ALCIFRA_URL", null);
             Environment.SetEnvironmentVariable("ALCIFRA_TOKEN", null);
 
-            var exit = SaConsoleApp.Run(args);   // Run, not Build: it disposes the logger, so its background writer flushes
+            var exit = CliApp.Run(args);   // Run, not Build: it disposes the logger, so its background writer flushes
             Assert.True(exit != 0, "these arguments are all supposed to fail");
         }
         finally

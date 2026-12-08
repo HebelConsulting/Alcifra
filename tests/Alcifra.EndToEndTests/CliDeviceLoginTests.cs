@@ -16,11 +16,11 @@ namespace Alcifra.EndToEndTests;
 // its author's assumptions — so this one calls DeviceFlow, the type the shipped tool uses.
 [Collection(E2ECollection.Name)]
 [Trait("Area", "e2e-1")]
-public class SaConsoleDeviceLoginTests
+public class CliDeviceLoginTests
 {
     private readonly E2EApiFactory _factory;
 
-    public SaConsoleDeviceLoginTests(E2EApiFactory factory) => _factory = factory;
+    public CliDeviceLoginTests(E2EApiFactory factory) => _factory = factory;
 
     [Fact]
     public async Task The_cli_requests_a_code_waits_for_approval_and_receives_a_usable_token()

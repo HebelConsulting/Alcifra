@@ -50,7 +50,7 @@ regexes = [
   # saw it: it arrived through a merge commit, whose diff gitleaks does not read, while the public mirror's snapshot
   # commit carries it as an ordinary change and its full-history scan went red (public run #1267 onwards).
   '''twokeys12345''',
-  # SaConsoleTests' PLACEHOLDER private key (#1353). `saconsole me certificate register` refuses a file
+  # CliTests' PLACEHOLDER private key (#1353). `alcifra me certificate register` refuses a file
   # holding key material before it is sent, and the test proves that by handing it a PEM that begins
   # `-----BEGIN PRIVATE KEY-----` — which is precisely what the private-key rule looks for. The body is the
   # literal `MIIE...`, three dots, so it is not key material and never was.
