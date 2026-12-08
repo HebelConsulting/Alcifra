@@ -168,6 +168,7 @@ public sealed partial class RecycleBinTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
+            Services.DesktopLog.Error(e, "Could not load recycle-bin document {Document}", value.Name);
             Status = string.Format(Strings.Get("StErrLoad2"), value.Name, e.Message);
         }
     }

@@ -428,6 +428,7 @@ public sealed partial class IntrayTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
+            Services.DesktopLog.Error(e, "Could not load intray document {Document}", value.Name);
             _shell.Report(string.Format(Strings.Get("StErrLoad2"), value.Name, e.Message));
         }
     }

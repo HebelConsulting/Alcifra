@@ -1249,6 +1249,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         }
         catch (Exception e)
         {
+            // The status line names the document; the LOG carries the exception — without it a client-side failure
+            // reads as "Arg_KeyNotFound" on screen and nothing in any log says what threw (found on the vendor
+            // instance, 2026-12-08: a CI/CD entry failed to open and the cause was unrecoverable).
+            DesktopLog.Error(e, "Could not load document {Document}", document.Name);
             ReportError(string.Format(Strings.Get("StErrLoad2"), document.Name, e.Message));
         }
     }

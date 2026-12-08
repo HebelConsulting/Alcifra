@@ -28,8 +28,9 @@ public partial class MainWindowViewModel
         && string.Equals(selected.DocumentType, CiCdSecretMask, StringComparison.Ordinal);
 
     /// <summary>
-    /// The selected secret's preview, addressed from the CLICKED ROW (ADR 0559): its own resource carries the rels its
-    /// values are opened and saved through, so a secret filed in a CI/CD folder (#2663) resolves like one at the root.
+    /// The selected secret's preview, addressed from the CLICKED ROW (ADR 0559): the row names the DOCUMENT, and the
+    /// entry's own resource — whose rels its values are opened and saved through — is resolved through the store's
+    /// descendants listing, so a secret filed in a CI/CD folder (#2663) resolves like one at the root.
     /// </summary>
     private async Task ShowCiCdSecretAsync()
     {
@@ -38,10 +39,20 @@ public partial class MainWindowViewModel
         try
         {
             var client = CiCd;
-            var href = SelectedItem is { } clicked && clicked.Id == documentId
-                ? clicked.DocumentSelfHref
-                : throw new InvalidOperationException(Strings.Get("CiCdNotYours"));
-            var entry = await client.GetEntryAsync(href);
+            if (SelectedItem is not { } clicked || clicked.Id != documentId)
+            {
+                throw new InvalidOperationException(Strings.Get("CiCdNotYours"));
+            }
+
+            // #2673 handed the clicked row's DOCUMENT href straight to the entry parser, which reads a store-entry
+            // shape (storeId/eTag/canEdit) off it and threw KeyNotFoundException (#2702). The entry resource is
+            // reached through the store's descendants listing — the resolution the phone shares (ADR 0877/0543).
+            if (await CiCdDocuments.EntryOfAsync(client, clicked.Id) is not { } found)
+            {
+                throw new InvalidOperationException(Strings.Get("CiCdNotYours"));
+            }
+
+            var entry = found.Entry;
             if (_selectedDocumentId == documentId)
             {
                 var preview = new CiCdEntryPreviewViewModel(entry, client, SecretServices)
