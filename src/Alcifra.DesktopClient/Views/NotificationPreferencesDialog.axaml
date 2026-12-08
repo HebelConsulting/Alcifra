@@ -7,6 +7,15 @@
     <StackPanel Margin="18" Spacing="12">
         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource WbMuted}"
                    Text="{loc:Tr NotifPrefBody}" />
+        <!-- Client diagnostics (#2684 slice C, ADR 1146): what this device shares with the server, with the silence
+             switch — unless the administrator forced the level, in which case the forced sentence replaces it. -->
+        <Border x:Name="DiagnosticsBlock" IsVisible="False" Padding="12,8" Background="{DynamicResource WbChrome}" CornerRadius="4">
+            <StackPanel Spacing="6">
+                <TextBlock x:Name="DiagnosticsNotice" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource WbMuted}" />
+                <TextBlock x:Name="DiagnosticsForced" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource WbMuted}" IsVisible="False" />
+                <CheckBox x:Name="DiagnosticsSilence" Content="{loc:Tr ClientDiagnosticsSilence}" IsVisible="False" />
+            </StackPanel>
+        </Border>
         <!-- Two channels per type (#1729): email, and the phone's push (ADR 0919). -->
         <Grid ColumnDefinitions="*,64,64">
             <TextBlock Grid.Column="1" Text="{loc:Tr NotifPrefEmail}" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" />

@@ -245,6 +245,37 @@ public static class WindowShots
             return true;
         }
 
+        // Headless render of the notification preferences dialog with the client-diagnostics block (#2684 slice C):
+        // `--notification-preferences-screenshot <out.png> [--forced]`. The block only shows for a signed-in session
+        // with a live policy, which a headless render cannot have — so the prepared notice renders the same code path.
+        var notifShotIndex = Array.IndexOf(args, "--notification-preferences-screenshot");
+        if (notifShotIndex >= 0 && notifShotIndex + 1 < args.Length)
+        {
+            AppBuilder.Configure<App>()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .UseSkia()
+                .WithBrandFont()
+                .SetupWithoutStarting();
+            var dialog = new Views.NotificationPreferencesDialog(null!)
+            {
+                // SizeToContent never settles inside a headless frame; an explicit height captures the whole dialog.
+                SizeToContent = Avalonia.Controls.SizeToContent.Manual,
+                Height = 420,
+            };
+            dialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            dialog.RenderDiagnostics(args.Contains("--forced")
+                ? new Alcifra.ApiClient.ClientDiagnostics.ClientDiagnosticsNotice(true, "Warning", SilenceOffered: false, Silenced: false, Forced: true)
+                : new Alcifra.ApiClient.ClientDiagnostics.ClientDiagnosticsNotice(true, "Information", SilenceOffered: true, Silenced: false, Forced: false));
+            // The block changes the window's SizeToContent height: let the layout settle at render priority, or the
+            // capture is the pre-resize frame.
+            Dispatcher.UIThread.RunJobs();
+            Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Render);
+            Dispatcher.UIThread.RunJobs();
+            dialog.CaptureRenderedFrame()?.Save(args[notifShotIndex + 1]);
+            return true;
+        }
+
         // Headless render of the server manager (ADR "Desktop server configuration") — catches XAML/binding load
         // crashes: `--servers-screenshot <out.png>`.
         var serversShotIndex = Array.IndexOf(args, "--servers-screenshot");

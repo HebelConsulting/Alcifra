@@ -25,7 +25,20 @@ public partial class NotificationPreferencesDialog : Window
         InitializeComponent();
         _api = api;
         PrefList.ItemsSource = _rows;
-        Opened += async (_, _) => await LoadAsync();
+        Opened += async (_, _) =>
+        {
+            ShowDiagnostics();
+            await LoadAsync();
+        };
+        Closed += (_, _) => UnsubscribeDiagnostics();
+        DiagnosticsSilence.IsCheckedChanged += (_, _) =>
+        {
+            // Only the person's own tap writes the preference; ShowDiagnostics re-syncing must not.
+            if (!_syncingSilence && _diagnostics is { } reporter)
+            {
+                reporter.OptedOut = DiagnosticsSilence.IsChecked == true;
+            }
+        };
     }
 
     public sealed class PrefRow
@@ -79,6 +92,53 @@ public partial class NotificationPreferencesDialog : Window
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
+
+    // Client diagnostics (#2684 slice C, ADR 1146): the notice, rendered from the session's reporter. The rules are
+    // ClientDiagnosticsNotice's, shared with the phone; this dialog only shows what they say.
+    private Alcifra.ApiClient.ClientDiagnostics.ClientDiagnosticsReporter? _diagnostics;
+    private bool _syncingSilence;
+
+    private void ShowDiagnostics()
+    {
+        if (_diagnostics is not { } current || current != Services.DesktopDiagnostics.Current)
+        {
+            UnsubscribeDiagnostics();
+            _diagnostics = Services.DesktopDiagnostics.Current;
+            if (_diagnostics is { } reporter)
+            {
+                reporter.Changed += OnDiagnosticsChanged;
+            }
+        }
+
+        RenderDiagnostics(_diagnostics is { } live
+            ? Alcifra.ApiClient.ClientDiagnostics.ClientDiagnosticsNotice.Of(live.Policy, live.OptedOut)
+            : Alcifra.ApiClient.ClientDiagnostics.ClientDiagnosticsNotice.Hidden);
+    }
+
+    /// <summary>The block, rendered from one notice — the headless screenshot hook calls this with a prepared state.</summary>
+    internal void RenderDiagnostics(Alcifra.ApiClient.ClientDiagnostics.ClientDiagnosticsNotice notice)
+    {
+        DiagnosticsNotice.Text = notice.Visible ? string.Format(Alcifra.Localization.Strings.Get("ClientDiagnosticsNotice"), notice.LevelName) : string.Empty;
+        DiagnosticsForced.Text = Alcifra.Localization.Strings.Get("ClientDiagnosticsForced");
+        DiagnosticsForced.IsVisible = notice.Forced;
+        DiagnosticsSilence.IsVisible = notice.SilenceOffered;
+        _syncingSilence = true;
+        DiagnosticsSilence.IsChecked = notice.SilenceOffered && notice.Silenced;
+        _syncingSilence = false;
+        DiagnosticsBlock.IsVisible = notice.Visible;
+    }
+
+    private void OnDiagnosticsChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(ShowDiagnostics);
+
+    private void UnsubscribeDiagnostics()
+    {
+        if (_diagnostics is { } reporter)
+        {
+            reporter.Changed -= OnDiagnosticsChanged;
+        }
+
+        _diagnostics = null;
+    }
 
     private static string Label(string typeName) => typeName switch
     {

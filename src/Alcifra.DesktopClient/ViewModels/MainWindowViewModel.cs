@@ -377,6 +377,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
     private void Logout()
     {
         EndSession();
+        Services.DesktopDiagnostics.Stop(); // the reporter goes with the session that could send (#2684)
         IsLoggedIn = false;
         _forceLoginNext = true;
         _ = StopRealtimeNotificationsAsync(); // drop the live hub connection with the session
@@ -437,6 +438,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         UseApi(api);
         UserEmail = email;
         IsLoggedIn = true;
+
+        // The session also starts the client-diagnostics reporter (#2684 slice C): one round now, then every quarter
+        // of an hour — the phone's cadence, over the log every sink already feeds. Started HERE, not in the client
+        // factory: the factory is also what the logon window builds, and its own requests belong to its own tests.
+        Services.DesktopDiagnostics.Start(api.Core);
         // The installation's .alcifra signing certificates, cached on the profile so a LATER open of an archive
         // verifies its cover with no server in reach (ADR 0961, owner 2026-12-03). Fire-and-forget: an old server
         // without the rel simply leaves the cache empty, and opening an archive then says why.

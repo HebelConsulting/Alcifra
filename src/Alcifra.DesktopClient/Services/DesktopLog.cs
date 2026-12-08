@@ -110,6 +110,9 @@ public static class DesktopLog
                     rollOnFileSizeLimit: true,
                     retainedFileCountLimit: RetainedFiles,
                     shared: true)
+                // The same lines in machine form (#2684 slice C, ADR 1146): buffered from process start so an error
+                // that happened BEFORE the administrator enabled collection is still there when the reporter asks.
+                .WriteTo.Sink(new DiagnosticsBufferSink(DesktopDiagnostics.Buffer))
                 .CreateLogger();
 
             // The shared API client logs through ILogger (ADR 0917); this is where it reaches the same sinks.
