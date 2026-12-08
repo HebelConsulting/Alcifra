@@ -55,10 +55,16 @@ mkdir -p "$run_dir"
 # artefacts are evidence too (set -e once deleted them, 2026-12-07), and compiling them is the caller's gate.
 worst=0
 staged=()
+# Every stage's start and verdict is written to this file AS IT HAPPENS (ADR 0999, #2672): "how is the night going?"
+# has an answer mid-run, and the file sits inside the artefact so it survives a job that dies.
+export SA_PROGRESS_FILE="$out/progress.log"
+: > "$SA_PROGRESS_FILE"
 for users in 30 60; do
   scenario="steady$users"
   rc=0
+  echo "== $scenario: starting at $(date -u +%FT%TZ)" | tee -a "$SA_PROGRESS_FILE"
   scripts/load-test.sh --scenario steady --users "$users" --out "$out/$scenario" || rc=$?
+  echo "== $scenario: rc=$rc at $(date -u +%FT%TZ)" | tee -a "$SA_PROGRESS_FILE"
   case "$rc" in
     3) worst=3 ;;
     1) [ "$worst" = 0 ] && worst=1 ;;

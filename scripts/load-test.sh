@@ -109,5 +109,25 @@ if [ "$AGGRESSIVE" = 1 ]; then
 fi
 
 echo "Load-testing $TARGET as $EMAIL — scenario $SCENARIO"
-exec dotnet run --project "$ROOT/tests/Alcifra.LoadTest" -c Release -- \
-  --scenario "$SCENARIO" --target "$TARGET" --email "$EMAIL" --password "$PASSWORD" ${EXTRA+"${EXTRA[@]}"}
+
+# BUILD FIRST, AS ITS OWN REPORTED STAGE (#2672). `dotnet run` performing its implicit restore/build was where the
+# 2026-12-08 night sat SILENT for two and a half hours — one line, then nothing, and only the outer timeout ended it.
+# A stage that can take minutes says that it is taking them, and the run itself then starts with --no-build.
+echo "Building the harness…"
+DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 dotnet build "$ROOT/tests/Alcifra.LoadTest" -c Release --nologo -v q
+echo "Harness built — starting the run."
+
+run_harness() {
+  dotnet run --no-build --project "$ROOT/tests/Alcifra.LoadTest" -c Release -- \
+    --scenario "$SCENARIO" --target "$TARGET" --email "$EMAIL" --password "$PASSWORD" ${EXTRA+"${EXTRA[@]}"}
+}
+
+# Progress goes to a FILE as each line arrives (ADR 0999), when the caller names one — the nightly's stage runner
+# keeps one inside the run's own directory, which travels as the artefact even when the job dies.
+if [ -n "${SA_PROGRESS_FILE:-}" ]; then
+  set +e
+  run_harness 2>&1 | tee -a "$SA_PROGRESS_FILE"
+  exit "${PIPESTATUS[0]}"
+fi
+
+run_harness

@@ -34,7 +34,10 @@ jobs:
     # Private repository only, like every scheduled job here (the public mirror has no kiosk to load).
     if: ${{ vars.REPO_ROLE == 'private' }}
     runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macos"]') }}
-    timeout-minutes: 150
+    # INSIDE the 01:00–03:30 LOCAL window (#2672): 110 minutes from the 00:17Z schedule ends by ~03:07 CET, so the
+    # harness is never killed — or still loading the demo — while the window the schedule exists for has closed.
+    # The previous 150 outlived the window and was the only thing that ended the silent 2026-12-08 night.
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
