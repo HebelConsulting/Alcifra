@@ -25,7 +25,7 @@ public sealed class OfflineResponderSearchFilterTests
             Entry("manifest.json", JsonSerializer.Serialize(new { formatVersion = 2, kind = "cache", name = "Offline copies" }));
             Entry("tree/documents.jsonl", string.Join('\n',
                 JsonSerializer.Serialize(new { id = Contracts, name = "Contracts" }),
-                JsonSerializer.Serialize(new { id = Jan, parentId = Contracts, name = "invoice-fltword", createdAt = "2026-01-10T09:00:00Z", sensitivityLabel = "Internal" }),
+                JsonSerializer.Serialize(new { id = Jan, parentId = Contracts, name = "invoice-fltword", createdAt = "2026-01-10T09:00:00Z", sensitivityLabel = "Internal", versionCount = 3 }),
                 JsonSerializer.Serialize(new { id = Report, parentId = Contracts, name = "report-fltword", createdAt = "2026-02-10T09:00:00Z" })));
             Entry("tree/versions.jsonl", string.Join('\n',
                 JsonSerializer.Serialize(new { id = Guid.NewGuid(), documentId = Jan, versionNumber = 1, documentDate = "2026-01-09", filedAt = "2026-01-10T09:00:00Z", sha256 = new string('a', 64), fileExtension = ".txt" }),
@@ -42,6 +42,20 @@ public sealed class OfflineResponderSearchFilterTests
 
     private static async Task<OfflineResponder> OfflineResponderAsync() =>
         new(await OfflineArchive.OpenAsync(new ZipArchiveStorage(Archive())));
+
+    // versionCount offline reads the EXPORT's number, not the archived subset: Jan carries 3 (only one version was
+    // exported), so the filter still answers what the server would; a legacy row without the field counts what it holds.
+    [Fact]
+    public async Task Version_count_reads_the_exports_number_not_the_archived_subset()
+    {
+        using var client = await ClientAsync();
+
+        var few = await SearchAsync(client, $"?q={Word}&filter={Uri.EscapeDataString("versionCount > 1")}");
+        Assert.Equal([Jan], few);   // Report's legacy row holds one archived version
+
+        var all = await SearchAsync(client, $"?q={Word}&filter={Uri.EscapeDataString("versionCount >= 1")}");
+        Assert.Equal(2, all.Count);
+    }
 
     [Fact]
     public async Task The_shared_filter_refines_offline_search_by_name_and_label_rank()

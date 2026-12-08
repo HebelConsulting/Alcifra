@@ -62,7 +62,7 @@ public sealed class OpenSearchDocumentIndexer : IDocumentIndexer
             // Default query filters apply: a soft-deleted or cross-tenant document reads as null → remove it.
             var doc = await _dbContext.Documents
                 .Where(d => d.Id == documentId)
-                .Select(d => new { d.Id, d.Name, d.TenantId, d.ParentId, d.CreatedAt, d.CreatedByUserId, d.CreatedByServiceAccountId, d.MaskVersionId, d.CurrentVersionId, d.PersonalRootOwnerId, SensitivityLabelName = d.SensitivityLabelId == null ? null : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Name).FirstOrDefault(), SensitivityLabelRank = d.SensitivityLabelId == null ? (int?)null : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => (int?)l.Rank).FirstOrDefault() })
+                .Select(d => new { d.Id, d.Name, d.TenantId, d.ParentId, d.CreatedAt, d.CreatedByUserId, d.CreatedByServiceAccountId, d.MaskVersionId, d.CurrentVersionId, d.PersonalRootOwnerId, SensitivityLabelName = d.SensitivityLabelId == null ? null : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Name).FirstOrDefault(), SensitivityLabelRank = d.SensitivityLabelId == null ? (int?)null : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => (int?)l.Rank).FirstOrDefault(), VersionCount = _dbContext.DocumentVersions.Count(v => v.DocumentId == d.Id && v.Status == Alcifra.Domain.Documents.DocumentVersionStatus.Confirmed) })
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (doc is null)
@@ -191,6 +191,8 @@ public sealed class OpenSearchDocumentIndexer : IDocumentIndexer
                 // Numeric label rank for the clearance-ceiling filter (ADR "Sensitivity clearance enforcement");
                 // unlabelled indexes as 0 so it always passes a rank<=clearance filter.
                 sensitivityRank = doc.SensitivityLabelRank ?? 0,
+                // The confirmed-version count (#2674's versionCount filter): the listing row's own rule.
+                versionCount = doc.VersionCount,
                 tags,
                 // Facet dimensions (ADR "Search facet refinements") — null for folders (no version).
                 fileType = version is null ? null : SearchFieldMapper.FileType(version.ObjectKey),

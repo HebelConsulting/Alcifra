@@ -16,6 +16,9 @@ public sealed record DocumentFilterSubject(
     Guid? SensitivityLabelId,
     string? SensitivityLabelName,
     int? SensitivityRank,
+    // The CONFIRMED-version count — the number the Versions dialog shows (the listing's rule). Deliberately without
+    // a default: a host that forgets it would silently turn `versionCount > 1` into a filter matching nothing.
+    int VersionCount,
     string? WorkflowStateName,
     IReadOnlyDictionary<string, IReadOnlyList<string>> IndexValues);
 
@@ -53,6 +56,7 @@ public static class DocumentFilterEvaluator
         DocumentFilterField.Name => CompareGlob(subject.Name, condition),
         DocumentFilterField.SensitivityLabel => CompareLabel(subject, condition),
         DocumentFilterField.SensitivityRank => CompareRank(subject.SensitivityRank, condition),
+        DocumentFilterField.VersionCount => CompareNumber(subject.VersionCount, condition),
         DocumentFilterField.WorkflowState => CompareState(subject.WorkflowStateName, condition),
         DocumentFilterField.IndexField => CompareAny(subject.IndexValues.GetValueOrDefault(condition.FieldName ?? string.Empty) ?? [], condition),
         _ => false,
@@ -170,21 +174,25 @@ public static class DocumentFilterEvaluator
         return condition.Operator == DocumentFilterOperator.NotEqual ? !matches : matches;
     }
 
-    private static bool CompareRank(int? actual, DocumentFilterCondition condition)
+    private static bool CompareRank(int? actual, DocumentFilterCondition condition) =>
+        actual is { } rank && CompareNumber(rank, condition);
+
+    // sensitivityRank and versionCount share the numeric comparison: both bounds were parsed as integers already.
+    private static bool CompareNumber(int actual, DocumentFilterCondition condition)
     {
-        if (actual is not { } rank || !int.TryParse(condition.Values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bound))
+        if (!int.TryParse(condition.Values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bound))
         {
             return false;
         }
 
         return condition.Operator switch
         {
-            DocumentFilterOperator.Equal => rank == bound,
-            DocumentFilterOperator.NotEqual => rank != bound,
-            DocumentFilterOperator.GreaterThan => rank > bound,
-            DocumentFilterOperator.GreaterOrEqual => rank >= bound,
-            DocumentFilterOperator.LessThan => rank < bound,
-            DocumentFilterOperator.LessOrEqual => rank <= bound,
+            DocumentFilterOperator.Equal => actual == bound,
+            DocumentFilterOperator.NotEqual => actual != bound,
+            DocumentFilterOperator.GreaterThan => actual > bound,
+            DocumentFilterOperator.GreaterOrEqual => actual >= bound,
+            DocumentFilterOperator.LessThan => actual < bound,
+            DocumentFilterOperator.LessOrEqual => actual <= bound,
             _ => false,
         };
     }

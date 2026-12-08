@@ -82,7 +82,7 @@ public class DocumentFilterTextTests
     [InlineData("frobnicator = x", "Unknown filter field")]
     [InlineData("index = x", "index needs a field name")]
     [InlineData("mask.name = x", "takes no field name")]
-    [InlineData("createdBy > anna", "applies to dates and sensitivityRank")]
+    [InlineData("createdBy > anna", "applies to dates and numeric fields")]
     [InlineData("filingDate ~ 2024", "'~' applies to text fields")]
     [InlineData("workflowState ~ Approved", "'~' applies to text fields")]
     [InlineData("filingDate >= \"last week\"", "takes a date")]

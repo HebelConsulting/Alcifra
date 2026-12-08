@@ -16,7 +16,11 @@ public sealed class OfflineArchive
 {
     private static string[] FieldTypeNames => OfflineArchiveFieldTypes.Names;
 
-    public sealed record ArchivedDocument(Guid Id, Guid? ParentId, string Name, Guid? MaskVersionId, string CreatedBy, DateTimeOffset CreatedAt, string? SensitivityLabel = null);
+    public sealed record ArchivedDocument(Guid Id, Guid? ParentId, string Name, Guid? MaskVersionId, string CreatedBy, DateTimeOffset CreatedAt, string? SensitivityLabel = null,
+    // The CONFIRMED-version count at export time (the versionCount filter reads it): a filtered export may hold only
+    // some of a document's versions, so counting the archived rows would answer differently from the server. Null on
+    // an archive written before the field existed — the reader then counts what it holds.
+    int? VersionCount = null);
 
     public sealed record ArchivedVersion(Guid Id, Guid DocumentId, int Number, string? DocumentDate, DateTimeOffset FiledAt, string CreatedBy, string Sha256, string FileExtension,
         string? ContentType = null);
@@ -110,7 +114,8 @@ public sealed class OfflineArchive
             d.TryGetProperty("maskVersionId", out var mv) && mv.ValueKind == JsonValueKind.String ? mv.GetGuid() : null,
             Who(d),
             d.TryGetProperty("createdAt", out var c) && c.TryGetDateTimeOffset(out var created) ? created : default,
-            d.TryGetProperty("sensitivityLabel", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null))
+            d.TryGetProperty("sensitivityLabel", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null,
+            d.TryGetProperty("versionCount", out var vc) && vc.TryGetInt32(out var count) ? count : null))
             .ToDictionary(d => d.Id);
         _children = _documents.Values.ToLookup(d => d.ParentId);
 

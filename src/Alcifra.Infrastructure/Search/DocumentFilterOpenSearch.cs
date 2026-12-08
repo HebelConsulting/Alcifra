@@ -37,7 +37,8 @@ public static class DocumentFilterOpenSearch
         DocumentFilterField.Mask => TextClause("documentType", condition),
         DocumentFilterField.Name => GlobClause(condition),
         DocumentFilterField.SensitivityLabel => TextClause("sensitivityLabel", condition),
-        DocumentFilterField.SensitivityRank => RankClause(condition),
+        DocumentFilterField.SensitivityRank => NumericClause("sensitivityRank", condition),
+        DocumentFilterField.VersionCount => NumericClause("versionCount", condition),
         DocumentFilterField.IndexField => IndexFieldClause(condition),
         _ => throw new InvalidOperationException(
             $"The filter field {condition.Field} has no search mapping; the door must refuse it before an engine runs."),
@@ -134,7 +135,9 @@ public static class DocumentFilterOpenSearch
         _ => Never(),
     };
 
-    private static object RankClause(DocumentFilterCondition condition)
+    // sensitivityRank and versionCount share one numeric clause (#2674, ADR 0877): the same term/range shape over an
+    // integer field, the field name the only difference.
+    private static object NumericClause(string field, DocumentFilterCondition condition)
     {
         static int? Bound(string value) =>
             int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rank) ? rank : null;
@@ -143,7 +146,7 @@ public static class DocumentFilterOpenSearch
         {
             return new Dictionary<string, object>
             {
-                ["terms"] = new Dictionary<string, object> { ["sensitivityRank"] = condition.Values.Select(Bound).OfType<int>().ToArray() },
+                ["terms"] = new Dictionary<string, object> { [field] = condition.Values.Select(Bound).OfType<int>().ToArray() },
             };
         }
 
@@ -152,12 +155,12 @@ public static class DocumentFilterOpenSearch
             return Never();
         }
 
-        object Term() => new Dictionary<string, object> { ["term"] = new Dictionary<string, object> { ["sensitivityRank"] = rank } };
+        object Term() => new Dictionary<string, object> { ["term"] = new Dictionary<string, object> { [field] = rank } };
         object Range(string op) => new
         {
             range = new Dictionary<string, object>
             {
-                ["sensitivityRank"] = op switch
+                [field] = op switch
                 {
                     ">" => (object)new { gt = rank },
                     ">=" => new { gte = rank },

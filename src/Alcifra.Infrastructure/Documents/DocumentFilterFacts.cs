@@ -61,6 +61,15 @@ public sealed class DocumentFilterFacts
                     .GroupBy(v => fieldNameById[v.FieldDefinitionId])
                     .ToDictionary(field => field.Key, field => (IReadOnlyList<string>)[.. field.Select(v => v.Value)]));
 
+        // The CONFIRMED-version count — the listing row's own rule (DocumentSummaryQueries), so `versionCount` means
+        // the number the Versions dialog shows. One grouped query however many documents (ADR 0557).
+        var confirmedVersionsByDocument = (await dbContext.DocumentVersions
+                .Where(v => documentIds.Contains(v.DocumentId) && v.Status == DocumentVersionStatus.Confirmed)
+                .GroupBy(v => v.DocumentId)
+                .Select(g => new { DocumentId = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(g => g.DocumentId, g => g.Count);
+
         var byDocument = documents.ToDictionary(
             d => d.Id,
             d =>
@@ -76,6 +85,7 @@ public sealed class DocumentFilterFacts
                     MaskName: d.MaskVersionId is { } mv && maskNameByVersion.TryGetValue(mv, out var maskName) ? maskName : string.Empty,
                     SensitivityLabelName: label?.Name,
                     SensitivityRank: label?.Rank,
+                    VersionCount: confirmedVersionsByDocument.GetValueOrDefault(d.Id),
                     WorkflowStateName: state,
                     IndexValues: valuesByDocument.GetValueOrDefault(d.Id) ?? new Dictionary<string, IReadOnlyList<string>>());
             });

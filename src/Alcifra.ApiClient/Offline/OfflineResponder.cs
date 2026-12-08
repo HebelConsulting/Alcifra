@@ -479,6 +479,8 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             SensitivityLabelId: null,
             document.SensitivityLabel,
             archive.SensitivityRank(document),
+            // The export's own number when it carries one; an archive written before the field counts what it holds.
+            VersionCount: document.VersionCount ?? archive.Versions(document.Id).Count,
             WorkflowStateName: null,
             values);
         var version = new DocumentFilterVersionSubject(

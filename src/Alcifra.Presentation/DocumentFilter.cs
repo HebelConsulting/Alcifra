@@ -36,6 +36,12 @@ public enum DocumentFilterField
     /// <summary>The sensitivity label's rank is at least the value (numeric).</summary>
     SensitivityRank,
 
+    /// <summary>
+    /// The document's number of CONFIRMED versions (numeric) — the same count the Versions dialog shows, so
+    /// <c>versionCount &gt; 1 and versionCount &lt; 5</c> reads "revised, but fewer than five times".
+    /// </summary>
+    VersionCount,
+
     /// <summary>The document's CURRENT workflow state, by name.</summary>
     WorkflowState,
 }
@@ -190,6 +196,7 @@ public static class DocumentFilterText
         DocumentFilterField.Name => "name",
         DocumentFilterField.SensitivityLabel => "sensitivityLabel",
         DocumentFilterField.SensitivityRank => "sensitivityRank",
+        DocumentFilterField.VersionCount => "versionCount",
         DocumentFilterField.WorkflowState => "workflowState",
         _ => throw new ArgumentOutOfRangeException(nameof(field)),
     };
@@ -393,8 +400,9 @@ public static class DocumentFilterText
                 "name" => DocumentFilterField.Name,
                 "sensitivityLabel" => DocumentFilterField.SensitivityLabel,
                 "sensitivityRank" => DocumentFilterField.SensitivityRank,
+                "versionCount" => DocumentFilterField.VersionCount,
                 "workflowState" => DocumentFilterField.WorkflowState,
-                _ => throw new FormatException($"Unknown filter field '{parts[0]}'. Known: filingDate, documentDate, versionDate, createdBy, versionCreatedBy, mask, index.<field>, name, sensitivityLabel, sensitivityRank, workflowState."),
+                _ => throw new FormatException($"Unknown filter field '{parts[0]}'. Known: filingDate, documentDate, versionDate, createdBy, versionCreatedBy, mask, index.<field>, name, sensitivityLabel, sensitivityRank, versionCount, workflowState."),
             };
 
             var fieldName = parts.Length > 1 ? parts[1] : null;
@@ -449,7 +457,7 @@ public static class DocumentFilterText
 
         private void ValidateOp(DocumentFilterField field, DocumentFilterOperator op, int valueCount)
         {
-            var numeric = field == DocumentFilterField.SensitivityRank;
+            var numeric = field is DocumentFilterField.SensitivityRank or DocumentFilterField.VersionCount;
             var date = field is DocumentFilterField.FilingDate or DocumentFilterField.DocumentDate or DocumentFilterField.VersionDate;
             var ordered = op is DocumentFilterOperator.GreaterThan or DocumentFilterOperator.GreaterOrEqual
                 or DocumentFilterOperator.LessThan or DocumentFilterOperator.LessOrEqual;
@@ -461,7 +469,7 @@ public static class DocumentFilterText
 
             if (ordered && !date && !numeric)
             {
-                throw new FormatException($"'{OperatorText(op)}' applies to dates and sensitivityRank, not {FieldName(field)}.");
+                throw new FormatException($"'{OperatorText(op)}' applies to dates and numeric fields (sensitivityRank, versionCount), not {FieldName(field)}.");
             }
 
             if (valueCount > 1 && op != DocumentFilterOperator.In)
@@ -474,10 +482,10 @@ public static class DocumentFilterText
         {
             switch (field)
             {
-                case DocumentFilterField.SensitivityRank:
+                case DocumentFilterField.SensitivityRank or DocumentFilterField.VersionCount:
                     if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
                     {
-                        throw new FormatException($"sensitivityRank takes a number, not '{value}'.");
+                        throw new FormatException($"{FieldName(field)} takes a number, not '{value}'.");
                     }
 
                     break;

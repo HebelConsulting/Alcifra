@@ -23,6 +23,9 @@ public static class DocumentFilterMatcher
         string MaskName,
         string? SensitivityLabelName,
         int? SensitivityRank,
+        // The CONFIRMED-version count — the Versions dialog's number, never a guess about the versions this walk let
+        // through (a filtered export would otherwise answer differently from the server).
+        int VersionCount,
         string? WorkflowStateName,
         IReadOnlyDictionary<string, IReadOnlyList<string>> IndexValues);
 
@@ -38,6 +41,7 @@ public static class DocumentFilterMatcher
         facts.Document.SensitivityLabelId,
         facts.SensitivityLabelName,
         facts.SensitivityRank,
+        facts.VersionCount,
         facts.WorkflowStateName,
         facts.IndexValues);
 

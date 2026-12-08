@@ -359,6 +359,17 @@ public sealed class RepositoryExporter
             memberships = memberships.Select(m => new { groupId = m.GroupId, userId = m.UserId }),
         }, cancellationToken);
 
+        // The CONFIRMED-version count travels with each document (#2674's versionCount filter reads it offline): a
+        // filtered export may carry only SOME of a document's versions, so the archive must record the true number
+        // the server would answer — the same rule as the listing row (DocumentSummaryQueries).
+        var includedDocumentIds = includedDocuments.Select(d => d.Id).ToList();
+        var confirmedVersionCounts = (await _dbContext.DocumentVersions
+                .Where(v => includedDocumentIds.Contains(v.DocumentId) && v.Status == DocumentVersionStatus.Confirmed)
+                .GroupBy(v => v.DocumentId)
+                .Select(g => new { DocumentId = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(g => g.DocumentId, g => g.Count);
+
         await WriteJsonLinesAsync(archive, "tree/documents.jsonl", includedDocuments.Select(d => (object)new
         {
             id = d.Id,
@@ -366,6 +377,7 @@ public sealed class RepositoryExporter
             name = d.Name,
             maskVersionId = d.MaskVersionId,
             sensitivityLabel = LabelName(d.SensitivityLabelId),
+            versionCount = confirmedVersionCounts.GetValueOrDefault(d.Id),
             createdByUserId = d.CreatedByUserId,
             createdByServiceAccountId = d.CreatedByServiceAccountId,
             createdAt = d.CreatedAt,

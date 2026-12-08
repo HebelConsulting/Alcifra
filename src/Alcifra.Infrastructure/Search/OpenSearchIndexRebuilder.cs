@@ -98,7 +98,8 @@ public sealed class OpenSearchIndexRebuilder
             // request a full rebuild on every startup.
             // Each probe names ONE field a version added; nameKeyword is the shared filter's exact-name keyword (#2674).
             return !body.Contains("\"documentInstant\"", StringComparison.Ordinal)
-                || !body.Contains("\"nameKeyword\"", StringComparison.Ordinal);
+                || !body.Contains("\"nameKeyword\"", StringComparison.Ordinal)
+                || !body.Contains("\"versionCount\"", StringComparison.Ordinal);
         }
         catch (Exception)
         {
@@ -251,6 +252,7 @@ public sealed class OpenSearchIndexRebuilder
                     sensitivityLabel = new { type = "keyword" },
                     // Numeric label rank for the clearance-ceiling filter (ADR "Sensitivity clearance enforcement").
                     sensitivityRank = new { type = "integer" },
+                    versionCount = new { type = "integer" },
                     // Free-form tags (ADR "Document tags").
                     tags = new { type = "keyword" },
                     // Facet dimensions (ADR "Search facet refinements"): the current version's file extension
@@ -332,7 +334,7 @@ public sealed class OpenSearchIndexRebuilder
     {
         var doc = await _dbContext.Documents
             .Where(d => d.Id == documentId)
-            .Select(d => new { d.Name, d.TenantId, d.ParentId, d.CreatedAt, d.CreatedByUserId, d.CreatedByServiceAccountId, d.MaskVersionId, d.CurrentVersionId, SensitivityLabelName = d.SensitivityLabelId == null ? null : _dbContext.SensitivityLabelDefinitions.IgnoreQueryFilters().Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Name).FirstOrDefault(), SensitivityLabelRank = d.SensitivityLabelId == null ? (int?)null : _dbContext.SensitivityLabelDefinitions.IgnoreQueryFilters().Where(l => l.Id == d.SensitivityLabelId).Select(l => (int?)l.Rank).FirstOrDefault() })
+            .Select(d => new { d.Name, d.TenantId, d.ParentId, d.CreatedAt, d.CreatedByUserId, d.CreatedByServiceAccountId, d.MaskVersionId, d.CurrentVersionId, SensitivityLabelName = d.SensitivityLabelId == null ? null : _dbContext.SensitivityLabelDefinitions.IgnoreQueryFilters().Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Name).FirstOrDefault(), SensitivityLabelRank = d.SensitivityLabelId == null ? (int?)null : _dbContext.SensitivityLabelDefinitions.IgnoreQueryFilters().Where(l => l.Id == d.SensitivityLabelId).Select(l => (int?)l.Rank).FirstOrDefault(), VersionCount = _dbContext.DocumentVersions.IgnoreQueryFilters().Count(v => v.DocumentId == d.Id && v.Status == Alcifra.Domain.Documents.DocumentVersionStatus.Confirmed) })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (doc is null)
@@ -412,6 +414,7 @@ public sealed class OpenSearchIndexRebuilder
             documentType,
             sensitivityLabel = doc.SensitivityLabelName,
             sensitivityRank = doc.SensitivityLabelRank ?? 0,
+            versionCount = doc.VersionCount,
             tags,
             // Facet dimensions (ADR "Search facet refinements") — null for folders (no version).
             fileType = version is null ? null : SearchFieldMapper.FileType(version.ObjectKey),

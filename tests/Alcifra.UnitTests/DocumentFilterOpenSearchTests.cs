@@ -27,6 +27,24 @@ public sealed class DocumentFilterOpenSearchTests
         Assert.Equal(1, or.GetProperty("bool").GetProperty("minimum_should_match").GetInt32());
     }
 
+    // versionCount (#2674's refinement): the numeric clause over the indexed integer — "more than 1, less than 5" is
+    // two half-open bounds, exactly as the listing's confirmed-version count answers them.
+    [Fact]
+    public void Version_count_is_a_numeric_range_over_the_indexed_field()
+    {
+        var more = Sent("versionCount > 1");
+        Assert.Equal(1, more.GetProperty("range").GetProperty("versionCount").GetProperty("gt").GetInt32());
+
+        var fewer = Sent("versionCount < 5");
+        Assert.Equal(5, fewer.GetProperty("range").GetProperty("versionCount").GetProperty("lt").GetInt32());
+
+        var both = Sent("versionCount > 1 and versionCount < 5");
+        Assert.Equal(2, both.GetProperty("bool").GetProperty("must").GetArrayLength());
+
+        var anyOf = Sent("versionCount in (2, 3)");
+        Assert.Equal(2, anyOf.GetProperty("terms").GetProperty("versionCount").GetArrayLength());
+    }
+
     [Fact]
     public void A_date_only_bound_covers_the_whole_day()
     {

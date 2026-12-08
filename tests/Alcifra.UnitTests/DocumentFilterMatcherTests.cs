@@ -41,8 +41,9 @@ public class DocumentFilterMatcherTests
         string? labelName = "Internal",
         int? rank = 2,
         string? state = "Approved",
-        Dictionary<string, IReadOnlyList<string>>? index = null) =>
-        new(document ?? Document(labelId: Guid.NewGuid()), maskName, labelName, rank, state,
+        Dictionary<string, IReadOnlyList<string>>? index = null,
+        int versionCount = 1) =>
+        new(document ?? Document(labelId: Guid.NewGuid()), maskName, labelName, rank, versionCount, state,
             index ?? new Dictionary<string, IReadOnlyList<string>> { ["Customer number"] = ["ACME-1"] });
 
     private static bool Matches(string text, DocumentFilterMatcher.Facts facts, DocumentVersion? version = null) =>
@@ -50,6 +51,28 @@ public class DocumentFilterMatcherTests
             ? DocumentFilterMatcher.Matches(tree, facts, version ?? Version(), (user, service) =>
                 user == UserId ? ["Anna Meier", "anna@t.test"] : (IReadOnlyList<string>)[])
             : throw new InvalidOperationException(problem);
+
+    // versionCount (#2674's refinement): the document's CONFIRMED-version count, tested at the boundaries the
+    // conversation named — "more than 1 but less than 5" keeps 2..4 and drops 1 and 5.
+    [Fact]
+    public void Version_count_compares_the_confirmed_versions_at_the_boundaries()
+    {
+        foreach (var (count, inside) in new[] { (1, false), (2, true), (4, true), (5, false) })
+        {
+            var facts = Facts(versionCount: count);
+            Assert.Equal(inside, Matches("versionCount > 1 and versionCount < 5", facts));
+        }
+
+        Assert.True(Matches("versionCount >= 2", Facts(versionCount: 2)));
+        Assert.False(Matches("versionCount >= 2", Facts(versionCount: 1)));
+    }
+
+    [Fact]
+    public void A_non_numeric_version_count_is_a_parse_error()
+    {
+        Assert.False(DocumentFilterText.TryParse("versionCount > one", out _, out var problem));
+        Assert.Contains("versionCount takes a number", problem);
+    }
 
     [Fact]
     public void Document_level_conditions_agree_across_versions()

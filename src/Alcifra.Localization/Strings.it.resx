@@ -8008,6 +8008,6 @@
     <value>Filtro</value>
   </data>
   <data name="SearchFilterHint" xml:space="preserve">
-    <value>Restringe i risultati — per esempio name ~ "fattura*" E filingDate &gt;= 2024-01-01. Lascia vuoto per cercare tutto.</value>
+    <value>Restringe i risultati — per esempio name ~ "fattura*" E filingDate &gt;= 2024-01-01, oppure versionCount &gt; 1. Lascia vuoto per cercare tutto.</value>
   </data>
 </root>
