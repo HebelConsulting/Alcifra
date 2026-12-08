@@ -43,7 +43,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
     /// </para>
     /// <para>
     /// <b>Measured, and the symptom named nothing</b> (#1499). On 2026-09-30 three rolls of the dev stack
-    /// without <c>SA_COMPOSE</c> recreated the api from the base compose file alone, dropping the overlay
+    /// without <c>ALCIFRA_COMPOSE</c> recreated the api from the base compose file alone, dropping the overlay
     /// carrying <c>Encryption__ServiceUrl</c>. For forty minutes a <c>Strict</c> tenant's documents were
     /// served as raw ciphertext at <b>200</b>, and the client said "Preview not supported" — which reads as a
     /// broken converter or a bad file, never as a setting that had vanished. Same shape as the retired

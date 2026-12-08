@@ -21,7 +21,8 @@ S3_ACCESS_KEY="${S3_ACCESS_KEY:-storageadmin}"
 S3_SECRET_KEY="${S3_SECRET_KEY:-storageadmin}"
 
 cd "$(dirname "$0")/.."
-SA_NETWORK="${SA_NETWORK:-$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')_default}"
+# ALCIFRA_NETWORK first; SA_NETWORK is the pre-rename name, read for one release (#2642, ADR 1145).
+NETWORK="${ALCIFRA_NETWORK:-${SA_NETWORK:-$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')_default}}"
 IN="$1"
 TARGET_DB="${2:-alcifra}"
 BUCKET_SUFFIX="${3:-}"
@@ -42,7 +43,7 @@ echo "    restored"
 # A backup from before #1987 holds one bucket in minio/; it is restored into the base bucket.
 echo "==> Object storage"
 AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$S3_SECRET_KEY" \
-  docker run --rm --network "$SA_NETWORK" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION=us-east-1 \
+  docker run --rm --network "$NETWORK" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION=us-east-1 \
     -e S3_URL="$S3_URL" -e SUFFIX="$BUCKET_SUFFIX" -v "$IN_ABS:/backup:ro" --entrypoint sh amazon/aws-cli:2.36.45 -c '
       set -eu
       s3() { aws --endpoint-url "$S3_URL" "$@"; }

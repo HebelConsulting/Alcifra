@@ -17,7 +17,8 @@ S3_SECRET_KEY="${S3_SECRET_KEY:-storageadmin}"
 
 cd "$(dirname "$0")/.."
 # The compose project's network, named after the project (the checkout's directory unless COMPOSE_PROJECT_NAME says).
-SA_NETWORK="${SA_NETWORK:-$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')_default}"
+# ALCIFRA_NETWORK first; SA_NETWORK is the pre-rename name, read for one release (#2642, ADR 1145).
+NETWORK="${ALCIFRA_NETWORK:-${SA_NETWORK:-$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')_default}}"
 OUT="${1:-backups/$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$OUT/buckets"
 OUT_ABS="$(cd "$OUT" && pwd)"
@@ -34,7 +35,7 @@ echo "    $(du -h "$OUT/db.dump" | cut -f1) -> db.dump"
 # environment to the helper container, never as arguments.
 echo "==> Object storage (every bucket)"
 AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$S3_SECRET_KEY" \
-  docker run --rm --network "$SA_NETWORK" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION=us-east-1 \
+  docker run --rm --network "$NETWORK" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION=us-east-1 \
     -e S3_URL="$S3_URL" -v "$OUT_ABS/buckets:/backup" --entrypoint sh amazon/aws-cli:2.36.45 -c '
       set -eu
       for bucket in $(aws --endpoint-url "$S3_URL" s3api list-buckets --query "Buckets[].Name" --output text); do

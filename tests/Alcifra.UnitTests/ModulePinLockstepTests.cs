@@ -110,7 +110,7 @@ public partial class ModulePinLockstepTests
             + "exists to end. Add the digest (the base64 NuGet records in <id>.<version>.nupkg.sha512).");
     }
 
-    [GeneratedRegex(@"SA_MODULE_FEED:-([^}""]+)\}")]
+    [GeneratedRegex(@"(?:ALCIFRA_|SA_)MODULE_FEED:-([^}""$\{]+)\}")]
     private static partial Regex FeedDefault();
 
     [GeneratedRegex(@"^modules:\s*\n(?:[ \t]+.*\n|[ \t]*\n)*?[ \t]+feed:\s*(\S+)", RegexOptions.Multiline)]
@@ -148,7 +148,7 @@ public partial class ModulePinLockstepTests
 
         var silent = defaults.Where(kv => kv.Value.Count == 0).Select(kv => kv.Key).ToList();
         Assert.True(silent.Count == 0,
-            $"No SA_MODULE_FEED default found in: {string.Join(", ", silent)}. The shape changed and this guard stopped seeing it.");
+            $"No ALCIFRA_MODULE_FEED default found in: {string.Join(", ", silent)}. The shape changed and this guard stopped seeing it.");
 
         var distinct = defaults.Values.SelectMany(v => v).Distinct(StringComparer.Ordinal).ToList();
         Assert.True(distinct.Count == 1,

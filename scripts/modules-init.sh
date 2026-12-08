@@ -17,33 +17,37 @@ set -eu
 
 MODULES_ENV="${MODULES_ENV:-/modules.env}"
 TARGET="${TARGET:-/modules}"
-FEED="${SA_MODULE_FEED:-https://get.alcifra.com/nuget}"
-SA_MODULES="${SA_MODULES:-}"
+# Each name is the pre-rename setting's successor: ALCIFRA_… first, the earlier SA_… read for one release
+# (#2642, ADR 1145 — the retirement trigger is the first release in which no deployment sets the old name).
+FEED="${ALCIFRA_MODULE_FEED:-${SA_MODULE_FEED:-https://get.alcifra.com/nuget}}"
+MODULES="${ALCIFRA_MODULES:-${SA_MODULES:-}}"
 
-# …UNIONED with every SA_MODULES_<KEY> (ADR 0870's rollout). Each add-on overlay names ITS module in a key of
-# its own, because compose merges an overlay's environment by KEY: two overlays both setting SA_MODULES means
-# the later file silently replaces the earlier one's list, and that deployment boots with one module missing —
-# answering 404 MODULE_NOT_ACTIVE on its routes as though it were never installed. A separate key per overlay
-# cannot collide. SA_MODULES itself still works, so an installer older than this and a deployment setting the
-# list directly both keep their meaning. (SA_MODULES_ — with the S — so SA_MODULE_TOKEN/_FEED are never read.)
-for extra in $(env | busybox grep -E '^SA_MODULES_[A-Z0-9_]+=' | busybox sed -E 's/^[^=]*=//'); do
-    case " $SA_MODULES " in
+# …UNIONED with every ALCIFRA_MODULES_<KEY> (or, for the rename window, SA_MODULES_<KEY> — ADR 0870's rollout).
+# Each add-on overlay names ITS module in a key of its own, because compose merges an overlay's environment by
+# KEY: two overlays both setting the module list means the later file silently replaces the earlier one's list,
+# and that deployment boots with one module missing — answering 404 MODULE_NOT_ACTIVE on its routes as though
+# it were never installed. A separate key per overlay cannot collide. The list itself still works, so an
+# installer older than this and a deployment setting the list directly both keep their meaning. (_MODULES_ with
+# the S and the trailing underscore — so ALCIFRA_MODULE_TOKEN/_FEED are never read.)
+for extra in $(env | busybox grep -E '^(ALCIFRA_MODULES|SA_MODULES)_[A-Z0-9_]+=' | busybox sed -E 's/^[^=]*=//'); do
+    case " $MODULES " in
         *" $extra "*) ;;
-        *) SA_MODULES="${SA_MODULES:+$SA_MODULES }$extra" ;;
+        *) MODULES="${MODULES:+$MODULES }$extra" ;;
     esac
 done
+MODULE_TOKEN="${ALCIFRA_MODULE_TOKEN:-${SA_MODULE_TOKEN:-}}"
 
 die() { echo "modules-init: FAILED — $*" >&2; exit 1; }
 
 # WHICH modules this deployment installs is the deployment's choice; modules.env only says which VERSION.
 # Empty is the default and is a legitimate answer: the dev stack runs core-only, so `docker compose up --build`
 # needs no package credential and keeps working exactly as the README documents.
-if [ -z "$SA_MODULES" ]; then
-    echo "modules-init: SA_MODULES is empty — this deployment installs no module. Nothing to do."
+if [ -z "$MODULES" ]; then
+    echo "modules-init: ALCIFRA_MODULES is empty — this deployment installs no module. Nothing to do."
     exit 0
 fi
 
-[ -f "$MODULES_ENV" ] || die "$MODULES_ENV not found, but SA_MODULES asks for: $SA_MODULES"
+[ -f "$MODULES_ENV" ] || die "$MODULES_ENV not found, but ALCIFRA_MODULES asks for: $MODULES"
 # WHERE a module comes from is its pin's: the vendor feed by default, or nuget.org for an OPEN-SOURCE module that
 # needs no licence (the Messenger, core ADR 0948) — `<KEY>_SOURCE=nuget.org`. nuget.org serves anonymously, so no
 # token is sent there; the pinned digest is checked exactly the same, so the source changes where the bytes come
@@ -56,7 +60,7 @@ pin() { busybox grep -E "^$1=" "$MODULES_ENV" | busybox sed -E "s/^$1=//" | tail
 
 mkdir -p "$TARGET"
 
-for key in $SA_MODULES; do
+for key in $MODULES; do
     package="$(pin "${key}_PACKAGE")"
     version="$(pin "${key}_VERSION")"
     digest="$(pin "${key}_SHA512")"
@@ -78,12 +82,12 @@ for key in $SA_MODULES; do
             from="nuget.org"
             auth="" ;;
         "")
-            [ -n "${SA_MODULE_TOKEN:-}" ] || die "SA_MODULE_TOKEN is unset, and $package comes from the vendor feed, which
+            [ -n "$MODULE_TOKEN" ] || die "ALCIFRA_MODULE_TOKEN is unset (SA_MODULE_TOKEN is read too for one release), and $package comes from the vendor feed, which
   serves nothing anonymously: set it to this installation's pull credential from the vendor (or, against GitHub
   Packages, a read:packages token)."
             url="$FEED/download/$lower/$version/$lower.$version.nupkg"
             from="$FEED"
-            auth="Authorization: Bearer $SA_MODULE_TOKEN" ;;
+            auth="Authorization: Bearer $MODULE_TOKEN" ;;
         *) die "${key}_SOURCE is '$source' in $MODULES_ENV; the only other source is nuget.org (empty means the vendor feed)." ;;
     esac
     nupkg="/tmp/$lower.$version.nupkg"

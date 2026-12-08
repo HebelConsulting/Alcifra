@@ -124,9 +124,9 @@ run_harness() {
 
 # Progress goes to a FILE as each line arrives (ADR 0999), when the caller names one — the nightly's stage runner
 # keeps one inside the run's own directory, which travels as the artefact even when the job dies.
-if [ -n "${SA_PROGRESS_FILE:-}" ]; then
+if [ -n "${ALCIFRA_PROGRESS_FILE:-}" ]; then
   set +e
-  run_harness 2>&1 | tee -a "$SA_PROGRESS_FILE"
+  run_harness 2>&1 | tee -a "$ALCIFRA_PROGRESS_FILE"
   exit "${PIPESTATUS[0]}"
 fi
 

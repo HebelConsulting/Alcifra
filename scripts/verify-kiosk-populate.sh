@@ -39,10 +39,10 @@
 # Both probe folders are deleted at the end, including when a leg fails, so the demo is left as it was found.
 #
 # Usage:  scripts/verify-kiosk-populate.sh [base-url]
-# Env:    SA_ADMIN / SA_PASSWORD   (default: the kiosk demo admin)
-#         SA_IMAP_ICAO             (default LSZR)   SA_DAV_ICAO (default LSZG)
-#         SA_REPO                  (default "Flight School")
-#         SA_PATH                  (default "Operations/Flight Planning")
+# Env:    ALCIFRA_ADMIN / ALCIFRA_PASSWORD   (default: the kiosk demo admin)
+#         ALCIFRA_IMAP_ICAO        (default LSZR)   ALCIFRA_DAV_ICAO (default LSZG)
+#         ALCIFRA_REPO             (default "Flight School")
+#         ALCIFRA_PATH             (default "Operations/Flight Planning")
 # Exit:   0 = both protocols populated an empty folder, and neither re-fetched on the second read
 #         1 = the site served, but a protocol read did not populate (or the cooldown did not hold)
 #         2 = the site could not be reached, or the fixtures this needs are absent — nothing was learned
@@ -53,12 +53,12 @@ BASE_URL="${1:-https://demo.alcifra.dev}"
 BASE_URL="${BASE_URL%/}"
 HOST="${BASE_URL#https://}"; HOST="${HOST#http://}"; HOST="${HOST%%/*}"
 
-ADMIN="${SA_ADMIN:-admin@demo.alcifra.dev}"
-PASSWORD="${SA_PASSWORD:-SimplDemo2026!}"
-IMAP_ICAO="${SA_IMAP_ICAO:-LSZR}"
-DAV_ICAO="${SA_DAV_ICAO:-LSZG}"
-REPO="${SA_REPO:-Flight School}"
-SUBPATH="${SA_PATH:-Operations/Flight Planning}"
+ADMIN="${ALCIFRA_ADMIN:-${SA_ADMIN:-admin@demo.alcifra.dev}}"
+PASSWORD="${ALCIFRA_PASSWORD:-${SA_PASSWORD:-SimplDemo2026!}}"
+IMAP_ICAO="${ALCIFRA_IMAP_ICAO:-${SA_IMAP_ICAO:-LSZR}}"
+DAV_ICAO="${ALCIFRA_DAV_ICAO:-${SA_DAV_ICAO:-LSZG}}"
+REPO="${ALCIFRA_REPO:-${SA_REPO:-Flight School}}"
+SUBPATH="${ALCIFRA_PATH:-${SA_PATH:-Operations/Flight Planning}}"
 
 command -v jq >/dev/null 2>&1 || { echo "FAIL: jq is required." >&2; exit 2; }
 

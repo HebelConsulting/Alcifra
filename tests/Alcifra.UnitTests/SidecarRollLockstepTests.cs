@@ -56,8 +56,9 @@ public sealed partial class SidecarRollLockstepTests
             + "SIDECARS default, or say at the service why it must not be rolled.");
     }
 
-    /// <summary>The literal default in <c>SIDECARS=${SA_SIDECARS:-"..."}</c>.</summary>
-    [GeneratedRegex(@"SIDECARS=\$\{SA_SIDECARS:-""([^""]*)""\}")]
+    /// <summary>The literal default in <c>SIDECARS=${ALCIFRA_SIDECARS:-${SA_SIDECARS:-"..."}}</c> — the current name
+    /// first, the pre-rename one inside it for one release (#2642, ADR 1145).</summary>
+    [GeneratedRegex(@"SIDECARS=\$\{(?:ALCIFRA_SIDECARS:-\$\{)?SA_SIDECARS:-""([^""]*)""\}")]
     private static partial Regex SidecarsDefault();
 
     /// <summary>

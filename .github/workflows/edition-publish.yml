@@ -57,5 +57,5 @@ jobs:
       - name: Publish
         env:
           VERSION: ${{ inputs.version }}
-          SA_MODULE_KEY: ${{ secrets.VENDOR_EDITION_PUSH_KEY }}
+          ALCIFRA_MODULE_KEY: ${{ secrets.VENDOR_EDITION_PUSH_KEY }}
         run: dotnet run --project src/Alcifra.Cli -c Release -- edition publish "$VERSION" --url https://get.alcifra.com --layouts "$RUNNER_TEMP/layouts" --downloads "$RUNNER_TEMP/downloads"

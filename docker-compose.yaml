@@ -176,10 +176,11 @@ x-api-env: &api-env
   ObjectStorage__Region: "us-east-1"
   ObjectStorage__BucketName: "alcifra"
   # Each tenant's bucket is `alcifra-{tenantId}` (ADR 1000). A volume from before the rename keeps its objects in
-  # `simplarchive-…` buckets and refuses to start until SA_LEGACY_BUCKET_PREFIX=simplarchive (in .env) lets reads fall
+  # `simplarchive-…` buckets and refuses to start until ALCIFRA_LEGACY_BUCKET_PREFIX=simplarchive (in .env — the earlier
+  # name SA_LEGACY_BUCKET_PREFIX is read too for one release, #2642/ADR 1145) lets reads fall
   # back while `alcifra storage migrate` moves them; clear it when that reports nothing left.
   ObjectStorage__BucketPrefix: "alcifra"
-  ObjectStorage__LegacyBucketPrefix: "${SA_LEGACY_BUCKET_PREFIX:-}"
+  ObjectStorage__LegacyBucketPrefix: "${ALCIFRA_LEGACY_BUCKET_PREFIX:-${SA_LEGACY_BUCKET_PREFIX:-}}"
   # ObjectStorage__AccessKey / __SecretKey now come from OpenBao KV (secret/alcifra/objectstorage).
   # Gotenberg sidecar for office-document -> PDF preview conversion (ADR 0228). Reached over the compose
   # network; when unset, office preview simply falls back to offering the original file.
@@ -622,7 +623,8 @@ services:
 
   # Install the industry modules this deployment pins (ADR 0799) — the fourth one-shot, and the reason a module
   # is now a NAMED VERSION rather than a file somebody copied. It reads modules.env for the version + digest and
-  # SA_MODULES for which of them this deployment wants; SA_MODULES is EMPTY by default, so the dev stack runs
+  # ALCIFRA_MODULES for which of them this deployment wants (the earlier name SA_MODULES is read too for one
+  # release, #2642/ADR 1145); the list is EMPTY by default, so the dev stack runs
   # core-only, needs no package credential, and `docker compose up --build` works exactly as the README says.
   #
   # Plain alpine because a .nupkg is a zip — no NuGet tooling and no SDK image. (`unzip` and `sha512sum` are not
@@ -630,9 +632,9 @@ services:
   modules-init:
     image: alpine:${ALPINE_TAG:-3.22.5}
     environment:
-      SA_MODULES: "${SA_MODULES:-}"
-      SA_MODULE_TOKEN: "${SA_MODULE_TOKEN:-}"
-      SA_MODULE_FEED: "${SA_MODULE_FEED:-https://get.alcifra.com/nuget}"
+      ALCIFRA_MODULES: "${ALCIFRA_MODULES:-${SA_MODULES:-}}"
+      ALCIFRA_MODULE_TOKEN: "${ALCIFRA_MODULE_TOKEN:-${SA_MODULE_TOKEN:-}}"
+      ALCIFRA_MODULE_FEED: "${ALCIFRA_MODULE_FEED:-${SA_MODULE_FEED:-https://get.alcifra.com/nuget}}"
     volumes:
       - ./modules.env:/modules.env:ro
       - ./scripts/modules-init.sh:/modules-init.sh:ro

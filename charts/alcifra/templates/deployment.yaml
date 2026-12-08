@@ -74,9 +74,9 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           command: ["sh", "/init/modules-init.sh"]
           env:
-            - name: SA_MODULES
+            - name: ALCIFRA_MODULES
               value: {{ join " " .Values.modules.install | quote }}
-            - name: SA_MODULE_FEED
+            - name: ALCIFRA_MODULE_FEED
               value: {{ .Values.modules.feed | quote }}
             - name: MODULES_ENV
               value: /init/modules.env
@@ -89,7 +89,7 @@ spec:
             {{- if not (dig . "source" "" $.Values.modules.pins) }}{{- $fromFeed = true }}{{- end }}
             {{- end }}
             {{- if or $fromFeed .Values.modules.existingSecret }}
-            - name: SA_MODULE_TOKEN
+            - name: ALCIFRA_MODULE_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: {{ required "modules.existingSecret is required when modules.install names a module from the vendor feed — the feed serves nothing anonymously (a module pinned to nuget.org needs none)." .Values.modules.existingSecret }}

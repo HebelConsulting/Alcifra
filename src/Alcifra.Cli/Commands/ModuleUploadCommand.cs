@@ -11,7 +11,11 @@ namespace Alcifra.Cli.Commands;
 public sealed class ModuleUploadSettings : ApiSettings
 {
     /// <summary>Environment variable carrying the module credential, for a pipeline that has no key file.</summary>
-    public const string KeyVariable = "SA_MODULE_KEY";
+    public const string KeyVariable = "ALCIFRA_MODULE_KEY";
+
+    /// <summary>The pre-rename name, still read for one release (#2642, ADR 1145): the window ends at the first
+    /// release in which no pipeline sets it.</summary>
+    public const string LegacyKeyVariable = "SA_MODULE_KEY";
 
     [CommandArgument(0, "<FILE>")]
     [Description("The file to upload.")]
@@ -28,7 +32,8 @@ public sealed class ModuleUploadSettings : ApiSettings
     /// <summary>The credential: from the file if one is named, else the environment. Never an option value, so it
     /// cannot land in shell history or a logged command line (ADR 0886).</summary>
     public string ResolvedKey => string.IsNullOrWhiteSpace(KeyFile)
-        ? Environment.GetEnvironmentVariable(KeyVariable)?.Trim() ?? string.Empty
+        ? (Environment.GetEnvironmentVariable(KeyVariable) ?? Environment.GetEnvironmentVariable(LegacyKeyVariable))?.Trim()
+          ?? string.Empty
         : System.IO.File.ReadAllText(KeyFile).Trim();
 
     public override ValidationResult Validate() => this switch
@@ -111,7 +116,7 @@ public sealed class ModuleUploadCommand(ILogger<ModuleUploadCommand> logger) : A
         return response.IsSuccessStatusCode
             ? body
             : throw new CliException(response.StatusCode == System.Net.HttpStatusCode.Unauthorized
-                ? "The module refused the credential (401). Check the key file or $SA_MODULE_KEY."
+                ? "The module refused the credential (401). Check the key file or $ALCIFRA_MODULE_KEY."
                 : AlcifraApi.Describe(response.StatusCode, body, href));
     }
 }
