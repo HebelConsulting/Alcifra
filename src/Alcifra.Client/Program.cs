@@ -58,6 +58,9 @@ builder.Services.AddScoped<Alcifra.Client.Services.ImpersonationService>();
 // and opening a hit switches to Repositories — so results kept in the component would vanish exactly when the
 // user comes back for the next hit (ADRs 0511/0558; see SearchState).
 builder.Services.AddScoped<Alcifra.Client.Services.SearchState>();
+// Client diagnostics (#2684, ADR 1146): the browser's log capture and the shared reporter (#2684; started by the layout
+// once the workbench is signed in, so nothing touches the API before there is a token).
+builder.Services.AddScoped<Alcifra.Client.Services.WebClientDiagnostics>();
 
 // The tenant's sensitivity labels, shared by the Repositories detail pane (as a picker) and the Users & groups
 // tab (rank → name). One loader rather than one per surface — see SensitivityLabelCatalog.

@@ -26,6 +26,9 @@
     <!-- The design tokens (ADR 0578): the MudTheme is built from them rather than being
          MudBlazor's stock palette. -->
     <ProjectReference Include="..\Alcifra.Presentation\Alcifra.Presentation.csproj" />
+    <!-- The shared, UI-free API client (#2684): the client-diagnostics reporter is ONE implementation for every
+         host (the desktop, the phone and the web — ADR 1147), and the browser needs its build too. -->
+    <ProjectReference Include="..\Alcifra.ApiClient\Alcifra.ApiClient.csproj" />
     <ProjectReference Include="..\Alcifra.Theming\Alcifra.Theming.csproj" />
     <!-- The one PDF writer (ADR 1106): the completion gate bakes the version's marks on the client, as the phone
          and the desktop do — through PdfMark.FromStored, the one stored-kind mapping (#2453). -->

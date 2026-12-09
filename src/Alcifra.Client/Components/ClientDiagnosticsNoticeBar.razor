@@ -1,0 +1,54 @@
+@using Alcifra.ApiClient.ClientDiagnostics
+@inject Alcifra.Client.Services.WebClientDiagnostics Diagnostics
+@implements IDisposable
+
+@* Client diagnostics (#2684, ADR 1146): what this browser shares, in the bell's popover beside the notification
+   settings — the same notice rules every client renders (ClientDiagnosticsNotice), so the web adds none of its own. *@
+@if (_notice.Visible)
+{
+    <div class="px-4 py-2" style="max-width: 340px; white-space: normal;">
+        <MudText Typo="Typo.caption">@string.Format(Alcifra.Localization.Strings.Get("ClientDiagnosticsNotice"), _notice.LevelName)</MudText>
+        @if (_notice.Forced)
+        {
+            <MudText Typo="Typo.caption">@Alcifra.Localization.Strings.Get("ClientDiagnosticsForced")</MudText>
+        }
+        @if (_notice.SilenceOffered)
+        {
+            <MudSwitch Value="_notice.Silenced" ValueChanged="@((bool value) => Silence(value))" Color="Color.Default"
+                       Label="@Alcifra.Localization.Strings.Get("ClientDiagnosticsSilence")" />
+        }
+    </div>
+    <MudDivider />
+}
+
+@code {
+    private ClientDiagnosticsNotice _notice = ClientDiagnosticsNotice.Hidden;
+
+    protected override void OnInitialized()
+    {
+        Diagnostics.Changed += OnChanged;
+        Render();
+    }
+
+    // The policy arrives asynchronously (its read is the reporter's): redraw when it — or the switch — changes.
+    private void OnChanged() => InvokeAsync(() =>
+    {
+        Render();
+        StateHasChanged();
+    });
+
+    private void Render() =>
+        _notice = Diagnostics.Reporter is { } reporter
+            ? ClientDiagnosticsNotice.Of(reporter.Policy, reporter.OptedOut)
+            : ClientDiagnosticsNotice.Hidden;
+
+    private void Silence(bool value)
+    {
+        if (Diagnostics.Reporter is { } reporter)
+        {
+            reporter.OptedOut = value;
+        }
+    }
+
+    public void Dispose() => Diagnostics.Changed -= OnChanged;
+}

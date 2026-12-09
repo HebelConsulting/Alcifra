@@ -21,6 +21,7 @@
 @inject Alcifra.Client.Services.DevicesApi DevicesApi
 @inject IHttpClientFactory HttpFactory
 @inject Alcifra.Presentation.ModuleLiveEventRouter ModuleLiveEvents
+@inject Alcifra.Client.Services.WebClientDiagnostics ClientDiagnostics
 
 <MudThemeProvider @ref="_themeProvider" Theme="@RuntimeBrand.Theme" IsDarkMode="_isDarkMode" />
 <MudPopoverProvider />
@@ -144,6 +145,9 @@
                 </MudBadge>
                 @* Same hidden-activator/programmatic-open fix as the account menu below (PositionAtCursor). *@
                 <MudMenu @ref="_notifMenu" PositionAtCursor="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Style="display:none;">
+                    @* Client diagnostics (#2684): what this browser shares, above the notifications — the same notice rules
+                       as the phone's page and the desktop's dialog (ADR 1146/1148). *@
+                    <ClientDiagnosticsNoticeBar />
                     @if (_notifications.Count == 0)
                     {
                         <MudMenuItem Disabled="true">@Strings.Get("NoNotifications")</MudMenuItem>
@@ -774,7 +778,28 @@
             await ApplyInstallationThemeAsync();
             StateHasChanged();
         }
+
+        // Client diagnostics (#2684, ADR 1146) start with the SIGNED-IN workbench — the reporter talks to the API, so it
+        // waits for the token. One start per app instance; navigating never restarts it.
+        if (!_clientDiagnosticsStarted)
+        {
+            try
+            {
+                // The layout's own auth state (read in OnParametersSetAsync): signed in means a token exists.
+                if (AuthState is { } pending && (await pending).User.Identity?.IsAuthenticated == true)
+                {
+                    _clientDiagnosticsStarted = true;
+                    await ClientDiagnostics.StartAsync();
+                }
+            }
+            catch (Exception)
+            {
+                // The auth state is not readable this render (a redirect is in flight): the next render tries again.
+            }
+        }
     }
+
+    private bool _clientDiagnosticsStarted;
 
     // The installation's own colours, if its operator put a custom/theme.json on the server (ADR 0578). Fetched
     // rather than compiled in, because it belongs to the deployment and not to the build.
