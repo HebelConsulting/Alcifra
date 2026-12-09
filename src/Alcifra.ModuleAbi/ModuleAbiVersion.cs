@@ -205,5 +205,11 @@ public static class ModuleAbiVersion
     /// #2575). Init properties only, so a 2.4 module is unaffected — it answers nothing, and the core's stored policy
     /// value stands.
     /// </para>
-    public const int Minor = 5;
+    /// <para>
+    /// 2.6 adds <see cref="IIndustryModule.OfflineExportSections"/>: a module declares the sections it contributes
+    /// to the caller's offline export — its conversations' sealed transcripts — each streamed through the writer the
+    /// core hands it, one archive entry at a time (#2646). An optional member, so a 2.5 module contributes nothing
+    /// and every existing surface is unchanged.
+    /// </para>
+    public const int Minor = 6;
 }

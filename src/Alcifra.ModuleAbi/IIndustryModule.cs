@@ -314,6 +314,19 @@ public interface IIndustryModule
     Func<OfflineExportPolicyContext, Task<OfflineExportPolicy>>? OfflineExportPolicy => null;
 
     /// <summary>
+    /// The sections this module contributes to an offline export (ABI 2.6, #2646): its conversations' sealed
+    /// transcripts, streamed one archive entry at a time through the writer the core hands it. Null (the default)
+    /// contributes nothing, so a module built before 2.6 is untouched.
+    /// </summary>
+    /// <remarks>
+    /// Asked once per OFFLINE (cache) export — never for a repository export to storage — and only while the module
+    /// is ACTIVE for the tenant, run as the module like <see cref="ReaderCertificates"/>. The module answers for the
+    /// CALLER's readable material only; which conversations those are is the module's own membership fact, decided
+    /// inside each section's writer.
+    /// </remarks>
+    Func<OfflineExportSectionContext, Task<IReadOnlyList<ModuleOfflineSection>>>? OfflineExportSections => null;
+
+    /// <summary>
     /// The masks whose documents this module PROJECTS into a read model (ABI 1.1, ADR 0848) — declared so the
     /// host can tell it when one changes by a route the module cannot see.
     /// </summary>

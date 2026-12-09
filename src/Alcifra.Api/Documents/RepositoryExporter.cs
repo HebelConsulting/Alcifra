@@ -32,12 +32,20 @@ public sealed class RepositoryExporter
     private readonly AlcifraDbContext _dbContext;
     private readonly IObjectStorageClient _objectStorage;
     private readonly ILogger _logger;
+    private readonly Alcifra.Infrastructure.Modules.ModuleOfflineSectionSource? _moduleSections;
 
-    public RepositoryExporter(AlcifraDbContext dbContext, IObjectStorageClient objectStorage, ILogger<RepositoryExporter>? logger = null)
+    public RepositoryExporter(
+        AlcifraDbContext dbContext,
+        IObjectStorageClient objectStorage,
+        ILogger<RepositoryExporter>? logger = null,
+        // ABI 2.6 (#2646): what modules contribute to an OFFLINE export — null on the plain repository export's
+        // construction sites, which never ask a module for anything.
+        Alcifra.Infrastructure.Modules.ModuleOfflineSectionSource? moduleSections = null)
     {
         _dbContext = dbContext;
         _objectStorage = objectStorage;
         _logger = logger ?? (ILogger)NullLogger.Instance;
+        _moduleSections = moduleSections;
     }
 
     // Writes the export archive to the supplied stream. The root must be an existing, active document of the
@@ -577,6 +585,47 @@ public sealed class RepositoryExporter
             await blob.CopyToAsync(entryStream, cancellationToken);
         }
 
+        // 10. The modules' own sections (ABI 2.6, #2646): asked only for an OFFLINE export — never the repository
+        // export to storage — and only for the caller whose copy this is; the module answers with ITS readable
+        // material, streamed one entry at a time. A failure is RECORDED, never silently missing: the archive's own
+        // record of what it carries is what the read path and an operator lean on.
+        var moduleSectionRows = new List<object>();
+        if (audience?.UserId is { } moduleCaller && _moduleSections is not null)
+        {
+            foreach (var contribution in await _moduleSections.ForCallerAsync(moduleCaller, cancellationToken))
+            {
+                if (contribution.Failure is { } declarationFailure)
+                {
+                    moduleSectionRows.Add(new { moduleId = contribution.ModuleId, pathPrefix = (string?)null, entries = 0, bytes = 0L, failed = declarationFailure });
+                    continue;
+                }
+
+                foreach (var section in contribution.Sections)
+                {
+                    var writer = new ZipSectionWriter(archive, section.PathPrefix);
+                    string? sectionFailure = null;
+                    try
+                    {
+                        await section.WriteAsync(writer, cancellationToken);
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        _logger.LogWarning(exception,
+                            "Module {ModuleId} failed while writing its offline section {Prefix}; the archive records the failure.",
+                            contribution.ModuleId, section.PathPrefix);
+                        sectionFailure = exception.GetType().Name;
+                    }
+
+                    moduleSectionRows.Add(new { moduleId = contribution.ModuleId, pathPrefix = section.PathPrefix, entries = writer.Entries, bytes = writer.Bytes, failed = sectionFailure });
+                }
+            }
+
+            if (moduleSectionRows.Count > 0)
+            {
+                await WriteJsonLinesAsync(archive, "tree/module-sections.jsonl", moduleSectionRows, cancellationToken);
+            }
+        }
+
         await WriteJsonAsync(archive, "manifest.json", new
         {
             formatVersion = FormatVersion,
@@ -809,6 +858,99 @@ public sealed class RepositoryExporter
     // known. The imported documents then wore a duplicate mask with a different id, invisible to every
     // WellKnownMaskIds check: containment, the IMAP projection, the clients' type column.
     private static bool IsWellKnown(Guid maskId) => WellKnownMaskIds.All.Contains(maskId);
+
+    /// <summary>
+    /// A module section's writer (ABI 2.6, #2646): one zip entry at a time under the section's prefix, streamed end to
+    /// end, with entries and plaintext bytes counted for the archive's own record.
+    /// </summary>
+    private sealed class ZipSectionWriter(ZipArchive archive, string prefix) : Alcifra.ModuleAbi.IModuleOfflineSectionWriter
+    {
+        public int Entries { get; private set; }
+
+        public long Bytes { get; private set; }
+
+        public Task<Stream> BeginEntryAsync(string relativePath, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var relative = relativePath.Replace('\\', '/').TrimStart('/');
+            if (relative.Length == 0 || Path.IsPathRooted(relative) || relative.Split('/').Any(segment => segment == ".."))
+            {
+                throw new InvalidOperationException($"The section entry '{relativePath}' must be a path under the section's prefix.");
+            }
+
+            var entry = archive.CreateEntry($"{prefix.TrimEnd('/')}/{relative}", CompressionLevel.Optimal);
+            Entries++;
+            return Task.FromResult<Stream>(new CountingStream(entry.Open(), count => Bytes += count));
+        }
+
+        /// <summary>Counts what the module writes; the entry stream stays write-only.</summary>
+        private sealed class CountingStream(Stream inner, Action<long> counted) : Stream
+        {
+            public override bool CanRead => false;
+
+            public override bool CanSeek => false;
+
+            public override bool CanWrite => true;
+
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override void Flush() => inner.Flush();
+
+            public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                inner.Write(buffer, offset, count);
+                counted(count);
+            }
+
+            public override void Write(ReadOnlySpan<byte> buffer)
+            {
+                inner.Write(buffer);
+                counted(buffer.Length);
+            }
+
+            public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            {
+                await inner.WriteAsync(buffer, offset, count, cancellationToken);
+                counted(count);
+            }
+
+            public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                await inner.WriteAsync(buffer, cancellationToken);
+                counted(buffer.Length);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    inner.Dispose();
+                }
+
+                base.Dispose(disposing);
+            }
+
+            public override async ValueTask DisposeAsync()
+            {
+                await inner.DisposeAsync();
+                await base.DisposeAsync();
+            }
+        }
+    }
 
     private static async Task WriteJsonAsync(ZipArchive archive, string name, object payload, CancellationToken cancellationToken)
     {

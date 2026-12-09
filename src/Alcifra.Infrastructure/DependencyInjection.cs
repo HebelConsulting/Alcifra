@@ -163,6 +163,7 @@ public static class DependencyInjection
         services.AddScoped<Alcifra.Infrastructure.Modules.ModuleDeviceProfiles>();   // ABI 1.27: a module's part in a device profile (ADR 1036)
         services.AddScoped<Modules.ModuleReaderCertificates>();
         services.AddScoped<Modules.ModuleOfflineExportPolicy>();   // ABI 1.15, ADR 0928
+        services.AddScoped<Modules.ModuleOfflineSectionSource>();  // ABI 2.6, #2646: a module's sections in an offline export
         services.AddScoped<Modules.ModuleMaskSeeder>();
         services.AddScoped<Modules.StateMachineEngine>();
         services.AddScoped<Modules.ModuleActivationService>();
