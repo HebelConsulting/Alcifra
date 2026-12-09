@@ -12,9 +12,13 @@ namespace Alcifra.Cli.Commands;
 
 public sealed class CertificateEnrolSettings : TenantSessionSettings
 {
-    [CommandArgument(0, "<file>")]
-    [Description("The certificate to enrol — PEM (.pem/.crt) or DER (.cer/.der); a chain is accepted. Or a CERTIFICATE REQUEST (PEM) the token made, signed by the certificate authority named with --ca first (ADR 1037).")]
-    public required string File { get; init; }
+    [CommandArgument(0, "[file]")]
+    [Description("The certificate to enrol — PEM (.pem/.crt) or DER (.cer/.der); a chain is accepted. Or a CERTIFICATE REQUEST (PEM) the token made, signed by the certificate authority named with --ca first (ADR 1037). Omitted with --kem-key, the authority issues for that composite key instead (#2710).")]
+    public string? File { get; init; }
+
+    [CommandOption("--kem-key <file>")]
+    [Description("A software composite key (ML-KEM-768 + P-256, from `alcifra certificates kem-keygen`): the authority issues its reader certificate against a possession challenge, stores the certificate back into the file, and the enrolment proceeds. Needs --ca, --ca-secret-env and --holder.")]
+    public string? KemKey { get; init; }
 
     [CommandOption("--ca <url>")]
     [Description("The certificate authority that signs a CSR as a reader certificate; needed when <file> is a certificate request.")]
@@ -68,12 +72,16 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
     protected override async Task<int> ExecuteAsync(
         CommandContext context, CertificateEnrolSettings settings, CancellationToken cancellationToken)
     {
-        if (!File.Exists(settings.File))
+        if (settings.File is not { Length: > 0 } && settings.KemKey is not { Length: > 0 })
         {
-            throw new CliException($"No such file: {settings.File}");
+            throw new CliException("Name a certificate file, or --kem-key <file> for a composite key the authority issues.");
         }
 
-        var bytes = await File.ReadAllBytesAsync(settings.File, cancellationToken);
+        if (settings.File is { Length: > 0 } && settings.KemKey is { Length: > 0 })
+        {
+            throw new CliException("A certificate file and --kem-key name two different enrolments; name one.");
+        }
+
         var attestation = AttestationFiles.Read(settings.Attestation, settings.AttestationIntermediates, settings.Slot);
 
         using var http = TenantHttp.Client(settings);
@@ -81,9 +89,44 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
         var hypermedia = new Hypermedia(api);
         var certificates = await CertificateSurface.AddressAsync(hypermedia, cancellationToken);
 
+        // Provenance of `pem`: from the authority for a composite key, from the authority for a token's CSR, or the file.
+        SoftwareCompositeKey? compositeKey = null;
         string pem;
-        if (CaSigning.IsCertificateRequest(Encoding.UTF8.GetString(bytes)))
+        if (settings.KemKey is { Length: > 0 } kemKeyFile)
         {
+            if (settings.CertificateAuthority is not { Length: > 0 } authority || settings.CertificateAuthoritySecretVariable is not { Length: > 0 } variable)
+            {
+                throw new CliException("A composite key needs --ca <url> and --ca-secret-env <variable>: the authority that issues it.");
+            }
+
+            if (settings.Holder is not { Length: > 0 } holder)
+            {
+                throw new CliException("A composite key needs --holder: the address the certificate is issued to.");
+            }
+
+            var secret = Environment.GetEnvironmentVariable(variable);
+            if (string.IsNullOrEmpty(secret))
+            {
+                throw new CliException($"{variable} is not set.");
+            }
+
+            compositeKey = SoftwareCompositeKey.Load(kemKeyFile);
+            var tenantId = await TenantIdAsync(api, hypermedia, cancellationToken);
+            using var ca = CaSigning.Client(secret);
+            var (issuedPem, kemSerial) = await CaSigning.IssueKemAsync(
+                ca, new Uri(authority.TrimEnd('/') + "/"), tenantId, holder, compositeKey, cancellationToken);
+            logger.LogInformation("The certificate authority issued the composite key: serial {Serial}.", kemSerial);
+            compositeKey.AttachCertificate(issuedPem);
+            compositeKey.Save(kemKeyFile);
+            pem = issuedPem;
+        }
+        else if (!File.Exists(settings.File))
+        {
+            throw new CliException($"No such file: {settings.File}");
+        }
+        else if (CaSigning.IsCertificateRequest(Encoding.UTF8.GetString(await File.ReadAllBytesAsync(settings.File!, cancellationToken))))
+        {
+            var bytes = await File.ReadAllBytesAsync(settings.File!, cancellationToken);
             // A CSR from a token: the authority signs it, the enrolment door below judges the attestation (ADR 1037).
             if (settings.CertificateAuthority is not { Length: > 0 } authority || settings.CertificateAuthoritySecretVariable is not { Length: > 0 } variable)
             {
@@ -101,10 +144,7 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
                 throw new CliException($"{variable} is not set.");
             }
 
-            var me = await api.GetAsync(await hypermedia.RootHrefAsync("whoami", cancellationToken), cancellationToken);
-            var tenantId = me.TryGetProperty("tenantId", out var t) && t.ValueKind == JsonValueKind.String && Guid.TryParse(t.GetString(), out var id)
-                ? id
-                : throw new CliException("The session names no tenant; sign in to the tenant the certificate belongs to.");
+            var tenantId = await TenantIdAsync(api, hypermedia, cancellationToken);
             using var ca = CaSigning.Client(secret);
             var (signedPem, caSerial) = await CaSigning.SignAsync(ca, new Uri(authority.TrimEnd('/') + "/"), tenantId, Encoding.UTF8.GetString(bytes), holder, attestation, cancellationToken);
             logger.LogInformation("The certificate authority signed the request: serial {Serial}.", caSerial);
@@ -112,7 +152,7 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
         }
         else
         {
-            pem = PemOf(bytes, settings.File);
+            pem = PemOf(await File.ReadAllBytesAsync(settings.File!, cancellationToken), settings.File!);
         }
 
         try
@@ -131,7 +171,7 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
             }
             catch (CliException refused) when (settings.Holder is null && refused.Message.Contains(CertificatePossession.AskedFor, StringComparison.Ordinal))
             {
-                enrolled = await Enrol(await ProveAsync(http, pem, settings.KeyFile, cancellationToken));
+                enrolled = await Enrol(await ProveAsync(http, pem, settings.KeyFile, compositeKey, cancellationToken));
             }
 
             var label = enrolled.TryGetProperty("label", out var l) ? l.GetString() : null;
@@ -158,11 +198,17 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
         }
     }
 
-    private async Task<CertificatePossession.Proof> ProveAsync(HttpClient http, string pem, string? keyFile, CancellationToken cancellationToken)
+    private async Task<CertificatePossession.Proof> ProveAsync(
+        HttpClient http, string pem, string? keyFile, SoftwareCompositeKey? compositeKey, CancellationToken cancellationToken)
     {
         using var certificate = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem);
         IEnvelopeOpener opener;
-        if (keyFile is { Length: > 0 })
+        if (compositeKey is not null)
+        {
+            // The key that was just issued a certificate opens the core's possession envelope with its two halves.
+            opener = compositeKey;
+        }
+        else if (keyFile is { Length: > 0 })
         {
             opener = new KeyFileOpener(InspectSurface.LoadKey(keyFile, logger));
         }
@@ -181,6 +227,14 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
         {
             throw new CliException($"Could not prove this certificate is yours: {e.Message}");
         }
+    }
+
+    private static async Task<Guid> TenantIdAsync(AlcifraApi api, Hypermedia hypermedia, CancellationToken cancellationToken)
+    {
+        var me = await api.GetAsync(await hypermedia.RootHrefAsync("whoami", cancellationToken), cancellationToken);
+        return me.TryGetProperty("tenantId", out var t) && t.ValueKind == JsonValueKind.String && Guid.TryParse(t.GetString(), out var id)
+            ? id
+            : throw new CliException("The session names no tenant; sign in to the tenant the certificate belongs to.");
     }
 
     private sealed class KeyFileOpener(System.Security.Cryptography.X509Certificates.X509Certificate2 key) : IEnvelopeOpener

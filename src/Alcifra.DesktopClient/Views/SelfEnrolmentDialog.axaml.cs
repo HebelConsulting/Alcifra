@@ -229,6 +229,67 @@ public partial class SelfEnrolmentDialog : Window
         }
     }
 
+    /// <summary>
+    /// Imports a key the authority issued (#2710, slice 4): the file carries its certificate, so only a finished key is
+    /// accepted, and the certificate is enrolled if it is not already — after which sealed documents to it open here.
+    /// </summary>
+    private void OnFromComposite(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = Strings.Get("EnrolCompositeImport"),
+            AllowMultiple = false,
+            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("Composite key") { Patterns = ["*.key"] }],
+        });
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { Length: > 0 } path)
+        {
+            return;
+        }
+
+        Alcifra.ApiClient.SoftwareCompositeKey key;
+        try
+        {
+            key = Alcifra.ApiClient.SoftwareCompositeKey.Load(path);
+        }
+        catch (Exception unreadable) when (unreadable is InvalidDataException or FormatException)
+        {
+            StatusText.Text = Strings.Get("EnrolCompositeUnreadable");
+            return;
+        }
+
+        using (key)
+        {
+            if (!key.HasCertificate)
+            {
+                StatusText.Text = Strings.Get("EnrolCompositeNoCertificate");
+                return;
+            }
+
+            CompositeKeyStore.Save(key);
+
+            if (_enrolment is { Enabled: true, EnrolHref: { Length: > 0 } })
+            {
+                StatusText.Text = Strings.Get("EnrolSending");
+                using var response = await _api.Profile.EnrolAsync(
+                    _enrolment, key.CertificatePem!, LabelBox.Text, attestation: null, proof: key);
+                if (!response.IsSuccessStatusCode)
+                {
+                    var (code, _, _) = await Alcifra.ApiClient.ApiCore.ProblemAsync(response);
+                    if (code != "CERTIFICATE_ALREADY_ENROLLED")
+                    {
+                        // Already on the account is the normal case (the CLI enrolled it): anything else is the user's.
+                        StatusText.Text = await RefusalAsync(response);
+                        return;
+                    }
+                }
+
+                await ShowEnrolledAsync();
+            }
+
+            StatusText.Text = Strings.Get("EnrolCompositeStored");
+        }
+    });
+
     private void OnEnrol(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
         if (_enrolment is not { Enabled: true, EnrolHref: { Length: > 0 } } || _pem is null)

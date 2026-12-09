@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -55,12 +56,12 @@ public static class EnvelopeRecipients
     /// </remarks>
     public static IReadOnlyList<(string Issuer, string Serial)> Of(byte[] cmsBytes)
     {
+        var recipients = new List<(string, string)>();
         try
         {
             var envelopedCms = new EnvelopedCms();
             envelopedCms.Decode(cmsBytes);
 
-            var recipients = new List<(string, string)>();
             foreach (RecipientInfo recipient in envelopedCms.RecipientInfos)
             {
                 // IssuerAndSerialNumber is what MimeKit's CmsRecipient produces and what the server sends.
@@ -72,14 +73,76 @@ public static class EnvelopeRecipients
                     recipients.Add((id.IssuerName, id.SerialNumber));
                 }
             }
-
-            return recipients;
         }
         catch (Exception e) when (e is CryptographicException or ArgumentException or FormatException)
         {
-            // Unreadable here is not a failure: the opener that owns this envelope will refuse with its own
-            // message, which is better placed to say what went wrong.
-            return [];
+            // The platform's decoder refuses a KEM envelope outright (its OtherRecipientInfo arm, #2710): the
+            // raw scan below still finds those recipients, and a genuinely unreadable envelope is refused by
+            // the opener that owns it, which is better placed to say what went wrong.
+        }
+
+        AddKemRecipients(cmsBytes, recipients);
+        return recipients;
+    }
+
+    /// <summary>
+    /// The <c>id-ori-kem</c> recipients (RFC 9629), read raw: the platform cannot decode the arm they travel in, so
+    /// without this read a KEM envelope looks addressed to nobody — and the composite opener is never reached (#2710).
+    /// </summary>
+    /// <remarks>
+    /// The issuer is rendered through <see cref="X500DistinguishedName"/> from the SAME Name DER the other recipients'
+    /// strings come from, so one machine compares its envelopes consistently; the serial is the encoded INTEGER bytes
+    /// as hex, the spelling <see cref="X509Certificate2.SerialNumber"/> uses (sign byte included, never re-derived).
+    /// A recipient identified by subject key identifier is not matched, as everywhere else here.
+    /// </remarks>
+    private static void AddKemRecipients(byte[] cmsBytes, List<(string Issuer, string Serial)> recipients)
+    {
+        try
+        {
+            var contentInfo = new AsnReader(cmsBytes, AsnEncodingRules.BER).ReadSequence();
+            contentInfo.ReadObjectIdentifier();   // id-envelopedData
+            var enveloped = contentInfo
+                .ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true))
+                .ReadSequence();
+            enveloped.ReadInteger();              // version
+            if (enveloped.PeekTag().TagClass == TagClass.ContextSpecific && enveloped.PeekTag().TagValue == 0)
+            {
+                enveloped.ReadEncodedValue();     // originatorInfo
+            }
+
+            var infos = enveloped.ReadSetOf();
+            while (infos.HasData)
+            {
+                var arm = infos.PeekTag();
+                if (arm.TagClass != TagClass.ContextSpecific || arm.TagValue != 4)
+                {
+                    infos.ReadEncodedValue();
+                    continue;
+                }
+
+                var ori = infos.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 4, isConstructed: true));
+                if (ori.ReadObjectIdentifier() != "1.2.840.113549.1.9.16.13.3")
+                {
+                    continue;   // another OtherRecipientInfo type says nothing about who this is for
+                }
+
+                var kem = ori.ReadSequence();   // KEMRecipientInfo
+                kem.ReadInteger();              // version
+                if (kem.PeekTag().TagClass == TagClass.ContextSpecific)
+                {
+                    kem.ReadEncodedValue();     // rid named by subject key identifier: not matched, as above
+                    continue;
+                }
+
+                var rid = kem.ReadSequence();   // issuerAndSerialNumber
+                var issuer = new X500DistinguishedName(rid.ReadEncodedValue().ToArray());
+                var serial = Convert.ToHexString(rid.ReadIntegerBytes().ToArray());
+                recipients.Add((issuer.Name, serial));
+            }
+        }
+        catch (Exception e) when (e is AsnContentException or ArgumentException or CryptographicException)
+        {
+            // Not a KEM envelope, or not one this reader can name: the openers refuse with their own message.
         }
     }
 

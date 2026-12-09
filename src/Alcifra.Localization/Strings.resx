@@ -8016,4 +8016,22 @@
   <data name="LoginPasskeyDependsOnTenant" xml:space="preserve">
     <value>Availability depends on your tenant's settings.</value>
   </data>
+  <data name="EnrolCompositeKey" xml:space="preserve">
+    <value>Post-quantum software key</value>
+  </data>
+  <data name="EnrolCompositeHint" xml:space="preserve">
+    <value>Generate it with `alcifra certificates kem-keygen` and issue it with `alcifra certificates enrol --kem-key` — the authority's secret stays out of this app — then import the file here. Sealed documents addressed to it open on this computer.</value>
+  </data>
+  <data name="EnrolCompositeImport" xml:space="preserve">
+    <value>Use a key file…</value>
+  </data>
+  <data name="EnrolCompositeUnreadable" xml:space="preserve">
+    <value>That file is not a readable composite key.</value>
+  </data>
+  <data name="EnrolCompositeNoCertificate" xml:space="preserve">
+    <value>That key has no certificate yet — issue it first with `alcifra certificates enrol --kem-key`.</value>
+  </data>
+  <data name="EnrolCompositeStored" xml:space="preserve">
+    <value>The key is stored on this computer.</value>
+  </data>
 </root>

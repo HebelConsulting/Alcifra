@@ -43,6 +43,62 @@ public static class CaSigning
         return (issued.GetProperty("certificatePem").GetString()!, issued.GetProperty("serial").GetString() ?? string.Empty);
     }
 
+    /// <summary>The CA's kind name for a composite ML-KEM-768 + P-256 reader (CA ADR 0007) — its wire value.</summary>
+    public const string CompositeReaderKind = "reader-mlkem768-p256";
+
+    private const int MlKem768CiphertextLength = 1088;
+    private const int P256PointLength = 65;
+
+    /// <summary>
+    /// Issues a composite reader certificate for a client-generated key (#2710, slice 4): the CA's possession challenge
+    /// against the key's raw SubjectPublicKeyInfo, answered with BOTH halves — the decapsulated secret and the P-256
+    /// agreement — exactly as the KEM holder answers its own challenge (CA ADR 0006/0007).
+    /// </summary>
+    public static async Task<(string CertificatePem, string Serial)> IssueKemAsync(
+        HttpClient http, Uri authority, Guid tenantId, string holderEmail, Alcifra.ApiClient.SoftwareCompositeKey key,
+        CancellationToken cancellationToken)
+    {
+        var challenges = string.Join('/', "tenants", tenantId.ToString("D"), "kem-challenges");
+        using var created = await http.PostAsJsonAsync(new Uri(authority, challenges),
+            new { kind = CompositeReaderKind, holderEmail, spkiDerBase64 = Convert.ToBase64String(key.SpkiDer) }, Json, cancellationToken);
+        var challenge = await ReadAsync(created, "open a possession challenge", cancellationToken);
+
+        var wire = Convert.FromBase64String(challenge.GetProperty("ciphertextBase64").GetString()!);
+        if (wire.Length != MlKem768CiphertextLength + P256PointLength)
+        {
+            throw new CliException($"The authority's challenge carries {wire.Length} octets; a P-256 composite challenge carries {MlKem768CiphertextLength + P256PointLength}.");
+        }
+
+        var kemSecret = key.Decapsulate(wire[..MlKem768CiphertextLength]);
+        var agreementSecret = key.AgreeP256(wire[MlKem768CiphertextLength..]);
+        var id = challenge.GetProperty("id").GetGuid();
+        using var answered = await http.PostAsJsonAsync(new Uri(authority, $"{challenges}/{id:D}/answer"),
+            new { kemSecretBase64 = Convert.ToBase64String(kemSecret), agreementSecretBase64 = Convert.ToBase64String(agreementSecret) },
+            Json, cancellationToken);
+        var issued = await ReadAsync(answered, "issue the composite certificate", cancellationToken);
+        return (issued.GetProperty("certificatePem").GetString()!, issued.GetProperty("serial").GetString() ?? string.Empty);
+    }
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage answer, string what, CancellationToken cancellationToken)
+    {
+        if (answer.IsSuccessStatusCode)
+        {
+            return await answer.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken);
+        }
+
+        string? code = null;
+        try
+        {
+            code = (await answer.Content.ReadFromJsonAsync<JsonElement>(Json, cancellationToken)).GetProperty("errorCode").GetString();
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException)
+        {
+            // Not a problem document: the status alone names it.
+        }
+
+        throw new CliException($"The certificate authority refused to {what}: {(int)answer.StatusCode}{(code is null ? string.Empty : $" {code}")}.");
+    }
+
     public static HttpClient Client(string secret)
     {
         var http = new HttpClient();

@@ -57,8 +57,11 @@ public static class EnvelopeOpener
     /// <summary>Where the software private keys come from. Replaced in tests.</summary>
     public static Func<X509Certificate2Collection> Keys { get; set; } = FromUserStore;
 
-    /// <summary>The openers, tried in order. Replaced in tests; the card is the second by default.</summary>
-    public static IReadOnlyList<Opener> Openers { get; set; } = [OpenWithSoftwareKey, CardEnvelopeOpener.TryOpenNamed];
+    /// <summary>The openers, tried in order. Replaced in tests; the composite software keys and the card follow.</summary>
+    public static IReadOnlyList<Opener> Openers { get; set; } = [OpenWithSoftwareKey, OpenWithCompositeKey, CardEnvelopeOpener.TryOpenNamed];
+
+    /// <summary>The user's software composite keys (#2710, slice 4) — loaded from <see cref="CompositeKeyStore"/> unless a test replaces this.</summary>
+    public static Func<IReadOnlyList<Alcifra.ApiClient.SoftwareCompositeKey>> CompositeKeys { get; set; } = CompositeKeyStore.Load;
 
     /// <summary>
     /// Returns the document inside the envelope and its real content type, or the input unchanged.
@@ -201,10 +204,22 @@ public static class EnvelopeOpener
     /// </summary>
     internal static Exception Refusal(IReadOnlyList<(string Issuer, string Serial)> recipients, EnrolledKeysAnswer enrolled)
     {
-        var outcome = SealedContent.Judge(recipients, [.. Keys().Cast<X509Certificate2>(), .. CardCertificatesSeen()], enrolled);
-        return outcome.State == SealedContentState.Sealed && PromptDeclined()
-            ? new KeyPromptCancelledException(outcome)
-            : new EnvelopeStaysSealedException(CardEnvelopeOpener.WhatIsMissing(), outcome);
+        var composite = CompositeKeys();
+        try
+        {
+            var outcome = SealedContent.Judge(recipients,
+                [.. Keys().Cast<X509Certificate2>(), .. composite.Select(k => k.Certificate), .. CardCertificatesSeen()], enrolled);
+            return outcome.State == SealedContentState.Sealed && PromptDeclined()
+                ? new KeyPromptCancelledException(outcome)
+                : new EnvelopeStaysSealedException(CardEnvelopeOpener.WhatIsMissing(), outcome);
+        }
+        finally
+        {
+            foreach (var key in composite)
+            {
+                key.Dispose();
+            }
+        }
     }
 
     /// <summary>
@@ -249,6 +264,36 @@ public static class EnvelopeOpener
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// The composite opener (#2710, slice 4): the user's software post-quantum keys, tried before the card because they
+    /// need no PIN. Only keys the envelope is addressed to AND the session admits (ADR 0969) are touched.
+    /// </summary>
+    private static Task<(byte[] Bytes, string ContentType, string? FileName)?> OpenWithCompositeKey(
+        ApplicationPkcs7Mime enveloped, IReadOnlyList<(string Issuer, string Serial)> recipients, Func<X509Certificate2, bool> admitted)
+    {
+        var cms = SmimeEnvelope.Cms(enveloped);
+        foreach (var key in CompositeKeys())
+        {
+            var certificate = key.Certificate;
+            if (!EnvelopeRecipients.Matches(certificate, recipients) || !admitted(certificate))
+            {
+                continue;
+            }
+
+            try
+            {
+                var content = Alcifra.Keys.Envelopes.EnvelopeOpener.Open(cms, key).Content;
+                return Task.FromResult<(byte[] Bytes, string ContentType, string? FileName)?>(SmimeEnvelope.Opened(content));
+            }
+            catch (Exception e) when (e is Alcifra.Keys.Envelopes.EnvelopeException or CryptographicException)
+            {
+                DesktopLog.Debug("Composite key {Subject} did not open the envelope: {Reason}", certificate.Subject, e.Message);
+            }
+        }
+
+        return Task.FromResult<(byte[] Bytes, string ContentType, string? FileName)?>(null);
     }
 
     /// <summary>The software opener: MimeKit over the certificates this machine holds with their private keys.</summary>
