@@ -215,7 +215,20 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 await Task.Delay(TimeSpan.FromMinutes(1));
 var steadyFrom = DateTimeOffset.UtcNow;
 Console.WriteLine($"Steady state for {minutes} minutes…");
-await Task.Delay(TimeSpan.FromMinutes(minutes));
+
+// A HEARTBEAT (#2672): a run that is alive and busy must be distinguishable from a wedged one in the caller's log —
+// when a job is killed, its timeline is the only evidence left. Every five minutes (or the whole span, when it is
+// shorter), one line: the nightly's silence between "Steady state" and the verdict is otherwise half an hour long.
+var steadyUntil = steadyFrom.AddMinutes(minutes);
+while (DateTimeOffset.UtcNow < steadyUntil)
+{
+    var slice = TimeSpan.FromSeconds(Math.Min(300, Math.Max(1, (steadyUntil - DateTimeOffset.UtcNow).TotalSeconds)));
+    await Task.Delay(slice);
+    if (DateTimeOffset.UtcNow < steadyUntil)
+    {
+        Console.WriteLine($"  … {(steadyUntil - DateTimeOffset.UtcNow).TotalMinutes:F0} min of steady state left, {log.Samples.Count} samples so far");
+    }
+}
 
 await stop.CancelAsync();
 

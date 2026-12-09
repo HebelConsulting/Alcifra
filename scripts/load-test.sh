@@ -117,17 +117,48 @@ echo "Building the harness…"
 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 dotnet build "$ROOT/tests/Alcifra.LoadTest" -c Release --nologo -v q
 echo "Harness built — starting the run."
 
+# RUN THE BUILT ASSEMBLY, not `dotnet run` (#2672). `dotnet run --no-build` still evaluates the project through
+# MSBuild, and on the 2026-12-09 night that step produced NO output for 109 minutes — the harness's own first line
+# never arrived — until the job's timeout killed it. `dotnet exec` on the built DLL removes MSBuild from the
+# runtime path entirely.
+harness_dll="$(ls "$ROOT"/tests/Alcifra.LoadTest/bin/Release/*/Alcifra.LoadTest.dll 2>/dev/null | head -1 || true)"
+if [ -z "$harness_dll" ]; then
+  echo "FAIL: the harness build produced no Alcifra.LoadTest.dll — nothing to run." >&2
+  exit 2
+fi
+
 run_harness() {
-  dotnet run --no-build --project "$ROOT/tests/Alcifra.LoadTest" -c Release -- \
+  dotnet exec "$harness_dll" -- \
     --scenario "$SCENARIO" --target "$TARGET" --email "$EMAIL" --password "$PASSWORD" ${EXTRA+"${EXTRA[@]}"}
 }
 
 # Progress goes to a FILE as each line arrives (ADR 0999), when the caller names one — the nightly's stage runner
-# keeps one inside the run's own directory, which travels as the artefact even when the job dies.
+# keeps one inside the run's own directory, which travels as the artefact even when the job dies. Around it sits a
+# FIRST-LINE WATCHDOG (#2672): a harness that produces nothing within a minute is stuck BEFORE the run, and saying
+# so with the runner's own state beats sitting silent until the job timeout. The harness's later silences are
+# covered by its own heartbeat.
 if [ -n "${ALCIFRA_PROGRESS_FILE:-}" ]; then
   set +e
-  run_harness 2>&1 | tee -a "$ALCIFRA_PROGRESS_FILE"
-  exit "${PIPESTATUS[0]}"
+  before=$(wc -c < "$ALCIFRA_PROGRESS_FILE" | tr -d ' ')
+  run_harness > >(tee -a "$ALCIFRA_PROGRESS_FILE") 2>&1 &
+  harness=$!
+  deadline=$((SECONDS + 60))
+  while [ "$SECONDS" -lt "$deadline" ] \
+    && kill -0 "$harness" 2>/dev/null \
+    && [ "$(wc -c < "$ALCIFRA_PROGRESS_FILE" | tr -d ' ')" -le "$before" ]; do
+    sleep 2
+  done
+  if kill -0 "$harness" 2>/dev/null && [ "$(wc -c < "$ALCIFRA_PROGRESS_FILE" | tr -d ' ')" -le "$before" ]; then
+    echo "FAIL: the harness produced no output for 60 s — it is stuck before the run started (#2672)." >&2
+    echo "--- runner state at the stall ---" >&2
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 dotnet --info 2>&1 | head -12 >&2 || true
+    ps -Ao pid,etime,comm | grep -iE "alcifra|dotnet" | head -10 >&2 || true
+    kill -TERM "$harness" 2>/dev/null || true
+    wait "$harness" 2>/dev/null || true
+    exit 3
+  fi
+  wait "$harness"
+  exit $?
 fi
 
 run_harness
