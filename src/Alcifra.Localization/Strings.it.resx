@@ -2254,7 +2254,7 @@
     <value>La tua sessione è scaduta. Riprova.</value>
   </data>
   <data name="LoginErrPasskeyNotEnabled" xml:space="preserve">
-    <value>L'accesso con passkey senza password non è abilitato per il tuo account.</value>
+    <value>L'accesso con passkey senza password non è abilitato dall'amministratore della tua organizzazione.</value>
   </data>
   <data name="Confirm" xml:space="preserve">
     <value>Conferma</value>
@@ -8009,5 +8009,8 @@
   </data>
   <data name="SearchFilterHint" xml:space="preserve">
     <value>Restringe i risultati — per esempio name ~ "fattura*" E filingDate &gt;= 2024-01-01, oppure versionCount &gt; 1. Lascia vuoto per cercare tutto.</value>
+  </data>
+  <data name="LoginPasskeyDependsOnTenant" xml:space="preserve">
+    <value>La disponibilità dipende dalle impostazioni del tuo tenant.</value>
   </data>
 </root>

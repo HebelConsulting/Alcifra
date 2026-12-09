@@ -201,8 +201,10 @@
 
                 @if (Model.PasskeyLoginOptionsJson is not null)
                 {
-                    @* Passwordless (discoverable) passkey sign-in — the whole section is hidden by the script on
-                       browsers without WebAuthn; the per-tenant AllowPasskeyLogin policy is enforced server-side. *@
+                    @* Passwordless (discoverable) passkey sign-in (#2714): offered only while at least one ACTIVE
+                       tenant allows it; the mixed state adds the "depends on your tenant" line; the whole section is
+                       hidden by the script on browsers without WebAuthn, and the per-tenant AllowPasskeyLogin policy
+                       is enforced server-side whatever the page showed. *@
                     <div id="passkeyLoginSection">
                         <div class="or-divider">@Strings.Get("LoginOr")</div>
                         <form method="post" asp-page-handler="PasskeyLogin" id="passkeyLoginForm">
@@ -213,6 +215,10 @@
                         <button type="button" id="passkeyLoginButton" class="btn-primary"
                                 style="background:transparent; color:var(--primary); border:1px solid var(--primary); box-shadow:none;"
                                 data-options="@Model.PasskeyLoginOptionsJson">@Strings.Get("LoginSignInPasskey")</button>
+                        @if (Model.ShowPasskeyLoginDependsOnTenant)
+                        {
+                            <p class="hint" style="text-align:center; margin-top:8px;">@Strings.Get("LoginPasskeyDependsOnTenant")</p>
+                        }
                     </div>
                 }
             </div>

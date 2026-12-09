@@ -69,9 +69,11 @@ public partial class DocumentVersionsController : ControllerBase
         Concurrency.DocumentVerbs documents,
         Documents.DocumentVersionResourceBuilder versionResources,
         PasswordStores.PasswordEntryVersions sealedVersions,
+        PasswordStores.PasswordSelfHostGuard selfHostGuard,
         IModuleMaskDeclarations maskDeclarations)
     {
         _sealedVersions = sealedVersions;
+        _selfHostGuard = selfHostGuard;
         _maskDeclarations = maskDeclarations;
         _dbContext = dbContext;
         _documents = documents;
@@ -114,6 +116,7 @@ public partial class DocumentVersionsController : ControllerBase
     private readonly Documents.ChatSystemEntryRecorder _chatEntries;
     private readonly Documents.DocumentVersionResourceBuilder _versionResources;
     private readonly PasswordStores.PasswordEntryVersions _sealedVersions;
+    private readonly PasswordStores.PasswordSelfHostGuard _selfHostGuard;
     private readonly IModuleMaskDeclarations _maskDeclarations;
 
     // Plain mutable classes, not records — System.Xml.Serialization.XmlSerializer (ADR "JSON/XML content
@@ -753,6 +756,7 @@ public partial class DocumentVersionsController : ControllerBase
                     // Pending version: a re-finalize of a Confirmed one is a no-op and must not rewrite metadata.
                     if (wasPending)
                     {
+                        _selfHostGuard.Refuse(request?.Index);
                         await PasswordIndexWriter.ApplyAsync(_dbContext, documentId, request?.Index, cancellationToken);
                         await CiCdIndexWriter.ApplyAsync(_dbContext, documentId, request?.CiCd, cancellationToken);
                     }
@@ -768,6 +772,7 @@ public partial class DocumentVersionsController : ControllerBase
             // with it too — staged before the finalizer's SaveChanges, so both land in the same commit (ADR 0973).
             if (wasPending)
             {
+                _selfHostGuard.Refuse(request?.Index);
                 await PasswordIndexWriter.ApplyAsync(_dbContext, documentId, request?.Index, cancellationToken);
                 await CiCdIndexWriter.ApplyAsync(_dbContext, documentId, request?.CiCd, cancellationToken);
             }

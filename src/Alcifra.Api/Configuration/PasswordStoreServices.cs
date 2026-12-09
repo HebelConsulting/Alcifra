@@ -19,6 +19,7 @@ public static class PasswordStoreServices
             .AddScoped<SealedStoreListing>()
             .AddScoped<PasswordEntryCreation>()
             .AddScoped<PasswordEntryVersions>()
+            .AddScoped<PasswordSelfHostGuard>()   // #2716: a sign-in credential for this installation is never stored inside it
             .AddScoped<MyPasswordsProvisioner>()
             .AddScoped<Alcifra.Api.Bookmarks.BookmarkFiles>()
             .AddScoped<PasswordEntryHistory>()

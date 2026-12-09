@@ -2254,7 +2254,7 @@
     <value>Tu sesión ha expirado. Inténtalo de nuevo.</value>
   </data>
   <data name="LoginErrPasskeyNotEnabled" xml:space="preserve">
-    <value>El inicio de sesión con passkey sin contraseña no está activado para tu cuenta.</value>
+    <value>El inicio de sesión con passkey sin contraseña no está activado por el administrador de tu organización.</value>
   </data>
   <data name="Confirm" xml:space="preserve">
     <value>Confirmar</value>
@@ -8009,5 +8009,8 @@
   </data>
   <data name="SearchFilterHint" xml:space="preserve">
     <value>Restringe los resultados — por ejemplo name ~ "factura*" Y filingDate &gt;= 2024-01-01, o versionCount &gt; 1. Déjalo vacío para buscar todo.</value>
+  </data>
+  <data name="LoginPasskeyDependsOnTenant" xml:space="preserve">
+    <value>La disponibilidad depende de la configuración de tu inquilino.</value>
   </data>
 </root>

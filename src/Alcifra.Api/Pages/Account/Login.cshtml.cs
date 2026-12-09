@@ -92,6 +92,16 @@ public class LoginModel : PageModel
     // registered passkey (ADR "WebAuthn passkeys as a second factor").
     public bool ShowTotp { get; set; }
     public bool ShowPasskey { get; set; }
+
+    // #2714: the first step's passwordless button exists only when an ACTIVE tenant allows it; the mixed state
+    // (some tenants allow it, some do not) adds a muted line naming the uncertainty. Computed once per request.
+    private PasskeyLoginAvailability? _passkeyAvailability;
+
+    private async Task<PasskeyLoginAvailability> PasskeyLoginAvailabilityAsync() =>
+        _passkeyAvailability ??= await PasskeyLoginSettings.ForInstallationAsync(_dbContext, HttpContext.RequestAborted);
+
+    public bool ShowPasskeyLoginDependsOnTenant =>
+        PasskeyLoginOptionsJson is not null && _passkeyAvailability == PasskeyLoginAvailability.Some;
     public string? PasskeyOptionsJson { get; set; }
 
     [BindProperty]
@@ -134,7 +144,7 @@ public class LoginModel : PageModel
         public string Password { get; set; } = string.Empty;
     }
 
-    public void OnGet()
+    public async Task OnGetAsync()
     {
         // Pre-fill the email from the OIDC login_hint carried in the original authorize request (inside
         // ReturnUrl), so a returning desktop user doesn't retype it (ADR "Browser-only desktop login +
@@ -144,7 +154,7 @@ public class LoginModel : PageModel
             Input.Email = hint;
         }
 
-        PreparePasskeyLoginOption();
+        await PreparePasskeyLoginOptionAsync();
     }
 
     // ReturnUrl is a local path+query like "/connect/authorize?…&login_hint=you%40example.com"; extract the hint.
@@ -170,8 +180,18 @@ public class LoginModel : PageModel
     // Generates the usernameless (discoverable) assertion options for the "Sign in with a passkey" button on the
     // password step — a fresh challenge each render, carried to the verify via a signed token (no user bound;
     // the assertion's user handle identifies the user). UV required, since the passkey is the sole factor.
-    private void PreparePasskeyLoginOption()
+    private async Task PreparePasskeyLoginOptionAsync()
     {
+        // #2714: the button follows the ACTIVE tenants' settings. None allows it -> nothing is prepared and the
+        // section is not rendered; some allow it -> the page adds the "depends on your tenant" line
+        // (ShowPasskeyLoginDependsOnTenant). The refusal in OnPostPasskeyLoginAsync stays the actual control.
+        if (await PasskeyLoginAvailabilityAsync() == PasskeyLoginAvailability.None)
+        {
+            PasskeyLoginOptionsJson = null;
+            PasskeyLoginToken = null;
+            return;
+        }
+
         var options = _fido2.GetAssertionOptions(new Fido2NetLib.GetAssertionOptionsParams
         {
             AllowedCredentials = [],
@@ -198,7 +218,7 @@ public class LoginModel : PageModel
         {
             // A person locked out of their password may still hold a working key, and this is the one moment
             // they need it — so the passwordless option is prepared here exactly as on any other refusal.
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
 
             return Page();
         }
@@ -224,7 +244,7 @@ public class LoginModel : PageModel
             _logger.LogWarning("Failed login for {Email}: no active credentialed user", normalizedEmail);
             await RecordFailureAsync(normalizedEmail);
             Error = Alcifra.Localization.Strings.Get("LoginErrInvalidCreds");
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
 
             return Page();
         }
@@ -236,7 +256,7 @@ public class LoginModel : PageModel
             _logger.LogWarning("Failed login for user {UserId}: incorrect password", user.Id);
             await RecordFailureAsync(normalizedEmail, user, "password");
             Error = Alcifra.Localization.Strings.Get("LoginErrInvalidCreds");
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
 
             return Page();
         }
@@ -392,7 +412,7 @@ public class LoginModel : PageModel
         if (string.IsNullOrWhiteSpace(PasskeyLoginToken) || string.IsNullOrWhiteSpace(PasskeyLoginResponse))
         {
             Error = Alcifra.Localization.Strings.Get("LoginErrPasskeyFailed");
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
             return Page();
         }
 
@@ -406,7 +426,7 @@ public class LoginModel : PageModel
         catch (Exception)
         {
             Error = Alcifra.Localization.Strings.Get("LoginErrSessionExpiredTry");
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
             return Page();
         }
 
@@ -421,7 +441,7 @@ public class LoginModel : PageModel
         if (credential is null || user is null || !user.IsActive)
         {
             Error = Alcifra.Localization.Strings.Get("LoginErrPasskeyFailed");
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
             return Page();
         }
 
@@ -433,7 +453,7 @@ public class LoginModel : PageModel
         if (tenant is null || tenant.Status != TenantStatus.Active || !tenant.AllowPasskeyLogin)
         {
             Error = Alcifra.Localization.Strings.Get("LoginErrPasskeyNotEnabled");
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
             return Page();
         }
 
@@ -456,7 +476,7 @@ public class LoginModel : PageModel
         catch (Fido2NetLib.Fido2VerificationException)
         {
             Error = Alcifra.Localization.Strings.Get("LoginErrPasskeyFailed");
-            PreparePasskeyLoginOption();
+            await PreparePasskeyLoginOptionAsync();
             return Page();
         }
 
@@ -711,7 +731,7 @@ public class LoginModel : PageModel
         }
 
         Error = Alcifra.Localization.Strings.Get("LoginErrTooManyAttempts");
-        PreparePasskeyLoginOption();
+        await PreparePasskeyLoginOptionAsync();
 
         return false;
     }

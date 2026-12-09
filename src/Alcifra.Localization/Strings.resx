@@ -2254,7 +2254,7 @@
     <value>Your session expired. Please try again.</value>
   </data>
   <data name="LoginErrPasskeyNotEnabled" xml:space="preserve">
-    <value>Passwordless passkey sign-in isn't enabled for your account.</value>
+    <value>Passwordless passkey sign-in isn't enabled by your organization's administrator.</value>
   </data>
   <data name="Confirm" xml:space="preserve">
     <value>Confirm</value>
@@ -8009,5 +8009,8 @@
   </data>
   <data name="SearchFilterHint" xml:space="preserve">
     <value>Narrows the results — for example name ~ "invoice*" AND filingDate &gt;= 2024-01-01, or versionCount &gt; 1. Leave it empty to search everything.</value>
+  </data>
+  <data name="LoginPasskeyDependsOnTenant" xml:space="preserve">
+    <value>Availability depends on your tenant's settings.</value>
   </data>
 </root>
