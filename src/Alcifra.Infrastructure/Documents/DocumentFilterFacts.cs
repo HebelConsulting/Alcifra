@@ -70,6 +70,18 @@ public sealed class DocumentFilterFacts
                 .ToListAsync(cancellationToken))
             .ToDictionary(g => g.DocumentId, g => g.Count);
 
+        // The CURRENT version's file size (#2706) — the listing row's rule: the pinned CurrentVersionId when it names
+        // a confirmed version, else the latest confirmed one (CurrentVersion.ResolveAsync, ADR 0503), never a guess
+        // about the versions this walk lets through.
+        var confirmedVersionRows = await dbContext.DocumentVersions
+            .Where(v => documentIds.Contains(v.DocumentId) && v.Status == DocumentVersionStatus.Confirmed)
+            .Select(v => new { v.Id, v.DocumentId, v.VersionNumber, v.SizeBytes })
+            .ToListAsync(cancellationToken);
+        var confirmedVersionById = confirmedVersionRows.ToDictionary(v => v.Id);
+        var latestConfirmedByDocument = confirmedVersionRows
+            .GroupBy(v => v.DocumentId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.VersionNumber).First());
+
         var byDocument = documents.ToDictionary(
             d => d.Id,
             d =>
@@ -86,6 +98,10 @@ public sealed class DocumentFilterFacts
                     SensitivityLabelName: label?.Name,
                     SensitivityRank: label?.Rank,
                     VersionCount: confirmedVersionsByDocument.GetValueOrDefault(d.Id),
+                    VersionFileSize:
+                        (d.CurrentVersionId is { } pinned && confirmedVersionById.TryGetValue(pinned, out var pinnedVersion)
+                            ? pinnedVersion
+                            : latestConfirmedByDocument.GetValueOrDefault(d.Id))?.SizeBytes,
                     WorkflowStateName: state,
                     IndexValues: valuesByDocument.GetValueOrDefault(d.Id) ?? new Dictionary<string, IReadOnlyList<string>>());
             });

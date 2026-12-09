@@ -370,6 +370,23 @@ public sealed class RepositoryExporter
                 .ToListAsync(cancellationToken))
             .ToDictionary(g => g.DocumentId, g => g.Count);
 
+        // The CURRENT version's file size (#2706) — the listing row's rule (the pinned confirmed version, else the
+        // latest confirmed; CurrentVersion.ResolveAsync), recorded for the same reason as the count: a filtered export
+        // may carry only some of a document's versions, so deriving the size from the archive's own rows could answer
+        // differently from the server.
+        var confirmedVersionRows = await _dbContext.DocumentVersions
+            .Where(v => includedDocumentIds.Contains(v.DocumentId) && v.Status == DocumentVersionStatus.Confirmed)
+            .Select(v => new { v.Id, v.DocumentId, v.VersionNumber, v.SizeBytes })
+            .ToListAsync(cancellationToken);
+        var confirmedVersionById = confirmedVersionRows.ToDictionary(v => v.Id);
+        var latestConfirmedByDocument = confirmedVersionRows
+            .GroupBy(v => v.DocumentId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.VersionNumber).First());
+        long? CurrentFileSize(Document d) =>
+            (d.CurrentVersionId is { } pinned && confirmedVersionById.TryGetValue(pinned, out var pinnedVersion)
+                ? pinnedVersion
+                : latestConfirmedByDocument.GetValueOrDefault(d.Id))?.SizeBytes;
+
         await WriteJsonLinesAsync(archive, "tree/documents.jsonl", includedDocuments.Select(d => (object)new
         {
             id = d.Id,
@@ -378,6 +395,7 @@ public sealed class RepositoryExporter
             maskVersionId = d.MaskVersionId,
             sensitivityLabel = LabelName(d.SensitivityLabelId),
             versionCount = confirmedVersionCounts.GetValueOrDefault(d.Id),
+            fileSize = CurrentFileSize(d),
             createdByUserId = d.CreatedByUserId,
             createdByServiceAccountId = d.CreatedByServiceAccountId,
             createdAt = d.CreatedAt,

@@ -45,6 +45,18 @@ public sealed class DocumentFilterOpenSearchTests
         Assert.Equal(2, anyOf.GetProperty("terms").GetProperty("versionCount").GetArrayLength());
     }
 
+    // versionFileSize (#2706): the same numeric clause, its bound read through the shared size parser — the units are
+    // 1024-based (the display's), so `10 MB` is 10·1024·1024 bytes on the wire, exactly what the evaluator compares.
+    [Fact]
+    public void A_file_size_is_a_numeric_range_in_bytes()
+    {
+        var more = Sent("versionFileSize > 10 MB");
+        Assert.Equal(10L * 1024 * 1024, more.GetProperty("range").GetProperty("versionFileSize").GetProperty("gt").GetInt64());
+
+        var fewer = Sent("versionFileSize <= 900 KB");
+        Assert.Equal(900L * 1024, fewer.GetProperty("range").GetProperty("versionFileSize").GetProperty("lte").GetInt64());
+    }
+
     [Fact]
     public void A_date_only_bound_covers_the_whole_day()
     {

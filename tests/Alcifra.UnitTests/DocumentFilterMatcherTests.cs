@@ -42,8 +42,9 @@ public class DocumentFilterMatcherTests
         int? rank = 2,
         string? state = "Approved",
         Dictionary<string, IReadOnlyList<string>>? index = null,
-        int versionCount = 1) =>
-        new(document ?? Document(labelId: Guid.NewGuid()), maskName, labelName, rank, versionCount, state,
+        int versionCount = 1,
+        long? fileSize = null) =>
+        new(document ?? Document(labelId: Guid.NewGuid()), maskName, labelName, rank, versionCount, fileSize, state,
             index ?? new Dictionary<string, IReadOnlyList<string>> { ["Customer number"] = ["ACME-1"] });
 
     private static bool Matches(string text, DocumentFilterMatcher.Facts facts, DocumentVersion? version = null) =>
@@ -72,6 +73,28 @@ public class DocumentFilterMatcherTests
     {
         Assert.False(DocumentFilterText.TryParse("versionCount > one", out _, out var problem));
         Assert.Contains("versionCount takes a number", problem);
+    }
+
+    // versionFileSize (#2706): the CURRENT version's size — the listing row's number — read through the grammar's
+    // 1024-based units; a document without a version has no size, and like an absent label only `!=` answers.
+    [Fact]
+    public void A_file_size_reads_the_grammars_units_at_the_boundaries()
+    {
+        var facts = Facts(fileSize: 12 * 1024 * 1024);
+        Assert.True(Matches("versionFileSize > 10 MB", facts));
+        Assert.False(Matches("versionFileSize > 15 MB", facts));
+        Assert.True(Matches("versionFileSize <= 12 MB", facts));
+        Assert.True(Matches("versionFileSize in (1024, 12 MB)", facts));
+        Assert.False(Matches("versionFileSize in (11 MB, 1 GB)", facts));
+    }
+
+    [Fact]
+    public void A_document_without_a_version_answers_only_not_equal_on_size()
+    {
+        var facts = Facts(fileSize: null);
+        Assert.True(Matches("versionFileSize != 1 MB", facts));
+        Assert.False(Matches("versionFileSize > 0 B", facts));
+        Assert.False(Matches("versionFileSize = 0 B", facts));
     }
 
     [Fact]

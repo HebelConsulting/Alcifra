@@ -193,6 +193,9 @@ public sealed class OpenSearchDocumentIndexer : IDocumentIndexer
                 sensitivityRank = doc.SensitivityLabelRank ?? 0,
                 // The confirmed-version count (#2674's versionCount filter): the listing row's own rule.
                 versionCount = doc.VersionCount,
+                // The current version's file size (#2706's versionFileSize filter) — read from the version resolved
+                // above, so a restored (pinned) older version's size answers, exactly like the listing row's.
+                versionFileSize = version?.SizeBytes,
                 tags,
                 // Facet dimensions (ADR "Search facet refinements") — null for folders (no version).
                 fileType = version is null ? null : SearchFieldMapper.FileType(version.ObjectKey),

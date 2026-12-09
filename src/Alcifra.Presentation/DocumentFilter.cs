@@ -42,6 +42,13 @@ public enum DocumentFilterField
     /// </summary>
     VersionCount,
 
+    /// <summary>
+    /// The CURRENT version's file size (numeric, bytes) — the listing row's own number (the pinned
+    /// <c>CurrentVersionId</c>, else the latest confirmed version), written with an optional 1024-based unit:
+    /// <c>versionFileSize &gt; 10 MB</c> (#2706).
+    /// </summary>
+    VersionFileSize,
+
     /// <summary>The document's CURRENT workflow state, by name.</summary>
     WorkflowState,
 }
@@ -197,6 +204,7 @@ public static class DocumentFilterText
         DocumentFilterField.SensitivityLabel => "sensitivityLabel",
         DocumentFilterField.SensitivityRank => "sensitivityRank",
         DocumentFilterField.VersionCount => "versionCount",
+        DocumentFilterField.VersionFileSize => "versionFileSize",
         DocumentFilterField.WorkflowState => "workflowState",
         _ => throw new ArgumentOutOfRangeException(nameof(field)),
     };
@@ -401,8 +409,9 @@ public static class DocumentFilterText
                 "sensitivityLabel" => DocumentFilterField.SensitivityLabel,
                 "sensitivityRank" => DocumentFilterField.SensitivityRank,
                 "versionCount" => DocumentFilterField.VersionCount,
+                "versionFileSize" => DocumentFilterField.VersionFileSize,
                 "workflowState" => DocumentFilterField.WorkflowState,
-                _ => throw new FormatException($"Unknown filter field '{parts[0]}'. Known: filingDate, documentDate, versionDate, createdBy, versionCreatedBy, mask, index.<field>, name, sensitivityLabel, sensitivityRank, versionCount, workflowState."),
+                _ => throw new FormatException($"Unknown filter field '{parts[0]}'. Known: filingDate, documentDate, versionDate, createdBy, versionCreatedBy, mask, index.<field>, name, sensitivityLabel, sensitivityRank, versionCount, versionFileSize, workflowState."),
             };
 
             var fieldName = parts.Length > 1 ? parts[1] : null;
@@ -420,11 +429,11 @@ public static class DocumentFilterText
             if (string.Equals(opToken, "in", StringComparison.OrdinalIgnoreCase))
             {
                 Expect(TokenKind.LeftParen);
-                var values = new List<string> { NextValue() };
+                var values = new List<string> { NextValue(field) };
                 while (!AtEnd && _tokens[_position].Kind == TokenKind.Comma)
                 {
                     _position++;
-                    values.Add(NextValue());
+                    values.Add(NextValue(field));
                 }
 
                 Expect(TokenKind.RightParen);
@@ -449,7 +458,7 @@ public static class DocumentFilterText
                 _ => throw new FormatException($"Expected an operator after '{parts[0]}', found '{opToken}'."),
             };
 
-            var value = NextValue();
+            var value = NextValue(field);
             ValidateOp(field, op, 1);
             ValidateValue(field, value);
             return Record(new DocumentFilterCondition(field, op, [value], fieldName));
@@ -457,7 +466,7 @@ public static class DocumentFilterText
 
         private void ValidateOp(DocumentFilterField field, DocumentFilterOperator op, int valueCount)
         {
-            var numeric = field is DocumentFilterField.SensitivityRank or DocumentFilterField.VersionCount;
+            var numeric = field is DocumentFilterField.SensitivityRank or DocumentFilterField.VersionCount or DocumentFilterField.VersionFileSize;
             var date = field is DocumentFilterField.FilingDate or DocumentFilterField.DocumentDate or DocumentFilterField.VersionDate;
             var ordered = op is DocumentFilterOperator.GreaterThan or DocumentFilterOperator.GreaterOrEqual
                 or DocumentFilterOperator.LessThan or DocumentFilterOperator.LessOrEqual;
@@ -469,7 +478,7 @@ public static class DocumentFilterText
 
             if (ordered && !date && !numeric)
             {
-                throw new FormatException($"'{OperatorText(op)}' applies to dates and numeric fields (sensitivityRank, versionCount), not {FieldName(field)}.");
+                throw new FormatException($"'{OperatorText(op)}' applies to dates and numeric fields (sensitivityRank, versionCount, versionFileSize), not {FieldName(field)}.");
             }
 
             if (valueCount > 1 && op != DocumentFilterOperator.In)
@@ -486,6 +495,13 @@ public static class DocumentFilterText
                     if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
                     {
                         throw new FormatException($"{FieldName(field)} takes a number, not '{value}'.");
+                    }
+
+                    break;
+                case DocumentFilterField.VersionFileSize:
+                    if (!DocumentSize.TryParse(value, out _))
+                    {
+                        throw new FormatException($"{FieldName(field)} takes a size (B, KB, MB or GB), not '{value}'.");
                     }
 
                     break;
@@ -533,7 +549,7 @@ public static class DocumentFilterText
             };
         }
 
-        private string NextValue()
+        private string NextValue(DocumentFilterField field)
         {
             if (AtEnd)
             {
@@ -541,12 +557,24 @@ public static class DocumentFilterText
             }
 
             var token = _tokens[_position++];
-            return token.Kind switch
+            var value = token.Kind switch
             {
                 TokenKind.Word or TokenKind.Quoted => token.Text,
                 _ => throw new FormatException($"Expected a value, found '{token.Text}'."),
             };
+
+            // `versionFileSize > 10 MB`: the unit is its own token, glued back onto the number when the field takes a
+            // size. Any following word is glued EXCEPT the connectives, so a wrong unit is named in the refusal
+            // (`takes a size … not '10 parsecs'`) instead of surfacing as an unexpected word.
+            if (field == DocumentFilterField.VersionFileSize && token.Kind == TokenKind.Word
+                && !AtEnd && _tokens[_position].Kind == TokenKind.Word && !IsWord("AND") && !IsWord("OR"))
+            {
+                value += $" {_tokens[_position++].Text}";
+            }
+
+            return value;
         }
+
 
         private void Expect(TokenKind kind)
         {

@@ -99,7 +99,8 @@ public sealed class OpenSearchIndexRebuilder
             // Each probe names ONE field a version added; nameKeyword is the shared filter's exact-name keyword (#2674).
             return !body.Contains("\"documentInstant\"", StringComparison.Ordinal)
                 || !body.Contains("\"nameKeyword\"", StringComparison.Ordinal)
-                || !body.Contains("\"versionCount\"", StringComparison.Ordinal);
+                || !body.Contains("\"versionCount\"", StringComparison.Ordinal)
+                || !body.Contains("\"versionFileSize\"", StringComparison.Ordinal);
         }
         catch (Exception)
         {
@@ -253,6 +254,8 @@ public sealed class OpenSearchIndexRebuilder
                     // Numeric label rank for the clearance-ceiling filter (ADR "Sensitivity clearance enforcement").
                     sensitivityRank = new { type = "integer" },
                     versionCount = new { type = "integer" },
+                    // The current version's file size in bytes (#2706's versionFileSize filter).
+                    versionFileSize = new { type = "long" },
                     // Free-form tags (ADR "Document tags").
                     tags = new { type = "keyword" },
                     // Facet dimensions (ADR "Search facet refinements"): the current version's file extension
@@ -415,6 +418,7 @@ public sealed class OpenSearchIndexRebuilder
             sensitivityLabel = doc.SensitivityLabelName,
             sensitivityRank = doc.SensitivityLabelRank ?? 0,
             versionCount = doc.VersionCount,
+            versionFileSize = version?.SizeBytes,
             tags,
             // Facet dimensions (ADR "Search facet refinements") — null for folders (no version).
             fileType = version is null ? null : SearchFieldMapper.FileType(version.ObjectKey),

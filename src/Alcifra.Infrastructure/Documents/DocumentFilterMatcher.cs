@@ -26,6 +26,8 @@ public static class DocumentFilterMatcher
         // The CONFIRMED-version count — the Versions dialog's number, never a guess about the versions this walk let
         // through (a filtered export would otherwise answer differently from the server).
         int VersionCount,
+        // The CURRENT version's file size (the listing row's rule) — recorded the same way for the same reason.
+        long? VersionFileSize,
         string? WorkflowStateName,
         IReadOnlyDictionary<string, IReadOnlyList<string>> IndexValues);
 
@@ -42,6 +44,7 @@ public static class DocumentFilterMatcher
         facts.SensitivityLabelName,
         facts.SensitivityRank,
         facts.VersionCount,
+        facts.VersionFileSize,
         facts.WorkflowStateName,
         facts.IndexValues);
 

@@ -39,6 +39,7 @@ public static class DocumentFilterOpenSearch
         DocumentFilterField.SensitivityLabel => TextClause("sensitivityLabel", condition),
         DocumentFilterField.SensitivityRank => NumericClause("sensitivityRank", condition),
         DocumentFilterField.VersionCount => NumericClause("versionCount", condition),
+        DocumentFilterField.VersionFileSize => NumericClause("versionFileSize", condition),
         DocumentFilterField.IndexField => IndexFieldClause(condition),
         _ => throw new InvalidOperationException(
             $"The filter field {condition.Field} has no search mapping; the door must refuse it before an engine runs."),
@@ -135,18 +136,21 @@ public static class DocumentFilterOpenSearch
         _ => Never(),
     };
 
-    // sensitivityRank and versionCount share one numeric clause (#2674, ADR 0877): the same term/range shape over an
-    // integer field, the field name the only difference.
+    // sensitivityRank, versionCount and versionFileSize share one numeric clause (#2674, ADR 0877): the same
+    // term/range shape over a numeric field, the field name the only difference. A size's bound reads the grammar's
+    // unit form (`10 MB`) through the same parser the evaluator uses, so the two engines cannot disagree.
     private static object NumericClause(string field, DocumentFilterCondition condition)
     {
-        static int? Bound(string value) =>
-            int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rank) ? rank : null;
+        static long? Bound(string value) =>
+            long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number
+            : DocumentSize.TryParse(value, out var size) ? size
+            : null;
 
         if (condition.Operator == DocumentFilterOperator.In)
         {
             return new Dictionary<string, object>
             {
-                ["terms"] = new Dictionary<string, object> { [field] = condition.Values.Select(Bound).OfType<int>().ToArray() },
+                ["terms"] = new Dictionary<string, object> { [field] = condition.Values.Select(Bound).OfType<long>().ToArray() },
             };
         }
 

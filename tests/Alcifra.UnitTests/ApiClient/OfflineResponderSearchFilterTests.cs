@@ -25,7 +25,7 @@ public sealed class OfflineResponderSearchFilterTests
             Entry("manifest.json", JsonSerializer.Serialize(new { formatVersion = 2, kind = "cache", name = "Offline copies" }));
             Entry("tree/documents.jsonl", string.Join('\n',
                 JsonSerializer.Serialize(new { id = Contracts, name = "Contracts" }),
-                JsonSerializer.Serialize(new { id = Jan, parentId = Contracts, name = "invoice-fltword", createdAt = "2026-01-10T09:00:00Z", sensitivityLabel = "Internal", versionCount = 3 }),
+                JsonSerializer.Serialize(new { id = Jan, parentId = Contracts, name = "invoice-fltword", createdAt = "2026-01-10T09:00:00Z", sensitivityLabel = "Internal", versionCount = 3, fileSize = 1572864 }),
                 JsonSerializer.Serialize(new { id = Report, parentId = Contracts, name = "report-fltword", createdAt = "2026-02-10T09:00:00Z" })));
             Entry("tree/versions.jsonl", string.Join('\n',
                 JsonSerializer.Serialize(new { id = Guid.NewGuid(), documentId = Jan, versionNumber = 1, documentDate = "2026-01-09", filedAt = "2026-01-10T09:00:00Z", sha256 = new string('a', 64), fileExtension = ".txt" }),
@@ -87,6 +87,23 @@ public sealed class OfflineResponderSearchFilterTests
         var invalid = await client.GetAsync($"offline/search?q={Word}&filter={Uri.EscapeDataString("name ~")}");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Contains("SEARCH_FILTER_INVALID", await invalid.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    // versionFileSize offline reads the EXPORT's number (#2706): Jan's row carries 1.5 MB; Report's legacy row has no
+    // size, so — like an absent label — only `!=` answers for it.
+    [Fact]
+    public async Task A_file_size_reads_the_exports_number_and_a_legacy_row_answers_only_not_equal()
+    {
+        using var client = await ClientAsync();
+
+        var big = await SearchAsync(client, $"?q={Word}&filter={Uri.EscapeDataString("versionFileSize > 1 MB")}");
+        Assert.Equal([Jan], big);
+
+        var small = await SearchAsync(client, $"?q={Word}&filter={Uri.EscapeDataString("versionFileSize <= 1 MB")}");
+        Assert.Empty(small);
+
+        var notOne = await SearchAsync(client, $"?q={Word}&filter={Uri.EscapeDataString("versionFileSize != 1 MB")}");
+        Assert.Equal(2, notOne.Count);   // Jan is 1.5 MB; Report's legacy row answers only `!=`
     }
 
     private static async Task<List<Guid>> SearchAsync(HttpClient client, string query)

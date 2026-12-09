@@ -70,7 +70,7 @@ public class RepositoryExportFilterTests
         return (repo.Id, keep, drop);
     }
 
-    private async Task<(HashSet<Guid> Documents, List<Guid> Versions)> ExportAsync(
+    private async Task<(HashSet<Guid> Documents, List<Guid> Versions, Dictionary<Guid, long?> FileSizes)> ExportAsync(
         SqliteConnection c, CurrentTenantAccessor a, InMemoryObjectStorage storage, Guid repoId, string? filterText)
     {
         DocumentFilterNode? tree = null;
@@ -92,12 +92,21 @@ public class RepositoryExportFilterTests
         using var zip = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true);
         HashSet<Guid> documents = [];
         var versions = new List<Guid>();
+        var fileSizes = new Dictionary<Guid, long?>();
         if (zip.GetEntry("tree/documents.jsonl") is { } docs)
         {
             using var reader = new StreamReader(docs.Open());
             while (reader.ReadLine() is { Length: > 0 } line)
             {
-                documents.Add(JsonDocument.Parse(line).RootElement.GetProperty("id").GetGuid());
+                var row = JsonDocument.Parse(line).RootElement;
+                var id = row.GetProperty("id").GetGuid();
+                documents.Add(id);
+                // The CURRENT version's size (#2706), recorded beside versionCount so the offline filter answers
+                // what the server would; null for a document without a version (the folder skeleton).
+                fileSizes[id] = row.TryGetProperty("fileSize", out var size) && size.ValueKind == JsonValueKind.Number
+                    && size.TryGetInt64(out var bytes)
+                    ? bytes
+                    : null;
             }
         }
 
@@ -110,7 +119,7 @@ public class RepositoryExportFilterTests
             }
         }
 
-        return (documents, versions);
+        return (documents, versions, fileSizes);
     }
 
     [Fact]
@@ -123,7 +132,7 @@ public class RepositoryExportFilterTests
         var storage = new InMemoryObjectStorage();
         var (repo, keep, drop) = await SeedAsync(connection, accessor, storage);
 
-        var (documents, versions) = await ExportAsync(connection, accessor, storage, repo, "name ~ \"keep*\"");
+        var (documents, versions, _) = await ExportAsync(connection, accessor, storage, repo, "name ~ \"keep*\"");
 
         Assert.Contains(keep, documents);
         Assert.Contains(repo, documents);          // the skeleton stays
@@ -141,10 +150,33 @@ public class RepositoryExportFilterTests
         var storage = new InMemoryObjectStorage();
         var (repo, keep, drop) = await SeedAsync(connection, accessor, storage);
 
-        var (documents, versions) = await ExportAsync(connection, accessor, storage, repo, filterText: null);
+        var (documents, versions, _) = await ExportAsync(connection, accessor, storage, repo, filterText: null);
 
         Assert.Contains(keep, documents);
         Assert.Contains(drop, documents);
         Assert.Equal(2, versions.Count);
+    }
+
+    // versionFileSize (#2706) through the REAL walk: the filter reads the current version's size (both documents are
+    // 5 bytes), and the archive RECORDS the server's number beside versionCount so an offline copy answers the same.
+    [Fact]
+    public async Task A_file_size_filter_and_the_archives_own_file_size_agree()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        var accessor = new CurrentTenantAccessor();
+        using (var setup = Ctx(connection, accessor)) await setup.Database.EnsureCreatedAsync();
+        var storage = new InMemoryObjectStorage();
+        var (repo, keep, drop) = await SeedAsync(connection, accessor, storage);
+
+        var (matches, _, sizes) = await ExportAsync(connection, accessor, storage, repo, "versionFileSize = 5 B");
+        Assert.Contains(keep, matches);
+        Assert.Contains(drop, matches);
+        Assert.Equal(5, sizes[keep]);
+        Assert.Null(sizes[repo]);   // the skeleton folder has no version
+
+        var (tooBig, _, _) = await ExportAsync(connection, accessor, storage, repo, "versionFileSize > 1 KB");
+        Assert.DoesNotContain(keep, tooBig);
+        Assert.DoesNotContain(drop, tooBig);
     }
 }

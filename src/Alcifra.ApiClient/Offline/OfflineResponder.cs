@@ -481,6 +481,9 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             archive.SensitivityRank(document),
             // The export's own number when it carries one; an archive written before the field counts what it holds.
             VersionCount: document.VersionCount ?? archive.Versions(document.Id).Count,
+            // The export records the server's answer at export time; an archive written before the field has no size to
+            // answer with, so a size condition never matches there.
+            VersionFileSize: document.FileSize,
             WorkflowStateName: null,
             values);
         var version = new DocumentFilterVersionSubject(

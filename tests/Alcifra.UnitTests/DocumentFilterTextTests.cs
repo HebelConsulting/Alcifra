@@ -114,4 +114,30 @@ public class DocumentFilterTextTests
         Assert.Equal(["Approved", "Rejected"], condition.Values);
         Assert.Equal("workflowState in (Approved, Rejected)", DocumentFilterText.Format(filter));
     }
+
+    // versionFileSize (#2706): a size value is a number and an optional unit, glued back together as its own token and
+    // kept AS TYPED — the evaluator and the search clause parse it through the one DocumentSize parser, so a saved or
+    // round-tripped filter keeps the readable form.
+    [Fact]
+    public void A_file_size_keeps_its_unit_and_round_trips()
+    {
+        var condition = Assert.IsType<DocumentFilterTest>(Parse("versionFileSize > 10 MB")).Condition;
+        Assert.Equal(DocumentFilterField.VersionFileSize, condition.Field);
+        Assert.Equal(DocumentFilterOperator.GreaterThan, condition.Operator);
+        Assert.Equal(["10 MB"], condition.Values);
+        Assert.Equal("versionFileSize > \"10 MB\"", DocumentFilterText.Format(new DocumentFilterTest(condition)));
+
+        var listed = Assert.IsType<DocumentFilterTest>(Parse("versionFileSize in (900 KB, 1.5 GB, 2048)")).Condition;
+        Assert.Equal(["900 KB", "1.5 GB", "2048"], listed.Values);
+    }
+
+    [Theory]
+    [InlineData("versionFileSize = huge", "takes a size (B, KB, MB or GB)")]
+    [InlineData("versionFileSize > 10 parsecs", "takes a size (B, KB, MB or GB)")]
+    [InlineData("versionFileSize ~ 1 MB", "'~' applies to text fields")]
+    public void A_bad_file_size_is_refused_with_its_reason(string text, string reason)
+    {
+        Assert.False(DocumentFilterText.TryParse(text, out _, out var problem), $"'{text}' should be refused");
+        Assert.Contains(reason, problem);
+    }
 }

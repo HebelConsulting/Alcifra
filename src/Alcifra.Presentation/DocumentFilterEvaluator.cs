@@ -19,6 +19,9 @@ public sealed record DocumentFilterSubject(
     // The CONFIRMED-version count — the number the Versions dialog shows (the listing's rule). Deliberately without
     // a default: a host that forgets it would silently turn `versionCount > 1` into a filter matching nothing.
     int VersionCount,
+    // The CURRENT version's file size — the listing row's number (the pinned version, else the latest confirmed).
+    // Null when the document has no version; deliberately without a default, for the reason above.
+    long? VersionFileSize,
     string? WorkflowStateName,
     IReadOnlyDictionary<string, IReadOnlyList<string>> IndexValues);
 
@@ -57,6 +60,7 @@ public static class DocumentFilterEvaluator
         DocumentFilterField.SensitivityLabel => CompareLabel(subject, condition),
         DocumentFilterField.SensitivityRank => CompareRank(subject.SensitivityRank, condition),
         DocumentFilterField.VersionCount => CompareNumber(subject.VersionCount, condition),
+        DocumentFilterField.VersionFileSize => CompareSize(subject.VersionFileSize, condition),
         DocumentFilterField.WorkflowState => CompareState(subject.WorkflowStateName, condition),
         DocumentFilterField.IndexField => CompareAny(subject.IndexValues.GetValueOrDefault(condition.FieldName ?? string.Empty) ?? [], condition),
         _ => false,
@@ -177,25 +181,42 @@ public static class DocumentFilterEvaluator
     private static bool CompareRank(int? actual, DocumentFilterCondition condition) =>
         actual is { } rank && CompareNumber(rank, condition);
 
-    // sensitivityRank and versionCount share the numeric comparison: both bounds were parsed as integers already.
-    private static bool CompareNumber(int actual, DocumentFilterCondition condition)
+    // sensitivityRank, versionCount and versionFileSize share the numeric comparison: every bound parses to the one
+    // canonical number the field holds (a rank, a count, a byte count).
+    private static bool CompareNumber(long actual, DocumentFilterCondition condition) =>
+        long.TryParse(condition.Values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bound)
+        && Compare(actual, bound, condition);
+
+    // The file size reads the filter grammar's unit form (`10 MB`); a document with NO version has no size, and —
+    // like an absent label or state — only `!=` answers.
+    private static bool CompareSize(long? actual, DocumentFilterCondition condition)
     {
-        if (!int.TryParse(condition.Values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bound))
+        if (actual is not { } size)
         {
-            return false;
+            return condition.Operator == DocumentFilterOperator.NotEqual;
         }
 
-        return condition.Operator switch
+        if (condition.Operator == DocumentFilterOperator.In)
         {
-            DocumentFilterOperator.Equal => actual == bound,
-            DocumentFilterOperator.NotEqual => actual != bound,
-            DocumentFilterOperator.GreaterThan => actual > bound,
-            DocumentFilterOperator.GreaterOrEqual => actual >= bound,
-            DocumentFilterOperator.LessThan => actual < bound,
-            DocumentFilterOperator.LessOrEqual => actual <= bound,
-            _ => false,
-        };
+            return condition.Values.Any(value => DocumentSize.TryParse(value, out var listed) && size == listed);
+        }
+
+        return DocumentSize.TryParse(condition.Values[0], out var bound) && Compare(size, bound, condition);
     }
+
+    private static bool Compare(long actual, long bound, DocumentFilterCondition condition) => condition.Operator switch
+    {
+        DocumentFilterOperator.Equal => actual == bound,
+        DocumentFilterOperator.NotEqual => actual != bound,
+        DocumentFilterOperator.GreaterThan => actual > bound,
+        DocumentFilterOperator.GreaterOrEqual => actual >= bound,
+        DocumentFilterOperator.LessThan => actual < bound,
+        DocumentFilterOperator.LessOrEqual => actual <= bound,
+        // `in` lists exact values — the search index has always answered it; the evaluator now agrees.
+        DocumentFilterOperator.In => condition.Values.Any(value =>
+            long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var listed) && actual == listed),
+        _ => false,
+    };
 
     private static bool CompareState(string? actual, DocumentFilterCondition condition)
     {
