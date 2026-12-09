@@ -32,6 +32,20 @@ public static class UploadEncryption
             aes.Encrypt(blob.AsSpan(0, 12), plaintext, blob.AsSpan(12, plaintext.Length), blob.AsSpan(blob.Length - 16));
         }
 
+        // The post-quantum generation (AlcifraPrivate#2710, service ADR 0021): no public key — the DEK is SEALED to the
+        // carrier certificate with the one CMS writer, the exact shape the service opens.
+        if (encryption.TryGetProperty("wrappingCertificatePem", out var carrier)
+            && carrier.ValueKind == JsonValueKind.String
+            && carrier.GetString() is { Length: > 0 } certificatePem)
+        {
+            using var certificate = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(certificatePem);
+            return new Encrypted(
+                blob,
+                Convert.ToBase64String(Alcifra.Keys.Envelopes.EnvelopeSealer.SealTo(dek, [certificate])),
+                encryption.GetProperty("kekGeneration").GetString()!);
+        }
+
+        // The LEGACY RSA shape stays for generations minted before the programme: existing installs keep uploading.
         using var kek = RSA.Create();
         kek.ImportFromPem(encryption.GetProperty("publicKeyPem").GetString()!);
         var padding = encryption.GetProperty("oaepHash").GetString() == "SHA1"

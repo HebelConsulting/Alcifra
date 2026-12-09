@@ -4029,6 +4029,9 @@
   <data name="StUploadNoPermission" xml:space="preserve">
     <value>„{0}“: Sie haben keine Berechtigung, hier hochzuladen.</value>
   </data>
+  <data name="WebUploadEncrypts" xml:space="preserve">
+    <value>Diese Installation speichert Dokumente verschlüsselt, und der Webclient legt solche Dokumente nicht ab. Verwenden Sie die Desktop-App oder das Kommandozeilenwerkzeug — oder ein Programm, das auf Ihrem Gerät verschlüsselt.</value>
+  </data>
   <data name="StUploadNotStarted" xml:space="preserve">
     <value>„{0}“: Der Upload konnte nicht gestartet werden.</value>
   </data>

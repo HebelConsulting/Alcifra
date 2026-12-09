@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -35,12 +36,28 @@ public sealed class AtRestKeyService(
     /// </remarks>
     public const string EnvelopeHttpClientName = "at-rest-envelope";
 
-    private sealed record Kek(string Generation, RSA PublicKey, string PublicKeyPem, string OaepHash,
-        RSAEncryptionPadding Padding, string Thumbprint, DateTimeOffset FetchedAt);
+    private sealed record Kek(string Generation, string Type, RSA? PublicKey, string? PublicKeyPem, string? OaepHash,
+        RSAEncryptionPadding Padding, X509Certificate2? WrappingCertificate, string Thumbprint, DateTimeOffset FetchedAt)
+    {
+        /// <summary>
+        /// Wraps a DEK the way this generation expects (ADR 0021, AlcifraPrivate#2710): an RSA-OAEP ciphertext for the
+        /// legacy kind; a CMS envelope sealed to the carrier certificate for the post-quantum one — the one CMS writer,
+        /// so what this wraps is exactly what the service opens.
+        /// </summary>
+        public byte[] Wrap(byte[] dek) => WrappingCertificate is { } certificate
+            ? Alcifra.Keys.Envelopes.EnvelopeSealer.SealTo(dek, [certificate])
+            : PublicKey!.Encrypt(dek, Padding);
+    }
 
     /// <summary>What an encrypting CLIENT needs to wrap against (ADR 0818/B2): generation, SPKI PEM, and
     /// the OAEP hash both sides must use — the initiate-upload response carries this on gated tenants.</summary>
-    public sealed record ClientKek(string KekGeneration, string PublicKeyPem, string OaepHash);
+    /// <remarks>
+    /// Two shapes, told apart by <see cref="Type"/>: the legacy RSA generation publishes its SPKI PEM and the OAEP hash
+    /// (ADR 0818/B2); a post-quantum generation publishes its carrier CERTIFICATE, which clients seal the DEK to
+    /// (ADR 0021). The fields are nullable because only one kind's are populated.
+    /// </remarks>
+    public sealed record ClientKek(string KekGeneration, string? PublicKeyPem, string? OaepHash, string Type,
+        string? WrappingCertificatePem);
 
     private readonly ConcurrentDictionary<Guid, (string Name, DateTimeOffset FetchedAt)> _tenantNames = new();
     private readonly ConcurrentDictionary<string, (byte[] Dek, DateTimeOffset FetchedAt)> _deks = new();
@@ -111,7 +128,7 @@ public sealed class AtRestKeyService(
     public async Task<ClientKek> ClientKekAsync(CancellationToken cancellationToken)
     {
         var kek = await CurrentKekAsync(cancellationToken);
-        return new ClientKek(kek.Generation, kek.PublicKeyPem, kek.OaepHash);
+        return new ClientKek(kek.Generation, kek.PublicKeyPem, kek.OaepHash, kek.Type, kek.WrappingCertificate?.ExportCertificatePem());
     }
 
     /// <summary>Mints and wraps a fresh DEK against the cached current KEK.</summary>
@@ -120,7 +137,7 @@ public sealed class AtRestKeyService(
     {
         var kek = await CurrentKekAsync(cancellationToken);
         var dek = RandomNumberGenerator.GetBytes(32);
-        var wrapped = kek.PublicKey.Encrypt(dek, kek.Padding);
+        var wrapped = kek.Wrap(dek);
         return (dek, Convert.ToBase64String(wrapped), kek.Generation, kek.Thumbprint);
     }
 
@@ -521,6 +538,26 @@ public sealed class AtRestKeyService(
             using var response = await client.GetAsync($"{ServiceUrl}/api/kek/current", cancellationToken);
             await RefuseAsync(response, "fetch the current KEK", cancellationToken);
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            // The kind is ADDITIVE on the wire (ADR 0021): a service that predates it publishes the RSA shape only.
+            var type = json.TryGetProperty("type", out var typeProperty) && typeProperty.ValueKind == JsonValueKind.String
+                ? typeProperty.GetString()!
+                : "rsa";
+            if (type == "aes-kem")
+            {
+                var certificatePem = json.GetProperty("wrappingCertificatePem").GetString()!;
+                var certificate = X509Certificate2.CreateFromPem(certificatePem);
+                // Derived from the CERTIFICATE we actually seal to — the same rule as the RSA path below: the value
+                // describes the key THIS process uses, and it equals the service's published thumbprint by construction.
+                var postQuantum = new Kek(json.GetProperty("generation").GetString()!, type, null, null, null,
+                    RSAEncryptionPadding.OaepSHA256, certificate,
+                    Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)), DateTimeOffset.UtcNow);
+                _kek = postQuantum;
+                logger.LogInformation(
+                    "At-rest KEK loaded: generation {Generation}, type {Type}, key {Thumbprint} (the carrier certificate's DER).",
+                    postQuantum.Generation, type, postQuantum.Thumbprint);
+                return postQuantum;
+            }
+
             var publicKey = RSA.Create();
             publicKey.ImportFromPem(json.GetProperty("publicKeyPem").GetString()!);
             // The service publishes the OAEP hash BOTH sides must use (AlcifraEncryptionService ADR 0011):
@@ -528,9 +565,9 @@ public sealed class AtRestKeyService(
             var padding = json.GetProperty("oaepHash").GetString() == "SHA1"
                 ? RSAEncryptionPadding.OaepSHA1
                 : RSAEncryptionPadding.OaepSHA256;
-            var loaded = new Kek(json.GetProperty("generation").GetString()!, publicKey,
+            var loaded = new Kek(json.GetProperty("generation").GetString()!, type, publicKey,
                 json.GetProperty("publicKeyPem").GetString()!, json.GetProperty("oaepHash").GetString()!,
-                padding, ThumbprintOf(publicKey), DateTimeOffset.UtcNow);
+                padding, null, ThumbprintOf(publicKey), DateTimeOffset.UtcNow);
             _kek = loaded;
 
             // THE KEY, NOT JUST ITS LABEL (#1510, Service ADR 0019). A generation's label is all an object

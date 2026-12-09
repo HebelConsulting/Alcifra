@@ -398,40 +398,16 @@ async function uploadFilesToDocument(dotNetRef, docId, files) {
 }
 
 // Hex-encoded SHA-256 of a File's content — matches the server-side hash so a duplicate is detected before upload.
-// ---- Client-side at-rest encryption (ADR 0818/B2) ---------------------------------------------------
+// ---- Encrypted delivery is NOT offered through the browser -------------------------------------------
 // The create-version response carries `encryption` ONLY on encryption-gated tenants; its presence is the
-// instruction. Format: nonce(12) ‖ ciphertext ‖ tag(16) (WebCrypto emits ct‖tag, the nonce is prepended),
-// DEK wrapped RSA-OAEP against the published KEK with the published hash — the exact shapes the server's
-// AtRestBlobCipher and the encryption service share. Exposed on window for the cross-implementation UI
-// test: what THIS code produces, the server's .NET side must open.
-window.saUploadCrypto = {
-    async encrypt(plainBuffer, encryption) {
-        const dek = crypto.getRandomValues(new Uint8Array(32));
-        const key = await crypto.subtle.importKey('raw', dek, 'AES-GCM', false, ['encrypt']);
-        const nonce = crypto.getRandomValues(new Uint8Array(12));
-        const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, plainBuffer));
-        const blob = new Uint8Array(12 + cipher.length);
-        blob.set(nonce);
-        blob.set(cipher, 12);
-
-        const der = Uint8Array.from(atob(encryption.publicKeyPem.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
-        const kek = await crypto.subtle.importKey('spki', der,
-            { name: 'RSA-OAEP', hash: encryption.oaepHash === 'SHA1' ? 'SHA-1' : 'SHA-256' }, false, ['encrypt']);
-        const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, kek, dek));
-        return { blob, wrappedDek: btoa(String.fromCharCode(...wrapped)) };
-    },
-};
-
-// PUTs the file to the target's presigned URL, encrypting first when the target says so. Returns the fetch
-// response; on an encrypting upload the wrapped DEK is left on the target for the finalize call to carry.
+// instruction — and the web client does not take it (owner decision 2026-12-09, AlcifraPrivate#2710): sealing
+// a DEK now means a post-quantum composite envelope a browser has no primitive for, and the web was never
+// where encrypted delivery was meant to happen. The drop is refused OUT LOUD, naming the clients that do it.
 async function putUpload(target, file) {
-    let body = file;
     if (target.encryption) {
-        const enc = await window.saUploadCrypto.encrypt(await file.arrayBuffer(), target.encryption);
-        body = enc.blob;
-        target.wrappedDek = enc.wrappedDek;
+        throw new Error(target.encryptionError);
     }
-    return await fetch(target.uploadUrl, { method: 'PUT', body });
+    return await fetch(target.uploadUrl, { method: 'PUT', body: file });
 }
 
 async function sha256Hex(file) {

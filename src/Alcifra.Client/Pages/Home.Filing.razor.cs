@@ -35,10 +35,11 @@ public partial class Home
     // FinalizeHref is the created version's own advertised address — where the finalize PUT goes. It rides
     // through JS untouched (dropUpload.js hands the whole target back), so the finalize step follows the rel
     // the create response stated rather than rebuilding the path from two ids (ADR 0543, #416).
-    // Encryption: the gated-tenant instruction from the create response (ADR 0818/B2) — dropUpload.js
-    // encrypts before the PUT when it is present, and threads the wrapped DEK back into the finalize.
+    // Encryption: the gated-tenant instruction from the create response. The web client does NOT take it (owner
+    // decision 2026-12-09, AlcifraPrivate#2710): encrypted delivery means a post-quantum composite envelope the
+    // browser has no primitive for, so the drop is REFUSED with EncryptionError, naming the clients that file.
     public record UploadTarget(string DocumentId, string VersionId, string UploadUrl, string? Comment = null,
-        string? FinalizeHref = null, Services.UploadEncryptionInfo? Encryption = null);
+        string? FinalizeHref = null, Services.UploadEncryptionInfo? Encryption = null, string? EncryptionError = null);
 
     [JSInvokable]
     public Task OnUploadsStartingAsync(int count)
@@ -140,7 +141,8 @@ public partial class Home
                 // Taken: ask what was meant rather than warning and dropping the file, which made a drag-and-drop
                 // look like it had done nothing (UploadConflictResolver owns the decision — ADR 0558).
                 return await UploadConflicts.ResolveAsync(childrenHref, fileName, stem, extension) is { } r
-                    ? new UploadTarget(r.DocumentId.ToString(), r.VersionId.ToString(), r.UploadUrl, r.Comment, r.FinalizeHref, r.Encryption)
+                    ? new UploadTarget(r.DocumentId.ToString(), r.VersionId.ToString(), r.UploadUrl, r.Comment, r.FinalizeHref,
+                        r.Encryption, r.Encryption is null ? null : Strings.Get("WebUploadEncrypts"))
                     : null;
             }
             if (create.StatusCode == HttpStatusCode.Forbidden)
@@ -159,7 +161,9 @@ public partial class Home
             versionResponse.EnsureSuccessStatusCode();
             var version = await versionResponse.Content.ReadFromJsonAsync<CreateVersionResponse>();
 
-            return new UploadTarget(created.Id.ToString(), version!.Id.ToString(), version.UploadUrl, FinalizeHref: Links.Href(version.Links, "self"), Encryption: version.Encryption);
+            return new UploadTarget(created.Id.ToString(), version!.Id.ToString(), version.UploadUrl,
+                FinalizeHref: Links.Href(version.Links, "self"), Encryption: version.Encryption,
+                EncryptionError: version.Encryption is null ? null : Strings.Get("WebUploadEncrypts"));
         }
         catch (Exception)
         {
@@ -373,7 +377,8 @@ public partial class Home
             }
             versionResponse.EnsureSuccessStatusCode();
             var version = await versionResponse.Content.ReadFromJsonAsync<CreateVersionResponse>();
-            return new UploadTarget(documentId, version!.Id.ToString(), version.UploadUrl, FinalizeHref: Links.Href(version.Links, "self"), Encryption: version.Encryption);
+            return new UploadTarget(documentId, version!.Id.ToString(), version.UploadUrl, FinalizeHref: Links.Href(version.Links, "self"),
+                Encryption: version.Encryption, EncryptionError: version.Encryption is null ? null : Strings.Get("WebUploadEncrypts"));
         }
         catch (Exception)
         {

@@ -4029,6 +4029,9 @@
   <data name="StUploadNoPermission" xml:space="preserve">
     <value>'{0}': you don't have permission to upload here.</value>
   </data>
+  <data name="WebUploadEncrypts" xml:space="preserve">
+    <value>This installation stores documents encrypted at rest, and the web client does not file such documents. Use the desktop app or the command-line client — or file through a client that encrypts on your device.</value>
+  </data>
   <data name="StUploadNotStarted" xml:space="preserve">
     <value>'{0}': upload could not be started.</value>
   </data>

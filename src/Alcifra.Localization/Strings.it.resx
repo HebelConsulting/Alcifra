@@ -4029,6 +4029,9 @@
   <data name="StUploadNoPermission" xml:space="preserve">
     <value>'{0}': non si dispone dell'autorizzazione per caricare in questa posizione.</value>
   </data>
+  <data name="WebUploadEncrypts" xml:space="preserve">
+    <value>Questa installazione archivia i documenti cifrati e il client web non può depositarli. Usi l'app desktop o lo strumento da riga di comando — oppure un programma che cifra sul suo dispositivo.</value>
+  </data>
   <data name="StUploadNotStarted" xml:space="preserve">
     <value>'{0}': non è stato possibile avviare il caricamento.</value>
   </data>

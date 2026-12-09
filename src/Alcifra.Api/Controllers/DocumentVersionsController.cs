@@ -139,9 +139,17 @@ public partial class DocumentVersionsController : ControllerBase
     {
         public string KekGeneration { get; set; } = string.Empty;
 
-        public string PublicKeyPem { get; set; } = string.Empty;
+        // The LEGACY RSA shape (ADR 0818/B2): the SPKI PEM to wrap against and the OAEP hash both sides must use.
+        // Null for the post-quantum kind, which has no public key.
+        public string? PublicKeyPem { get; set; }
 
-        public string OaepHash { get; set; } = string.Empty;
+        public string? OaepHash { get; set; }
+
+        // ADDITIVE (ADR 0021, AlcifraPrivate#2710): "rsa" or "aes-kem", and for the latter the CARRIER CERTIFICATE the
+        // client seals the DEK to with the one CMS writer. A client that predates these fields sees the RSA shape.
+        public string? Type { get; set; }
+
+        public string? WrappingCertificatePem { get; set; }
     }
 
     // Optional body. DocumentDate is the issuing date ("yyyy-MM-dd") — omitted, it defaults to the version's
@@ -276,6 +284,8 @@ public partial class DocumentVersionsController : ControllerBase
                 KekGeneration = clientKek.KekGeneration,
                 PublicKeyPem = clientKek.PublicKeyPem,
                 OaepHash = clientKek.OaepHash,
+                Type = clientKek.Type,
+                WrappingCertificatePem = clientKek.WrappingCertificatePem,
             },
             Links = [new Link("self", $"/api/documents/{documentId}/versions/{version.Id}", "GET")],
         });

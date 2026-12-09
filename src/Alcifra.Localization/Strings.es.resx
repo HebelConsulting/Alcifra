@@ -4029,6 +4029,9 @@
   <data name="StUploadNoPermission" xml:space="preserve">
     <value>'{0}': no tiene permiso para subir aquí.</value>
   </data>
+  <data name="WebUploadEncrypts" xml:space="preserve">
+    <value>Esta instalación almacena los documentos cifrados y el cliente web no puede archivarlos. Use la aplicación de escritorio o la herramienta de línea de comandos — o un programa que cifre en su dispositivo.</value>
+  </data>
   <data name="StUploadNotStarted" xml:space="preserve">
     <value>'{0}': no se pudo iniciar la subida.</value>
   </data>
