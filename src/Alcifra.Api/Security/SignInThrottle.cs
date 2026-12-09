@@ -79,7 +79,7 @@ public sealed class SignInThrottle : ISignInThrottle
     }
 
     public async Task RecordFailureAsync(
-        SignInSurface surface, string identity, string? address, CancellationToken cancellationToken = default)
+        SignInSurface surface, string identity, string? address, string? client = null, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -92,10 +92,13 @@ public sealed class SignInThrottle : ISignInThrottle
 
                 // The identity is NOT logged here: the surfaces already log their own failure with whatever
                 // identifier is safe to print there (a user id, a client id, an email), and repeating it would
-                // add a second, less careful copy of that decision.
+                // add a second, less careful copy of that decision. The CLIENT is, when it was given (#2709):
+                // a block warning that names a Finder mount or a mail client settles "who is retrying" without
+                // anyone reading the edge proxy's access log — and this is the one alert per block, so naming
+                // the kind here costs nothing per packet.
                 _logger.LogWarning(
-                    "Sign-in throttled on {Surface} after {Failures} failed attempts for one identity; blocked for {Penalty}",
-                    surface, failures, penalty);
+                    "Sign-in throttled on {Surface} after {Failures} failed attempts for one identity; blocked for {Penalty}{Client}",
+                    surface, failures, penalty, Named(client));
             }
 
             if (address is null)
@@ -174,6 +177,26 @@ public sealed class SignInThrottle : ISignInThrottle
     /// </summary>
     private static string Fingerprint(string value) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..32];
+
+    /// <summary>
+    /// The client, ready for the block's Warning: attacker-controlled free text, so control characters go and the
+    /// length is capped; empty when none was given, so the sentence reads as it always did (#2709).
+    /// </summary>
+    private static string Named(string? client)
+    {
+        if (string.IsNullOrWhiteSpace(client))
+        {
+            return string.Empty;
+        }
+
+        var cleaned = new string([.. client.Where(c => !char.IsControl(c))]).Trim();
+        if (cleaned.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return cleaned.Length > 120 ? $" (client {cleaned[..120]}…)" : $" (client {cleaned})";
+    }
 
     private void Unavailable(Exception exception) =>
         _logger.LogWarning(

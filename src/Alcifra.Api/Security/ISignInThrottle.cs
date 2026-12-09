@@ -55,9 +55,16 @@ public interface ISignInThrottle
     Task<SignInThrottleVerdict> CheckAsync(
         SignInSurface surface, string identity, string? address, CancellationToken cancellationToken = default);
 
-    /// <summary>Records a rejected credential. The identity is whatever was CLAIMED — it need not exist.</summary>
+    /// <summary>
+    /// Records a rejected credential. The identity is whatever was CLAIMED — it need not exist.
+    /// </summary>
+    /// <param name="client">
+    /// The caller's self-description (the request's User-Agent), carried ONLY into the block's Warning so a
+    /// throttled client can be named by kind — a Finder mount, a mail client — without reading the edge proxy's
+    /// log (#2709). Attacker-controlled free text: sanitized and truncated before it is printed.
+    /// </param>
     Task RecordFailureAsync(
-        SignInSurface surface, string identity, string? address, CancellationToken cancellationToken = default);
+        SignInSurface surface, string identity, string? address, string? client = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Records an accepted credential, which clears that identity's counter and any block on it. It does NOT

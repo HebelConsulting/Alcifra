@@ -192,4 +192,88 @@ public class SignInThrottleTests
         Assert.False((await throttle.CheckAsync(SignInSurface.Login, Email, Address)).Allowed);
         Assert.True((await throttle.CheckAsync(SignInSurface.Login, "FRESH@EXAMPLE.COM", "203.0.113.10")).Allowed);
     }
+
+    // #2709: the block's one Warning names the CLIENT (the request's User-Agent) when it was given, so a throttled
+    // client can be identified by kind without the edge proxy's log; attacker-controlled text is sanitized and
+    // capped, and a caller that gives nothing keeps the sentence it always had.
+    private sealed class CaptureLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
+    }
+
+    [Fact]
+    public async Task The_block_warning_names_the_client_that_triggered_it()
+    {
+        var logger = new CaptureLogger<SignInThrottle>();
+        var throttle = new SignInThrottle(new InMemoryThrottleCounterStore(new TestClock()), Options.Create(new SignInThrottleOptions()), logger);
+
+        for (var i = 0; i < 6; i++)
+        {
+            await throttle.RecordFailureAsync(SignInSurface.Dav, Email, Address, "WebDAVFS/3.0.0 (03008000) Darwin/27.2.0 (arm64)");
+        }
+
+        Assert.Contains(logger.Messages, message => message.Contains("Sign-in throttled") && message.Contains("(client WebDAVFS/3.0.0"));
+    }
+
+    [Fact]
+    public async Task The_client_is_sanitized_capped_and_optional()
+    {
+        var logger = new CaptureLogger<SignInThrottle>();
+        var throttle = new SignInThrottle(new InMemoryThrottleCounterStore(new TestClock()), Options.Create(new SignInThrottleOptions()), logger);
+
+        for (var i = 0; i < 6; i++)
+        {
+            await throttle.RecordFailureAsync(SignInSurface.Login, Email, Address, new string('A', 200));
+        }
+
+        var warning = Assert.Single(logger.Messages, message => message.Contains("Sign-in throttled"));
+        Assert.Contains("(client " + new string('A', 120) + "…)", warning);   // capped, with the ellipsis
+
+        var quiet = new CaptureLogger<SignInThrottle>();
+        var plain = new SignInThrottle(new InMemoryThrottleCounterStore(new TestClock()), Options.Create(new SignInThrottleOptions()), quiet);
+        for (var i = 0; i < 6; i++)
+        {
+            await plain.RecordFailureAsync(SignInSurface.Login, "OTHER@EXAMPLE.COM", Address);
+        }
+
+        var bare = Assert.Single(quiet.Messages, message => message.Contains("Sign-in throttled"));
+        Assert.Contains("blocked for", bare);
+        Assert.DoesNotContain("(client", bare);
+    }
+
+    // The middleware's per-request refusal line carries the identity it already holds (#2709) — during a long block
+    // the Warning fires once, and without this every surviving line says only the surface.
+    [Fact]
+    public async Task A_refused_request_line_names_the_identity()
+    {
+        var logger = new CaptureLogger<SignInThrottleMiddleware>();
+        var middleware = new SignInThrottleMiddleware(_ => Task.CompletedTask, logger);
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Path = "/webdav";
+        context.Request.Headers.Authorization = "Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("florian@demo.alcifra.dev:wrong"));
+
+        await middleware.InvokeAsync(context, new RefusingThrottle(TimeSpan.FromMinutes(1)));
+
+        Assert.Equal(429, context.Response.StatusCode);
+        Assert.Contains(logger.Messages, message => message.Contains("for FLORIAN@DEMO.ALCIFRA.DEV") && message.Contains("throttled"));
+    }
+
+    private sealed class RefusingThrottle(TimeSpan retryAfter) : ISignInThrottle
+    {
+        public Task<SignInThrottleVerdict> CheckAsync(SignInSurface surface, string identity, string? address, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SignInThrottleVerdict.Refuse(retryAfter));
+
+        public Task RecordFailureAsync(SignInSurface surface, string identity, string? address, string? client = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task RecordSuccessAsync(SignInSurface surface, string identity, string? address, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
 }

@@ -51,9 +51,12 @@ public sealed class SignInThrottleMiddleware
         if (!verdict.Allowed)
         {
             // Debug, not Warning: the block itself was already logged at Warning by the throttle, and every
-            // request an attacker sends afterwards lands here. One alert per block, not one per packet.
+            // request an attacker sends afterwards lands here. One alert per block, not one per packet. The
+            // identity rides along (#2709): it is already in hand, and a long block otherwise leaves only
+            // identity-free lines in the log.
             _logger.LogDebug(
-                "Refused a {Surface} credential attempt: throttled for another {RetryAfter}", surface, verdict.RetryAfter);
+                "Refused a {Surface} credential attempt for {Identity}: throttled for another {RetryAfter}",
+                surface, identity, verdict.RetryAfter);
 
             context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             context.Response.Headers.RetryAfter = ((int)Math.Ceiling(verdict.RetryAfter.TotalSeconds)).ToString();
@@ -70,7 +73,7 @@ public sealed class SignInThrottleMiddleware
         // the door for every legitimate caller sharing that client id.
         if (context.Response.StatusCode == StatusCodes.Status401Unauthorized)
         {
-            await throttle.RecordFailureAsync(surface, identity, address, context.RequestAborted);
+            await throttle.RecordFailureAsync(surface, identity, address, context.Request.Headers.UserAgent.ToString(), context.RequestAborted);
         }
         else if (context.Response.StatusCode < StatusCodes.Status400BadRequest)
         {

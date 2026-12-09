@@ -718,7 +718,8 @@ public class LoginModel : PageModel
 
     private Task RecordFailureAsync(string normalizedEmail) =>
         _throttle.RecordFailureAsync(
-            Alcifra.Api.Security.SignInSurface.Login, normalizedEmail, ClientAddress, HttpContext.RequestAborted);
+            Alcifra.Api.Security.SignInSurface.Login, normalizedEmail, ClientAddress,
+            HttpContext.Request.Headers.UserAgent.ToString(), HttpContext.RequestAborted);
 
     /// <summary>
     /// Records the failure, and — if it was the one that WALLED THE ACCOUNT UP — files that in the trail too
