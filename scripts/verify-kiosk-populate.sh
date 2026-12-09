@@ -53,12 +53,12 @@ BASE_URL="${1:-https://demo.alcifra.dev}"
 BASE_URL="${BASE_URL%/}"
 HOST="${BASE_URL#https://}"; HOST="${HOST#http://}"; HOST="${HOST%%/*}"
 
-ADMIN="${ALCIFRA_ADMIN:-${SA_ADMIN:-admin@demo.alcifra.dev}}"
-PASSWORD="${ALCIFRA_PASSWORD:-${SA_PASSWORD:-SimplDemo2026!}}"
-IMAP_ICAO="${ALCIFRA_IMAP_ICAO:-${SA_IMAP_ICAO:-LSZR}}"
-DAV_ICAO="${ALCIFRA_DAV_ICAO:-${SA_DAV_ICAO:-LSZG}}"
-REPO="${ALCIFRA_REPO:-${SA_REPO:-Flight School}}"
-SUBPATH="${ALCIFRA_PATH:-${SA_PATH:-Operations/Flight Planning}}"
+ADMIN="${ALCIFRA_ADMIN:-admin@demo.alcifra.dev}"
+PASSWORD="${ALCIFRA_PASSWORD:-SimplDemo2026!}"
+IMAP_ICAO="${ALCIFRA_IMAP_ICAO:-LSZR}"
+DAV_ICAO="${ALCIFRA_DAV_ICAO:-LSZG}"
+REPO="${ALCIFRA_REPO:-Flight School}"
+SUBPATH="${ALCIFRA_PATH:-Operations/Flight Planning}"
 
 command -v jq >/dev/null 2>&1 || { echo "FAIL: jq is required." >&2; exit 2; }
 

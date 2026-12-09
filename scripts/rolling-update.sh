@@ -19,9 +19,9 @@
 # Written for bash 3.2 (the macOS default): no `mapfile`, no `declare -A`, no `timeout`.
 set -euo pipefail
 
-COMPOSE=${ALCIFRA_COMPOSE:-${SA_COMPOSE:-docker compose}}
-INSTANCES=${ALCIFRA_INSTANCES:-${SA_INSTANCES:-"api api-b"}}
-READY_TIMEOUT=${ALCIFRA_READY_TIMEOUT:-${SA_READY_TIMEOUT:-180}}
+COMPOSE=${ALCIFRA_COMPOSE:-docker compose}
+INSTANCES=${ALCIFRA_INSTANCES:-"api api-b"}
+READY_TIMEOUT=${ALCIFRA_READY_TIMEOUT:-180}
 BUILD=1
 
 for arg in "$@"; do
@@ -153,7 +153,7 @@ install_oneshot modules-local
 #
 # This runs BEFORE the migrations and before any instance is replaced, so a sidecar that comes back broken
 # aborts while the stack is still serving exactly what it was serving.
-SIDECARS=${ALCIFRA_SIDECARS:-${SA_SIDECARS:-"encryption ocr postfix"}}
+SIDECARS=${ALCIFRA_SIDECARS:-"encryption ocr postfix"}
 
 # Gate on the container's own HEALTHCHECK where the image declares one. Where none does, the honest
 # substitute is "still running a few seconds later" — that catches the crash-loop, which is the failure

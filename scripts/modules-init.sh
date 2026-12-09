@@ -17,25 +17,25 @@ set -eu
 
 MODULES_ENV="${MODULES_ENV:-/modules.env}"
 TARGET="${TARGET:-/modules}"
-# Each name is the pre-rename setting's successor: ALCIFRA_… first, the earlier SA_… read for one release
+# Each name is the ALCIFRA_ setting (#2642 retired the pre-rename SA_ spellings)
 # (#2642, ADR 1145 — the retirement trigger is the first release in which no deployment sets the old name).
-FEED="${ALCIFRA_MODULE_FEED:-${SA_MODULE_FEED:-https://get.alcifra.com/nuget}}"
-MODULES="${ALCIFRA_MODULES:-${SA_MODULES:-}}"
+FEED="${ALCIFRA_MODULE_FEED:-https://get.alcifra.com/nuget}"
+MODULES="${ALCIFRA_MODULES:-}"
 
-# …UNIONED with every ALCIFRA_MODULES_<KEY> (or, for the rename window, SA_MODULES_<KEY> — ADR 0870's rollout).
+# …UNIONED with every ALCIFRA_MODULES_<KEY> (ADR 0870's rollout).
 # Each add-on overlay names ITS module in a key of its own, because compose merges an overlay's environment by
 # KEY: two overlays both setting the module list means the later file silently replaces the earlier one's list,
 # and that deployment boots with one module missing — answering 404 MODULE_NOT_ACTIVE on its routes as though
 # it were never installed. A separate key per overlay cannot collide. The list itself still works, so an
 # installer older than this and a deployment setting the list directly both keep their meaning. (_MODULES_ with
 # the S and the trailing underscore — so ALCIFRA_MODULE_TOKEN/_FEED are never read.)
-for extra in $(env | busybox grep -E '^(ALCIFRA_MODULES|SA_MODULES)_[A-Z0-9_]+=' | busybox sed -E 's/^[^=]*=//'); do
+for extra in $(env | busybox grep -E '^ALCIFRA_MODULES_[A-Z0-9_]+=' | busybox sed -E 's/^[^=]*=//'); do
     case " $MODULES " in
         *" $extra "*) ;;
         *) MODULES="${MODULES:+$MODULES }$extra" ;;
     esac
 done
-MODULE_TOKEN="${ALCIFRA_MODULE_TOKEN:-${SA_MODULE_TOKEN:-}}"
+MODULE_TOKEN="${ALCIFRA_MODULE_TOKEN:-}"
 
 die() { echo "modules-init: FAILED — $*" >&2; exit 1; }
 
@@ -82,7 +82,7 @@ for key in $MODULES; do
             from="nuget.org"
             auth="" ;;
         "")
-            [ -n "$MODULE_TOKEN" ] || die "ALCIFRA_MODULE_TOKEN is unset (SA_MODULE_TOKEN is read too for one release), and $package comes from the vendor feed, which
+            [ -n "$MODULE_TOKEN" ] || die "ALCIFRA_MODULE_TOKEN is unset, and $package comes from the vendor feed, which
   serves nothing anonymously: set it to this installation's pull credential from the vendor (or, against GitHub
   Packages, a read:packages token)."
             url="$FEED/download/$lower/$version/$lower.$version.nupkg"

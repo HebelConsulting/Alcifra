@@ -21,8 +21,8 @@ S3_ACCESS_KEY="${S3_ACCESS_KEY:-storageadmin}"
 S3_SECRET_KEY="${S3_SECRET_KEY:-storageadmin}"
 
 cd "$(dirname "$0")/.."
-# ALCIFRA_NETWORK first; SA_NETWORK is the pre-rename name, read for one release (#2642, ADR 1145).
-NETWORK="${ALCIFRA_NETWORK:-${SA_NETWORK:-$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')_default}}"
+# The stack's network (default derived), set as ALCIFRA_NETWORK (#2642 retired the SA_ spelling).
+NETWORK="${ALCIFRA_NETWORK:-$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')_default}"
 IN="$1"
 TARGET_DB="${2:-alcifra}"
 BUCKET_SUFFIX="${3:-}"

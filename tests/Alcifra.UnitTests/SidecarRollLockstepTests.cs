@@ -58,7 +58,8 @@ public sealed partial class SidecarRollLockstepTests
 
     /// <summary>The literal default in <c>SIDECARS=${ALCIFRA_SIDECARS:-${SA_SIDECARS:-"..."}}</c> — the current name
     /// first, the pre-rename one inside it for one release (#2642, ADR 1145).</summary>
-    [GeneratedRegex(@"SIDECARS=\$\{(?:ALCIFRA_SIDECARS:-\$\{)?SA_SIDECARS:-""([^""]*)""\}")]
+    // The retired shape (#2642): the default is named by ALCIFRA_SIDECARS alone — the pre-rename SA_ fallback is gone.
+    [GeneratedRegex(@"SIDECARS=\$\{ALCIFRA_SIDECARS:-""([^""]*)""\}")]
     private static partial Regex SidecarsDefault();
 
     /// <summary>
