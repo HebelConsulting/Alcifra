@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <!-- The ONE CMS writer, for sealing a DEK to a post-quantum generation (ADR 0021, AlcifraPrivate#2710). -->
-    <PackageReference Include="Alcifra.Keys" Version="0.8.0" />
+    <PackageReference Include="Alcifra.Keys" Version="0.9.0" />
     <PackageReference Include="AWSSDK.S3" Version="4.0.100.3" />
     <!-- The BCL cannot ask for a TXT record — System.Net.Dns resolves names to addresses and nothing else — and
          mail-domain verification (#667) is a TXT challenge. Apache-2.0, so within the licence allowlist. -->

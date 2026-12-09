@@ -41,4 +41,12 @@ public static class EnvelopeKeys
     /// <summary>Whether the certificate carries the composite MLKEM768-X25519 key (ADR 1139).</summary>
     public static bool IsMlKemHybrid(X509Certificate2 certificate) =>
         string.Equals(certificate.PublicKey.Oid.Value, MlKem768X25519Oid, StringComparison.Ordinal);
+
+    /// <summary>The composite <c>id-MLKEM768-ECDH-P256-SHA3-256</c> algorithm
+    /// (draft-ietf-lamps-pq-composite-kem-24, #2710), parameters absent.</summary>
+    public const string MlKem768P256Oid = "1.3.6.1.5.5.7.6.59";
+
+    /// <summary>Whether the certificate carries the composite MLKEM768 + P-256 key (#2710).</summary>
+    public static bool IsMlKemP256(X509Certificate2 certificate) =>
+        string.Equals(certificate.PublicKey.Oid.Value, MlKem768P256Oid, StringComparison.Ordinal);
 }

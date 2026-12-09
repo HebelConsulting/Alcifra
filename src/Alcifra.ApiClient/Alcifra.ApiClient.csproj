@@ -35,7 +35,7 @@
 
   <ItemGroup>
     <!-- The ONE CMS writer, for sealing a DEK to a post-quantum generation's carrier certificate (ADR 0021). -->
-    <PackageReference Include="Alcifra.Keys" Version="0.8.0" />
+    <PackageReference Include="Alcifra.Keys" Version="0.9.0" />
     <ProjectReference Include="..\Alcifra.Localization\Alcifra.Localization.csproj" />
     <ProjectReference Include="..\Alcifra.Presentation\Alcifra.Presentation.csproj" />
     <!-- The find-in-document word source's local half (WordLayoutSource): PDF bytes to word boxes, pure managed. -->

@@ -28,7 +28,7 @@ public class MlKemCertificateTests
         Assert.NotNull(keys);
         Assert.Equal(MlKemCertificateKind.PureMlKem768, keys!.Kind);
         Assert.Equal(encapsulationKey, keys.MlKemPublicKey);
-        Assert.Null(keys.X25519PublicKey);
+        Assert.Null(keys.SecondHalfPublicKey);
     }
 
     [Fact]
@@ -45,7 +45,25 @@ public class MlKemCertificateTests
         Assert.NotNull(keys);
         Assert.Equal(MlKemCertificateKind.HybridMlKem768X25519, keys!.Kind);
         Assert.Equal(encapsulationKey, keys.MlKemPublicKey);
-        Assert.Equal(x25519, keys.X25519PublicKey);
+        Assert.Equal(x25519, keys.SecondHalfPublicKey);
+    }
+
+    [Fact]
+    public void The_P256_composite_shape_reads_the_drafts_concatenation()
+    {
+        var encapsulationKey = MlKem768PublicKey();
+        var point = P256Point();
+        using var certificate = Certificate(EnvelopeKeys.MlKem768P256Oid, [.. encapsulationKey, .. point]);
+
+        Assert.True(EnvelopeKeys.IsMlKemP256(certificate));
+        Assert.False(EnvelopeKeys.IsMlKem(certificate));
+        Assert.False(EnvelopeKeys.IsMlKemHybrid(certificate));
+
+        var keys = MlKemCertificateKeys.TryRead(certificate);
+        Assert.NotNull(keys);
+        Assert.Equal(MlKemCertificateKind.HybridMlKem768P256, keys!.Kind);
+        Assert.Equal(encapsulationKey, keys.MlKemPublicKey);
+        Assert.Equal(point, keys.SecondHalfPublicKey);
     }
 
     [Fact]
@@ -57,6 +75,22 @@ public class MlKemCertificateTests
 
         using var hybrid = Certificate(EnvelopeKeys.MlKem768X25519Oid, RandomNumberGenerator.GetBytes(MlKemCertificateKeys.MlKem768EncapsulationKeyBytes));
         Assert.Null(MlKemCertificateKeys.TryRead(hybrid));
+
+        using var p256 = Certificate(EnvelopeKeys.MlKem768P256Oid, RandomNumberGenerator.GetBytes(MlKemCertificateKeys.MlKem768EncapsulationKeyBytes + MlKemCertificateKeys.X25519PublicKeyBytes));
+        Assert.Null(MlKemCertificateKeys.TryRead(p256));
+    }
+
+    /// <summary>A real P-256 public key, as the draft pins it: the X9.62 uncompressed point, 65 raw octets.</summary>
+    private static byte[] P256Point()
+    {
+        var curve = BouncyCastleCryptography::Org.BouncyCastle.Asn1.Sec.SecNamedCurves.GetByName("secp256r1");
+        var domain = new BouncyCastleCryptography::Org.BouncyCastle.Crypto.Parameters.ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H);
+        var generator = new BouncyCastleCryptography::Org.BouncyCastle.Crypto.Generators.ECKeyPairGenerator();
+        generator.Init(new BouncyCastleCryptography::Org.BouncyCastle.Crypto.Parameters.ECKeyGenerationParameters(domain,
+            new BouncyCastleCryptography::Org.BouncyCastle.Security.SecureRandom()));
+        var pair = generator.GenerateKeyPair();
+        return ((BouncyCastleCryptography::Org.BouncyCastle.Crypto.Parameters.ECPublicKeyParameters)pair.Public)
+            .Q.GetEncoded(false);
     }
 
     /// <summary>
