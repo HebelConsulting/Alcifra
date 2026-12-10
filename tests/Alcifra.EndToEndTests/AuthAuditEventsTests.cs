@@ -116,21 +116,37 @@ public class AuthAuditEventsTests(E2EApiFactory factory)
         // tenant-scoped and an unknown address has no tenant, so there is no honest place to file it — those
         // attempts stay a Serilog Warning, which is where a spray against non-existent accounts is visible.
         // Do not let this become "failed logins are audited" without the qualification (#1092).
-        var before = await TotalAuditEventsAsync();
+        //
+        // What is compared is WHAT THE ATTEMPT ADDED, not the total: the host's own background workers append
+        // their audit events while the attempt runs, and a raw before/after count raced them (measured on the
+        // v0.70.0 release gate, 2026-12-10: 1817 → 1818 from an unrelated write, reddening a release over a
+        // boundary that held). Auth.* events come only from authentication requests, which this collection runs
+        // sequentially — so "no Auth.* event was added, and none names the address" is the same claim, across
+        // every tenant, and a sweep can no longer drag it false.
+        var address = $"nobody-{Guid.NewGuid():N}@e2e.local";
+        var before = await AuditEventIdsAsync();
 
-        using var _ = await PostCredentialsAsync($"nobody-{Guid.NewGuid():N}@e2e.local", "whatever");
+        using var _ = await PostCredentialsAsync(address, "whatever");
 
-        Assert.Equal(before, await TotalAuditEventsAsync());
+        var added = (await AuditEventIdsAsync()).Except(before).ToHashSet();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
+        var filed = await db.AuditEvents.IgnoreQueryFilters()
+            .Where(e => added.Contains(e.Id))
+            .Select(e => new { e.Action, e.ActorName, e.TargetName })
+            .ToListAsync();
+        Assert.DoesNotContain(filed, e =>
+            e.Action.StartsWith("Auth.", StringComparison.Ordinal)
+            || (e.ActorName + "|" + e.TargetName).Contains(address, StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task<int> TotalAuditEventsAsync()
+    // Across EVERY tenant, which is the only reading that means anything here: the claim is that the attempt
+    // lands nowhere, and looking at one tenant would pass while it was filed in another (#1092).
+    private async Task<HashSet<Guid>> AuditEventIdsAsync()
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
-
-        // Across EVERY tenant, which is the only assertion that means anything here: the claim is that the
-        // attempt lands nowhere, and counting one tenant would pass while it was filed in another.
-        return await db.AuditEvents.IgnoreQueryFilters().CountAsync();
+        return (await db.AuditEvents.IgnoreQueryFilters().Select(e => e.Id).ToListAsync()).ToHashSet();
     }
 
     [Fact]
