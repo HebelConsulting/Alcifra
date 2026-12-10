@@ -205,6 +205,31 @@ public class StrictTierEnvelopedReadTests
             + "is not the original");
     }
 
+    [Fact]
+    public async Task A_strict_reader_mints_a_signed_door_that_names_the_version_and_the_reader()
+    {
+        var reader = await StrictReaderAsync(withCertificate: true);
+
+        // The rel rides beside the enveloped pair (#2710, slice 5): the factory configures a public service address,
+        // and Development derives the signing seed.
+        var doorHref = Href(reader.Version, "envelopeDoor");
+        Assert.False(string.IsNullOrEmpty(doorHref), "a door-configured strict tenant advertises envelopeDoor");
+
+        var minted = await TestJson.Post(reader.Api, doorHref!, new { });
+        var door = minted.GetProperty("door").GetString()!;
+        Assert.False(string.IsNullOrEmpty(minted.GetProperty("serviceUrl").GetString()));
+
+        // base64url(payload).base64url(signature); the claims name THIS version and the reader's certificate set —
+        // the service accepts nothing from the caller (service ADR 0022).
+        var parts = door.Split('.');
+        Assert.Equal(2, parts.Length);
+        var payload = Convert.FromBase64String(
+            parts[0].Replace('-', '+').Replace('_', '/') + new string('=', (4 - parts[0].Length % 4) % 4));
+        using var claims = JsonDocument.Parse(payload);
+        Assert.Equal(reader.Version.GetProperty("id").GetGuid(), claims.RootElement.GetProperty("version").GetGuid());
+        Assert.NotEqual(0, claims.RootElement.GetProperty("certificates").GetArrayLength());
+    }
+
     /// <summary>A smallest-possible document of <paramref name="fileExtension"/> that the server converts.</summary>
     /// <remarks>
     /// Synthesized rather than committed: an opaque binary under <c>tests/</c> is one nobody can review or

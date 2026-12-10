@@ -109,6 +109,68 @@ public class DocumentVersionEnvelopedContentController(
         return File(enveloped, "application/pkcs7-mime", Path.GetFileNameWithoutExtension(fileName) + ".p7m");
     }
 
+    /// <summary>
+    /// Mints the signed door for this version's content (#2710, slice 5; service ADR 0022): the SAME gate as the
+    /// enveloped read — readable, not withheld, this tenant envelops, a usable certificate — and then the door carries
+    /// everything one client-direct fetch needs (the certificates, the wrapped DEK, a presigned ciphertext address).
+    /// The client presents the door at the service's own address and nothing else crosses either origin.
+    /// </summary>
+    /// <remarks>
+    /// 404 where there is nothing to door (no such version, this tenant does not envelope, or the installation mints
+    /// no doors), 403 where the caller may not read, 409 where the caller has no usable certificate — the same
+    /// refusals as the enveloped read, chosen by the same code.
+    /// </remarks>
+    [HttpPost("{versionId:guid}/envelope-door")]
+    public async Task<IActionResult> MintDoor(
+        Guid documentId, Guid versionId, [FromQuery] bool inline, CancellationToken cancellationToken)
+    {
+        var version = await dbContext.DocumentVersions
+            .Where(v => v.Id == versionId && v.DocumentId == documentId && v.Status == DocumentVersionStatus.Confirmed)
+            .Select(v => new { v.ObjectKey })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (version is null || string.IsNullOrEmpty(version.ObjectKey))
+        {
+            return NotFound();
+        }
+
+        if (!await access.CanReadContentAsync(documentId, cancellationToken)
+            || await audience.WithholdsFromCallerAsync(documentId, cancellationToken))
+        {
+            return Forbid();
+        }
+
+        if (!await envelopes.AppliesAsync(cancellationToken))
+        {
+            return NotFound();
+        }
+
+        var certificates = await envelopes.RequireReaderCertificatesAsync(cancellationToken);
+
+        var documentName = await dbContext.Documents
+            .Where(d => d.Id == documentId)
+            .Select(d => d.Name)
+            .FirstAsync(cancellationToken);
+
+        var objectKey = inline
+            ? await previews.GetDisplayObjectKeyAsync(version.ObjectKey, cancellationToken)
+            : version.ObjectKey;
+
+        var extension = Path.GetExtension(objectKey);
+        var fileName = string.IsNullOrEmpty(extension)
+            ? documentName
+            : Path.GetFileNameWithoutExtension(documentName) + extension;
+
+        if (await envelopes.TryMintDoorAsync(documentId, versionId, objectKey, fileName, certificates, cancellationToken)
+            is not { } minted)
+        {
+            // Doors unconfigured, or this object is plaintext within a mixed state: ADR 0543's "not available here".
+            return NotFound();
+        }
+
+        return Ok(new { door = minted.Door, serviceUrl = minted.ServiceUrl });
+    }
+
     /// <summary>The same headers with no body — the every-GET-has-a-HEAD convention.</summary>
     /// <remarks>
     /// It does NOT build the envelope: a HEAD that enveloped would do all the work and throw the answer away,

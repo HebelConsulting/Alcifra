@@ -36,6 +36,21 @@ public class ProductionReadinessValidatorTests
     };
 
     [Fact]
+    public void A_door_public_url_without_a_signing_seed_is_refused()
+    {
+        // #2710 slice 5: an advertised envelopeDoor rel nothing can mint is the lying affordance — and the dev key
+        // must never sign production reads. Both settings, or neither.
+        var config = Config(new(CleanProduction)
+        {
+            ["Encryption:ServicePublicUrl"] = "https://encryption.example",
+        });
+
+        var violations = ProductionReadinessValidator.Validate(config, new StubEnvironment());
+
+        Assert.Contains(violations, v => v.Contains("Door:PrivateKey"));
+    }
+
+    [Fact]
     public void Development_skips_all_checks_even_with_dev_grade_settings()
     {
         var config = Config(new()

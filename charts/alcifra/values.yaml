@@ -441,6 +441,14 @@ topologySpreadConstraints: []
 # Industry modules (ADR 0799). A module is installed by resolving a PINNED PACKAGE and verifying its digest,
 # never by copying a file onto the host — which is what #1242 cost, when the kiosk served a build four releases
 # old and nothing anywhere recorded it.
+# THE SIGNED DOOR (#2710, slice 5; service ADR 0022): the client-reachable address of the SEPARATELY installed
+# encryption service. Set, strict-tier reads advertise an `envelopeDoor` rel and travel client -> service directly.
+# The signing seed is NOT a value here: put `Encryption__Door__PrivateKey` (base64 Ed25519 seed, OpenBao-sourced)
+# into `extraEnv` as a secretKeyRef, or into `existingSecret`. Without BOTH, no door is advertised and the
+# enveloped pair stays the way through; with the URL set and the seed missing, the readiness gate refuses to start.
+encryptionDoor:
+  servicePublicUrl: ""
+
 modules:
   # WHICH modules this installation installs. Empty (the default) is core-only: no initContainer is rendered,
   # no package credential is needed, and the chart behaves exactly as it did before this existed.

@@ -45,6 +45,10 @@ public partial class ExemptControllerShapeTests
         // ADR 0976. One POST: the validation of a pasted certificate with its attestation chain, which stores
         // nothing. The directory itself is a read of Users and EnrolledCertificate, and the verdict is "reads only".
         ["ReaderDirectoryController.cs"] = 1,
+        // #2710 slice 5. One POST: minting the short-lived signed door for a read the caller is already authorized
+        // for. Nothing is stored; the verdict above is "not a mutation", and a second mutating action here must
+        // come back to this line.
+        ["DocumentVersionEnvelopedContentController.cs"] = 1,
         // #2128, ADR 1043. Enrol, update, revoke and the IMAP settings PUT; the Tenant it touches is
         // only read, for the name that labels the account's WebDAV address.
         ["ProtocolDevicesController.cs"] = 4,

@@ -385,7 +385,12 @@ public sealed partial class E2EApiFactory : WebApplicationFactory<Program>, IAsy
         Environment.SetEnvironmentVariable("OpenIddict__RefreshTokenReuseLeewaySeconds", "1");
         Environment.SetEnvironmentVariable("ObjectStorage__ServiceUrl", _storageUrl);
         Environment.SetEnvironmentVariable("ObjectStorage__PublicServiceUrl", _storageUrl);
-        Environment.SetEnvironmentVariable("Encryption__ServiceUrl", await StartEncryptionStubAsync());
+        var encryptionStub = await StartEncryptionStubAsync();
+        Environment.SetEnvironmentVariable("Encryption__ServiceUrl", encryptionStub);
+        // The SIGNED DOOR (#2710, slice 5): a public service address turns the `envelopeDoor` rel on, so the
+        // reachability guard follows it for real and the endpoint is never a route nothing advertises. The signing
+        // seed derives itself in Development (the factory runs as Development), as the compose stack's does.
+        Environment.SetEnvironmentVariable("Encryption__ServicePublicUrl", encryptionStub);
 
         // The per-tenant half of the switch (ADR 0813), in the kiosk's exact shape: the CryptoDemo tenant
         // seeded at startup is the ONLY listed tenant, so every per-test tenant is UNLISTED — which makes

@@ -86,6 +86,7 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["GET api/documents/{documentId:guid}/external-links/{linkId:guid}/url"] = "advertised only when the tenant shows link URLs, which the seed leaves off",
         ["GET api/documents/{documentId:guid}/machine/{machineId}/proposals/{proposalName}"] = "needs an active module with a state machine; no module is active in this tenant",
         ["GET api/documents/{documentId:guid}/versions/{versionId:guid}/enveloped-content"] = "needs a Strict-tier tenant (ADR 0825)",
+        ["POST api/documents/{documentId:guid}/versions/{versionId:guid}/envelope-door"] = "needs a Strict-tier tenant AND a certificate-holding reader the crawler does not have (ADR 0825, #2710); StrictTierEnvelopedReadTests.A_strict_reader_mints_a_signed_door_that_names_the_version_and_the_reader follows the rel",
         ["GET api/intray/{name}/pages"] = "needs an ingested scan in the intray; the seed uploads plain text that is not ingested yet",
         ["GET api/modules/{moduleId}/projections"] = "needs an active module with a read model; no module is active in this tenant",
         ["HEAD api/documents/{documentId:guid}/archive-entries"] = "needs a zip document; the seed files none",

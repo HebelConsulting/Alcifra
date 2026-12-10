@@ -155,6 +155,10 @@ spec:
                   name: {{ .Values.imap.tlsSecretName | default (printf "%s-tls" (include "alcifra.fullname" .)) }}
                   key: tls.key
             {{- end }}
+            {{- with .Values.encryptionDoor.servicePublicUrl }}
+            - name: Encryption__ServicePublicUrl
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

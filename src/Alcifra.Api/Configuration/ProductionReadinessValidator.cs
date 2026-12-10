@@ -73,6 +73,15 @@ public static class ProductionReadinessValidator
             violations.Add("Bootstrap:PlatformAdministrator:ClientSecret is the known development value — use a real secret (e.g. from OpenBao).");
         }
 
+        // The signed door (#2710, slice 5; service ADR 0022): a public service address with no Ed25519 seed would
+        // advertise an envelopeDoor rel nothing can mint — and the DEVELOPMENT derivation must never stand in for a
+        // real key outside Development. Both, or neither.
+        if (!string.IsNullOrWhiteSpace(configuration["Encryption:ServicePublicUrl"])
+            && string.IsNullOrWhiteSpace(configuration["Encryption:Door:PrivateKey"]))
+        {
+            violations.Add("Encryption:ServicePublicUrl is set but Encryption:Door:PrivateKey is not — doors cannot be minted, and the development key must never sign production reads. Source the Ed25519 seed from OpenBao, or unset the public URL.");
+        }
+
         // The known development MinIO credentials.
         if (string.Equals(configuration["ObjectStorage:AccessKey"], DevMinioCredential, StringComparison.Ordinal)
             || string.Equals(configuration["ObjectStorage:SecretKey"], DevMinioCredential, StringComparison.Ordinal))

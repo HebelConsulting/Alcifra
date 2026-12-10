@@ -158,6 +158,15 @@ public sealed class DocumentVersionResourceBuilder(
                 links.Add(new Link("download", enveloped, "GET"));
                 links.Add(new Link("preview", $"{enveloped}?inline=true", "GET"));
 
+                // THE SIGNED DOOR (#2710, slice 5; service ADR 0022): POST here mints a short-lived door the client
+                // presents at the encryption service's own address — the read never returns through this process.
+                // Only where doors are configured (a signing key and a public service address); a missing rel means
+                // exactly what ADR 0543 says it means, and the enveloped pair above remains the way through.
+                if (envelopes.DoorAvailable)
+                {
+                    links.Add(new Link("envelopeDoor", $"/api/documents/{version.DocumentId}/versions/{version.Id}/envelope-door", "POST"));
+                }
+
                 // AND SAY WHETHER THAT PREVIEW IS A CONVERSION (#1454). This branch used to leave
                 // previewConverted at its `false` default, because the only place it was ever assigned is the
                 // non-enveloped branch below — so on a strict tenant the "converted preview" badge could never

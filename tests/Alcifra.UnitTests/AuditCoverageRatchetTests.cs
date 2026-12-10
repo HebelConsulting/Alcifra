@@ -45,6 +45,7 @@ public partial class AuditCoverageRatchetTests
         ["CheckoutPagesController.cs"] = "Renders the check-out page; the acts it posts to are audited by their own controllers.",
         ["DavCollectionColorController.cs"] = "A per-user calendar colour. A display preference is not an audit event.",
         ["DocumentAppointmentController.cs"] = "DEBT: appointment edits are document writes and should be audited.",
+        ["DocumentVersionEnvelopedContentController.cs"] = "NOT A MUTATION: its POST mints a short-lived signed door for a read the caller is already authorized for — nothing is stored and nothing changes. No read door records an audit event, enveloped or otherwise; this mints the token for one.",
         ["DocumentContactCardController.cs"] = "DEBT: contact edits are document writes and should be audited.",
         ["DocumentItemSourceController.cs"] = "DEBT: rewrites an item's source bytes — a content change, unrecorded.",
         ["DocumentRemindersController.cs"] = "DEBT: a reminder is a commitment about someone's attention.",

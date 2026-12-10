@@ -403,6 +403,9 @@ public static class DependencyInjection
         services.AddHttpClient(AtRestKeyService.EnvelopeHttpClientName,
             client => client.Timeout = TimeSpan.FromMinutes(5));
         services.AddSingleton<AtRestKeyService>();
+        // The signed door's minter (#2710, slice 5): Ed25519 signing for strict-tier reads the CLIENT fetches from
+        // the encryption service directly. Inert without its key and public service address.
+        services.AddSingleton<EncryptionDoor>();
         // Singleton: it owns the one-sweep-at-a-time gate and the progress counters a status read reports.
         services.AddSingleton<KekRotationSweep>();
         if (encryptionConfigured)

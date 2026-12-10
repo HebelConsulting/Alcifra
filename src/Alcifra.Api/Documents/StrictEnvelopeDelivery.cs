@@ -41,6 +41,7 @@ public sealed class StrictEnvelopeDelivery(
     IObjectStorageClient storage,
     SmimeMessageEnveloper enveloper,
     Alcifra.Infrastructure.Storage.AtRestKeyService atRestKeys,
+    Alcifra.Infrastructure.Storage.EncryptionDoor encryptionDoor,
     Certificates.ReaderCertificateSet readerCertificates)
 {
     // MEMOISED FOR THE REQUEST, which is all this class lives for (registered scoped). The resource builder
@@ -334,6 +335,53 @@ public sealed class StrictEnvelopeDelivery(
         }
 
         return (wrapped, generation);
+    }
+
+    /// <summary>Whether this installation can mint signed doors at all — the rel's presence question (#2710).</summary>
+    public bool DoorAvailable => encryptionDoor.Enabled;
+
+    /// <summary>
+    /// Mints the signed door for one read (#2710, slice 5; service ADR 0022), or null where this object cannot travel
+    /// on one: not encrypted at rest, or doors not configured. The claims FIX the reader's certificates, the wrapped
+    /// DEK and a presigned ciphertext address — the service accepts nothing from the caller.
+    /// </summary>
+    /// <remarks>
+    /// The presign window is the door's lifetime: both describe the same fetch, so a door can never outlive the
+    /// address it carries.
+    /// </remarks>
+    public async Task<(string Door, string ServiceUrl)?> TryMintDoorAsync(
+        Guid documentId, Guid versionId, string objectKey, string fileName,
+        IReadOnlyList<string> certificatePems, CancellationToken cancellationToken)
+    {
+        if (!encryptionDoor.Enabled || tenant.TenantId is not { } tenantId || currentUser.UserId is not { } userId)
+        {
+            return null;
+        }
+
+        if (await CiphertextOf(objectKey, cancellationToken) is not { } wrapped)
+        {
+            return null;
+        }
+
+        var ciphertextUrl = await storage.GetPresignedCiphertextUrlAsync(objectKey, CiphertextFetchWindow, cancellationToken);
+        var contentType = WebDav.ContentTypes.ForExtension(Path.GetExtension(objectKey));
+        var now = DateTimeOffset.UtcNow;
+
+        var door = encryptionDoor.Mint(new Alcifra.Infrastructure.Storage.DoorPayload(
+            V: 1,
+            Tenant: tenantId,
+            User: userId,
+            Document: documentId,
+            Version: versionId,
+            Exp: now + CiphertextFetchWindow,
+            CiphertextUrl: ciphertextUrl.ToString(),
+            KekGeneration: wrapped.Generation,
+            WrappedDek: wrapped.WrappedDek,
+            InnerContentType: contentType,
+            InnerContentDisposition: $"attachment; filename=\"{fileName.Replace("\"", string.Empty)}\"",
+            Certificates: certificatePems));
+
+        return (door, encryptionDoor.ServicePublicUrl!);
     }
 
     /// <summary>

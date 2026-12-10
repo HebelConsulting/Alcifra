@@ -106,6 +106,14 @@ x-api-env: &api-env
   # encryption is a real thing people want, and it is becoming its own named mode rather than staying a
   # misconfiguration that happens to work (#1411).
   Encryption__DefaultMode: ${ENCRYPTION_MODE:-}
+  # THE SIGNED DOOR (#2710, slice 5; service ADR 0022, ADR 1153): the client-reachable address of the encryption
+  # service and the Ed25519 seed a door is signed with. Both empty = no door rel is advertised and the enveloped
+  # pair stays the way through. With them set beside a host-run service whose Door__PublicKey is the matching
+  # public key, a strict-tier read travels client -> service directly. In the SHARED anchor (ADR 0808): one
+  # instance minting doors the other cannot verify is the random-half behaviour the anchor exists to prevent.
+  # The seed below is written into an .env for the demo only; production sources it from OpenBao.
+  Encryption__ServicePublicUrl: ${ENCRYPTION_PUBLIC_URL:-}
+  Encryption__Door__PrivateKey: ${ENCRYPTION_DOOR_PRIVATE_KEY:-}
   # WHICH APP IDS' APP ATTEST PROOFS THIS INSTALLATION ACCEPTS (ADR 1129): comma-separated
   # `<TeamID>.<BundleID>` entries, e.g. `Y45XPY3925.com.alcifra.mobile`. EMPTY MEANS REFUSE ALL — a phone whose
   # software key rides on an App Attest proof is refused with "This installation accepts no App Attest app id"
