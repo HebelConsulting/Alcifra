@@ -63,7 +63,9 @@ for users in 30 60; do
   scenario="steady$users"
   rc=0
   echo "== $scenario: starting at $(date -u +%FT%TZ)" | tee -a "$ALCIFRA_PROGRESS_FILE"
-  scripts/load-test.sh --scenario steady --users "$users" --out "$out/$scenario" || rc=$?
+  # --bench-accounts: every simulated user signs in as its OWN account (owner decision 2026-12-10) — one shared
+  # account put all clients in one refresh-token family whose rotation cascade failed the native users.
+  scripts/load-test.sh --scenario steady --users "$users" --bench-accounts --out "$out/$scenario" || rc=$?
   echo "== $scenario: rc=$rc at $(date -u +%FT%TZ)" | tee -a "$ALCIFRA_PROGRESS_FILE"
   case "$rc" in
     3) worst=3 ;;

@@ -34,6 +34,8 @@ TARGET="$KIOSK_URL"
 LOCAL=0
 OVERRIDE=0
 AGGRESSIVE=0
+BENCH=0
+USERS=10
 EXTRA=()
 
 while [ $# -gt 0 ]; do
@@ -42,13 +44,24 @@ while [ $# -gt 0 ]; do
     --target) TARGET="$2"; shift 2 ;;
     --local) LOCAL=1; shift ;;
     --i-know-what-im-doing) OVERRIDE=1; shift ;;
-    --users|--mix|--minutes|--out|--think-ms|--think-max-ms) EXTRA+=("$1" "$2"); shift 2 ;;
+    --users) USERS="$2"; EXTRA+=("$1" "$2"); shift 2 ;;
+    --mix|--minutes|--out|--think-ms|--think-max-ms) EXTRA+=("$1" "$2"); shift 2 ;;
+    # DEDICATED BENCH ACCOUNTS (owner decision 2026-12-10): every simulated user signs in as its own account —
+    # one shared account puts all clients in one refresh-token family and a rotated-token reuse revokes it for
+    # everyone, which is what the 2026-12-10 night measured as "session ended and could not be renewed".
+    # The harness ensures bench00..bench<users+2>@<admin's domain> exist and grant them the repository's rights.
+    --bench-accounts) BENCH=1; shift ;;
     # Deliberately drive the target to saturation. Announced here as well as in the report, because against the
     # KIOSK this is a decision to make a public demo slow on purpose, not a tuning detail.
     --aggressive) EXTRA+=("$1"); AGGRESSIVE=1; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+
+if [ "$LOCAL" = 1 ] && [ "$BENCH" = 1 ]; then
+  echo "REFUSED: --bench-accounts measures a remote target's account pool; a self-hosted run keeps its seed's admin." >&2
+  exit 2
+fi
 
 if [ "$LOCAL" = 1 ]; then
   # No target at all: the harness self-hosts an instance. This is the calibration path — prove the workload and
@@ -106,6 +119,15 @@ if [ "$AGGRESSIVE" = 1 ]; then
   echo "AGGRESSIVE pacing: this drives $TARGET to saturation ON PURPOSE. Visitors will see it struggle." >&2
   echo "      Use it to reproduce a failure or to prove a fix changed the failure mode — not to measure" >&2
   echo "      what users experience, which is what the default pacing is for." >&2
+fi
+
+if [ "$BENCH" = 1 ]; then
+  # The pool's shape is the harness's: baseline kinds take indices 0-2, steady users take 3..users+2 — so
+  # users+3 accounts cover the run. The domain is the admin's, exactly as load-test.sh reads the admin itself.
+  BENCH_TEMPLATE="bench{n}@${EMAIL#*@}"
+  BENCH_COUNT=$((USERS + 3))
+  EXTRA+=(--email-template "$BENCH_TEMPLATE" --bench-accounts "$BENCH_COUNT")
+  echo "Dedicated bench accounts: ${BENCH_TEMPLATE//\{n\}/NN} — $BENCH_COUNT ensured by the harness as $EMAIL."
 fi
 
 echo "Load-testing $TARGET as $EMAIL — scenario $SCENARIO"

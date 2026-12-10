@@ -303,8 +303,8 @@ public sealed class AlcifraApiClient
 
     /// <summary>The same download, also saying whether it arrived as a CMS envelope (#1450).</summary>
     public static Task<(byte[] Bytes, string ContentType, bool WasEnveloped)> DownloadDetailedAsync(
-        string url, CancellationToken cancellationToken = default) =>
-        ApiCore.ReadContentAsync(url, cancellationToken);
+        string url, string? doorHref = null, CancellationToken cancellationToken = default) =>
+        ApiCore.ReadContentAsync(url, doorHref, cancellationToken);
 
     /// <summary>The same download, also handing on the file name sealed with decrypted content (#2312).</summary>
     public static Task<(byte[] Bytes, string ContentType, bool WasEnveloped, string? FileName)> DownloadNamedAsync(

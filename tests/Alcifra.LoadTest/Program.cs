@@ -27,6 +27,14 @@ using Alcifra.SelfHosting;
 //                         would fail every login and report it as the server failing, which is the wrong
 //                         finding stated confidently. scripts/load-test.sh reads the real ones out of the
 //                         published README, as the other kiosk checks do.
+//   --email-template / --bench-accounts   DEDICATED ACCOUNTS (owner decision 2026-12-10). One shared account puts
+//                         every simulated client into ONE refresh-token family: the first refresh rotates the token
+//                         and a sibling presenting the original after the 30-second reuse leeway revokes the family
+//                         for all of them — the 2026-12-10 night failed native users in cascades because of exactly
+//                         that, not because of load. With --email-template 'bench{n}@example' each simulated user is
+//                         its own account ({n} = zero-padded index; baseline kinds take 0-2, steady users 3+), and
+//                         --bench-accounts <count> first signs in as the admin and ENSURES those accounts exist,
+//                         each granted the benchmark repository's full rights. Both only with --target.
 
 var target = Arg("--target");
 var scenario = Arg("--scenario") ?? "steady";
@@ -35,6 +43,8 @@ var minutes = double.TryParse(Arg("--minutes"), out var m) ? m : 15;
 var outDir = Arg("--out") ?? "loadtest-results";
 var email = Arg("--email") ?? SelfHostedApp.AdminEmail;
 var password = Arg("--password") ?? SelfHostedApp.AdminPassword;
+var emailTemplate = Arg("--email-template");
+var benchAccounts = int.TryParse(Arg("--bench-accounts"), out var benchCount) ? benchCount : 0;
 
 // Pacing: realistic by default, `--aggressive` to deliberately drive the target to saturation, or an explicit
 // range. Saturation is reached by shortening the PAUSE rather than adding browsers — see Pacing.
@@ -64,6 +74,30 @@ if (users < 1)
     Console.Error.WriteLine($"--users {users}: the run needs at least one simulated user.");
     return 2;
 }
+
+if (emailTemplate is { Length: > 0 })
+{
+    if (target is null)
+    {
+        Console.Error.WriteLine("--email-template measures DISTINCT accounts of a remote target; a self-hosted run keeps one.");
+        return 2;
+    }
+
+    if (!emailTemplate.Contains("{n}", StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine("--email-template needs a {n} where the zero-padded account index goes, e.g. 'bench{n}@demo.example'.");
+        return 2;
+    }
+}
+
+if (benchAccounts > 0 && emailTemplate is null)
+{
+    Console.Error.WriteLine("--bench-accounts needs --email-template: the accounts it ensures are the template's.");
+    return 2;
+}
+
+// The account ONE simulated user signs in as: the template's, indexed; or the single shared one.
+string Mail(int index) => emailTemplate is null ? email : emailTemplate.Replace("{n}", index.ToString("D2"), StringComparison.Ordinal);
 
 IReadOnlyDictionary<string, int> mix;
 try
@@ -127,15 +161,24 @@ var runClock = System.Diagnostics.Stopwatch.StartNew();
 // PER KIND, because the same logical action costs differently on a browser and on a native client: a browser
 // renders, an API call round-trips. Comparing one kind against another kind's baseline would compare two
 // different things.
+if (benchAccounts > 0)
+{
+    Console.WriteLine($"Ensuring {benchAccounts} bench account(s) exist with the benchmark repository's rights…");
+    await BenchAccounts.EnsureAsync(app.BaseUrl, email, password, emailTemplate!, benchAccounts, Console.WriteLine);
+}
+
 Console.WriteLine("Measuring the single-user baseline, one user per kind…");
 var baselineLog = new ActionLog();
 var baseline = new Dictionary<string, IReadOnlyDictionary<string, TimeSpan>>();
 foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 {
+    // A distinct account per baseline kind (0-2; steady users take 3+) — three sequential sign-ins into one
+    // family would be fine, but keeping the pools disjoint is what makes the indices easy to reason about.
+    var baselineMail = Mail(kind switch { "browser" => 0, "desktop" => 1, "mobile" => 2, _ => 0 });
     if (kind == "browser")
     {
         await using var baselineContext = await browser.NewContextAsync();
-        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, email, password, user: 0, pacing);
+        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, baselineMail, password, user: 0, pacing);
         if (await solo.LoginAsync())
         {
             for (var i = 0; i < 4; i++)
@@ -146,7 +189,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
     }
     else
     {
-        var solo = ApiUserFor(kind, baselineLog, user: 0);
+        var solo = ApiUserFor(kind, baselineLog, user: 0, baselineMail);
         if (await solo.LoginAsync())
         {
             for (var i = 0; i < 4; i++)
@@ -179,7 +222,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         {
             var context = await browser.NewContextAsync();
             contexts.Add(context);
-            var user = new BrowserUser(context, app.BaseUrl, log, email, password, userIndex, pacing);
+            var user = new BrowserUser(context, app.BaseUrl, log, Mail(userIndex + 2), password, userIndex, pacing);
             loops.Add(Task.Run(async () =>
             {
                 if (!await user.LoginAsync())
@@ -192,7 +235,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         }
         else
         {
-            var user = ApiUserFor(kind, log, userIndex);
+            var user = ApiUserFor(kind, log, userIndex, Mail(userIndex + 2));
             loops.Add(Task.Run(async () =>
             {
                 if (!await user.LoginAsync())
@@ -302,12 +345,12 @@ async Task IterateUntilStoppedAsync(Func<int, Task> iterate)
 
 // The one place a kind becomes a client: each native kind signs in through its own app's registration, so the
 // session (and its refresh) is the real one, not a stand-in.
-ApiUser ApiUserFor(string kind, ActionLog actionLog, int user) => kind switch
+ApiUser ApiUserFor(string kind, ActionLog actionLog, int user, string mail) => kind switch
 {
     "desktop" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri,
-        actionLog, kind, user, email, password, pacing),
+        actionLog, kind, user, mail, password, pacing),
     "mobile" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.MobileClientId, Alcifra.Presentation.WireNames.MobileRedirectUri,
-        actionLog, kind, user, email, password, pacing),
+        actionLog, kind, user, mail, password, pacing),
     _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
 };
 

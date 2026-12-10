@@ -157,7 +157,11 @@ public sealed record AclEntryInfo(string PrincipalType, Guid PrincipalId, AclRig
 public sealed record Preview(string? PreviewUrl, bool PreviewConverted, string? DownloadUrl, string? TextLayoutUrl, string? PreviewPagesUrl, string FileExtension, string? AnnotationsUrl = null, long? SizeBytes = null, string? AnnotatedPdfUrl = null,
     // The versions address this preview was read FROM (#2453): closing a signing session files the next version
     // through it, so a caller holding only the preview never composes one (ADR 0543).
-    string? VersionsHref = null);
+    string? VersionsHref = null,
+    // THE SIGNED DOOR (#2710, slice 5): where a door-configured installation lets a client fetch this version's
+    // envelope straight from the encryption service — minted at this address (POST), then presented there with no
+    // token at all. Null on installations that mint no doors; the enveloped pair is then the way through.
+    string? DoorHref = null);
 // A user option for the reviewer picker.
 // RemoveHref is set only where the option came from a collection whose rows advertise a removal address —
 // a group's members; it is null for pickers such as reminder targets (issue #416).

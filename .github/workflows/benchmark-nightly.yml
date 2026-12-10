@@ -89,7 +89,14 @@ jobs:
             # [skip ci]: a data commit; the site bundle is rebuilt by the next ordinary main push, and the report is
             # compiled at release time from whatever nights are recorded.
             git commit -m "docs(benchmark): record the night's run [skip ci]"
-            git push origin HEAD:main
+            # MAIN MOVED WHILE THE NIGHT RAN: the manual bot or a release commit lands at ~01:30 local more nights
+            # than not, and the push is then rejected once - losing a night that already staged its evidence. The
+            # night of 2026-12-10 did exactly that and was recovered by hand from the runner's checkout. Rebase onto
+            # whatever main is now and retry; a data-only commit from a clean checkout cannot conflict textually.
+            if ! git push origin HEAD:main; then
+              git pull --rebase origin main
+              git push origin HEAD:main
+            fi
           fi
 
       - name: The night's verdict

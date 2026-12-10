@@ -8,9 +8,9 @@ namespace Alcifra.DesktopClient.Services;
 /// the application's data directory, each carrying the issued certificate back from the authority's enrolment.
 /// </summary>
 /// <remarks>
-/// The key files protect their private halves with the FILE SYSTEM's permissions only (see
-/// <see cref="SoftwareCompositeKey"/>); moving them into the operating system's credential store is recorded debt, owed
-/// when this store becomes the desktop's only software custody. Reading is deliberately tolerant: one unreadable file
+/// The key files are sealed by <see cref="CompositeKeyCustody"/> — DPAPI on Windows, the login keychain on macOS;
+/// Linux stays plaintext with owner-only permissions until the credential store lands there. Reading is deliberately
+/// tolerant: one unreadable file
 /// (a hand-edited document, a truncated write) must not take the others away, and it is logged rather than thrown.
 /// </remarks>
 public static class CompositeKeyStore
@@ -36,7 +36,7 @@ public static class CompositeKeyStore
         {
             try
             {
-                var key = SoftwareCompositeKey.Load(file);
+                var key = SoftwareCompositeKey.FromJson(CompositeKeyCustody.Load(file), file);
                 if (key.HasCertificate)
                 {
                     keys.Add(key);
@@ -62,7 +62,7 @@ public static class CompositeKeyStore
         var folder = Folder();
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, fileName ?? $"{SafeName(key)}.key");
-        key.Save(path);
+        CompositeKeyCustody.Save(path, key.ToJson());
     }
 
     /// <summary>The issuing CA's serial or the thumbprint, as a file name that cannot climb out of the folder.</summary>

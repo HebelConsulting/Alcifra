@@ -15,9 +15,9 @@ public static class NativeFileOpener
     // door, which is RELATIVE (ADR 0818) and so must be resolved before this base-less client can request it;
     // ApiCore.ResolveContentUrl does both. Neither shape needs an auth header. fileName carries the correct
     // extension so the OS picks the right application.
-    public static async Task OpenAsync(string downloadUrl, string fileName, CancellationToken cancellationToken = default)
+    public static async Task OpenAsync(string downloadUrl, string fileName, string? doorHref = null, CancellationToken cancellationToken = default)
     {
-        var path = await DownloadToTempAsync(downloadUrl, fileName, cancellationToken);
+        var path = await DownloadToTempAsync(downloadUrl, fileName, doorHref, cancellationToken);
         OpenPath(path);
     }
 
@@ -30,9 +30,10 @@ public static class NativeFileOpener
         OpenPath(path);
     }
 
-    public static async Task<string> DownloadToTempAsync(string downloadUrl, string fileName, CancellationToken cancellationToken = default)
+    public static async Task<string> DownloadToTempAsync(
+        string downloadUrl, string fileName, string? doorHref = null, CancellationToken cancellationToken = default)
     {
-        var read = await ApiCore.ReadNamedContentAsync(downloadUrl, cancellationToken);
+        var read = await ApiCore.ReadNamedContentAsync(downloadUrl, doorHref, cancellationToken);
         var path = Path.Combine(TempDirectory(), SafeFileName(SavedFileName.Of(fileName, read)));
         await File.WriteAllBytesAsync(path, read.Bytes, cancellationToken);
         return path;

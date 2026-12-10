@@ -122,7 +122,7 @@ public sealed partial class MainWindowViewModel
             }
 
             // The temp file needs the extension so the OS picks the right application.
-            await NativeFileOpener.OpenAsync(preview.DownloadUrl, WithExtension(node.Name, preview.FileExtension));
+            await NativeFileOpener.OpenAsync(preview.DownloadUrl, WithExtension(node.Name, preview.FileExtension), preview.DoorHref);
             Status = string.Format(Strings.Get("StOpenedNative"), node.Name);
         }
         catch (Exception e)

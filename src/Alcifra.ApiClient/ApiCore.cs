@@ -29,7 +29,9 @@ public sealed class ApiCore
     /// the at-rest encryption TOKEN DOOR (relative, `?t=` — ADR 0818). Resolve a content address with
     /// <see cref="ResolveContentUrl"/> before handing it to this client.
     /// </remarks>
-    public static readonly HttpClient Anonymous = new();
+    // Settable for tests (the same seam as Authenticated below): the default is the base-less client every
+    // non-installation request goes through, and no production code may give it a BaseAddress or a header.
+    public static HttpClient Anonymous { get; set; } = new();
 
     /// <summary>
     /// The signed-in client, for content addresses on OUR OWN installation. Null before sign-in.
@@ -118,6 +120,35 @@ public sealed class ApiCore
         string url, CancellationToken cancellationToken = default) =>
         (await ReadContentAsync(url, cancellationToken)) is var (bytes, type, _) ? (bytes, type) : default;
 
+    /// <summary>The read, fetchable through the signed door (#2710) when the version advertised one.</summary>
+    public static async Task<(byte[] Bytes, string ContentType)> GetContentAsync(
+        string url, string? doorHref, CancellationToken cancellationToken = default) =>
+        (await ReadContentAsync(url, doorHref, cancellationToken)) is var (bytes, type, _) ? (bytes, type) : default;
+
+    // THE SIGNED DOOR (#2710, slice 5; service ADR 0022): one fetch of a version's envelope with the API out of the
+    // byte path. The door is MINTED at our own installation — the single authorizer, so this half is authenticated —
+    // and PRESENTED at the encryption service with the anonymous client: no user token may reach that origin, and the
+    // service needs none (the signed claims carry everything, fixed at mint time).
+    public static async Task<byte[]> ReadDoorAsync(string doorHref, CancellationToken cancellationToken = default)
+    {
+        if (Authenticated is not { } authenticated)
+        {
+            throw new InvalidOperationException("The signed door is minted by the signed-in installation; there is no authenticated client.");
+        }
+
+        using var minted = await authenticated.PostAsync(ResolveContentUrl(doorHref), content: null, cancellationToken);
+        minted.EnsureSuccessStatusCode();
+        var answer = await minted.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        var door = answer.GetProperty("door").GetString()
+            ?? throw new InvalidOperationException("The door mint answered without one.");
+        var serviceUrl = answer.GetProperty("serviceUrl").GetString()
+            ?? throw new InvalidOperationException("The door mint named no service address.");
+
+        using var envelope = await Anonymous.PostAsJsonAsync(serviceUrl, new { door }, cancellationToken);
+        envelope.EnsureSuccessStatusCode();
+        return await envelope.Content.ReadAsByteArrayAsync(cancellationToken);
+    }
+
     /// <summary>
     /// The same read, also saying whether the bytes arrived as a CMS envelope and were decrypted here (#1450).
     /// </summary>
@@ -136,13 +167,33 @@ public sealed class ApiCore
         string url, CancellationToken cancellationToken = default) =>
         await ReadNamedContentAsync(url, cancellationToken) is var (bytes, type, enveloped, _) ? (bytes, type, enveloped) : default;
 
+    /// <summary>The same read, fetchable through the signed door (#2710) when the version advertised one.</summary>
+    public static async Task<(byte[] Bytes, string ContentType, bool WasEnveloped)> ReadContentAsync(
+        string url, string? doorHref, CancellationToken cancellationToken = default) =>
+        await ReadNamedContentAsync(url, doorHref, cancellationToken) is var (bytes, type, enveloped, _) ? (bytes, type, enveloped) : default;
+
     /// <summary>
     /// The same read, also handing on the file name sealed with a decrypted document (#2312): what a file written out of
     /// the client is named after (<see cref="SealedDocument.OpenedFileName"/>). Null for content that was not enveloped.
     /// </summary>
     public static async Task<(byte[] Bytes, string ContentType, bool WasEnveloped, string? FileName)> ReadNamedContentAsync(
-        string url, CancellationToken cancellationToken = default)
+        string url, CancellationToken cancellationToken = default) =>
+        await ReadNamedContentAsync(url, doorHref: null, cancellationToken);
+
+    /// <summary>
+    /// The same read, fetchable through the signed door (#2710): when <paramref name="doorHref"/> names the version's
+    /// <c>envelopeDoor</c>, the envelope comes straight from the encryption service and this process serves no bytes.
+    /// </summary>
+    public static async Task<(byte[] Bytes, string ContentType, bool WasEnveloped, string? FileName)> ReadNamedContentAsync(
+        string url, string? doorHref, CancellationToken cancellationToken = default)
     {
+        if (doorHref is { Length: > 0 })
+        {
+            var doorEnvelope = await ReadDoorAsync(doorHref, cancellationToken);
+            var (doorBytes, doorType, doorName) = await ApiClientSettings.EnvelopeOpener.OpenNamedAsync(doorEnvelope, "application/pkcs7-mime");
+            return (doorBytes, doorType, true, doorName);
+        }
+
         // WHICH CLIENT depends on WHERE this goes, never on how the href was spelled. Our own installation may
         // need a bearer (the strict tier's enveloped-content route is [Authorize]); anywhere else must never
         // receive one, which is the whole reason the anonymous client has no BaseAddress and no default header.

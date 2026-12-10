@@ -122,24 +122,31 @@ public sealed class SoftwareCompositeKey : IEnvelopeKeyKem, IEnvelopeKeyP256, IE
     /// <summary>Writes the key to <paramref name="path"/> as a typed JSON document with owner-only permissions.</summary>
     public void Save(string path)
     {
-        var document = new Stored(Format, 1,
-            Convert.ToBase64String(_mlKemPublic), Convert.ToBase64String(_p256Public),
-            Convert.ToBase64String(_mlKemPrivate), Convert.ToBase64String(_p256Private), CertificatePem);
-        File.WriteAllText(path, JsonSerializer.Serialize(document, JsonOptions));
+        File.WriteAllText(path, ToJson());
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
     }
 
+    /// <summary>The key as the stored document, for a host that wraps it before writing (OS-credential custody).</summary>
+    public string ToJson() => JsonSerializer.Serialize(
+        new Stored(Format, 1,
+            Convert.ToBase64String(_mlKemPublic), Convert.ToBase64String(_p256Public),
+            Convert.ToBase64String(_mlKemPrivate), Convert.ToBase64String(_p256Private), CertificatePem),
+        JsonOptions);
+
     /// <summary>Reads a key written by <see cref="Save"/>, refusing a foreign or malformed document by name.</summary>
     /// <exception cref="InvalidDataException">The file is not a software composite key.</exception>
-    public static SoftwareCompositeKey Load(string path)
+    public static SoftwareCompositeKey Load(string path) => FromJson(File.ReadAllText(path), path);
+
+    /// <summary>Reads the stored document a host unwrapped itself (OS-credential custody), refusing it by name.</summary>
+    public static SoftwareCompositeKey FromJson(string json, string path)
     {
         Stored? stored;
         try
         {
-            stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(path), JsonOptions);
+            stored = JsonSerializer.Deserialize<Stored>(json, JsonOptions);
         }
         catch (JsonException e)
         {

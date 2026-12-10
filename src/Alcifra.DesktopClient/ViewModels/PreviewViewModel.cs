@@ -529,7 +529,7 @@ public sealed partial class PreviewViewModel : ObservableObject
             return;
         }
 
-        var (bytes, contentType, enveloped) = await AlcifraApiClient.DownloadDetailedAsync(preview.PreviewUrl);
+        var (bytes, contentType, enveloped) = await AlcifraApiClient.DownloadDetailedAsync(preview.PreviewUrl, preview.DoorHref);
         await ShowBytesAsync(bytes, contentType, preview.TextLayoutUrl);
 
         // AFTER the render, because every branch calls Reset() — which clears this, correctly: a reset means
