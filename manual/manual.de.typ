@@ -1660,6 +1660,49 @@ alles für jedes PIV-Gerät gleich.
   Setzen Sie dort das Werkzeug Ihres eigenen Geräts ein.
 ]
 
+== Post-quantum-Schlüssel <pqkeys>
+
+Der Schlüssel einer Leserin entscheidet, was sie erreichen kann – und die heute veröffentlichten Verfahren sind
+genau die, die ein künftiger Quantencomputer brechen würde. Das Archiv stellt deshalb einen
+*Post-quantum-Leserschlüssel* aus: ein Zertifikat mit einem *kombinierten* Schlüssel – einem quantensicheren Teil
+(ML-KEM-768) neben einem klassischen P-256-Teil, sodass der Schlüssel sicher ist, wenn auch nur ein Teil hält.
+An Ihren bestehenden Zertifikaten ändert sich nichts: Sie funktionieren weiter, und Sie werden bei Ihrer
+*nächsten* Registrierung quantensicher – nicht durch eine Migration des bereits Ausgestellten.
+
+Erzeugen und beantragen Sie den Schlüssel mit den beiden Befehlen, in dieser Reihenfolge#footnote[Das Geheimnis
+der Zertifizierungsstelle gelangt nie in die Desktop-App: *Sie* führen diese Befehle als Administratorin oder
+Administrator neben der Leserin aus.]:
+
+```
+alcifra certificates kem-keygen --out ~/post-quantum.key
+alcifra certificates enrol --kem-key ~/post-quantum.key --ca <authority> --ca-secret-env CA_SECRET --holder <address>
+```
+
+Der erste schreibt den Schlüssel (seine privaten Hälften bleiben auf diesem Rechner, nur für Sie lesbar); der
+zweite weist dem Aussteller den Besitz nach – der Schlüssel beantwortet eine Aufgabe mit beiden Hälften – und das
+ausgestellte Zertifikat wird in dieselbe Datei zurückgeschrieben. Importieren Sie diese Datei im
+Selbstregistrierungsdialog des Desktops unter *Post-quantum-Softwareschlüssel*: Der Schlüssel wird dann für diesen
+Computer gespeichert und sein Zertifikat für Sie hinterlegt.
+
+#note[
+  *Hardware trägt vorerst nur die klassische Hälfte.* Keine Karte und kein Telefon bietet heute ML-KEM an, daher
+  lebt die quantensichere Hälfte in Software; die P-256-Hälfte kann auf eine Karte oder ein Secure Element wandern,
+  sobald ein Client das anbietet. Die Form des Zertifikats ändert sich dabei nicht.
+]
+
+Was Sie bemerken werden: Ein Passwort- oder CI/CD-Eintrag zeigt *muss neu versiegelt werden*, sobald die Personen,
+für die er versiegelt ist, neuere Schlüssel besitzen – seine Umschläge passen nicht mehr zu ihren aktuellen
+Zertifikaten. Ein Neuversiegeln schreibt den Umschlag auf jeden aktuellen Schlüssel um, den neuen
+Post-quantum-Schlüssel eingeschlossen; nichts geht verloren, und ein früher versiegelter Eintrag öffnet weiterhin
+mit den Schlüsseln, für die er versiegelt wurde. Eine Administratorin beobachtet, wie die Zahl der Kampagne mit
+`alcifra passwords store reseal-status` fällt.
+
+Eine Ausnahme bleibt bewusst bestehen: *Mail*. Eine Nachricht an eine externe Empfängerin wird mit S/MIME und dem
+Zertifikat verschlüsselt und signiert, das diese Empfängerin gewählt hat – Mail ist damit von Natur aus klassisch.
+Die eigene Inhaltsauslieferung des Archivs ist der Teil, der quantensicher wird. Signaturen sind eine eigene
+Entscheidung und von diesem Programm nicht berührt.
+
+
 == Was erfüllt sein muss, und warum
 
 #note[

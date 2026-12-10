@@ -1609,6 +1609,45 @@ differ per vendor; everything from the certificate request onwards is the same f
   and 3 — the ones that speak to the card itself — would change. Substitute your own device's tool there.
 ]
 
+== Post-quantum keys <pqkeys>
+
+A reader's key decides what can reach them, and today's published algorithms are the ones a future quantum
+computer would break. The archive therefore issues a *post-quantum reader key*: one certificate carrying a
+*composite* key — a post-quantum part (ML-KEM-768) beside a classical P-256 part, so the key is safe if either
+part holds. Nothing about your existing certificates changes: they keep working, and you become post-quantum at
+your *next* enrolment, not by a migration of what is already issued.
+
+Generate and issue the key with the two commands, in that order#footnote[The certificate authority's secret
+never enters the desktop app: *you* run these, as the administrator, beside the reader.]:
+
+```
+alcifra certificates kem-keygen --out ~/post-quantum.key
+alcifra certificates enrol --kem-key ~/post-quantum.key --ca <authority> --ca-secret-env CA_SECRET --holder <address>
+```
+
+The first writes the key (its private halves stay on this machine, owner-only); the second proves possession to the
+authority — the key answers a challenge with both of its halves — and the issued certificate is stored back into
+the same file. Import that file in the desktop's self-enrolment dialog, under *Post-quantum software key*: the key
+is then stored for this computer and its certificate enrolled for you.
+
+#note[
+  *Hardware holds the classical half only, for now.* No card or phone offers ML-KEM yet, so the post-quantum half
+  lives in software; the P-256 half may move to a card or secure element as soon as a client offers it. The
+  certificate's shape does not change when it does.
+]
+
+What you will notice: a password or CI/CD entry says *needs a re-seal* once the people it is sealed to hold newer
+keys — its envelopes no longer match their current certificates. Re-sealing rewrites the entry's envelope to every
+current key, the new post-quantum one included; nothing is lost, and an entry sealed before still opens with the
+keys it was sealed to. An administrator watches the campaign's count fall with
+`alcifra passwords store reseal-status`.
+
+One exception is deliberate and stays: *mail*. A message to an outside recipient is signed and encrypted with
+S/MIME and whatever certificate that recipient chose, so mail is classical by nature — the archive's own content
+delivery is the part that becomes post-quantum. Signatures are a separate decision and are not affected by this
+programme.
+
+
 == What has to be true, and why
 
 #note[
