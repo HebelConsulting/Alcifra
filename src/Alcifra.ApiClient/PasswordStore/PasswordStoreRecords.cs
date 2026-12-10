@@ -38,7 +38,8 @@ public sealed record PasswordItemInfo(
 /// caller who may create here (ADR 0982), as sent; read it as <see cref="NewEntryUnavailable"/>.</param>
 public sealed record PasswordFolderInfo(
     Guid Id, string Name, bool IsStore, Guid StoreId, bool IsPersonal, bool NeedsReseal, bool UrgentReseal, int ReaderCertificateCount,
-    string ETag, IReadOnlyList<PasswordItemInfo> Items, LinkMap Links, string? NewEntryUnavailableReason = null, string? DisplayName = null)
+    string ETag, IReadOnlyList<PasswordItemInfo> Items, LinkMap Links, string? NewEntryUnavailableReason = null, string? DisplayName = null,
+    int EntriesNeedingReseal = 0)
 {
     /// <summary>What a header shows: a store as the store list shows it, <c>Parent / Name</c> (ADR 0619); a folder's
     /// own name, and <see cref="Name"/> from a server older than the field.</summary>

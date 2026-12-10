@@ -60,6 +60,10 @@ public class PasswordFolderResource : HypermediaResource
     /// </summary>
     public bool UrgentReseal { get; set; }
 
+    /// <summary>How many entries of the STORE need a re-seal — the count an operator watches fall when members re-enrol
+    /// and clients re-seal (#2710, slice 6).</summary>
+    public int EntriesNeedingReseal { get; set; }
+
     /// <summary>How many certificates the store's entries are sealed to, all readers together: a personal store with one
     /// is one lost key away from losing its entries, so the app recommends a spare.</summary>
     public int ReaderCertificateCount { get; set; }

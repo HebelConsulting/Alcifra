@@ -66,6 +66,7 @@ public sealed class PasswordStoreResourceBuilder(
             ETag = Tag(folder.ConcurrencyToken),
             NeedsReseal = needsReseal,
             UrgentReseal = state.Urgent,
+            EntriesNeedingReseal = state.EntriesNeedingReseal.Count,
             ReaderCertificateCount = (await readers.CertificatesAsync(folder.StoreId, cancellationToken)).Count,
             NewEntryUnavailableReason = entriesUnavailable,
             Items =

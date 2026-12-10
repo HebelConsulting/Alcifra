@@ -339,6 +339,8 @@ public static class CliApp
                         .WithDescription("Create a store in a folder, or find the one of that name there. Prints its id on stdout.");
                     store.AddCommand<PasswordStoreShowCommand>("show")
                         .WithDescription("Report a store's sealing state and contents by name; entry names go to stdout. Nothing is opened.");
+                    store.AddCommand<PasswordResealStatusCommand>("reseal-status")
+                        .WithDescription("Report every sealed store (Password and CI/CD): how many entries need a re-seal — the count that falls as members enrol post-quantum keys and clients re-seal.");
                     store.AddBranch("audience", audience =>
                     {
                         audience.SetDescription("Who a store is encrypted for (ADR 0983); once people manage it, they change it in apass or the clients.");

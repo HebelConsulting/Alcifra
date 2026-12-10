@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.CiCd;
 using Alcifra.ApiClient.PasswordStore;
 using Alcifra.Cli.Infrastructure;
 using Spectre.Console;
@@ -177,5 +178,66 @@ internal static class PasswordInput
         return read.Length > 0
             ? read
             : throw new CliException("No password arrived on stdin. Pipe it in: printf '%s' \"$value\" | alcifra passwords entry create …");
+    }
+}
+
+/// <summary>
+/// The re-seal campaign's operator view (#2710, slice 6): every sealed store — the Password Store and the CI/CD
+/// Store — with how many entries still need a re-seal, the number that falls as members enrol post-quantum
+/// certificates and clients re-seal. The criterion is the audience's CURRENT certificate set: an enrolment grows the
+/// set, the entry flags, a re-seal clears it (ADR 1153).
+/// </summary>
+public sealed class PasswordResealStatusCommand(ILogger<PasswordResealStatusCommand> logger)
+    : AsyncCommand<TenantSessionSettings>
+{
+    protected override async Task<int> ExecuteAsync(
+        CommandContext context, TenantSessionSettings settings, CancellationToken cancellationToken)
+    {
+        using var http = TenantHttp.Client(settings);
+        var core = ApiCore.Over(http);
+
+        var (passwordStores, _) = await new PasswordStoreClient(core).ListStoresAsync(cancellationToken);
+        var passwordHrefs = passwordStores.Select(s => s.Href).ToList();
+        var (stores, flagged, urgent) = await ReportAsync("Password", passwordHrefs, cancellationToken,
+            (href, ct) => new PasswordStoreClient(core).GetFolderAsync(href, ct));
+
+        var cicdHrefs = (await new CiCdStoreClient(core).ListStoresAsync(cancellationToken))
+            .Select(s => s.Href).ToList();
+        var (cicdStores, cicdFlagged, cicdUrgent) = await ReportAsync("CI/CD", cicdHrefs, cancellationToken,
+            (href, ct) => new CiCdStoreClient(core).GetStoreAsync(href, ct));
+
+        logger.LogInformation(
+            "Across {Stores} sealed store(s): {Needing} entr(ies) need a re-seal{Urgent}.",
+            stores + cicdStores, flagged + cicdFlagged,
+            urgent + cicdUrgent > 0
+                ? $"; {urgent + cicdUrgent} store(s) still URGENT (sealed to a revoked certificate)"
+                : string.Empty);
+        return 0;
+    }
+
+    /// <summary>One family's stores, reported and summed; nothing here opens an entry.</summary>
+    private async Task<(int Stores, int Flagged, int Urgent)> ReportAsync(
+        string family, IReadOnlyList<string> hrefs, CancellationToken cancellationToken,
+        Func<string, CancellationToken, Task<PasswordFolderInfo>> open)
+    {
+        var flagged = 0;
+        var urgent = 0;
+        foreach (var href in hrefs)
+        {
+            var store = await open(href, cancellationToken);
+            flagged += store.EntriesNeedingReseal;
+            if (store.UrgentReseal)
+            {
+                urgent++;
+            }
+
+            logger.LogInformation(
+                "{Family} {Name}: {Entries} entr(ies), {Needing} needing a re-seal, sealed to {Readers} reader certificate(s){Urgent}.",
+                family, store.DisplayName ?? store.Name, store.Items.Count(i => !i.IsFolder), store.EntriesNeedingReseal,
+                store.ReaderCertificateCount,
+                store.UrgentReseal ? "; URGENT: an entry is still sealed to a revoked certificate" : string.Empty);
+        }
+
+        return (hrefs.Count, flagged, urgent);
     }
 }

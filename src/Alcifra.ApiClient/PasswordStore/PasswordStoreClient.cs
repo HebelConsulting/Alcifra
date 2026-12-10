@@ -547,5 +547,6 @@ public sealed class PasswordStoreClient(ApiCore core, IEnvelopeOpener? opener = 
         ],
         LinkMap.From(json) ?? LinkMap.Empty,
         ApiWire.StrOrNull(json, "newEntryUnavailableReason"),
-        ApiWire.StrOrNull(json, "displayName"));
+        ApiWire.StrOrNull(json, "displayName"),
+        json.TryGetProperty("entriesNeedingReseal", out var needing) ? needing.GetInt32() : 0);
 }
