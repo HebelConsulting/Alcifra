@@ -437,7 +437,13 @@ public sealed class CertificateEnrolment(
 
         await EnsureRoomAsync(holderId, cancellationToken);
 
-        var evidenceRow = await attestation.DecideAsync(evidence, leaf, cancellationToken);
+        // A SOFTWARE key's attestation is the App Attest proof verified above (#385, ADR 1129): the hardware gate
+        // (ADR 0963) asks for evidence a software key can never have, so applying it here refused every such key
+        // with CERTIFICATE_NOT_ATTESTED although its verdict had passed (device walk, 2026-12-10). The gate still
+        // governs every other key.
+        var evidenceRow = keyProtection == KeyProtection.Software
+            ? null
+            : await attestation.DecideAsync(evidence, leaf, cancellationToken);
         return (await FileEnrolmentAsync(certificatePem, leaf, thumbprint, label, holderAddress, access.GetCallerIdentity(),
             $"Holder {holderAddress}, thumbprint {thumbprint}, {(evidenceRow is null ? "no attestation" : $"attestation of token {evidenceRow.DeviceSerial}")}",
             cancellationToken, evidenceRow), true);
