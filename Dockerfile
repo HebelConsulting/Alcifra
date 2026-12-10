@@ -98,7 +98,7 @@ RUN BRAND_ICONS_DIR=/icons/ bash scripts/package-windows-linux.sh "$VERSION"
 
 # The runtime, upgraded and with icu-libs, curl, krb5-libs and tzdata, comes from our base (#2325, ADR 1088), built weekly
 # into our registry and on demand when an advisory should not wait; the reasons for each package stay below.
-FROM ghcr.io/hebelconsulting/alcifra-base-runtime@sha256:12db8f4a72b7f4aeb4b51d2e5ac942712a756da9a9381eea0a70326628d0ccd9 AS final
+FROM alcifra-base-runtime@sha256:fbb769eeb03d99a4893adca2222377d3816713aac31180b3bf242a208f4700a6 AS final
 ARG VERSION=0.0.0-dev
 WORKDIR /app
 
