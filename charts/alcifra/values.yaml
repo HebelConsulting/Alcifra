@@ -447,6 +447,9 @@ topologySpreadConstraints: []
 # into `extraEnv` as a secretKeyRef, or into `existingSecret`. Without BOTH, no door is advertised and the
 # enveloped pair stays the way through; with the URL set and the seed missing, the readiness gate refuses to start.
 encryptionDoor:
+  # The FULL client-reachable door address, path included - e.g. "https://demo.example/api/door/envelope". The core
+  # hands it to the client verbatim and the client POSTs the signed door to exactly this address, so an origin
+  # without the path posts the door to "/" and every strict-tier read is refused.
   servicePublicUrl: ""
 
 modules:

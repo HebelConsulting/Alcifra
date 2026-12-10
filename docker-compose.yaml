@@ -106,11 +106,14 @@ x-api-env: &api-env
   # encryption is a real thing people want, and it is becoming its own named mode rather than staying a
   # misconfiguration that happens to work (#1411).
   Encryption__DefaultMode: ${ENCRYPTION_MODE:-}
-  # THE SIGNED DOOR (#2710, slice 5; service ADR 0022, ADR 1153): the client-reachable address of the encryption
-  # service and the Ed25519 seed a door is signed with. Both empty = no door rel is advertised and the enveloped
-  # pair stays the way through. With them set beside a host-run service whose Door__PublicKey is the matching
-  # public key, a strict-tier read travels client -> service directly. In the SHARED anchor (ADR 0808): one
-  # instance minting doors the other cannot verify is the random-half behaviour the anchor exists to prevent.
+  # THE SIGNED DOOR (#2710, slice 5; service ADR 0022, ADR 1153): the door's FULL client-reachable address (path
+  # included, e.g. https://host:port/api/door/envelope - the core hands it to the client verbatim and the client
+  # POSTs the door to exactly that address) and the Ed25519 seed a door is signed with. Both empty = no door rel is
+  # advertised and the enveloped pair stays the way through. With them set beside a host-run service whose
+  # Door__PublicKey is the matching public key, a strict-tier read travels client -> service directly. The service
+  # must then also reach the storage name the ciphertext is presigned against (here `seaweedfs`, resolvable only on
+  # the compose network). In the SHARED anchor (ADR 0808): one instance minting doors the other cannot verify is the
+  # random-half behaviour the anchor exists to prevent.
   # The seed below is written into an .env for the demo only; production sources it from OpenBao.
   Encryption__ServicePublicUrl: ${ENCRYPTION_PUBLIC_URL:-}
   Encryption__Door__PrivateKey: ${ENCRYPTION_DOOR_PRIVATE_KEY:-}
