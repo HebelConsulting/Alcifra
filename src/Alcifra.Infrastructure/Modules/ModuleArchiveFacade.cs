@@ -976,5 +976,5 @@ public sealed partial class ModuleArchiveFacade : IModuleArchiveFacade
 
     /// <inheritdoc />
     public Task<IReadOnlyList<ReaderCertificate>> GetUserCertificatesAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        Certificates.CertificateRegistry.ForReaderAsync(_dbContext, userId, DateTimeOffset.UtcNow, cancellationToken);
+        Certificates.CertificateRegistry.ForReaderAsync(_dbContext, userId, DateTimeOffset.UtcNow, _objectStorage, cancellationToken);
 }

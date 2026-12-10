@@ -45,7 +45,7 @@ public sealed class CertificateEnrolment(
     /// <summary>An enrolled certificate as the listing shows it.</summary>
     /// <param name="Usable">Whether it addresses its holder now: valid, not revoked, and accepted by the tenant's attestation rules.</param>
     /// <param name="Attestation">"attested", "rootNotTrusted" or "notAttested" (ADR 0963).</param>
-    /// <param name="AttestationRoot">The name of the root the key is attested to, where it is.</param>
+    /// <param name="AttestationRoot">What the key is attested by: the root's name, or "App Attest" for a software key (ADR 1154).</param>
     /// <param name="DeviceSerial">The token's serial number, as its attestation states it.</param>
     public sealed record Listed(
         Guid DocumentId, string Label, string Thumbprint, string Serial, DateTimeOffset NotAfter, DateTimeOffset? RevokedAt,
@@ -124,10 +124,14 @@ public sealed class CertificateEnrolment(
         var rows = await query.ToListAsync(cancellationToken);
         var policy = await CurrentPolicyAsync(cancellationToken);
         var now = DateTimeOffset.UtcNow;
-        var trust = await AttestationTrust.ForTenantAsync(dbContext, TenantId, cancellationToken);
+        // The policy was just read, so the software allowance comes from it rather than from a second read of the
+        // same document. The FORMAT is what a software key's addressability is decided by (ADR 1154).
+        var trust = await AttestationTrust.ForTenantAsync(dbContext, TenantId, cancellationToken: cancellationToken);
+        trust = trust with { SoftwareAllowed = policy.PhoneKeySoftwareAllowed };
         var ids = rows.Select(r => r.DocumentId).ToList();
-        var serials = await dbContext.CertificateAttestations.AsNoTracking().Where(a => ids.Contains(a.DocumentId))
-            .ToDictionaryAsync(a => a.DocumentId, a => a.DeviceSerial, cancellationToken);
+        var attestations = await dbContext.CertificateAttestations.AsNoTracking().Where(a => ids.Contains(a.DocumentId))
+            .ToDictionaryAsync(a => a.DocumentId, a => new { a.Format, a.DeviceSerial }, cancellationToken);
+        string? FormatOf(Guid documentId) => attestations.GetValueOrDefault(documentId)?.Format;
 
         // Who holds each one (#2007): the listing already shows only what the caller may see (an administrator every
         // holder, a user their own), so naming the holder reveals nothing more, and lets `inspect` say who can open a file.
@@ -139,11 +143,11 @@ public sealed class CertificateEnrolment(
             .ThenBy(r => r.Thumbprint, StringComparer.Ordinal)
             .Select(r => new Listed(
                 r.DocumentId, r.Label, r.Thumbprint, r.Serial, r.NotAfter, r.RevokedAt,
-                r.RevokedAt is null && r.NotBefore <= now && r.NotAfter > now && trust.Addresses(r.AttestationRootThumbprint),
+                r.RevokedAt is null && r.NotBefore <= now && r.NotAfter > now && trust.Addresses(r.AttestationRootThumbprint, FormatOf(r.DocumentId)),
                 PolicyEnforcement.RefusalForEnrolled(policy, r.CertificatePem),
-                StateName(trust.StateOf(r.AttestationRootThumbprint)),
-                r.AttestationRootThumbprint is { } root ? trust.RootNames.GetValueOrDefault(root) : null,
-                serials.GetValueOrDefault(r.DocumentId) is { Length: > 0 } serial ? serial : null,
+                StateName(trust.StateOf(r.AttestationRootThumbprint, FormatOf(r.DocumentId))),
+                AttestationNameOf(r.AttestationRootThumbprint, FormatOf(r.DocumentId), trust),
+                attestations.GetValueOrDefault(r.DocumentId)?.DeviceSerial is { Length: > 0 } serial ? serial : null,
                 IssuerOf(r.CertificatePem),
                 SubjectKeyIdentifierOf(r.CertificatePem),
                 holders.GetValueOrDefault(r.UserId)?.DisplayName,
@@ -151,6 +155,13 @@ public sealed class CertificateEnrolment(
                 r.RevocationReason,
                 r.UserId))];
     }
+
+    // What a person reads as the attestation's author: the root's name for a hardware certificate; App Attest for a
+    // software key, whose chain ends at Apple's pinned root that no tenant switch names (#2739, ADR 1154).
+    private static string? AttestationNameOf(string? rootThumbprint, string? format, AttestationTrust trust) =>
+        rootThumbprint is { } root ? trust.RootNames.GetValueOrDefault(root)
+        : AttestationTrust.IsSoftwareAttestation(format) ? AppAttestVerifier.DisplayName
+        : null;
 
     /// <summary>An enrolled certificate as an envelope names its recipient, with the label its holder knows it by.</summary>
     public sealed record OwnKey(string Issuer, string Serial, string Label);
@@ -343,6 +354,7 @@ public sealed class CertificateEnrolment(
         // A SOFTWARE key must prove it comes from our iOS app on genuine Apple hardware (#385, ADR 1129): the challenge
         // the server issued, verified against the pinned App Attestation root. The tenant switch alone is not the whole
         // concession — this binds it to the app and the device.
+        Domain.Certificates.CertificateAttestation? softwareAttestation = null;
         if (keyProtection == KeyProtection.Software)
         {
             if (appAttestProof is null || userId is not { } attestedUser)
@@ -369,12 +381,28 @@ public sealed class CertificateEnrolment(
                     ?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } listed
                         ? listed
                         : []);
-            var verdict = Infrastructure.Certificates.Attestation.AppAttestVerifier.Verify(
-                objectBytes, nonce, allowedAppIds);
+            var verdict = AppAttestVerifier.Verify(objectBytes, nonce, allowedAppIds);
             if (!verdict.Verified)
             {
                 throw new CertificateAppAttestRefusedException(verdict.Reason);
             }
+
+            // The verdict IS this key's attestation (ADR 1129), so it is PERSISTED as the enrolment's attestation row
+            // (#2739, ADR 1154): the format names the verifier, and the chain columns stay empty because App Attest
+            // proves the app instance rather than a token — the row records that the proof passed. The reader answer
+            // addresses the key by that format while the tenant allows software keys; switching the allowance off
+            // takes it out at once, as switching a root off does.
+            softwareAttestation = new Domain.Certificates.CertificateAttestation
+            {
+                TenantId = TenantId,
+                Format = AppAttestVerifier.Format,
+                AttestationCertificatePem = string.Empty,
+                IntermediateCertificatePem = string.Empty,
+                DeviceSerial = string.Empty,   // App Attest states no device serial
+                FirmwareVersion = string.Empty,
+                Slot = string.Empty,
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
         }
 
         if (needsProof)
@@ -440,13 +468,18 @@ public sealed class CertificateEnrolment(
         // A SOFTWARE key's attestation is the App Attest proof verified above (#385, ADR 1129): the hardware gate
         // (ADR 0963) asks for evidence a software key can never have, so applying it here refused every such key
         // with CERTIFICATE_NOT_ATTESTED although its verdict had passed (device walk, 2026-12-10). The gate still
-        // governs every other key.
+        // governs every other key; the software row is the one built above.
         var evidenceRow = keyProtection == KeyProtection.Software
-            ? null
+            ? softwareAttestation
             : await attestation.DecideAsync(evidence, leaf, cancellationToken);
+        var evidenceText = evidenceRow switch
+        {
+            null => "no attestation",
+            { DeviceSerial.Length: > 0 } => $"attestation of token {evidenceRow.DeviceSerial}",
+            _ => $"attestation ({evidenceRow.Format})",
+        };
         return (await FileEnrolmentAsync(certificatePem, leaf, thumbprint, label, holderAddress, access.GetCallerIdentity(),
-            $"Holder {holderAddress}, thumbprint {thumbprint}, {(evidenceRow is null ? "no attestation" : $"attestation of token {evidenceRow.DeviceSerial}")}",
-            cancellationToken, evidenceRow), true);
+            $"Holder {holderAddress}, thumbprint {thumbprint}, {evidenceText}", cancellationToken, evidenceRow), true);
     }
 
     // The core's own tier (#1970 slice 4): without a licensing module, a holder keeps at most two unrevoked certificates.

@@ -1,9 +1,13 @@
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Alcifra.Domain.Certificates;
+using Alcifra.Domain.Documents;
+using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Certificates;
 using Alcifra.Infrastructure.Certificates.Attestation;
+using Alcifra.Infrastructure.Certificates.Policy;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.TestSupport;
 
@@ -46,6 +50,61 @@ public partial class CertificateRegistryTests
         await db.SaveChangesAsync();
         await ProjectAsync(db, seed, documentId);
         return documentId;
+    }
+
+    // A SOFTWARE enrolment's row, as the enrolment writes it (#2739, ADR 1154): the format names the App Attest verdict,
+    // and the chain columns are empty — the proof attested the app instance, not a token.
+    private static async Task<Guid> FileSoftwareAttestedAsync(Seed seed, AlcifraDbContext db, string pem)
+    {
+        var documentId = await FileAsync(seed, db, pem);
+        db.CertificateAttestations.Add(new CertificateAttestation
+        {
+            DocumentId = documentId,
+            TenantId = seed.TenantId,
+            Format = AppAttestVerifier.Format,
+            AttestationCertificatePem = string.Empty,
+            IntermediateCertificatePem = string.Empty,
+            DeviceSerial = string.Empty,
+            FirmwareVersion = string.Empty,
+            Slot = string.Empty,
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        await ProjectAsync(db, seed, documentId);
+        return documentId;
+    }
+
+    // The tenant's certificate policy is a DOCUMENT (ADR 1128), and its software allowance is read live at every reader
+    // answer (ADR 1154): the tests write the same document the policy controller writes.
+    private static async Task SetSoftwareAllowedAsync(Seed seed, AlcifraDbContext db, bool allowed)
+    {
+        var documentId = Guid.NewGuid();
+        var objectKey = $"k/policy-{documentId}.json";
+        seed.Storage.Objects[objectKey] = Encoding.UTF8.GetBytes(
+            new CertificatePolicy { PhoneKeySoftwareAllowed = allowed }.ToJson());
+        db.Documents.Add(new Document
+        {
+            Id = documentId,
+            TenantId = seed.TenantId,
+            ParentId = await ReaderFolderAsync(seed, db),
+            Name = "Certificate policy",
+            MaskVersionId = await MaskVersionAsync(db, WellKnownMaskIds.CertificatePolicy),
+            CreatedByUserId = seed.UserId,
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
+        db.DocumentVersions.Add(new DocumentVersion
+        {
+            Id = Guid.NewGuid(),
+            TenantId = seed.TenantId,
+            DocumentId = documentId,
+            Status = DocumentVersionStatus.Confirmed,
+            VersionNumber = 1,
+            Sha256Hash = new string('a', 64),
+            ObjectKey = objectKey,
+            CreatedByUserId = seed.UserId,
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
     }
 
     [Fact]
@@ -178,5 +237,49 @@ public partial class CertificateRegistryTests
 
         await db.TrustedAttestationRoots.Where(r => r.Id == root.Id).ExecuteDeleteAsync();
         Assert.Empty(await db.TenantDisabledAttestationRoots.ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_software_attested_reader_is_addressed_where_the_tenant_allows_software_keys()
+    {
+        // The walk's finding (#2739): with hardware attestation required, a software key whose App Attest proof passed
+        // still has to ADDRESS its holder — otherwise the tenant's allowance is meaningless and the phone key never
+        // appears among an envelope's recipients.
+        var seed = await SeedAsync(unattestedAllowed: false);
+        await using var db = Context(seed.Connection, seed.TenantId);
+        await SetSoftwareAllowedAsync(seed, db, allowed: true);
+        await FileSoftwareAttestedAsync(seed, db, Valid("alice"));
+
+        Assert.Null((await db.EnrolledCertificates.SingleAsync()).AttestationRootThumbprint);   // no hardware root — by design
+        Assert.Single(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow, seed.Storage));
+    }
+
+    [Fact]
+    public async Task The_same_software_attested_reader_is_not_addressed_while_the_tenant_does_not_allow_software_keys()
+    {
+        // Switches are read at every answer: the same rows, the same certificate, and the allowance decides. Off means
+        // out — including a tenant that never saved a policy at all (the switch's own default).
+        var seed = await SeedAsync(unattestedAllowed: false);
+        await using var db = Context(seed.Connection, seed.TenantId);
+        await SetSoftwareAllowedAsync(seed, db, allowed: false);
+        await FileSoftwareAttestedAsync(seed, db, Valid("alice"));
+
+        Assert.Empty(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow, seed.Storage));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Hardware_attested_readers_are_unaffected_by_the_software_allowance(bool softwareAllowed)
+    {
+        // The hardware rule (ADR 0963) does not know the software switch exists: same root, same answer, either way.
+        var seed = await SeedAsync(unattestedAllowed: false);
+        await using var db = Context(seed.Connection, seed.TenantId);
+        await SetSoftwareAllowedAsync(seed, db, softwareAllowed);
+        using var hierarchy = TestAttestationHierarchy.Direct();
+        await TrustAsync(db, hierarchy);
+        await FileAttestedAsync(seed, db, hierarchy.NewKey("alice"));
+
+        Assert.Single(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow, seed.Storage));
     }
 }

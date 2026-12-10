@@ -125,7 +125,9 @@ internal sealed class ModuleArchiveAccess(
         }
 
         // A USABLE key, as the reader answer judges it (ADR 0963): a key not attested to a root trusted here seals nothing.
-        var trust = await Certificates.Attestation.AttestationTrust.ForTenantAsync(dbContext, enrolled[0].TenantId, cancellationToken);
+        // The software allowance lives in the tenant's policy document, so the trust needs the storage to read it (ADR 1154).
+        var storage = services?.GetService(typeof(IObjectStorageClient)) as IObjectStorageClient;
+        var trust = await Certificates.Attestation.AttestationTrust.ForTenantAsync(dbContext, enrolled[0].TenantId, storage, cancellationToken);
         var holders = enrolled
             .Where(c => c.NotBefore <= now && c.NotAfter > now && trust.Addresses(c.AttestationRootThumbprint))
             .Select(c => c.UserId)

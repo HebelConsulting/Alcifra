@@ -20,7 +20,7 @@ public sealed record AttestationReport(
     Guid DocumentId, bool Declared, string? Format, string Outcome, string Reason, string? RootThumbprint, string? RootName,
     string RootState, bool Attested, string? DeviceSerial, string? FirmwareVersion, string Verdict);
 
-public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICurrentTenantAccessor tenant)
+public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICurrentTenantAccessor tenant, IObjectStorageClient storage)
 {
     /// <summary>The report for one certificate document; null when no such certificate exists in the ambient tenant.</summary>
     public async Task<AttestationReport?> DescribeAsync(Guid documentId, CancellationToken cancellationToken)
@@ -34,7 +34,7 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
         }
 
         using var leaf = X509Certificate2.CreateFromPem(row.CertificatePem);
-        var trust = await AttestationTrust.ForTenantAsync(dbContext, tenantId, cancellationToken);
+        var trust = await AttestationTrust.ForTenantAsync(dbContext, tenantId, storage, cancellationToken);
         var stored = await dbContext.CertificateAttestations.AsNoTracking()
             .SingleOrDefaultAsync(a => a.DocumentId == documentId, cancellationToken);
         if (stored is null)
@@ -46,6 +46,26 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
                 Verdict: trust.UnattestedAllowed
                     ? "Admitted as hardware without attestation: the key sent none, and this tenant allows that."
                     : "Not a reader key: the key sent no attestation.");
+        }
+
+        // A software key's stored attestation is its App Attest verdict (ADR 1129), verified once at enrolment: there is
+        // no chain to re-walk and no root to name. What decides it NOW is the tenant's software allowance, read live
+        // (#2739, ADR 1154), so the report says what the reader answer would do — in the same sentence an operator acts on.
+        if (AttestationTrust.IsSoftwareAttestation(stored.Format))
+        {
+            var addressed = trust.Addresses(rootThumbprint: null, stored.Format);
+            return new AttestationReport(
+                documentId, Declared: true, Format: stored.Format, Outcome: "Verified",
+                Reason: "the App Attest proof verified at enrolment",
+                RootThumbprint: null, RootName: null, RootState: CertificateEnrolment.StateName(trust.StateOf(null, stored.Format)),
+                Attested: addressed,
+                DeviceSerial: stored.DeviceSerial is { Length: > 0 } serial ? serial : null,
+                FirmwareVersion: stored.FirmwareVersion is { Length: > 0 } firmware ? firmware : null,
+                Verdict: !addressed
+                    ? "Not a reader key: its App Attest proof was verified at enrolment, but this tenant does not allow software keys."
+                    : trust.SoftwareAllowed
+                        ? "A reader key: its App Attest proof was verified at enrolment, and this tenant allows software keys."
+                        : "A reader key: its App Attest proof was verified at enrolment, and this tenant admits certificates without hardware attestation.");
         }
 
         var verdict = await AttestationTrust.VerifyAsync(

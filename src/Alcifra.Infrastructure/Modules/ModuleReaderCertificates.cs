@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Alcifra.Application.Abstractions;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.ModuleAbi;
 
@@ -84,7 +85,7 @@ public sealed class ModuleReaderCertificates(
                 // One registry, owned by the core (#1790): a module that licenses enrolment switches the answer on,
                 // and the answer is the core's, so a user enrols once for every module that encrypts to them.
                 var answer = loaded.Module.LicensesCertificateEnrolment
-                    ? await Certificates.CertificateRegistry.ForReaderAsync(dbContext, userId, now, cancellationToken)
+                    ? await Certificates.CertificateRegistry.ForReaderAsync(dbContext, userId, now, Storage, cancellationToken)
                     : await loaded.Module.ReaderCertificates!(new ReaderCertificateContext(userId, archive, services));
 
                 // WHICH MODULE ANSWERED, AND WITH HOW MANY. A module that answers is the ONLY source
@@ -150,7 +151,12 @@ public sealed class ModuleReaderCertificates(
     // switches on, so a reader's enrolments mean the same with and without one.
     private async Task<ReaderCertificateAnswer> RegistryAsync(Guid userId, CancellationToken cancellationToken) =>
         ReaderCertificateAnswer.FromRegistry(
-            await Certificates.CertificateRegistry.ForReaderAsync(dbContext, userId, DateTimeOffset.UtcNow, cancellationToken));
+            await Certificates.CertificateRegistry.ForReaderAsync(dbContext, userId, DateTimeOffset.UtcNow, Storage, cancellationToken));
+
+    // The core's certificate policy is a DOCUMENT, so the reader answer reads the tenant's software allowance through
+    // the storage (ADR 1154). Resolved per call like the archive facade: this sits on a path the facade can re-enter.
+    private IObjectStorageClient? Storage =>
+        services.GetService(typeof(IObjectStorageClient)) as IObjectStorageClient;
 
     /// <summary>
     /// Whether the ambient tenant's mode delivers envelopes — null when it cannot be told (no tenant in scope, or no

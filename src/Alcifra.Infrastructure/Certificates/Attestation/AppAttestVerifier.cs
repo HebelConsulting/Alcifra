@@ -24,7 +24,17 @@ namespace Alcifra.Infrastructure.Certificates.Attestation;
 /// </remarks>
 public static class AppAttestVerifier
 {
-    private const string FormatName = "apple-appattest";
+    /// <summary>
+    /// The format name App Attest's evidence carries, and the <c>Format</c> a software enrolment's stored attestation row
+    /// records (#2739): the addressability rule reads it to recognise a key whose attestation is this verdict.
+    /// </summary>
+    public const string Format = "apple-appattest";
+
+    /// <summary>
+    /// What a person reads as a software key's attestation author in a listing ("attested by …"): its chain ends at
+    /// Apple's pinned App Attestation root, which no root switch names, so the mechanism is the truthful answer.
+    /// </summary>
+    public const string DisplayName = "App Attest";
 
     /// <summary>The nonce extension Apple's App Attest credential certificates carry.</summary>
     private const string NonceOid = "1.2.840.113635.100.8.2";
@@ -168,7 +178,7 @@ public static class AppAttestVerifier
             throw new FormatException("the attestation is not a three-entry map");
         }
 
-        if (reader.ReadTextString() != "fmt" || reader.ReadTextString() != FormatName)
+        if (reader.ReadTextString() != "fmt" || reader.ReadTextString() != Format)
         {
             throw new FormatException("its format is not apple-appattest");
         }

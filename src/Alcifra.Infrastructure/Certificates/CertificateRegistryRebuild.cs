@@ -76,11 +76,16 @@ public static class CertificateRegistryRebuild
 
         logger.LogInformation("Certificate registry of tenant {TenantId}: {Count} certificate document(s) projected", tenantId, documents.Count);
 
-        // Certificates that address nobody because their key is not attested to a root trusted here (ADR 0963): said once
-        // per start, because their holders are told only by the listing, and an administrator may need to act.
-        var trust = await Attestation.AttestationTrust.ForTenantAsync(db, tenantId, cancellationToken);
-        var unaddressed = (await db.EnrolledCertificates.AsNoTracking().Where(c => c.RevokedAt == null)
-            .Select(c => c.AttestationRootThumbprint).ToListAsync(cancellationToken)).Count(t => !trust.Addresses(t));
+        // Certificates that address nobody because their key is not attested to a root trusted here (ADR 0963), or is a
+        // software key this tenant does not allow (ADR 1154): said once per start, because their holders are told only by
+        // the listing, and an administrator may need to act.
+        var trust = await Attestation.AttestationTrust.ForTenantAsync(db, tenantId, storage, cancellationToken);
+        var rows = await db.EnrolledCertificates.AsNoTracking().Where(c => c.RevokedAt == null)
+            .Select(c => new { c.DocumentId, c.AttestationRootThumbprint }).ToListAsync(cancellationToken);
+        var ids = rows.Select(r => r.DocumentId).ToList();
+        var formats = await db.CertificateAttestations.AsNoTracking().Where(a => ids.Contains(a.DocumentId))
+            .ToDictionaryAsync(a => a.DocumentId, a => a.Format, cancellationToken);
+        var unaddressed = rows.Count(r => !trust.Addresses(r.AttestationRootThumbprint, formats.GetValueOrDefault(r.DocumentId)));
         if (unaddressed > 0)
         {
             logger.LogWarning(

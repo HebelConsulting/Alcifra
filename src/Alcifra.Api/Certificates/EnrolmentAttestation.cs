@@ -29,7 +29,9 @@ public sealed class EnrolmentAttestation(AlcifraDbContext dbContext, ICurrentTen
     public async Task<CertificateAttestation?> DecideAsync(AttestationEvidence? evidence, X509Certificate2 leaf, CancellationToken cancellationToken)
     {
         var tenantId = tenant.TenantId ?? throw new InvalidOperationException("Attested enrolment needs a current tenant.");
-        var trust = await AttestationTrust.ForTenantAsync(dbContext, tenantId, cancellationToken);
+        // No storage: the software allowance is not this door's question (a software key's row is built by the enrolment
+        // itself, ADR 1154), and leaving it unread keeps the hardware decision free of the policy document's read.
+        var trust = await AttestationTrust.ForTenantAsync(dbContext, tenantId, cancellationToken: cancellationToken);
         if (evidence is null)
         {
             return trust.UnattestedAllowed ? null : throw Refused(new CertificateNotAttestedException());

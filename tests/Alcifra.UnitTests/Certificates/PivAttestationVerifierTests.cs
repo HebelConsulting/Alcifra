@@ -150,6 +150,20 @@ public class PivAttestationVerifierTests
         Assert.Equal(addresses, trust.Addresses(null));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void A_software_attested_key_addresses_its_holder_exactly_where_the_tenant_allows_software_keys(bool allowed, bool addresses)
+    {
+        // #2739 (ADR 1154): the App Attest row has no root; its FORMAT, under the tenant's live allowance, decides.
+        var trust = new AttestationTrust(false, new HashSet<string>(), new Dictionary<string, string>()) { SoftwareAllowed = allowed };
+        Assert.Equal(addresses, trust.Addresses(null, AppAttestVerifier.Format));
+        Assert.Equal(addresses, trust.StateOf(null, AppAttestVerifier.Format) == AttestationState.Attested);
+
+        // The allowance admits the FORMAT only — a key with no evidence at all still addresses nobody.
+        Assert.False(trust.Addresses(null));
+    }
+
     [Fact]
     public void The_catalogue_ships_the_manufacturers_roots_with_their_published_fingerprints_and_the_PIV_intermediates()
     {
