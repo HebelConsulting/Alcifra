@@ -77,6 +77,9 @@ public partial class KioskConfigKeysAgainstReleasedImageTests
             + "guard stopped seeing them.");
 
         var unknown = keys
+            // The one named NON-CORE image key, each with why its absence from the core is not the #1382 hazard
+            // (see NonCoreImageKeys). Matched by the whole key; everything else is held to the core rule.
+            .Where(key => !NonCoreImageKeys.ContainsKey(key))
             .Select(key => (Key: key, Section: SectionOf(key)))
             .Where(x => x.Section is not null && !ReleasedCodeUnderstands(root, tag!, x.Section))
             .Select(x => $"  {x.Key}  (section '{x.Section}')")
@@ -89,6 +92,20 @@ public partial class KioskConfigKeysAgainstReleasedImageTests
             + "without erroring (#1382). Keep the released spelling in the bundle and flip it in the release "
             + "change, so config and image move in one rollout (docs/deploy/release.md).");
     }
+
+    /// <summary>
+    /// Keys that configure an image of ANOTHER repository, held to that image's own release, not the core's source.
+    /// </summary>
+    /// <remarks>
+    /// <c>Door__PublicKey</c> is read by the encryption service (<c>AlcifraEncryptionService</c>, ADR 0022) — the
+    /// internet-facing verifier of the core's signed door — and never by the core's <c>src/</c>. A service image that
+    /// does not know it answers 503 rather than pretending to check, which is the #1382 hazard's safe direction, so
+    /// the key stays with a reason instead of failing every release against a source tree that can never mention it.
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<string, string> NonCoreImageKeys = new Dictionary<string, string>
+    {
+        ["Door__PublicKey"] = "read by the encryption service (ADR 0022); absent, the door endpoint answers 503 — fails closed",
+    };
 
     /// <summary>The configuration SECTION a double-underscore key names — everything but its last segment.</summary>
     /// <remarks>
