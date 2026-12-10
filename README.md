@@ -2,7 +2,7 @@
 
 **A showcase of how a senior, AI-driven software developer can produce a complex, enterprise-grade system in a relatively short period of time.**
 
-**Alcifra** is a multi-tenant **sovereign workspace**: a document management system (DMS) with encryption to each person's own key and open protocols (IMAP, WebDAV, CalDAV, CardDAV) for bring-your-own-device. It is a working system, built end-to-end as a demonstration of AI-assisted software engineering: Clean Architecture, a hypermedia REST API, a web app, a desktop app and phone apps, OAuth/OIDC sign-in with MFA and passkeys, full-text + OCR search — refinable by name, date, author, mask, label and index fields, with the same filter in the search, the archive export and an offline copy — document previews, versioning, ACLs, workflow, audit trails, legal hold & retention, a **fully localized UI (English, German, Italian, Spanish)**, and a production Helm chart — with an extensive automated test suite (unit, integration, container-backed E2E, and browser/desktop UI E2E) and a hardened CI pipeline.
+**Alcifra** is a multi-tenant **sovereign workspace**: a document management system (DMS) with encryption to each person's own key — post-quantum reader keys and quantum-resistant at-rest wrapping included — and open protocols (IMAP, WebDAV, CalDAV, CardDAV) for bring-your-own-device. It is a working system, built end-to-end as a demonstration of AI-assisted software engineering: Clean Architecture, a hypermedia REST API, a web app, a desktop app and phone apps, OAuth/OIDC sign-in with MFA and passkeys, full-text + OCR search — refinable by name, date, author, mask, label and index fields, with the same filter in the search, the archive export and an offline copy — document previews, versioning, ACLs, workflow, audit trails, legal hold & retention, a **fully localized UI (English, German, Italian, Spanish)**, and a production Helm chart — with an extensive automated test suite (unit, integration, container-backed E2E, and browser/desktop UI E2E) and a hardened CI pipeline.
 
 **Website:** [www.alcifra.com](https://www.alcifra.com) — features, manuals and downloads · **Demo:** [demo.alcifra.dev](https://demo.alcifra.dev) · **Downloads:** this repository's [Releases](https://github.com/HebelConsulting/Alcifra/releases)
 
@@ -162,6 +162,14 @@ nobody could ever read your documents, and a system able to re-key on card reiss
 claim. The Module makes a narrower and simpler claim: what leaves the archive is readable only by the person it
 was addressed to — and, where it is used without the Service, **what is stored is not encrypted**.
 
+### Post-quantum, where it matters
+
+- **Reader keys are composite.** A reader's certificate may carry ML-KEM-768 beside a classical P-256 key — safe if either half holds. Issued by the certificate authority against a possession challenge, imported on the desktop; a card- or secure-element-held classical half can come later without changing the certificate's shape.
+- **At-rest wrapping is quantum-resistant.** New key-encryption generations are symmetric on the HSM and publish a public post-quantum wrapping key (a composite carrier certificate); client uploads seal to it. Rotation re-wraps the recorded corpus as metadata only — restartable, and no blob is rewritten.
+- **Server-blind stores keep themselves honest.** Password and CI/CD entries sealed before a member's new key flag *needs a re-seal* on every client; `alcifra passwords store reseal-status` is the operator's count that falls.
+- **Strict-tier reads can skip the API.** The archive mints a short-lived Ed25519-signed door carrying the reader's enrolled certificates and a presigned ciphertext address; the encryption service verifies with its public key only and accepts no certificate from the caller — a leaked door yields ciphertext for the enrolled keys, like a presigned URL.
+- **The standing exception, stated:** mail S/MIME stays classical by nature (external recipients' certificates); signatures are a separate axis.
+
 ## Architecture at a glance
 
 - **Clean Architecture** — `Domain` → `Application` → `Infrastructure`/`Auth` → `Api` → `Client`/`Worker`, with the dependency direction enforced as tests.
@@ -170,7 +178,7 @@ was addressed to — and, where it is used without the Service, **what is stored
 - **Documents** — a unified tree where a repository, a folder, and a leaf are all one `Document` type; immutable versioned metadata "masks"; EAV index fields; document-scoped ACLs with inheritance + override.
 - **Search & preview** — OpenSearch full-text over content (Apache Tika; scans become searchable PDFs via an **OCRmyPDF/Tesseract** sidecar), faceted navigation, search hit-overlays, and on-demand previews/renditions (images, Office → PDF via Gotenberg, email, Markdown, …).
 - **Enterprise features** — approval workflow, notifications (in-app + email + push + real-time), legal hold & retention with WORM immutability, check-out/check-in, WebDAV/CalDAV/CardDAV/IMAP gateways with a password per device, MFA (TOTP + passkeys), and OpenBao-backed secrets.
-- **Encryption to people, not just disks** — CMS envelopes addressed to every certificate a reader holds, hardware keys with attestation that `alcifra certificates attestation` proves on request — to which root, and whether that root still counts — sealed content the server stores but never opens, a per-tenant posture from plaintext to strict, and `alcifra inspect`, which says what a sealed file is, whose keys can open it, and whether that matches who should.
+- **Encryption to people, not just disks** — CMS envelopes addressed to every certificate a reader holds, hardware keys with attestation that `alcifra certificates attestation` proves on request — to which root, and whether that root still counts — sealed content the server stores but never opens, a per-tenant posture from plaintext to strict, and `alcifra inspect`, which says what a sealed file is, whose keys can open it, and whether that matches who should. Reader keys that are **post-quantum today**: composite ML-KEM-768 + P-256, issued by the certificate authority and imported per device.
 - **Modules** — industry modules load per tenant behind a licence gate and a versioned ABI: their own controllers, read models, settings and manuals, acting through a consent-gated principal of their own.
 - **Clients** — a Blazor WebAssembly web workbench and a native Avalonia desktop client in this repository, and phone apps (.NET MAUI) beside it, all driving the same hypermedia API through one shared client library.
 
