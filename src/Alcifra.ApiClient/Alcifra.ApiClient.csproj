@@ -23,7 +23,7 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <!-- System.Formats.Cbor (MIT, the runtime's own) — a passkey's attestation object and public key are CBOR
          (WebAuthn; PasskeyAuthenticator, Mobile#183). -->
-    <PackageReference Include="System.Formats.Cbor" Version="10.0.15" />
+    <PackageReference Include="System.Formats.Cbor" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <!-- MimeKit (MIT) — reads the S/MIME envelope a strict-tier read arrives in (#1353, ADR 0828; SmimeEnvelope).
          Same version Infrastructure builds those envelopes with, deliberately: two versions of one format is how

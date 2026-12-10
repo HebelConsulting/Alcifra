@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Pinned above what the framework brings: GHSA-rqwp-67g9-2w53 (High), fixed in 10.0.16. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The native libvips for the platforms TESTS run on, version-matched to the NetVips managed package.
          NOT a product dependency: the Api image is Alpine and carries the linux-musl natives, and these are
          referenced only by test projects, so nothing ships with them.
