@@ -178,129 +178,6 @@ public static partial class WebCapture
         }
     }
 
-    /// <summary>The phone and tablet tiers (#684) — captured from the real app, in a TOUCH context.</summary>
-    /// <remarks>
-    /// <para>
-    /// Its own browser context, because <c>HasTouch</c> can only be set when a context is created and the
-    /// tablet tier keys on the pointer being <b>coarse</b> (ADR 0659). A capture that set only the viewport
-    /// would quietly photograph the DESKTOP layout and file it under a tablet name — worse than no screenshot,
-    /// because it would look like documentation.
-    /// </para>
-    /// <para>
-    /// Logged in at desktop size and resized afterwards: the login wait looks for the display name in the app
-    /// bar, and the responsive CSS hides it on a narrow screen — logging in at phone size hangs on an element
-    /// that is present and hidden.
-    /// </para>
-    /// </remarks>
-    private static async Task CaptureMobileTiersAsync(IBrowserContext desktop, string baseUrl, string outDir)
-    {
-        await using var touch = await desktop.Browser!.NewContextAsync(new BrowserNewContextOptions
-        {
-            Locale = Locale,
-            ViewportSize = new ViewportSize { Width = ViewportWidth, Height = ViewportHeight },
-            ColorScheme = ColorScheme.Light,
-            HasTouch = true,
-            // As the main context: pin the zone the client formats timestamps in.
-            TimezoneId = "UTC",
-        });
-        await touch.AddInitScriptAsync("try { localStorage.setItem('sa.desktopClientNoticeDismissed', '1'); } catch (e) { }");
-
-        await ChooseLanguageAsync(touch);
-        var page = await touch.NewPageAsync();
-        page.SetDefaultTimeout(60000);
-        await page.GotoAsync(baseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
-        await page.GetByText(LoginRegex()).First.WaitForAsync();
-        await LoginAndSettleBadgeAsync(page);
-
-        // The premise, asserted rather than assumed: without a coarse pointer every shot below is the desktop
-        // layout under a mobile filename.
-        if (!await page.EvaluateAsync<bool>("() => matchMedia('(pointer: coarse)').matches"))
-        {
-            Log.LogWarning("[web] mobile tiers SKIPPED — touch emulation did not produce a coarse pointer");
-            return;
-        }
-
-        var list = page.Locator("[data-pane='list']");
-
-        // Between tiers, start from a clean page. The phone's detail overlay stays open across a resize and
-        // covers everything — its find-in-document field then intercepts the click meant for the tree, which
-        // reads as a mysterious timeout rather than "something is on top".
-        async Task ResetAsync()
-        {
-            await page.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.Locator(".wb-tabs").First.WaitForAsync();
-            await page.WaitForTimeoutAsync(800);
-        }
-
-        // On the single-pane tiers the tree is a DRAWER translated off-screen, so the repository label exists
-        // and cannot be clicked — the click retries until it times out. Open the drawer first where there is
-        // one; choosing a folder closes it again. On a landscape tablet the tree is inline and there is none.
-        async Task OpenDemoRepositoryAsync()
-        {
-            var hamburger = page.GetByLabel("Folders").First;
-            if (await hamburger.IsVisibleAsync())
-            {
-                await hamburger.ClickAsync();
-                await page.WaitForTimeoutAsync(600);
-            }
-
-            await page.GetByText("Demo Repository").First.ClickAsync();
-            await list.Locator(".wb-list-row").First.WaitForAsync();
-            await page.WaitForTimeoutAsync(500);
-        }
-
-        // ---- Phone (<= 767): drawer, list, and the full-screen detail with its sub-tabs.
-        await page.SetViewportSizeAsync(390, 844);
-        await page.WaitForTimeoutAsync(800);
-        await OpenDemoRepositoryAsync();
-        await ShotAsync(page, outDir, "phone-list");
-
-        await page.GetByLabel("Folders").First.ClickAsync();
-        await page.WaitForTimeoutAsync(700);
-        await ShotAsync(page, outDir, "phone-drawer");
-
-        // Closed by toggling the hamburger. The scrim is the interactive way out for a user, but it is a bare
-        // positioned div that Playwright will not call visible, so it cannot be clicked from here — and leaving
-        // the drawer open would put a dimmed overlay across every shot that follows.
-        await page.GetByLabel("Folders").First.ClickAsync();
-        await page.WaitForTimeoutAsync(600);
-
-        // A single tap opens a document full-screen on a phone — the detail sub-tabs are the figure.
-        await DrillToDocumentAsync(page, list);
-        await ShotAsync(page, outDir, "phone-detail");
-
-        // ---- Tablet upright (coarse + >= 768 + portrait): one pane, like a phone.
-        await ResetAsync();
-        await page.SetViewportSizeAsync(1024, 1366);
-        await page.WaitForTimeoutAsync(900);
-        await OpenDemoRepositoryAsync();
-        await ShotAsync(page, outDir, "tablet-portrait");
-
-        // ---- Tablet sideways: tree | list while browsing...
-        await ResetAsync();
-        await page.SetViewportSizeAsync(1366, 1024);
-        await page.WaitForTimeoutAsync(900);
-        await OpenDemoRepositoryAsync();
-        await ShotAsync(page, outDir, "tablet-landscape");
-
-        // ...and list | detail once a document is selected, with the tree a tap away.
-        await DrillToDocumentAsync(page, list);
-        await ShotAsync(page, outDir, "tablet-landscape-detail");
-    }
-
-    // Walks Contracts -> Alpenglas AG -> the two-revision offer, the same document the desktop figures use.
-    private static async Task DrillToDocumentAsync(IPage page, ILocator list)
-    {
-        foreach (var folder in new[] { "Contracts", "Alpenglas AG" })
-        {
-            await list.Locator(".wb-list-row").Filter(new LocatorFilterOptions { HasText = folder }).First.DblClickAsync();
-            await page.WaitForTimeoutAsync(900);
-        }
-
-        await list.Locator(".wb-list-row").Filter(new LocatorFilterOptions { HasText = "Offer 2026-022" }).First.ClickAsync();
-        await page.WaitForTimeoutAsync(2000);
-    }
-
     // The Personal space expanded, showing the Intray and Check-out launchers — the figure for the manual's
     // "How documents get in" section (#467).
     //
@@ -972,12 +849,35 @@ public static partial class WebCapture
         // Defensive: reset any horizontal scroll so every shot frames the workbench from the left.
         await page.EvaluateAsync("() => { window.scrollTo(0, 0); document.querySelectorAll('.wb, [data-pane]').forEach(e => e.scrollLeft = 0); }");
         // A transient toast is the same class of race as focus and hover above, and it is worse: it does not
-        // shift a few pixels, it COVERS the thing being documented. The v0.11.0 cut regenerated
+        // shift a few pixels, it COVERS the thing being documented. A previous cut regenerated
         // web-tablet-portrait.png with a "Review overdue" workflow reminder sitting across the ribbon, hiding
         // Refresh / WebDAV / My external links — a defaced figure that would have shipped in the manual with
         // nothing failing. Which notifications happen to fire while the app is being photographed is not
-        // something the figures document, so remove them before the shot rather than hoping the timing misses.
-        await page.EvaluateAsync("() => { document.querySelectorAll('.mud-snackbar, .mud-snackbar-container').forEach(e => e.remove()); }");
+        // something the figures document, so keep them out of the shot.
+        //
+        // HIDE them, never remove them (#2465/#2570's root cause, proven 2026-12-11): a snackbar is a
+        // BLAZOR-RENDERED node, and removing it behind the renderer's back wedges the renderer the moment the
+        // toast's own dismissal timer re-renders it — "TypeError: Cannot read properties of null (reading
+        // 'removeChild')", then the error bar intercepts every later click. The diagnostic that proved it: three
+        // snackbar nodes were removed at the annotations-session shot and the annotations-sign shot crashed
+        // immediately after. `display:none` keeps the renderer's tree consistent and still keeps toasts out of
+        // every figure.
+        var hidden = await page.EvaluateAsync<int>("""
+            () => {
+                const nodes = document.querySelectorAll('.mud-snackbar, .mud-snackbar-container');
+                if (!document.getElementById('wb-capture-hide-toasts')) {
+                    const s = document.createElement('style');
+                    s.id = 'wb-capture-hide-toasts';
+                    s.textContent = '.mud-snackbar, .mud-snackbar-container { display: none !important; }';
+                    document.head.appendChild(s);
+                }
+                return nodes.length;
+            }
+            """);
+        if (hidden > 0)
+        {
+            Log.LogWarning("[web] shot preparation hid {Count} live snackbar node(s) — a toast is never part of a figure", hidden);
+        }
     }
 
     private static Regex LoginRegex() => new($"^(log ?in|{Regex.Escape(L("LogonLogin"))})$", RegexOptions.IgnoreCase);
