@@ -214,6 +214,60 @@ dbInit:
     schedule: "0 1 * * *"   # daily 01:00 UTC
     kubectlImage: rancher/kubectl:v1.31.0
 
+# Scheduled offsite backups (ADR 1155): Postgres + every object bucket + (opt-in) an OpenBao raft snapshot, written
+# to a SECOND S3 endpoint nightly, and VERIFIED each night by restoring the fresh dump into a throwaway database and
+# comparing row counts. Retention is the target bucket's lifecycle rule (a provider setting, documented in
+# docs/deploy/backup-dr.md) — nothing prunes here. Encryption at rest is the target's (SSE-S3 requested explicitly);
+# the credential should be write-only for the prefix apart from LIST, which the object-count check needs.
+backup:
+  enabled: false
+  schedule: "23 2 * * *"    # daily 02:23 UTC — off the hour, after the reset window
+  suspend: false
+  # The emptyDir the staged dump/buckets are written to before the upload. MUST fit the corpus: the db dump plus
+  # every bucket's objects. For large installations, prefer the object store's own replication (see the runbook).
+  workspaceSize: 20Gi
+  images:
+    # The postgres client versions must be able to dump the server (`pg_dump` never dumps a NEWER major). Empty =
+    # the chart's own deps.postgres image; set a newer one when the managed database's major is newer.
+    postgres: ""
+    # Matches images.env's AWSCLI_TAG (the lockstep guard checks values.yaml).
+    awsCli: amazon/aws-cli:2.43.3
+  database:
+    host: ""                  # the managed Postgres host (the chart's own deps.postgres Service when in-cluster)
+    port: 5432
+    name: "alcifra"
+    # Keys: username, password. The role needs CONNECT + SELECT on the database, and CREATEDB for the nightly
+    # restore check (it creates and drops one throwaway database per run).
+    existingSecret: ""
+  source:
+    # The PRIMARY object store to read: empty = config.objectStorage.serviceUrl + this chart's existingSecret.
+    serviceUrl: ""
+    existingSecret: ""
+    accessKeyKey: ObjectStorage__AccessKey
+    secretKeyKey: ObjectStorage__SecretKey
+  target:
+    endpoint: ""              # the OFFSITE S3-compatible endpoint (a second provider or region)
+    bucket: ""                # created by the operator, with a lifecycle retention rule
+    prefix: "alcifra-backups"
+    region: "us-east-1"
+    # SSE-S3 on every uploaded object; "" for providers without SSE-S3 (TLS + least privilege still apply).
+    sse: "AES256"
+    # Keys: accessKey, secretKey — a credential scoped to this bucket/prefix.
+    existingSecret: ""
+    accessKeyKey: accessKey
+    secretKeyKey: secretKey
+  openBao:
+    # Opt-in: a raft snapshot is the only complete way to restore the secrets. Needs a raft-backed OpenBao and a
+    # token with sys/storage/raft/snapshot. An in-memory (-dev) server has no snapshot and fails the run — that
+    # failure is correct when this is enabled.
+    enabled: false
+    address: ""               # empty = config.openBao.address
+    tokenSecret: ""           # key: token
+    tokenKey: "token"
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
 service:
   type: ClusterIP
   port: 80
