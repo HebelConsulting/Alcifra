@@ -102,10 +102,29 @@ for key in $MODULES; do
     command -v curl >/dev/null 2>&1 || apk add --no-cache curl >/dev/null \
         || die "curl is unavailable and could not be installed — the feed's presigned-blob redirect cannot
   be followed with busybox wget (it forwards the Authorization header, which the blob store refuses)."
-    curl -fsSL ${auth:+-H "$auth"} -o "$nupkg" "$url" \
-        || die "could not download $package $version from $from.
+    # A TRANSIENT fetch is retried before it fails the night (#2629): the 2026-12-06 reset installed nothing — the
+    # same script installed all four modules hours later with the same configuration — and a pull-time hiccup must
+    # not leave a silent empty stack. Only NETWORK-class failures retry (DNS, connect, timeout, TLS, empty reply);
+    # a 404 is the version's or the token's answer and retrying it would only delay the same sentence.
+    attempt=1
+    while :; do
+        if curl -fsSL ${auth:+-H "$auth"} -o "$nupkg" "$url"; then
+            break
+        else
+            rc=$?
+            case "$rc" in
+                6|7|28|35|52|56) ;;
+                *) die "could not download $package $version from $from (curl exit $rc).
   curl's own line above says which of the two this is, and they need different fixes: a 404 means the version
-  is not published (or the token cannot see it), a refused connection means the feed is unreachable."
+  is not published (or the token cannot see it), a refused connection means the feed is unreachable." ;;
+            esac
+            [ "$attempt" -lt 3 ] || die "could not download $package $version from $from after $attempt attempts
+  (the last curl exit was $rc) — the feed stayed unreachable; the rest of the night must not run without this module."
+            echo "modules-init: download attempt $attempt failed (curl exit $rc) — retrying in $((attempt * 15)) s"
+            sleep $((attempt * 15))
+            attempt=$((attempt + 1))
+        fi
+    done
 
     actual="$(busybox sha512sum "$nupkg" | busybox cut -d' ' -f1 | busybox xxd -r -p | busybox base64 | tr -d '\n')"
     [ "$actual" = "$digest" ] || die "$package $version does not match its pinned digest.
