@@ -69,6 +69,33 @@ public class MigrationDataPreservationTests
         "20261101153713_DropRetiredUserColumns",
     };
 
+    // Shape-breaking operations (ADR 1156): an AlterColumn, a rename — and their raw-SQL spellings — can break the
+    // PREVIOUS version's pods, which keep serving beside the new ones through a rolling deployment (and beside the
+    // pre-upgrade migration Job). They must be expand/contract: add the new shape, move the code, and contract only
+    // in a LATER release. The migrations below predate the policy (all shipped before 2026-12-12); every NEW one is
+    // a reviewed line saying which release expanded the shape and what this step contracts.
+    private static readonly HashSet<string> ShapeBreakingAllowlist = new()
+    {
+        // Renames (corrected names shipped as renames, which a rolling window cannot survive — the old pods kept
+        // reading the old name). Predate the policy.
+        "20260712105112_AddMaskVersioning",
+        "20260806100319_RenameDocumentCommentToChatMessage",
+        "20260822104807_RenameCanManageIntrayesToIntrays",
+        // AlterColumn (column definition changes): predate the policy.
+        "20260712133511_AddDocumentAclInheritance",
+        "20260712145645_AddDocumentVersionServiceAccountAuthor",
+        "20260712160932_AddDocumentServiceAccountAuthor",
+        "20260712165135_DocumentVersionStatusLifecycle",
+        "20260712201321_RepositoryDocumentUnification",
+        "20260714140459_AddDocumentVersionDocumentDate",
+        "20260729115605_AllowPasskeyLoginDefaultOn",
+        "20260807164245_ExternalLinksArePersonOnly",
+        "20260809174845_DropContentsSortOrderStoreDefault",
+        "20260916195714_DocumentMaskIsRequired",   // also alters via raw SQL
+        "20261017063350_LicenceFreeModuleActivation",
+        "20261019072911_PushTransportApns",
+    };
+
     private static AlcifraDbContext MetadataContext() =>
         // A Npgsql context purely for migrations metadata — no connection is opened to read UpOperations.
         new(new DbContextOptionsBuilder<AlcifraDbContext>().UseNpgsql("Host=localhost;Database=metadata-only").Options,
@@ -115,6 +142,42 @@ public class MigrationDataPreservationTests
 
         // A stale allowlist entry (typo / renamed migration) would silently weaken the guardrail.
         Assert.All(DestructiveAllowlist, id => Assert.Contains(id, ids));
+        Assert.All(ShapeBreakingAllowlist, id => Assert.Contains(id, ids));
+    }
+
+    [Fact]
+    public void No_migration_changes_shape_or_renames_in_up_unless_allowlisted()
+    {
+        using var context = MetadataContext();
+        var assembly = context.GetService<IMigrationsAssembly>();
+        var provider = context.Database.ProviderName!;
+
+        var violations = new List<string>();
+        foreach (var (id, typeInfo) in assembly.Migrations)
+        {
+            if (ShapeBreakingAllowlist.Contains(id))
+            {
+                continue;
+            }
+
+            var migration = assembly.CreateMigration(typeInfo, provider);
+            var changes = migration.UpOperations
+                .Where(IsShapeBreaking)
+                .Select(DescribeShape)
+                .ToList();
+            if (changes.Count > 0)
+            {
+                violations.Add($"{id}: {string.Join(", ", changes)}");
+            }
+        }
+
+        Assert.True(
+            violations.Count == 0,
+            "These migrations change a column or rename in Up() (ADR 1156). Old pods serve beside the new ones "
+            + "through a rolling deployment, so the change must be expand/contract — add the new shape, move the "
+            + "code, contract in a LATER release — or add the migration to the shape allowlist saying which release "
+            + "expanded the shape and what this step contracts:"
+            + Environment.NewLine + string.Join(Environment.NewLine, violations));
     }
 
     private static bool IsDestructive(MigrationOperation op) => op switch
@@ -129,6 +192,27 @@ public class MigrationDataPreservationTests
     {
         DropColumnOperation c => $"DropColumn {c.Table}.{c.Name}",
         DropTableOperation t => $"DropTable {t.Name}",
+        SqlOperation sql => $"Sql {Condense(sql.Sql)}",
+        _ => op.GetType().Name,
+    };
+
+    // Matched textually for the same reason as DestructiveSqlVerbs: an opaque SqlOperation must not walk around it.
+    private static readonly string[] ShapeChangingSqlVerbs =
+        ["RENAME COLUMN", "RENAME TO", "ALTER COLUMN", "SET DATA TYPE"];
+
+    private static bool IsShapeBreaking(MigrationOperation op) => op switch
+    {
+        RenameTableOperation or RenameColumnOperation or AlterColumnOperation => true,
+        SqlOperation sql => ShapeChangingSqlVerbs.Any(
+            verb => sql.Sql.Contains(verb, StringComparison.OrdinalIgnoreCase)),
+        _ => false,
+    };
+
+    private static string DescribeShape(MigrationOperation op) => op switch
+    {
+        RenameTableOperation t => $"RenameTable {t.Name} -> {t.NewName}",
+        RenameColumnOperation c => $"RenameColumn {c.Table}.{c.Name} -> {c.NewName}",
+        AlterColumnOperation c => $"AlterColumn {c.Table}.{c.Name}",
         SqlOperation sql => $"Sql {Condense(sql.Sql)}",
         _ => op.GetType().Name,
     };
