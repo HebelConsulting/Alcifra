@@ -35,7 +35,7 @@ It resets to a clean, known state every night, so feel free to create, upload, w
 
 > **This demo is not a deployment.** The kiosk above runs in Development with development certificates, a published password and a nightly wipe — it is furniture for exploring, and nothing about it describes how the product is deployed.
 >
-> **The product itself is built to run for real:** a Helm chart for Kubernetes, a fully automated AWS installation, secrets and certificates from OpenBao, backup/DR scripts, and a readiness gate that **refuses to start outside Development** when any dev-grade setting is present — with no bypass flag. What remains ahead is operational maturity (live-cluster HA/DR validation, zero-downtime schema changes), not basic readiness.
+> **The product itself is built to run for real:** a Helm chart for Kubernetes, a fully automated AWS installation, secrets and certificates from OpenBao, backup/DR scripts, and a readiness gate that **refuses to start outside Development** when any dev-grade setting is present — with no bypass flag. What remains ahead is the proof on a live installation — the automated cloud install has not yet been run end-to-end against a real account — not basic readiness. The chart's high-availability and disaster-recovery behaviour, its rolling schema migrations (expand, then contract) and its self-verifying offsite backups have all been exercised and recorded in a local Kubernetes rehearsal.
 
 ## Run it locally (Docker Compose)
 

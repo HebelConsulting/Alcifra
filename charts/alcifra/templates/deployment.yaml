@@ -132,6 +132,17 @@ spec:
               containerPort: {{ .Values.lmtp.port }}
               protocol: TCP
             {{- end }}
+          {{- /*
+            A terminating pod must stop RECEIVING traffic before it stops SERVING it. SIGTERM starts the app's
+            graceful shutdown at once, while the endpoint update reaches the ingress later — requests routed to a
+            pod that no longer accepts them fail in that window. The HA/DR rehearsal measured 1.2% failed requests
+            across three rollovers without this pause (ADR 1157); five seconds fits well inside the default 30 s
+            termination grace period, and the pause is at the START of termination, before the app begins closing.
+          */}}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
           env:
             {{- include "alcifra.appConfigEnv" . | nindent 12 }}
             {{- if and .Values.imap.enabled .Values.imap.tlsPort }}
