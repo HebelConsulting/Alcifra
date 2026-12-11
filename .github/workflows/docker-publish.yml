@@ -37,7 +37,10 @@ jobs:
         run: scripts/brand-release-role.sh
 
   publish:
-    timeout-minutes: 60
+    # The arm64-QEMU app image is the slow leg (38–48 min measured; 60:05 on v0.70.0 under the heavy matrix,
+    # #2742). The ceiling exists to kill a hung build, not a slow-but-progressing one: 90 covers the tail and
+    # still bounds a hang. postfix/OCR publish in 1–2 minutes and never approach it.
+    timeout-minutes: 90
     needs: gate
     # A release tag only: dispatched on a branch, nothing is published.
     if: ${{ needs.gate.outputs.publishes == 'true' && startsWith(github.ref, 'refs/tags/v') }}
