@@ -117,7 +117,7 @@ internal sealed class ModuleArchiveAccess(
         var now = DateTimeOffset.UtcNow;
         var enrolled = await dbContext.EnrolledCertificates.AsNoTracking()
                 .Where(c => c.RevokedAt == null)
-                .Select(c => new { c.TenantId, c.UserId, c.NotBefore, c.NotAfter, c.AttestationRootThumbprint })
+                .Select(c => new { c.DocumentId, c.TenantId, c.UserId, c.NotBefore, c.NotAfter, c.AttestationRootThumbprint })
                 .ToListAsync(cancellationToken);
         if (enrolled.Count == 0)
         {
@@ -125,11 +125,16 @@ internal sealed class ModuleArchiveAccess(
         }
 
         // A USABLE key, as the reader answer judges it (ADR 0963): a key not attested to a root trusted here seals nothing.
-        // The software allowance lives in the tenant's policy document, so the trust needs the storage to read it (ADR 1154).
+        // The software allowance lives in the tenant's policy document, so the trust needs the storage to read it (ADR 1154),
+        // and the attestation's FORMAT decides a software key's addressability (ADR 1158) — read beside the root, one query.
+        var ids = enrolled.Select(c => c.DocumentId).ToList();
+        var formats = await dbContext.CertificateAttestations.AsNoTracking()
+            .Where(a => ids.Contains(a.DocumentId))
+            .ToDictionaryAsync(a => a.DocumentId, a => a.Format, cancellationToken);
         var storage = services?.GetService(typeof(IObjectStorageClient)) as IObjectStorageClient;
         var trust = await Certificates.Attestation.AttestationTrust.ForTenantAsync(dbContext, enrolled[0].TenantId, storage, cancellationToken);
         var holders = enrolled
-            .Where(c => c.NotBefore <= now && c.NotAfter > now && trust.Addresses(c.AttestationRootThumbprint))
+            .Where(c => c.NotBefore <= now && c.NotAfter > now && trust.Addresses(c.AttestationRootThumbprint, formats.GetValueOrDefault(c.DocumentId)))
             .Select(c => c.UserId)
             .ToHashSet();
         if (holders.Count == 0)

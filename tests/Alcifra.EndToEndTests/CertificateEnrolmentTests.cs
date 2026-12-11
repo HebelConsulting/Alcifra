@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
+using System.Formats.Asn1;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -7,6 +8,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Alcifra.Infrastructure.Persistence;
 using Alcifra.ModuleAbi;
 
 namespace Alcifra.EndToEndTests;
@@ -641,7 +643,7 @@ public partial class CertificateEnrolmentTests
         using var read = await client.GetAsync(href);
         await TestJson.Read(read);
         using var write = await PutWithTagAsync(client, href,
-            new { selfServiceEnabled = selfService, parentFolderId = parent, unattestedHardwareAllowed = unattested }, read.Headers.ETag!.Tag);
+            new { selfServiceEnabled = selfService, parentFolderId = parent, unattestedAllowed = unattested }, read.Headers.ETag!.Tag);
         await TestJson.Read(write);
     }
 

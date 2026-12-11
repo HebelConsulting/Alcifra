@@ -45,7 +45,7 @@ public sealed class CertificateManifest
 
         /// <summary>
         /// The key's attestation (ADR 0963), in the enrolment request's own shape: required unless the tenant allows
-        /// hardware without attestation. Re-importing a row that gained one attests the existing enrolment.
+        /// certificates without attestation. Re-importing a row that gained one attests the existing enrolment.
         /// </summary>
         public AttestationFiles? Attestation { get; set; }
     }

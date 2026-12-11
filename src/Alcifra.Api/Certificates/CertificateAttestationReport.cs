@@ -44,7 +44,7 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
                 RootThumbprint: null, RootName: null, RootState: CertificateEnrolment.StateName(trust.StateOf(null)),
                 Attested: trust.UnattestedAllowed, DeviceSerial: null, FirmwareVersion: null,
                 Verdict: trust.UnattestedAllowed
-                    ? "Admitted as hardware without attestation: the key sent none, and this tenant allows that."
+                    ? "Admitted without attestation: the key sent none, and this tenant admits certificates without attestation."
                     : "Not a reader key: the key sent no attestation.");
         }
 
@@ -78,7 +78,7 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
             ? "A reader key: its attestation verifies to a root this tenant trusts."
             : verdict.Verified
                 ? $"Not a reader key: its attestation verifies, but chains to '{rootName ?? verdict.RootThumbprint}', which is switched off for this installation or this tenant."
-                    + (trust.UnattestedAllowed ? " Admitted because this tenant allows hardware without attestation." : string.Empty)
+                    + (trust.UnattestedAllowed ? " Admitted because this tenant admits certificates without attestation." : string.Empty)
                 : $"Not a reader key: its stored attestation does not verify ({verdict.Outcome}: {verdict.Reason}).";
         return new AttestationReport(
             documentId, Declared: true, Format: stored.Format, Outcome: verdict.Outcome.ToString(), Reason: verdict.Reason,

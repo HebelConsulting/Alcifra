@@ -205,6 +205,7 @@ public class CertificatePolicyController(
 
         /// <summary>Whether SOFTWARE reader keys may be enrolled (#385, ADR 1128). Left out, the stored answer stands.</summary>
         public bool? PhoneKeySoftwareAllowed { get; set; }
+
     }
 
     public class CertificateRuleResource

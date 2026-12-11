@@ -11,6 +11,11 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.HasKey(t => t.Id);
         builder.Property(t => t.Name).IsRequired().HasMaxLength(200);
 
+        // The property is the UNATTESTED admission (ADR 1158): it admits any certificate with no evidence, hardware or
+        // software, so its old name ("Hardware") lied. The COLUMN keeps the historical name: renaming it would need an
+        // expand/contract round trip (ADR 1156) for an identifier nothing reads, so only the model's name changes.
+        builder.Property(t => t.CertificateUnattestedAllowed).HasColumnName("CertificateUnattestedHardwareAllowed");
+
         // Default OCR languages (ADR "Per-tenant / per-version OCR languages"). NOT NULL with a store default
         // so the migration backfills existing tenants; new tenants get it from the entity initializer.
         builder.Property(t => t.DefaultOcrLanguages)

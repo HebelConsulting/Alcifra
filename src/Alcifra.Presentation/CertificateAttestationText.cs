@@ -12,7 +12,7 @@ public static class CertificateAttestationText
     public static (string Key, bool NamesRoot) For(string attestation, bool usable) => attestation switch
     {
         "attested" => ("EnrolAttestedBy", true),
-        // Not trusted here, but the tenant admits hardware without attestation: it still addresses its holder.
+        // Not trusted here, but the tenant admits certificates without attestation: it still addresses its holder (ADR 1158).
         "rootNotTrusted" when usable => ("EnrolNotAttestedAllowed", false),
         "rootNotTrusted" => ("EnrolRootNotTrusted", true),
         _ when usable => ("EnrolNotAttestedAllowed", false),

@@ -46,7 +46,7 @@ public static class TestKeyEnrolment
         var on = original.Body.DeepClone().AsObject();
         on["selfServiceEnabled"] = true;
         on["parentFolderId"] = parentFolderId;
-        on["unattestedHardwareAllowed"] = true;
+        on["unattestedAllowed"] = true;
         await PutAsync(http, settings, on, original.ETag);
 
         var key = SelfSigned(email);

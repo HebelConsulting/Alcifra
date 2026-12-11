@@ -183,7 +183,7 @@ public class ReaderDirectoryController(
     /// attestation certificate proves the key was generated on the token, and the chain proves which token family.
     /// <see cref="EnrolmentAttestation"/> applies the tenant's rule exactly as enrolment does: broken evidence and
     /// evidence of another key are refused by name, a root the tenant does not trust is refused unless the tenant
-    /// allows hardware without attestation, and evidence is required under that same rule.
+    /// admits certificates without attestation, and evidence is required under that same rule (ADRs 0963, 1158).
     /// </para>
     /// <para>
     /// A noun-shaped sub-resource rather than a <c>/validate</c> verb: nothing is created and nothing is stored — the

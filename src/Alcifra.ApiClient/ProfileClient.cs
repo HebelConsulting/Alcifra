@@ -106,8 +106,14 @@ public sealed class ProfileClient(ApiCore core)
     /// <param name="EnrolHref">Where to POST, or null when the surface is switched off.</param>
     /// <param name="Field">The field the certificate is sent as, inside the posted object.</param>
     /// <param name="LabelField">The field a label is sent as, or empty when the endpoint takes none.</param>
+    /// <param name="SoftwareKeysAllowed">Whether the tenant allows software reader keys NOW (ADR 1128) — the
+    /// attested-exportable rung, which must be offered only when it is allowed.</param>
+    /// <param name="UnattestedAllowed">Whether the tenant admits certificates with NO attestation NOW (#2738 decision
+    /// 2026-12-11, ADR 1158) — the unattested rung (an un-attestable token, or a post-quantum software certificate);
+    /// it does not admit an attested software key, whose own answer is the flag above.</param>
     public sealed record SelfEnrolment(
-        string ModuleId, string Title, bool Enabled, string? EnrolHref, string Field, string LabelField);
+        string ModuleId, string Title, bool Enabled, string? EnrolHref, string Field, string LabelField,
+        bool SoftwareKeysAllowed = false, bool UnattestedAllowed = false);
 
     /// <summary>
     /// The enrolments this person may make, or an EMPTY list where the installation offers none.
@@ -153,7 +159,9 @@ public sealed class ProfileClient(ApiCore core)
                 item.TryGetProperty("enabled", out var on) && on.ValueKind == JsonValueKind.True,
                 links?.Href("enrol"),
                 Text("field"),
-                Text("labelField")));
+                Text("labelField"),
+                item.TryGetProperty("softwareKeysAllowed", out var software) && software.ValueKind == JsonValueKind.True,
+                item.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True));
         }
 
         return enrolments;

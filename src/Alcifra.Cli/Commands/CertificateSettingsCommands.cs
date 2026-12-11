@@ -22,7 +22,7 @@ public sealed class CertificateSettingsShowCommand(ILogger<CertificateSettingsSh
         using var http = TenantHttp.Client(settings);
         var (resource, _) = await CertificateSettingsSurface.ReadAsync(new AlcifraApi(http), cancellationToken);
         var (selfService, parent, unattested) = CertificateSettingsSurface.Current(resource);
-        logger.LogInformation("Self-service enrolment: {SelfService}. Reader-certificate folder parent: {Parent}. Hardware without attestation: {Unattested}.",
+        logger.LogInformation("Self-service enrolment: {SelfService}. Reader-certificate folder parent: {Parent}. Certificates without attestation: {Unattested}.",
             selfService ? "on" : "off", parent?.ToString() ?? "not set", unattested ? "allowed" : "refused");
         return 0;
     }
@@ -42,15 +42,15 @@ public sealed class CertificateSettingsSetSettings : TenantSessionSettings
     [Description("Clear the parent.")]
     public bool NoParent { get; init; }
 
-    [CommandOption("--unattested-hardware <allowed|refused>")]
-    [Description("Whether certificates whose key is not attested to a trusted root are accepted (ADR 0963). Refused by default; allowing it admits keys that may be software keys.")]
-    public string? UnattestedHardware { get; init; }
+    [CommandOption("--unattested <allowed|refused>")]
+    [Description("Whether certificates with NO attestation at all are accepted (ADR 0963): an un-attestable token, or a post-quantum software certificate. Refused by default. An ATTESTED software key needs software keys allowed in the certificate policy instead.")]
+    public string? Unattested { get; init; }
 
     public override Spectre.Console.ValidationResult Validate() =>
         SelfService is not (null or "on" or "off")
             ? Spectre.Console.ValidationResult.Error("--self-service takes on or off.")
-            : UnattestedHardware is not (null or "allowed" or "refused")
-            ? Spectre.Console.ValidationResult.Error("--unattested-hardware takes allowed or refused.")
+            : Unattested is not (null or "allowed" or "refused")
+            ? Spectre.Console.ValidationResult.Error("--unattested takes allowed or refused.")
             : Parent is not null && NoParent
                 ? Spectre.Console.ValidationResult.Error("--parent and --no-parent exclude each other.")
                 : base.Validate();
@@ -78,11 +78,11 @@ public sealed class CertificateSettingsSetCommand(ILogger<CertificateSettingsSet
         {
             selfServiceEnabled = settings.SelfService is { } value ? value == "on" : selfService,
             parentFolderId = settings.NoParent ? null : settings.Parent ?? parent,
-            unattestedHardwareAllowed = settings.UnattestedHardware is { } allowed ? allowed == "allowed" : unattested,
+            unattestedAllowed = settings.Unattested is { } allowed ? allowed == "allowed" : unattested,
         }, etag, cancellationToken);
 
         var (nowSelfService, nowParent, nowUnattested) = CertificateSettingsSurface.Current(written);
-        logger.LogInformation("Self-service enrolment: {SelfService}. Reader-certificate folder parent: {Parent}. Hardware without attestation: {Unattested}.",
+        logger.LogInformation("Self-service enrolment: {SelfService}. Reader-certificate folder parent: {Parent}. Certificates without attestation: {Unattested}.",
             nowSelfService ? "on" : "off", nowParent?.ToString() ?? "not set", nowUnattested ? "allowed" : "refused");
         return 0;
     }
@@ -113,5 +113,5 @@ internal static class CertificateSettingsSurface
         resource.TryGetProperty("parentFolderId", out var parent) && parent.ValueKind == JsonValueKind.String
             ? parent.GetGuid()
             : null,
-        resource.TryGetProperty("unattestedHardwareAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True);
+        resource.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True);
 }

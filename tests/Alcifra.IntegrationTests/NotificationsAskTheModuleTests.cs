@@ -90,7 +90,7 @@ public class NotificationsAskTheModuleTests
         await db.Database.EnsureCreatedAsync();
 
         // Hardware without attestation allowed, since the stand-in certificates carry none (ADR 0963).
-        db.Tenants.Add(new Tenant { Id = TenantId, Name = "Acme", Status = TenantStatus.Active, CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedHardwareAllowed = true });
+        db.Tenants.Add(new Tenant { Id = TenantId, Name = "Acme", Status = TenantStatus.Active, CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedAllowed = true });
         db.Users.Add(new User
         {
             Id = UserId,

@@ -404,7 +404,6 @@ public sealed class CertificateEnrolment(
                 CreatedAt = DateTimeOffset.UtcNow,
             };
         }
-
         if (needsProof)
         {
             if (userId is not { } provingUser)
@@ -543,6 +542,7 @@ public sealed class CertificateEnrolment(
         logger.LogInformation("Added the attestation of token {DeviceSerial} to enrolled certificate {Thumbprint}", row.DeviceSerial, existing.Thumbprint);
         return (await ListVisibleAsync(cancellationToken)).Single(l => l.DocumentId == existing.DocumentId);
     }
+
 
     /// <summary>
     /// Files a checked certificate as a Certificate document in the "Reader certificates" folder, as

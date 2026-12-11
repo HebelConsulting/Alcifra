@@ -13,10 +13,10 @@ namespace Alcifra.Api.Certificates;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What the tenant's "hardware without attestation" switch admits, and what it never does.</b> It admits a key with no
+/// <b>What the tenant's "certificates without attestation" switch admits, and what it never does.</b> It admits a key with no
 /// evidence (a token that cannot attest) and a key whose evidence chains to a root not trusted here (unknown, or switched
 /// off): both are then "not attested". It never admits evidence that is broken or attests another key, because that is
-/// not hardware without attestation but a statement that is false.
+/// not a missing attestation but a statement that is false.
 /// </para>
 /// <para>
 /// Evidence admitted that way is still STORED: it is the truth about the key, and a root trusted later (uploaded or

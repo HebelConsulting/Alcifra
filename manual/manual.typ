@@ -1628,7 +1628,12 @@ alcifra certificates enrol --kem-key ~/post-quantum.key --ca <authority> --ca-se
 The first writes the key (its private halves stay on this machine, owner-only); the second proves possession to the
 authority — the key answers a challenge with both of its halves — and the issued certificate is stored back into
 the same file. Import that file in the desktop's self-enrolment dialog, under *Post-quantum software key*: the key
-is then stored for this computer and its certificate enrolled for you.
+is then stored for this computer and its certificate enrolled for you. That section appears only where the tenant
+admits certificates without attestation (`alcifra certificates settings --unattested allowed`) — a post-quantum
+software certificate proves possession to the authority, but nothing about the device. The phone's software-key
+option appears only where the certificate policy allows software keys (`alcifra certificates policy set
+--phone-key-software allowed`); that key carries an App Attest verdict, and it is the stronger of the two software
+rungs. Both are off by default: a key held in hardware is the product's default.
 
 #note[
   *Hardware holds the classical half only, for now.* No card or phone offers ML-KEM yet, so the post-quantum half
@@ -1949,8 +1954,8 @@ phone, or `alcifra`); the desktop client's *Add a card or token…* reads the ce
 from the token in one step.
 
 *What it asks for is the certificate* — from the token, or the public half as a file (`.pem`, `.crt`, `.cer` or
-the binary `.der` that card tools export). A file carries no attestation, so it is accepted only where your
-organisation allows hardware without attestation. *A file containing a private key is refused before
+the binary `.der` that card tools export). A file carries no attestation, so it is accepted only where the tenant
+admits certificates without attestation. *A file containing a private key is refused before
 anything is sent*, with the reason: the private key belongs on the card or in the keystore that generated it,
 and the moment worth saying so is while it is still only on your own machine.
 
@@ -2010,9 +2015,11 @@ hardware.
 *Which manufacturers count is your installation's decision.* The platform administrator switches on the
 manufacturers' attestation roots the installation trusts (`alcifra attestation-roots`); a fresh installation
 trusts none. A tenant administrator may switch some of them *off* for the tenant, never add one
-(`alcifra certificates attestation-roots`). Where a token cannot attest at all — many cards cannot — an
-administrator may allow *hardware without attestation* for the tenant (`alcifra certificates settings set
---unattested-hardware allowed`); such certificates are then marked *not attested*.
+(`alcifra certificates attestation-roots`). Where a key can prove nothing at all — many cards cannot attest,
+and a post-quantum software certificate imported on a computer proves possession only — an administrator may
+allow *certificates without attestation* for the tenant (`alcifra certificates settings set --unattested
+allowed`); such certificates are then marked *not attested*. An attested software key (the phone's) is a rung
+of its own, allowed in the certificate policy.
 
 *Every certificate shows its state* in the enrolment dialog of both clients and in `alcifra certificates
 list`: *attested by* the root's name and the token's serial number; *not attested*; or attested to a root that
@@ -2546,7 +2553,7 @@ is kept: a decision recorded is not a decision delivered, and only a test can te
    revoked token is refused on its very next request rather than at the end of its lifetime. Whether a key's
    hardware attestation verifies, to which root, and whether that root still counts for the organisation is *proven
    on request* — re-verified against the roots trusted at that moment, never read from a stored badge — and a
-   certificate admitted under "hardware without attestation" says exactly that sentence.],
+   certificate admitted under "certificates without attestation" says exactly that sentence.],
   [*A08 Software and data integrity failures*], [Uploaded content is re-read and hashed by the server rather
    than trusted from the client. Versions can be locked immutable in storage for a retention period. The audit
    log is hash-chained, so an altered or missing entry is detectable. Schema migrations are checked for

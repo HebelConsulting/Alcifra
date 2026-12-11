@@ -148,7 +148,7 @@ public sealed partial class E2EApiFactory
             {
                 selfServiceEnabled = current.GetProperty("selfServiceEnabled").GetBoolean(),
                 parentFolderId = parent,
-                unattestedHardwareAllowed = true,
+                unattestedAllowed = true,
             }),
         };
         write.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag!.Tag);

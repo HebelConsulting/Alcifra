@@ -74,36 +74,50 @@ public partial class CertificateRegistryTests
         return documentId;
     }
 
-    // The tenant's certificate policy is a DOCUMENT (ADR 1128), and its software allowance is read live at every reader
-    // answer (ADR 1154): the tests write the same document the policy controller writes.
+    // The tenant's certificate policy is a DOCUMENT (ADR 1128), and its software allowances are read live at every
+    // reader answer (ADRs 1154, 1158): the tests write the same document the policy controller writes.
     private static async Task SetSoftwareAllowedAsync(Seed seed, AlcifraDbContext db, bool allowed)
     {
-        var documentId = Guid.NewGuid();
-        var objectKey = $"k/policy-{documentId}.json";
+        // A save is a NEW VERSION of the one policy document, as the controller writes it (#2738): a second document with
+        // the same name would break sibling uniqueness, and the reader answer follows CurrentVersionId.
+        var document = await db.Documents.FirstOrDefaultAsync(d =>
+            db.MaskVersions.Any(v => v.Id == d.MaskVersionId && v.MaskId == WellKnownMaskIds.CertificatePolicy));
+        var documentId = document?.Id ?? Guid.NewGuid();
+        var objectKey = $"k/policy-{Guid.NewGuid()}.json";
         seed.Storage.Objects[objectKey] = Encoding.UTF8.GetBytes(
             new CertificatePolicy { PhoneKeySoftwareAllowed = allowed }.ToJson());
-        db.Documents.Add(new Document
+        if (document is null)
         {
-            Id = documentId,
-            TenantId = seed.TenantId,
-            ParentId = await ReaderFolderAsync(seed, db),
-            Name = "Certificate policy",
-            MaskVersionId = await MaskVersionAsync(db, WellKnownMaskIds.CertificatePolicy),
-            CreatedByUserId = seed.UserId,
-            CreatedAt = DateTimeOffset.UtcNow,
-        });
-        db.DocumentVersions.Add(new DocumentVersion
+            db.Documents.Add(new Document
+            {
+                Id = documentId,
+                TenantId = seed.TenantId,
+                ParentId = await ReaderFolderAsync(seed, db),
+                Name = "Certificate policy",
+                MaskVersionId = await MaskVersionAsync(db, WellKnownMaskIds.CertificatePolicy),
+                CreatedByUserId = seed.UserId,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+        }
+
+        var version = new DocumentVersion
         {
             Id = Guid.NewGuid(),
             TenantId = seed.TenantId,
             DocumentId = documentId,
             Status = DocumentVersionStatus.Confirmed,
-            VersionNumber = 1,
+            VersionNumber = document is null ? 1 : await DocumentVersionNumbers.NextAsync(db, documentId, CancellationToken.None),
             Sha256Hash = new string('a', 64),
             ObjectKey = objectKey,
             CreatedByUserId = seed.UserId,
             CreatedAt = DateTimeOffset.UtcNow,
-        });
+        };
+        db.DocumentVersions.Add(version);
+        if (document is not null)
+        {
+            document.CurrentVersionId = version.Id;
+        }
+
         await db.SaveChangesAsync();
     }
 
@@ -154,7 +168,7 @@ public partial class CertificateRegistryTests
         Assert.Empty(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow));
 
         var tenant = await db.Tenants.SingleAsync();
-        tenant.CertificateUnattestedHardwareAllowed = true;
+        tenant.CertificateUnattestedAllowed = true;
         await db.SaveChangesAsync();
         Assert.Single(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow));
     }
@@ -280,6 +294,24 @@ public partial class CertificateRegistryTests
         await TrustAsync(db, hierarchy);
         await FileAttestedAsync(seed, db, hierarchy.NewKey("alice"));
 
+        Assert.Single(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow, seed.Storage));
+    }
+
+    [Fact]
+    public async Task The_unattested_switch_does_not_admit_an_App_Attest_software_key()
+    {
+        // #2738 decision 2026-12-11, ADR 1158: the unattested switch admits a certificate with NO evidence — an
+        // un-attestable token, an unknown root, the post-quantum software certificate. An App Attest verdict IS
+        // evidence, so a software key answers only to its own rung, and this switch no longer lends it admission.
+        var seed = await SeedAsync(unattestedAllowed: true);
+        await using var db = Context(seed.Connection, seed.TenantId);
+        await FileSoftwareAttestedAsync(seed, db, Valid("bob"));
+
+        Assert.Empty(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow, seed.Storage));
+
+        // The switch still does its own job: a certificate with no evidence at all is admitted by it.
+        var documentId = await FileAsync(seed, db, Valid("alice"));
+        await ProjectAsync(db, seed, documentId);
         Assert.Single(await CertificateRegistry.ForReaderAsync(db, seed.UserId, DateTimeOffset.UtcNow, seed.Storage));
     }
 }

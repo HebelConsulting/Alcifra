@@ -105,7 +105,7 @@ public class ReaderDirectoryTests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
         var tenant = await db.Tenants.SingleAsync(t => t.Id == tenantId);
-        tenant.CertificateUnattestedHardwareAllowed = allowed;
+        tenant.CertificateUnattestedAllowed = allowed;
         await db.SaveChangesAsync();
     }
 

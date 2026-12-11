@@ -12,7 +12,7 @@ public sealed class CertificateSettingsClient(ApiCore core)
 {
     /// <summary>The settings as read, with the address and tag a save sends back.</summary>
     public sealed record CertificateSettings(
-        bool SelfServiceEnabled, Guid? ParentFolderId, string? ParentFolderName, string Href, string? ETag, bool UnattestedHardwareAllowed = false);
+        bool SelfServiceEnabled, Guid? ParentFolderId, string? ParentFolderName, string Href, string? ETag, bool UnattestedAllowed = false);
 
     /// <summary>The settings, or null where they are not offered or not the caller's to see.</summary>
     public async Task<CertificateSettings?> GetAsync(CancellationToken cancellationToken = default)
@@ -37,7 +37,7 @@ public sealed class CertificateSettingsClient(ApiCore core)
             {
                 selfServiceEnabled = settings.SelfServiceEnabled,
                 parentFolderId = settings.ParentFolderId,
-                unattestedHardwareAllowed = settings.UnattestedHardwareAllowed,
+                unattestedAllowed = settings.UnattestedAllowed,
             }),
         };
         if (settings.ETag is { } tag)
@@ -56,5 +56,5 @@ public sealed class CertificateSettingsClient(ApiCore core)
         json.TryGetProperty("parentFolderName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null,
         href,
         etag,
-        json.TryGetProperty("unattestedHardwareAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True);
+        json.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True);
 }

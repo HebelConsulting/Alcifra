@@ -43,7 +43,8 @@ namespace Alcifra.Api.Controllers;
 public class SelfEnrolmentsController(
     AlcifraDbContext dbContext,
     IReadOnlyList<ModuleLoader.LoadedModule> modules,
-    Alcifra.Application.Abstractions.ICurrentTenantAccessor tenant) : ControllerBase
+    Alcifra.Application.Abstractions.ICurrentTenantAccessor tenant,
+    Alcifra.Api.Certificates.CertificateEnrolment enrolment) : ControllerBase
 {
     /// <summary>The <c>moduleId</c> the core's own entry carries, so a client keying on it tells it from a module's.</summary>
     public const string CoreEnrolmentId = "core";
@@ -84,6 +85,20 @@ public class SelfEnrolmentsController(
 
         /// <summary>The field a human-readable label is sent as, or empty when the endpoint takes none.</summary>
         public string LabelField { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Whether the tenant allows SOFTWARE reader keys — the attested-exportable rung (#385, ADR 1128), read from
+        /// the certificate policy NOW. A client offers its software-key option only when this is true; the server
+        /// refuses anyway, but an option that can only be refused is the lying affordance ADR 0543 forbids.
+        /// </summary>
+        public bool SoftwareKeysAllowed { get; set; }
+
+        /// <summary>
+        /// Whether the tenant admits certificates with NO attestation at all (#2738 decision 2026-12-11, ADR 1158) —
+        /// a token that cannot attest, or the post-quantum software certificate a desktop imports. One rung, one
+        /// switch; it never admits an attested software key, whose own allowance is the flag above.
+        /// </summary>
+        public bool UnattestedAllowed { get; set; }
     }
 
     [HttpGet]
@@ -92,6 +107,14 @@ public class SelfEnrolmentsController(
         var items = new List<SelfEnrolmentResource>();
         var culture = HttpContext.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture
             ?? CultureInfo.CurrentUICulture;
+
+        // The software and unattested rungs the tenant has allowed, read once: every row carries them, so a client
+        // decides what to OFFER from the same answer the server will judge by (ADR 1158).
+        var policy = await enrolment.CurrentPolicyAsync(cancellationToken);
+        var unattestedAllowed = await dbContext.Tenants
+            .Where(t => t.Id == tenant.TenantId)
+            .Select(t => t.CertificateUnattestedAllowed)
+            .SingleOrDefaultAsync(cancellationToken);
 
         foreach (var loaded in modules)
         {
@@ -118,6 +141,8 @@ public class SelfEnrolmentsController(
                 Enabled = enabled,
                 Field = declaration.Field,
                 LabelField = declaration.LabelField,
+                SoftwareKeysAllowed = policy.PhoneKeySoftwareAllowed,
+                UnattestedAllowed = unattestedAllowed,
             };
 
             // THE ADDRESS IS ADVERTISED ONLY WHEN THE SURFACE IS OPEN. A rel that is present and refuses is
@@ -146,6 +171,8 @@ public class SelfEnrolmentsController(
                 Enabled = enabled,
                 Field = "certificatePem",
                 LabelField = "label",
+                SoftwareKeysAllowed = policy.PhoneKeySoftwareAllowed,
+                UnattestedAllowed = unattestedAllowed,
                 Links = enabled ? [new Link("enrol", "/api/certificates", "POST")] : [],
             });
         }

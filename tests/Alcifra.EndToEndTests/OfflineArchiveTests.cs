@@ -55,7 +55,7 @@ public class OfflineArchiveTests
             read.EnsureSuccessStatusCode();
             using var write = new HttpRequestMessage(HttpMethod.Put, settingsHref)
             {
-                Content = JsonContent.Create(new { selfServiceEnabled = true, parentFolderId = repoId, unattestedHardwareAllowed = true }),
+                Content = JsonContent.Create(new { selfServiceEnabled = true, parentFolderId = repoId, unattestedAllowed = true }),
             };
             write.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag!.Tag);
             (await archivist.SendAsync(write)).EnsureSuccessStatusCode();
@@ -114,7 +114,7 @@ public class OfflineArchiveTests
         tenant.OfflineExportRecoveryCertificatePem = certificate.ExportCertificatePem();
         // The test's key is a throwaway SOFTWARE key: the tenant must allow hardware without attestation (ADR 0963),
         // as the owner's demo tenant does for walks.
-        tenant.CertificateUnattestedHardwareAllowed = true;
+        tenant.CertificateUnattestedAllowed = true;
         await db.SaveChangesAsync();
     }
 }

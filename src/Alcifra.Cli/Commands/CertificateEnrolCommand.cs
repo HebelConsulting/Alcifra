@@ -37,7 +37,7 @@ public sealed class CertificateEnrolSettings : TenantSessionSettings
     public string? Label { get; init; }
 
     [CommandOption("--attestation <file>")]
-    [Description("The key slot's attestation certificate, as the token's tool exports it (ADR 0963). Required unless the tenant allows hardware without attestation.")]
+    [Description("The key slot's attestation certificate, as the token's tool exports it (ADR 0963). Required unless the tenant admits certificates without attestation (ADR 1158).")]
     public string? Attestation { get; init; }
 
     [CommandOption("--attestation-intermediate <file>")]

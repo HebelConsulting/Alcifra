@@ -10,9 +10,10 @@ public sealed class CertificateNotAttestedException : CertificateException
 {
     public CertificateNotAttestedException()
         : base("CERTIFICATE_NOT_ATTESTED", StatusCodes.Status400BadRequest,
-            "This tenant accepts only certificates whose key is attested to have been generated on a hardware token, and none "
-            + "was sent. Enrol it from the token itself (the desktop client reads the attestation), or with alcifra and the "
-            + "token's attestation files.")
+            "This tenant accepts only certificates whose key is attested — to a hardware root the installation trusts, or, "
+            + "for a phone's software key, by App Attest while software keys are allowed — and no evidence was sent. Enrol it "
+            + "from the token itself (the desktop client reads the attestation), or let an administrator admit certificates "
+            + "without attestation.")
     {
     }
 }

@@ -67,7 +67,7 @@ public static class DemoDataSeeder
             }
 
             await DemoEmailHeal.HealUnclassifiedEmailsAsync(services, dbContext, demoTenantName, CancellationToken.None);
-            await AllowUnattestedHardwareIfConfiguredAsync(services, dbContext, configuration, demoTenantName);
+            await AllowUnattestedIfConfiguredAsync(services, dbContext, configuration, demoTenantName);
             return;
         }
 
@@ -97,7 +97,7 @@ public static class DemoDataSeeder
         // certificates belonging to no real device — so the capture's own stack admits hardware without
         // attestation (ADR 0963's tenant switch). Every other deployment of this seed leaves it off: the kiosk
         // and the compose stack never configure it, and the capture harness is the only caller that does.
-        await AllowUnattestedHardwareIfConfiguredAsync(services, dbContext, configuration, demoTenantName);
+        await AllowUnattestedIfConfiguredAsync(services, dbContext, configuration, demoTenantName);
 
         var archive = await KristallSamples.SeedAsync(services, provisioned, clock.GetUtcNow(), demoAdminPassword,
             new KristallOptions(
@@ -139,7 +139,7 @@ public static class DemoDataSeeder
     }
 
     /// <summary>
-    /// Turns the demo tenant's "hardware without attestation" switch on where the configuration asks for it (#2314).
+    /// Turns the demo tenant's "certificates without attestation" switch on where the configuration asks for it (#2314).
     /// </summary>
     /// <remarks>
     /// Only the user-manual capture harness sets <c>Demo:Certificates:UnattestedAllowed</c>: its sealed-audience figures
@@ -148,7 +148,7 @@ public static class DemoDataSeeder
     /// so the switch is on before the first enrolment; absent everywhere else — the kiosk and the compose stack keep the
     /// switch off — and idempotent on an existing volume.
     /// </remarks>
-    private static async Task AllowUnattestedHardwareIfConfiguredAsync(
+    private static async Task AllowUnattestedIfConfiguredAsync(
         IServiceProvider services, AlcifraDbContext dbContext, IConfiguration configuration, string demoTenantName)
     {
         if (!configuration.GetValue("Demo:Certificates:UnattestedAllowed", false))
@@ -157,13 +157,13 @@ public static class DemoDataSeeder
         }
 
         var tenant = await dbContext.Tenants.SingleAsync(t => t.Name == demoTenantName && t.Status == TenantStatus.Active);
-        if (tenant.CertificateUnattestedHardwareAllowed)
+        if (tenant.CertificateUnattestedAllowed)
         {
             return;
         }
 
         services.GetRequiredService<CurrentTenantAccessor>().TenantId = tenant.Id;
-        tenant.CertificateUnattestedHardwareAllowed = true;
+        tenant.CertificateUnattestedAllowed = true;
         await dbContext.SaveChangesAsync();
     }
 

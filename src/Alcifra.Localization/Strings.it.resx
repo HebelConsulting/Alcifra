@@ -6277,19 +6277,19 @@
     <value>Non attestato: nulla di nuovo viene sigillato per esso. Lo registri di nuovo dal token.</value>
   </data>
   <data name="EnrolNotAttestedAllowed" xml:space="preserve">
-    <value>Non attestato (questa organizzazione ammette hardware senza attestazione)</value>
+    <value>Non attestato (questa organizzazione ammette certificati senza attestazione)</value>
   </data>
   <data name="EnrolAttestationRead" xml:space="preserve">
     <value>L'attestazione della chiave è stata letta dal token e viene inviata con essa.</value>
   </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
-    <value>Il token non offre alcuna attestazione per questa chiave (la chiave potrebbe essere stata importata). È accettata solo dove l'organizzazione ammette hardware senza attestazione.</value>
+    <value>Il token non offre alcuna attestazione per questa chiave (la chiave potrebbe essere stata importata). È accettata solo dove l’organizzazione ammette certificati senza attestazione.</value>
   </data>
   <data name="TenantCertUnattested" xml:space="preserve">
-    <value>Ammettere hardware senza attestazione</value>
+    <value>Ammettere certificati senza attestazione</value>
   </data>
   <data name="TenantCertUnattestedInfo" xml:space="preserve">
-    <value>Disattivato per impostazione predefinita: un certificato di lettura è accettato solo se la sua chiave è attestata come generata su un token hardware la cui radice del produttore è attendibile per l'installazione. Attivato, sono accettati anche certificati senza tale attestazione, marcati "non attestato"; una tale chiave può essere una chiave software.</value>
+    <value>Disattivato per impostazione predefinita: un certificato di lettura è accettato solo se la sua chiave è attestata – rispetto a una radice hardware attendibile per l'installazione oppure, per la chiave software di un telefono, tramite App Attest finché le chiavi software sono ammesse. Attivato, viene accettato anche un certificato del tutto privo di prova, marcato "non attestato": un token che non può attestare, o un certificato software post-quantistico importato su un computer.</value>
   </data>
   <data name="ApiErrCertificateNotAttested" xml:space="preserve">
     <value>Questa organizzazione accetta solo chiavi attestate come generate su un token hardware. Registri il certificato dal token con il client desktop o il telefono, che leggono l'attestazione.</value>
@@ -6454,10 +6454,10 @@
     <value>Valido dal {0} al {1}</value>
   </data>
   <data name="MobEnrolFirmwareCannotAttest" xml:space="preserve">
-    <value>Il firmware di questa chiave non può attestare le sue chiavi, quindi non può provare che la chiave sia stata generata su di essa. Viene registrata solo dove l'organizzazione ammette hardware senza attestazione.</value>
+    <value>Il firmware di questa chiave non può attestare le sue chiavi, quindi non può provare che la chiave sia stata creata su di essa. Viene registrata solo dove l’organizzazione ammette certificati senza attestazione.</value>
   </data>
   <data name="MobEnrolKeyImported" xml:space="preserve">
-    <value>La chiave nello slot 9D non può essere attestata: è stata importata sulla chiave hardware invece di essere generata su di essa. Viene registrata solo dove l'organizzazione ammette hardware senza attestazione; altrimenti fai generare una nuova chiave sulla chiave hardware.</value>
+    <value>La chiave nello slot 9D non può essere attestata: è stata importata sulla chiave hardware anziché creata su di essa. Viene registrata solo dove l’organizzazione ammette certificati senza attestazione; altrimenti fate generare una nuova chiave sulla chiave hardware.</value>
   </data>
   <data name="MobEnrolAttestationAdded" xml:space="preserve">
     <value>Questo certificato era già registrato per te. Ora è stata aggiunta la sua attestazione, quindi i documenti tornano a essere indirizzati a esso.</value>

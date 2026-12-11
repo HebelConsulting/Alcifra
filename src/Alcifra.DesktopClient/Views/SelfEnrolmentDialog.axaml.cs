@@ -74,6 +74,10 @@ public partial class SelfEnrolmentDialog : Window
             DisabledText.IsVisible = !_enrolment.Enabled;
             FormPanel.IsVisible = _enrolment.Enabled;
             LabelBox.IsVisible = !string.IsNullOrWhiteSpace(_enrolment.LabelField);
+            // The post-quantum software certificate is an UNATTESTED key: offered only where the tenant admits
+            // certificates without attestation (#2738 decision 2026-12-11, ADR 1158). The server refuses it otherwise,
+            // and an option that can only be refused is the lying affordance ADR 0543 forbids.
+            CompositePanel.IsVisible = _enrolment.UnattestedAllowed;
             await ShowEnrolledAsync();
         }
         catch (Exception)

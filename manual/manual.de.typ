@@ -1682,7 +1682,13 @@ Der erste schreibt den Schlüssel (seine privaten Hälften bleiben auf diesem Re
 zweite weist dem Aussteller den Besitz nach – der Schlüssel beantwortet eine Aufgabe mit beiden Hälften – und das
 ausgestellte Zertifikat wird in dieselbe Datei zurückgeschrieben. Importieren Sie diese Datei im
 Selbstregistrierungsdialog des Desktops unter *Post-quantum-Softwareschlüssel*: Der Schlüssel wird dann für diesen
-Computer gespeichert und sein Zertifikat für Sie hinterlegt.
+Computer gespeichert und sein Zertifikat für Sie hinterlegt. Diesen Abschnitt sehen Sie nur, wenn der Mandant
+Zertifikate ohne Bestätigung zulässt (`alcifra certificates settings --unattested allowed`) – ein
+Post-Quantum-Softwarezertifikat weist dem Aussteller den Besitz nach, aber nichts über das Gerät. Die
+Software-Schlüssel-Option des Telefons erscheint nur, wenn die Zertifikatsrichtlinie Software-Schlüssel erlaubt
+(`alcifra certificates policy set --phone-key-software allowed`); dieser Schlüssel trägt ein App-Attest-Urteil und
+ist die stärkere der beiden Software-Stufen. Beides ist standardmässig aus: ein in Hardware gehaltener Schlüssel
+ist der Produktstandard.
 
 #note[
   *Hardware trägt vorerst nur die klassische Hälfte.* Keine Karte und kein Telefon bietet heute ML-KEM an, daher
@@ -2030,7 +2036,7 @@ Token hinzufügen…* im Desktop-Client liest das Zertifikat *und* seine Bestät
 
 *Verlangt wird das Zertifikat* — vom Token oder dessen öffentlicher Teil als Datei (`.pem`, `.crt`, `.cer` oder
 das binäre `.der`, das Kartenwerkzeuge exportieren). Eine Datei trägt keine Bestätigung, also wird sie nur
-angenommen, wo Ihre Organisation Hardware ohne Bestätigung erlaubt. *Eine Datei, die einen privaten Schlüssel
+angenommen, wo der Mandant Zertifikate ohne Bestätigung zulässt. *Eine Datei, die einen privaten Schlüssel
 enthält, wird abgelehnt, bevor irgendetwas gesendet wird*, mit Begründung: Der private Schlüssel gehört auf die
 Karte oder in den Schlüsselspeicher, der ihn erzeugt hat, und der richtige Moment, das zu sagen, ist, solange er
 sich noch ausschliesslich auf Ihrem eigenen Rechner befindet.
@@ -2099,9 +2105,11 @@ nicht bestätigt werden, also kann er nicht versehentlich wie Hardware hinterleg
 Bestätigungs-Stammzertifikate der Hersteller ein, denen die Installation vertraut (`alcifra attestation-roots`);
 eine frische Installation vertraut keinem. Eine Mandanten-Administratorin oder ein Mandanten-Administrator darf
 einige davon für den Mandanten *ausschalten*, nie eines hinzufügen (`alcifra certificates attestation-roots`).
-Wo ein Token überhaupt keine Bestätigung liefern kann — viele Karten können das nicht —, darf die Administration
-für den Mandanten *Hardware ohne Bestätigung* erlauben (`alcifra certificates settings set
---unattested-hardware allowed`); solche Zertifikate werden dann als *nicht bestätigt* gekennzeichnet.
+Wo ein Schlüssel überhaupt nichts nachweisen kann — viele Karten können nicht bestätigen, und ein auf einem
+Computer importiertes Post-Quantum-Softwarezertifikat weist nur den Besitz nach —, darf die Administration für den
+Mandanten *Zertifikate ohne Bestätigung* erlauben (`alcifra certificates settings set --unattested allowed`);
+solche Zertifikate werden dann als *nicht bestätigt* gekennzeichnet. Ein bestätigter Software-Schlüssel (der des
+Telefons) ist eine eigene Stufe und wird in der Zertifikatsrichtlinie erlaubt.
 
 *Jedes Zertifikat zeigt seinen Status* im Hinterlegungsdialog beider Clients und in `alcifra certificates
 list`: *bestätigt durch* den Namen des Stammzertifikats und die Seriennummer des Tokens; *nicht bestätigt*; oder

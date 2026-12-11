@@ -6277,19 +6277,19 @@
     <value>No atestado: no se sella nada nuevo para él. Regístrelo de nuevo desde el token.</value>
   </data>
   <data name="EnrolNotAttestedAllowed" xml:space="preserve">
-    <value>No atestado (esta organización admite hardware sin atestación)</value>
+    <value>No atestado (esta organización admite certificados sin atestación)</value>
   </data>
   <data name="EnrolAttestationRead" xml:space="preserve">
     <value>La atestación de la clave se leyó del token y se envía con ella.</value>
   </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
-    <value>El token no ofrece atestación para esta clave (puede que la clave se haya importado). Solo se acepta donde la organización admite hardware sin atestación.</value>
+    <value>El token no ofrece atestación para esta clave (puede que se haya importado). Solo se acepta donde la organización admite certificados sin atestación.</value>
   </data>
   <data name="TenantCertUnattested" xml:space="preserve">
-    <value>Admitir hardware sin atestación</value>
+    <value>Admitir certificados sin atestación</value>
   </data>
   <data name="TenantCertUnattestedInfo" xml:space="preserve">
-    <value>Desactivado por defecto: un certificado de lector solo se acepta si su clave está atestada como generada en un token de hardware cuya raíz del fabricante es de confianza para la instalación. Activado, también se aceptan certificados sin dicha atestación, marcados como "no atestado"; tal clave puede ser una clave de software.</value>
+    <value>Desactivado por defecto: un certificado de lector solo se acepta cuando su clave está atestada — frente a una raíz de hardware de confianza para la instalación o, para la clave software de un teléfono, mediante App Attest mientras se admitan claves software. Activado, también se acepta un certificado sin prueba alguna, marcado "no atestado": un token que no puede atestar, o un certificado software post-cuántico importado en un ordenador.</value>
   </data>
   <data name="ApiErrCertificateNotAttested" xml:space="preserve">
     <value>Esta organización solo acepta claves atestadas como generadas en un token de hardware. Registre el certificado desde el token con el cliente de escritorio o el teléfono, que leen la atestación.</value>
@@ -6454,10 +6454,10 @@
     <value>Válido del {0} al {1}</value>
   </data>
   <data name="MobEnrolFirmwareCannotAttest" xml:space="preserve">
-    <value>El firmware de esta llave no puede atestar sus claves, así que no puede demostrar que la clave se generó en ella. Solo se registra donde la organización admite hardware sin atestación.</value>
+    <value>El firmware de esta clave no puede atestar sus claves, por lo que no puede demostrar que la clave se creó en ella. Solo se registra donde la organización admite certificados sin atestación.</value>
   </data>
   <data name="MobEnrolKeyImported" xml:space="preserve">
-    <value>La clave de la ranura 9D no puede atestarse: se importó en la llave de hardware en lugar de generarse en ella. Solo se registra donde la organización admite hardware sin atestación; si no, haga generar una clave nueva en la llave de hardware.</value>
+    <value>La clave de la ranura 9D no puede atestarse: se importó en la clave de hardware en lugar de crearse en ella. Solo se registra donde la organización admite certificados sin atestación; de lo contrario, haga que se genere una clave nueva en la clave de hardware.</value>
   </data>
   <data name="MobEnrolAttestationAdded" xml:space="preserve">
     <value>Este certificado ya estaba registrado para usted. Ahora se ha añadido su atestación, así que los documentos vuelven a dirigirse a él.</value>

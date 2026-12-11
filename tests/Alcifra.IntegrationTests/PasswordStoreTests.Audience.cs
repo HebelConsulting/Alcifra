@@ -203,7 +203,7 @@ public sealed partial class PasswordStoreTests
                 ActivatedAt = DateTimeOffset.UtcNow,
                 SupportContractEndDate = DateTimeOffset.UtcNow.AddYears(1),
             });
-            (await db.Tenants.SingleAsync(t => t.Id == _tenantId)).CertificateUnattestedHardwareAllowed = true;
+            (await db.Tenants.SingleAsync(t => t.Id == _tenantId)).CertificateUnattestedAllowed = true;
         }
 
         db.EnrolledCertificates.Add(new Alcifra.Domain.Certificates.EnrolledCertificate

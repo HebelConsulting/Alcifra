@@ -278,11 +278,11 @@ public static class AuditActions
     public const string CertificatePolicyChanged = "Certificate.PolicyChanged";
 
     // Attested enrolment (ADR 0963): an enrolment refused (the code and the holder, never the certificate), evidence added
-    // to an enrolment that had none, the tenant's switch for hardware without attestation, its selection of roots, and the
+    // to an enrolment that had none, the tenant's switch for certificates without attestation, its selection of roots, and the
     // installation's roots (recorded in every active tenant, since every tenant's readers depend on them).
     public const string CertificateEnrolmentRefused = "Certificate.EnrolmentRefused";
     public const string CertificateAttestationAdded = "Certificate.AttestationAdded";
-    public const string CertificateUnattestedHardwareChanged = "Certificate.UnattestedHardwareChanged";
+    public const string CertificateUnattestedChanged = "Certificate.UnattestedChanged";
     public const string CertificateAttestationRootsSelected = "Certificate.AttestationRootsSelected";
     public const string AttestationRootAdded = "AttestationRoot.Added";
     public const string AttestationRootChanged = "AttestationRoot.Changed";

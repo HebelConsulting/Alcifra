@@ -10,7 +10,8 @@ namespace Alcifra.Infrastructure.Certificates.Attestation;
 
 /// <summary>
 /// Which attested certificates a tenant accepts NOW (#1790, ADR 0963): attested to a root the installation has switched
-/// on and the tenant has not switched off; or, where the tenant allows hardware without attestation, any certificate.
+/// on and the tenant has not switched off; or, where the tenant admits certificates without attestation, any key with
+/// no evidence — hardware or software (ADR 1158).
 /// A software key is attested by its App Attest verdict instead, and addresses its holder exactly where the tenant allows
 /// software keys (#2739, ADR 1154). Asked at every reader answer, so a switch takes effect without touching a certificate.
 /// </summary>
@@ -34,9 +35,15 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
             : IsSoftwareAttestation(format) && SoftwareAllowed ? AttestationState.Attested
             : AttestationState.NotAttested;
 
-    /// <summary>Whether a certificate in this state addresses its holder: attested, or the tenant accepts the rest.</summary>
+    /// <summary>
+    /// Whether a certificate in this state addresses its holder: attested, or the tenant accepting the rest (ADR 0963).
+    /// The unattested switch admits a certificate with NO EVIDENCE — a token that cannot attest, an unknown root, and
+    /// the post-quantum software certificate alike. It no longer admits an App Attest software key: that verdict IS
+    /// evidence, and a software key answers only to its own rung (#2738 decision 2026-12-11, ADR 1158).
+    /// </summary>
     public bool Addresses(string? rootThumbprint, string? format = null) =>
-        StateOf(rootThumbprint, format) == AttestationState.Attested || UnattestedAllowed;
+        StateOf(rootThumbprint, format) == AttestationState.Attested
+        || (UnattestedAllowed && !IsSoftwareAttestation(format));
 
     /// <summary>Whether a stored attestation's format is the App Attest verdict a software enrolment records (#2739).</summary>
     public static bool IsSoftwareAttestation(string? format) =>
@@ -51,7 +58,7 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
     public static async Task<AttestationTrust> ForTenantAsync(
         AlcifraDbContext db, Guid tenantId, IObjectStorageClient? storage = null, CancellationToken cancellationToken = default)
     {
-        var allowed = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.CertificateUnattestedHardwareAllowed).FirstOrDefaultAsync(cancellationToken);
+        var allowed = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.CertificateUnattestedAllowed).FirstOrDefaultAsync(cancellationToken);
         // The tenant filter scopes this to the ambient tenant, the one asked about.
         var disabled = await db.TenantDisabledAttestationRoots.Select(d => d.RootId).ToListAsync(cancellationToken);
         var roots = await db.TrustedAttestationRoots.AsNoTracking().Select(r => new { r.Id, r.Thumbprint, r.Name, r.Enabled }).ToListAsync(cancellationToken);

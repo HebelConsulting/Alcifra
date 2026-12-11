@@ -137,7 +137,7 @@ public sealed partial class PasswordStoreTests
             read.EnsureSuccessStatusCode();
             using var write = new HttpRequestMessage(HttpMethod.Put, settingsHref)
             {
-                Content = JsonContent.Create(new { selfServiceEnabled = true, parentFolderId = repoId, unattestedHardwareAllowed = true }),
+                Content = JsonContent.Create(new { selfServiceEnabled = true, parentFolderId = repoId, unattestedAllowed = true }),
             };
             write.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag!.Tag);
             (await admin.SendAsync(write)).EnsureSuccessStatusCode();

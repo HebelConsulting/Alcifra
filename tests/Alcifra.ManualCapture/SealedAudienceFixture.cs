@@ -153,7 +153,7 @@ public static class SealedAudienceFixture
             {
                 selfServiceEnabled = current.GetProperty("selfServiceEnabled").GetBoolean(),
                 parentFolderId = (await DemoRepositoryAsync(core)).GetProperty("id").GetGuid(),
-                unattestedHardwareAllowed = current.GetProperty("unattestedHardwareAllowed").GetBoolean(),
+                unattestedAllowed = current.GetProperty("unattestedAllowed").GetBoolean(),
             }),
         };
         put.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag?.Tag);

@@ -6277,19 +6277,19 @@
     <value>Nicht bestätigt: nichts Neues wird dafür versiegelt. Registrieren Sie ihn erneut vom Token.</value>
   </data>
   <data name="EnrolNotAttestedAllowed" xml:space="preserve">
-    <value>Nicht bestätigt (diese Organisation erlaubt Hardware ohne Bestätigung)</value>
+    <value>Nicht bestätigt (diese Organisation lässt Zertifikate ohne Bestätigung zu)</value>
   </data>
   <data name="EnrolAttestationRead" xml:space="preserve">
     <value>Die Bestätigung des Schlüssels wurde vom Token gelesen und wird mitgesendet.</value>
   </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
-    <value>Der Token bietet für diesen Schlüssel keine Bestätigung (der Schlüssel wurde möglicherweise importiert). Er wird nur angenommen, wo die Organisation Hardware ohne Bestätigung erlaubt.</value>
+    <value>Das Token liefert für diesen Schlüssel keine Bestätigung (sein Schlüssel wurde möglicherweise importiert). Es wird nur angenommen, wo die Organisation Zertifikate ohne Bestätigung zulässt.</value>
   </data>
   <data name="TenantCertUnattested" xml:space="preserve">
-    <value>Hardware ohne Bestätigung erlauben</value>
+    <value>Zertifikate ohne Bestätigung erlauben</value>
   </data>
   <data name="TenantCertUnattestedInfo" xml:space="preserve">
-    <value>Standardmässig aus: Ein Leserzertifikat wird nur angenommen, wenn sein Schlüssel nachweislich auf einem Hardware-Token erzeugt wurde, dessen Herstellerwurzel die Installation vertraut. Eingeschaltet werden auch Zertifikate ohne diesen Nachweis angenommen und als "nicht bestätigt" markiert; ein solcher Schlüssel kann ein Software-Schlüssel sein.</value>
+    <value>Standardmässig aus: Ein Leserzertifikat wird nur angenommen, wenn sein Schlüssel bestätigt ist – gegenüber einer Hardware-Wurzel, der die Installation vertraut, oder, für den Software-Schlüssel eines Telefons, durch App Attest, solange Software-Schlüssel erlaubt sind. Eingeschaltet werden auch Zertifikate ganz ohne Nachweis angenommen und als "nicht bestätigt" markiert: ein Token, das keine Bestätigung liefern kann, oder ein auf einem Computer importiertes Post-Quantum-Softwarezertifikat.</value>
   </data>
   <data name="ApiErrCertificateNotAttested" xml:space="preserve">
     <value>Diese Organisation nimmt nur Schlüssel an, die nachweislich auf einem Hardware-Token erzeugt wurden. Registrieren Sie das Zertifikat mit dem Desktop-Client oder dem Telefon vom Token, die die Bestätigung lesen.</value>
@@ -6454,10 +6454,10 @@
     <value>Gültig vom {0} bis {1}</value>
   </data>
   <data name="MobEnrolFirmwareCannotAttest" xml:space="preserve">
-    <value>Die Firmware dieses Schlüssels kann seine Schlüssel nicht bestätigen und so nicht belegen, dass der Schlüssel auf ihm erzeugt wurde. Er wird nur hinterlegt, wo die Organisation Hardware ohne Bestätigung erlaubt.</value>
+    <value>Die Firmware dieses Schlüssels kann seine Schlüssel nicht bestätigen, also nicht beweisen, dass der Schlüssel auf ihm erzeugt wurde. Er wird nur hinterlegt, wo die Organisation Zertifikate ohne Bestätigung zulässt.</value>
   </data>
   <data name="MobEnrolKeyImported" xml:space="preserve">
-    <value>Der Schlüssel in Slot 9D kann nicht bestätigt werden: Er wurde auf den Hardware-Schlüssel importiert statt auf ihm erzeugt. Er wird nur hinterlegt, wo die Organisation Hardware ohne Bestätigung erlaubt; andernfalls lassen Sie auf dem Hardware-Schlüssel einen neuen Schlüssel erzeugen.</value>
+    <value>Der Schlüssel in Slot 9D kann nicht bestätigt werden: Er wurde auf den Hardware-Schlüssel importiert statt auf ihm erzeugt. Er wird nur hinterlegt, wo die Organisation Zertifikate ohne Bestätigung zulässt; andernfalls lassen Sie einen neuen Schlüssel auf dem Hardware-Schlüssel erzeugen.</value>
   </data>
   <data name="MobEnrolAttestationAdded" xml:space="preserve">
     <value>Dieses Zertifikat war bereits für Sie hinterlegt. Seine Bestätigung wurde jetzt ergänzt, sodass Dokumente wieder daran adressiert werden.</value>

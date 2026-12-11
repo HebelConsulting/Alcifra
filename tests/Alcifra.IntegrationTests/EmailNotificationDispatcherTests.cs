@@ -249,7 +249,7 @@ public class EmailNotificationDispatcherTests
         var pem = certificate.ExportCertificatePem();
 
         // Hardware without attestation allowed: the certificate stands in for a token's (ADR 0963).
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme", CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedHardwareAllowed = true };
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme", CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedAllowed = true };
         var certified = new User
         {
             Id = Guid.NewGuid(),

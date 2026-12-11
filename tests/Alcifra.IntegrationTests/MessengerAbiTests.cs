@@ -89,7 +89,7 @@ public class MessengerAbiTests
         using (var seed = Ctx(connection))
         {
             // Admits hardware without attestation (ADR 0963): these cases are about the facade, not about attestation.
-            seed.Tenants.Add(new Tenant { Id = tenantId, Name = "T", CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedHardwareAllowed = true });
+            seed.Tenants.Add(new Tenant { Id = tenantId, Name = "T", CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedAllowed = true });
             seed.Users.Add(new User { Id = ownerId, TenantId = tenantId, Email = "anna@x.io", DisplayName = "Anna", CreatedAt = DateTimeOffset.UtcNow });
             seed.Users.Add(new User { Id = otherId, TenantId = tenantId, Email = "tom@x.io", DisplayName = "Tom", CreatedAt = DateTimeOffset.UtcNow });
             seed.Documents.Add(new Document { Id = rootId, TenantId = tenantId, Name = "Messenger", CreatedByUserId = ownerId, CreatedAt = DateTimeOffset.UtcNow });
@@ -261,7 +261,7 @@ public class MessengerAbiTests
         // Where the tenant requires attestation (ADR 0963), an unattested key is not a usable one: Tom is not offered.
         using (var db = Ctx(connection, rig.TenantId))
         {
-            (await db.Tenants.SingleAsync(t => t.Id == rig.TenantId)).CertificateUnattestedHardwareAllowed = false;
+            (await db.Tenants.SingleAsync(t => t.Id == rig.TenantId)).CertificateUnattestedAllowed = false;
             await db.SaveChangesAsync();
         }
 

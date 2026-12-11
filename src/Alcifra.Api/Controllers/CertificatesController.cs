@@ -87,7 +87,7 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         public string Label { get; set; } = string.Empty;
         public string? Holder { get; set; }
 
-        /// <summary>The key's attestation; required unless the tenant allows hardware without attestation (ADR 0963).</summary>
+        /// <summary>The key's attestation; required unless the tenant admits certificates without attestation (ADRs 0963, 1158).</summary>
         public AttestationRequest? Attestation { get; set; }
 
         /// <summary>The answered challenge, where the tenant binds by possession and the caller is no administrator (ADR 1061).</summary>

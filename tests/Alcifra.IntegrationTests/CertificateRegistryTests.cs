@@ -45,7 +45,7 @@ public partial class CertificateRegistryTests
         var userId = Guid.NewGuid();
         using (var seed = Context(connection))
         {
-            seed.Tenants.Add(new Tenant { Id = tenantId, Name = "T", CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedHardwareAllowed = unattestedAllowed });
+            seed.Tenants.Add(new Tenant { Id = tenantId, Name = "T", CreatedAt = DateTimeOffset.UtcNow, CertificateUnattestedAllowed = unattestedAllowed });
             seed.Users.Add(new User { Id = userId, TenantId = tenantId, Email = "alice@example.com", DisplayName = "Alice", CreatedAt = DateTimeOffset.UtcNow });
             await seed.SaveChangesAsync();
         }
