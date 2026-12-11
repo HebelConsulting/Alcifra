@@ -67,9 +67,14 @@ for users in 30 60; do
   # account put all clients in one refresh-token family whose rotation cascade failed the native users.
   scripts/load-test.sh --scenario steady --users "$users" --bench-accounts --out "$out/$scenario" || rc=$?
   echo "== $scenario: rc=$rc at $(date -u +%FT%TZ)" | tee -a "$ALCIFRA_PROGRESS_FILE"
+  # 0 PASS · 1 degraded · 2 usage · 3 invalid (the harness's own vocabulary). Anything ELSE is a crash (134 abort,
+  # 139 signal, a transport kill): the scenario produced no evidence, so the night is INVALID — never a pass. The
+  # 2026-12-11 night had both scenarios abort mid-start and was recorded as PASS, the exact "green, tests nothing" trap.
   case "$rc" in
+    0) ;;
     3) worst=3 ;;
     1) [ "$worst" = 0 ] && worst=1 ;;
+    *) worst=3 ;;
   esac
 
   mkdir -p "$run_dir/$scenario"

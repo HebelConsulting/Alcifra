@@ -79,10 +79,14 @@ public static class BenchAccounts
         var repositories = await documents.GetRepositoriesAsync();
         var repository = repositories.FirstOrDefault(r => r.Name == "Demo Repository") ?? repositories.FirstOrDefault()
             ?? throw new InvalidOperationException("The admin sees no repository to grant the bench accounts on.");
-        var self = repository.Href("self")
+        // The ACL lives on the DOCUMENT resource, not on the repository VIEW. The listing carries both links, and
+        // `self` (the view) advertises only self/documents/recycle-bin — no `acl-entries`, even for the tenant admin.
+        // The 2026-12-11 night measured exactly that: the code read the view, took the rel's absence for "no rights",
+        // and stopped the run as if the accounts were missing. `document` is the surface `alcifra acl grant` navigates.
+        var documentSelf = repository.Href("document") ?? repository.Href("self")
             ?? throw new InvalidOperationException(
-                $"The repository '{repository.Name}' advertised no 'self' link to read its access list from.");
-        var acl = await documents.GetAclAsync(self);
+                $"The repository '{repository.Name}' advertised neither a 'document' nor a 'self' link to read its access list from.");
+        var acl = await documents.GetAclAsync(documentSelf);
 
         var granted = 0;
         for (var n = 0; n < count; n++)
@@ -91,7 +95,9 @@ public static class BenchAccounts
             var row = acl.Principals.FirstOrDefault(p =>
                     p.Type == "users" && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException(
-                    $"The repository's access list offers no user '{name}' — was the account created?");
+                    $"The repository's access list offers no user '{name}' — was the account created? "
+                    + $"(repository='{repository.Name}', forbidden={acl.Forbidden}, entries={acl.Entries.Count}, "
+                    + $"principals={acl.Principals.Count}, admin='{adminEmail}')");
             if (acl.Entries.Any(entry => entry.PrincipalId == row.Id && entry.Rights == AclRoles.Manager))
             {
                 continue;
