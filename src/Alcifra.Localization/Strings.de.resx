@@ -5433,6 +5433,9 @@
   <data name="MobKeyRemovedClosed" xml:space="preserve">
     <value>Der Schlüssel wurde entfernt, darum wurde das versiegelte Dokument geschlossen. Öffnen Sie es mit dem Schlüssel erneut, um es zu lesen.</value>
   </data>
+  <data name="MobAccountSecurity" xml:space="preserve">
+    <value>Kontosicherheit</value>
+  </data>
   <data name="MobBackgroundClosed" xml:space="preserve">
     <value>Die App war nicht mehr im Vordergrund, darum wurde das versiegelte Dokument geschlossen. Öffnen Sie es mit dem Schlüssel erneut, um es zu lesen.</value>
   </data>
@@ -7052,6 +7055,33 @@
   </data>
   <data name="PwPasskeyUnsupported" xml:space="preserve">
     <value>{0} verlangt eine Art Passkey, die dieser Speicher nicht anlegt.</value>
+  </data>
+  <data name="PwSecurityKey" xml:space="preserve">
+    <value>Sicherheitsschlüssel</value>
+  </data>
+  <data name="PwSecurityKeyTouch" xml:space="preserve">
+    <value>Berühren Sie Ihren Sicherheitsschlüssel</value>
+  </data>
+  <data name="PwSecurityKeyPlugIn" xml:space="preserve">
+    <value>Stecken Sie Ihren Sicherheitsschlüssel an</value>
+  </data>
+  <data name="PwSecurityKeyUsb" xml:space="preserve">
+    <value>Sicherheitsschlüssel (USB-C)</value>
+  </data>
+  <data name="PwSecurityKeyNfc" xml:space="preserve">
+    <value>Sicherheitsschlüssel (NFC)</value>
+  </data>
+  <data name="PwSecurityKeyPin" xml:space="preserve">
+    <value>PIN des Sicherheitsschlüssels</value>
+  </data>
+  <data name="PwSecurityKeyWrongPin" xml:space="preserve">
+    <value>Die PIN wurde nicht akzeptiert</value>
+  </data>
+  <data name="PwSecurityKeyNoPasskey" xml:space="preserve">
+    <value>Dieser Sicherheitsschlüssel enthält keinen Passkey für diese Website</value>
+  </data>
+  <data name="PwSecurityKeyLost" xml:space="preserve">
+    <value>Der Sicherheitsschlüssel wurde entfernt</value>
   </data>
   <data name="PwPasskeyBrowsers" xml:space="preserve">
     <value>Browser für Passkeys</value>

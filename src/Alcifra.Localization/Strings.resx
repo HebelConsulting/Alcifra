@@ -5433,6 +5433,9 @@
   <data name="MobKeyRemovedClosed" xml:space="preserve">
     <value>The key was removed, so the sealed document was closed. Open it again with the key to read it.</value>
   </data>
+  <data name="MobAccountSecurity" xml:space="preserve">
+    <value>Account security</value>
+  </data>
   <data name="MobBackgroundClosed" xml:space="preserve">
     <value>The app left the screen, so the sealed document was closed. Open it again with the key to read it.</value>
   </data>
@@ -7052,6 +7055,33 @@
   </data>
   <data name="PwPasskeyUnsupported" xml:space="preserve">
     <value>{0} asks for a kind of passkey this store does not make.</value>
+  </data>
+  <data name="PwSecurityKey" xml:space="preserve">
+    <value>Security key</value>
+  </data>
+  <data name="PwSecurityKeyTouch" xml:space="preserve">
+    <value>Touch your security key</value>
+  </data>
+  <data name="PwSecurityKeyPlugIn" xml:space="preserve">
+    <value>Plug in your security key</value>
+  </data>
+  <data name="PwSecurityKeyUsb" xml:space="preserve">
+    <value>Security key (USB-C)</value>
+  </data>
+  <data name="PwSecurityKeyNfc" xml:space="preserve">
+    <value>Security key (NFC)</value>
+  </data>
+  <data name="PwSecurityKeyPin" xml:space="preserve">
+    <value>Security key PIN</value>
+  </data>
+  <data name="PwSecurityKeyWrongPin" xml:space="preserve">
+    <value>The PIN was not accepted</value>
+  </data>
+  <data name="PwSecurityKeyNoPasskey" xml:space="preserve">
+    <value>This security key holds no passkey for this site</value>
+  </data>
+  <data name="PwSecurityKeyLost" xml:space="preserve">
+    <value>The security key was unplugged</value>
   </data>
   <data name="PwPasskeyBrowsers" xml:space="preserve">
     <value>Passkey browsers</value>

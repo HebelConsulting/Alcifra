@@ -100,20 +100,20 @@
   {
     "Id": "MessagePack",
     "Owners": [
-      "aarnott",
+      "cysharp",
       "neuecc"
     ],
-    "ProjectUrl": "https://github.com/MessagePack-CSharp/MessagePack-CSharp",
-    "Reviewed": "2026-10-15"
+    "ProjectUrl": "https://github.com/Cysharp/MessagePack-CSharp",
+    "Reviewed": "2026-12-11"
   },
   {
     "Id": "MessagePack.Annotations",
     "Owners": [
-      "aarnott",
+      "cysharp",
       "neuecc"
     ],
-    "ProjectUrl": "https://github.com/MessagePack-CSharp/MessagePack-CSharp",
-    "Reviewed": "2026-10-15"
+    "ProjectUrl": "https://github.com/Cysharp/MessagePack-CSharp",
+    "Reviewed": "2026-12-11"
   },
   {
     "Id": "MicroCom.Runtime",
