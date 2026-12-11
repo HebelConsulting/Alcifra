@@ -24,12 +24,29 @@ import json, re, sys, urllib.error, urllib.parse, urllib.request
 host, seed = sys.argv[1], sys.argv[2]
 text = open(seed, encoding="utf-8").read()
 
-videos = re.findall(r'^(?:\w+="\$\()?(?:\w+=\S+ )*video "\$(\w+)" [\w-]+ "([^"]+)"', text, re.M)
-references = re.findall(r'^alcifra document reference ', text, re.M)
+# THE MODULE'S OWN RULE (VideoCatalogue.PlacementsAsync): the catalogue holds one entry PER CHANNEL a published video
+# is in — sitting in the channel, or referenced into it. A playlist only ORDERS what a channel already offers, so a
+# reference into a playlist adds no entry, and a video whose only home is a playlist is shown NOWHERE (that was #2630:
+# three clips filed into "About the demo" and never offered). The expectation is placements, never call counts.
+videos = []   # (the variable the filing was captured into, its parent variable, its title)
+for m in re.finditer(
+        r'^(\w+)="\$\((?:[^)]*?)video "\$(\w+)" [\w-]+ "([^"]+)"'
+        r'|^video "\$(\w+)" [\w-]+ "([^"]+)"', text, re.M):
+    videos.append((m.group(1), m.group(2), m.group(3)) if m.group(1) else (None, m.group(4), m.group(5)))
 if not videos:
     sys.exit(f"FAIL  read no video from {seed}: the seed's shape changed, so this check must change with it")
-titles = {title for _, title in videos}
-expected = sum(1 for parent, _ in videos if parent != "workshop") + len(references)
+channels = set(re.findall(r'^(\w+)="\$\(alcifra document folder [^\n]*--mask "Tube Channel"', text, re.M))
+if not channels:
+    sys.exit("FAIL  read no channel from the seed: the seed's shape changed, so this check must change with it")
+index_of = {var: i for i, (var, _, _) in enumerate(videos) if var}
+referenced = {}   # channel variable -> the indexes referenced into it
+for m in re.finditer(r'^alcifra document reference "\$(\w+)" --into "\$(\w+)"', text, re.M):
+    if m.group(1) in index_of:
+        referenced.setdefault(m.group(2), set()).add(index_of[m.group(1)])
+expected = sum(
+    len({i for i, (_, parent, _) in enumerate(videos) if parent == channel} | referenced.get(channel, set()))
+    for channel in channels)
+titles = {title for _, _, title in videos}
 
 failed = []
 def ok(line): print(f"  ok    {line}")
