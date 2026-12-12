@@ -120,6 +120,88 @@ public class ModuleReaderCertificatesTests
         Assert.Equal(expected != ReaderCertificateOutcome.Registry, ReaderCertificateSource.Resolve(answer).AnsweredByModule);
     }
 
+    // #2767: the module's per-person certificate answer is /me's answer — ONE source (ADR 0842, ADR 1021). The facade
+    // read the registry directly, so a messenger sender could seal to a set /me never answered; an ACTIVE module's
+    // certificates are what the facade must return, exactly what a strict-tier read is served.
+    [Fact]
+    public async Task The_facade_answers_an_active_modules_certificates_not_the_registry_alone()
+    {
+        var tenantId = Guid.NewGuid();
+        var (connection, db) = await FreshForAsync(tenantId);
+        await using var keepAlive = db;
+        db.Tenants.Add(new Alcifra.Domain.Tenants.Tenant { Id = tenantId, Name = "Demo", CreatedAt = DateTimeOffset.UtcNow });
+        db.ModuleActivations.Add(new Alcifra.Domain.Modules.ModuleActivation
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            ModuleId = "enc",
+            ActivatedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+
+        var services = new StubServices
+        {
+            Modules = [new ModuleLoader.LoadedModule(new EnrollingModule(), "test://enc")],
+            Tenant = new CurrentTenantAccessor { TenantId = tenantId },
+        };
+        services.Readers = new ModuleReaderCertificates(db, services, NullLogger<ModuleReaderCertificates>.Instance);
+        var facade = new ModuleArchiveFacade(db, new SignedInUser(Guid.NewGuid()), new NoServiceAccount(), services: services);
+
+        var certificates = await facade.GetUserCertificatesAsync(Guid.NewGuid());
+
+        Assert.Equal("card", Assert.Single(certificates).Label);   // the module's answer, which the registry never held
+    }
+
+    // And the refusal travels with the same source: an enveloping tenant with no ACTIVE module refuses the per-person
+    // answer exactly as /me does — never the registry's empty list (ADR 0859, core #2767).
+    [Fact]
+    public async Task The_facade_refuses_where_me_refuses_instead_of_answering_the_registry_alone()
+    {
+        var tenantId = Guid.NewGuid();
+        var (connection, db) = await FreshForAsync(tenantId);
+        await using var keepAlive = db;
+        db.Tenants.Add(new Alcifra.Domain.Tenants.Tenant { Id = tenantId, Name = "Demo", CreatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Encryption:Modes:Demo"] = "Strict" })
+            .Build();
+        var services = new StubServices
+        {
+            Modules = [new ModuleLoader.LoadedModule(new EnrollingModule(), "test://enc")],
+            Tenant = new CurrentTenantAccessor { TenantId = tenantId },
+            Modes = new Alcifra.Infrastructure.Encryption.EncryptionModes(configuration),
+        };
+        services.Readers = new ModuleReaderCertificates(db, services, NullLogger<ModuleReaderCertificates>.Instance);
+        var facade = new ModuleArchiveFacade(db, new SignedInUser(Guid.NewGuid()), new NoServiceAccount(), services: services);
+
+        var refusal = await Assert.ThrowsAsync<ModuleReaderCertificatesUnavailableException>(
+            () => facade.GetUserCertificatesAsync(Guid.NewGuid()));
+        Assert.Equal(ReaderCertificateOutcome.LicenceLapsed, refusal.Outcome);
+    }
+
+    private sealed class SignedInUser(Guid userId) : Alcifra.Application.Abstractions.ICurrentUserAccessor
+    {
+        public Guid? UserId { get; } = userId;
+    }
+
+    private sealed class NoServiceAccount : Alcifra.Application.Abstractions.ICurrentServiceAccountAccessor
+    {
+        public Guid? ServiceAccountId => null;
+    }
+
+    // A context whose ambient tenant IS the one under test: the activation check reads the tenant filter.
+    private static async Task<(SqliteConnection Connection, AlcifraDbContext Db)> FreshForAsync(Guid tenantId)
+    {
+        var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        var db = new AlcifraDbContext(
+            new DbContextOptionsBuilder<AlcifraDbContext>().UseSqlite(connection).Options,
+            new CurrentTenantAccessor { TenantId = tenantId });
+        await db.Database.EnsureCreatedAsync();
+        return (connection, db);
+    }
+
     /// <summary>The host provider, reduced to what this seam actually resolves from it.</summary>
     private sealed class StubServices : IServiceProvider
     {
@@ -129,10 +211,14 @@ public class ModuleReaderCertificatesTests
 
         public Alcifra.Infrastructure.Encryption.EncryptionModes? Modes { get; init; }
 
+        /// <summary>The reader-certificate question, offered to the facade exactly as the host provider does.</summary>
+        public ModuleReaderCertificates? Readers { get; set; }
+
         public object? GetService(Type serviceType) =>
             serviceType == typeof(IReadOnlyList<ModuleLoader.LoadedModule>) ? Modules
             : serviceType == typeof(Alcifra.Application.Abstractions.ICurrentTenantAccessor) ? Tenant
             : serviceType == typeof(Alcifra.Infrastructure.Encryption.EncryptionModes) ? Modes
+            : serviceType == typeof(ModuleReaderCertificates) ? Readers
             : null;
     }
 }

@@ -974,7 +974,24 @@ public sealed partial class ModuleArchiveFacade : IModuleArchiveFacade
             groups.ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(r => r.Value).ToList(), StringComparer.Ordinal));
     }
 
+    // The ONE source of "which certificates addresses this person" (core #2767): /me's reader-certificates and a
+    // module's per-person question used to read the registry separately, so the two could disagree — the messenger
+    // sealed a file message to a set the rest of the installation never used. The reader service is resolved per call,
+    // like everything else the facade re-enters.
+    private ModuleReaderCertificates? Readers => _services?.GetService(typeof(ModuleReaderCertificates)) as ModuleReaderCertificates;
+
     /// <inheritdoc />
-    public Task<IReadOnlyList<ReaderCertificate>> GetUserCertificatesAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        Certificates.CertificateRegistry.ForReaderAsync(_dbContext, userId, DateTimeOffset.UtcNow, _objectStorage, cancellationToken);
+    public async Task<IReadOnlyList<ReaderCertificate>> GetUserCertificatesAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        if (Readers is not { } readers)
+        {
+            // A host without the reader service (tests that wire a few services) keeps the bare registry.
+            return await Certificates.CertificateRegistry.ForReaderAsync(_dbContext, userId, DateTimeOffset.UtcNow, _objectStorage, cancellationToken);
+        }
+
+        var answer = await readers.ForAsync(userId, cancellationToken);
+        return answer.Outcome is ReaderCertificateOutcome.Answered or ReaderCertificateOutcome.Registry
+            ? answer.Certificates
+            : throw new ModuleReaderCertificatesUnavailableException(answer.Outcome);
+    }
 }
