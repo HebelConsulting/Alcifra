@@ -125,9 +125,9 @@
                          peers that showed you nothing about yourself, not even which account you are
                          signed in as. -->
                     <MenuItem Header="{loc:Tr AccountEditProfile}" Click="OnEditProfile" />
-                    <MenuItem Header="{loc:Tr AccountEnableTwoFactor}" Click="OnSetUpMfa" IsVisible="{Binding !MfaEnabled}" />
-                    <MenuItem Header="{loc:Tr AccountDisableTwoFactor}" Click="OnDisableMfa" IsVisible="{Binding MfaEnabled}" />
-                    <MenuItem Header="{loc:Tr AccountPasskeys}" Click="OnManagePasskeys" />
+                    <!-- One surface for how this account signs in (#2765, owner decision 2026-12-12): two-factor
+                         and passkeys under one entry, replacing the parallel enable/disable/passkeys items. -->
+                    <MenuItem Header="{loc:Tr AccountSecurity}" Click="OnAccountSecurity" />
                     <!-- Off until switched on (ADR 0978): the local endpoint exists only when asked for. -->
                     <MenuItem Header="{loc:Tr AccountBrowserAutofill}" Click="OnBrowserAutofill" />
                     <MenuItem Header="{loc:Tr DvMenu}" Click="OnManageDevices" />

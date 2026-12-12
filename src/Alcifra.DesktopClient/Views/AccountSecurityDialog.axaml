@@ -2,13 +2,39 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="using:Alcifra.DesktopClient.Localization"
         xmlns:i="using:Projektanker.Icons.Avalonia"
-        x:Class="Alcifra.DesktopClient.Views.PasskeysDialog"
-        Title="{loc:Tr PkTitle}" Width="480" Height="440"
+        x:Class="Alcifra.DesktopClient.Views.AccountSecurityDialog"
+        Title="{loc:Tr AccountSecurity}" Width="520" Height="560"
         WindowStartupLocation="CenterOwner">
     <DockPanel Margin="16" LastChildFill="True">
 
+        <!-- Account security (core #2765, owner decision 2026-12-12): one surface for how this account signs in.
+             Two-factor on top — its state, set up, disable — and passkeys beneath, the same order the web shows. -->
         <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
-            <TextBlock Text="{loc:Tr PkTitle}" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="{loc:Tr DlgTwoFactor}" FontWeight="SemiBold" FontSize="16" />
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="MfaStatus" Grid.Column="0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource WbMuted}" FontSize="12" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="SetUpButton" Click="OnSetUp">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <i:Icon Value="mdi-shield-plus" />
+                            <TextBlock Text="{loc:Tr AccountEnableTwoFactor}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="DisableButton" Click="OnDisable">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <i:Icon Value="mdi-shield-off-outline" />
+                            <TextBlock Text="{loc:Tr AccountDisableTwoFactor}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <Separator DockPanel.Dock="Top" Margin="0,4,0,10" />
+
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
+            <TextBlock Text="{loc:Tr DlgPasskeys}" FontWeight="SemiBold" FontSize="16" />
             <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource WbMuted}" FontSize="12"
                        Text="{loc:Tr PkBody}" />
             <TextBlock x:Name="Error" Foreground="#e53935" FontSize="12" IsVisible="False" TextWrapping="Wrap" />

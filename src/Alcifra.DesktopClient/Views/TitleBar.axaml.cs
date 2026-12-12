@@ -36,11 +36,7 @@ public partial class TitleBar : UserControl
 
     private void OnEditProfile(object? sender, RoutedEventArgs e) => Window()?.OnEditProfile(sender, e);
 
-    private void OnSetUpMfa(object? sender, RoutedEventArgs e) => Window()?.OnSetUpMfa(sender, e);
-
-    private void OnDisableMfa(object? sender, RoutedEventArgs e) => Window()?.OnDisableMfa(sender, e);
-
-    private void OnManagePasskeys(object? sender, RoutedEventArgs e) => Window()?.OnManagePasskeys(sender, e);
+    private void OnAccountSecurity(object? sender, RoutedEventArgs e) => Window()?.OnAccountSecurity(sender, e);
 
     private void OnBrowserAutofill(object? sender, RoutedEventArgs e) => Window()?.OnBrowserAutofill(sender, e);
 

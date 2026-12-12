@@ -4,46 +4,60 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Alcifra.DesktopClient.Services;
+using Alcifra.DesktopClient.ViewModels;
+using Alcifra.Localization;
 using Alcifra.Presentation;
 
 namespace Alcifra.DesktopClient.Views;
 
-// Passkey management (ADR "Desktop passkey management"). List + remove are plain API calls made natively;
-// adding a passkey needs a WebAuthn attestation ceremony, which a native window can't run, so "Add a passkey"
-// opens the server-rendered page in the system browser (via OidcLoopbackAuthenticator) and the list refreshes
-// when the browser hands back. ShowDialog returns nothing — the account menu just opens it.
-public partial class PasskeysDialog : Window
+// Account security (core #2765, owner decision 2026-12-12): ONE window for how this account signs in — two-factor
+// with its state and its buttons, passkeys beneath. It replaces the menu's parallel "enable/disable two-factor" and
+// "manage passkeys" items; the enrollment wizard (MfaSetupDialog) and the browser ceremony for ADDING a passkey
+// stay their own flows, opened from their section (ADR 0511: the desktop is canonical — the web matches this).
+//
+// MFA state lives on the workbench view model the menu binds (MfaEnabled), so a change made here is visible there
+// the moment it happens rather than after a reload.
+public partial class AccountSecurityDialog : Window
 {
-    private readonly AlcifraApiClient _api;
+    private readonly MainWindowViewModel? _vm;
     private readonly ObservableCollection<PasskeyRow> _rows = [];
 
     // Parameterless ctor for the XAML designer/loader only.
-    public PasskeysDialog() : this(null!)
+    public AccountSecurityDialog() : this(null!)
     {
     }
 
-    public PasskeysDialog(AlcifraApiClient api)
+    public AccountSecurityDialog(MainWindowViewModel vm)
     {
         InitializeComponent();
-        _api = api;
+        _vm = vm;
         KeyList.ItemsSource = _rows;
         Opened += async (_, _) => await LoadAsync();
+        RefreshTwoFactor();
     }
 
     // Carries the row's own removal address (its `self` rel) rather than just an id, so the delete button
     // follows what the server advertised (ADR 0543, issue #416).
     public sealed record PasskeyRow(Guid Id, string Name, string Meta, string? RemoveHref);
 
+    private void RefreshTwoFactor()
+    {
+        var enabled = _vm?.MfaEnabled == true;
+        MfaStatus.Text = Strings.Get(enabled ? "MfaOn" : "SecTwoFactorOff");
+        SetUpButton.IsVisible = !enabled;
+        DisableButton.IsVisible = enabled;
+    }
+
     private async Task LoadAsync()
     {
-        if (_api is null)
+        if (_vm?.Api is not { } api)
         {
             return;
         }
 
         try
         {
-            var keys = await _api.Profile.GetPasskeysAsync();
+            var keys = await api.Profile.GetPasskeysAsync();
             _rows.Clear();
             foreach (var k in keys)
             {
@@ -61,6 +75,43 @@ public partial class PasskeysDialog : Window
             Error.Text = "Could not load your passkeys.";
             Error.IsVisible = true;
         }
+    }
+
+    private async void OnSetUp(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.Api is not { } api)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await new MfaSetupDialog(api).ShowDialog<bool>(this))
+            {
+                _vm.MarkMfaEnabled();
+                RefreshTwoFactor();
+            }
+        }
+        catch (Exception)
+        {
+            // Nothing here may take the app down: the wizard reports its own failures where they happen.
+        }
+    }
+
+    private async void OnDisable(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm)
+        {
+            return;
+        }
+
+        if (!await new ConfirmDialog(Strings.Get("MfaDisableMessage"), Strings.Get("MfaDisableConfirm")).ShowDialog<bool>(this))
+        {
+            return;
+        }
+
+        await vm.DisableMyMfaAsync();
+        RefreshTwoFactor();
     }
 
     private async void OnAdd(object? sender, RoutedEventArgs e)
@@ -85,7 +136,7 @@ public partial class PasskeysDialog : Window
 
     private async void OnRemove(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: PasskeyRow row })
+        if (_vm?.Api is not { } api || sender is not Button { DataContext: PasskeyRow row })
         {
             return;
         }
@@ -99,7 +150,7 @@ public partial class PasskeysDialog : Window
         {
             if (row.RemoveHref is not { } removeHref) { return; }
 
-            await _api.Profile.RemovePasskeyAsync(removeHref);
+            await api.Profile.RemovePasskeyAsync(removeHref);
             await LoadAsync();
         }
         catch (Exception)

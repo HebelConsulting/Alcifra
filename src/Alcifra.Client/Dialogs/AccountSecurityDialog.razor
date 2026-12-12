@@ -1,15 +1,36 @@
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
 @inject Alcifra.Client.Services.ApiRoot ApiRoot
 @using System.Text.Json
 
-@* WebAuthn passkey management (ADR "WebAuthn passkeys as a second factor"): list, register (browser
-   attestation ceremony via webauthn.js), and remove passkeys used as a second factor at login. *@
+@* Account security (core #2765, owner decision 2026-12-12): ONE surface for how this account signs in —
+   two-factor and passkeys with consistent status — instead of the parallel menu items whose shapes drifted.
+   The two-factor section drives the enrollment wizard (MfaSetupDialog, shared with the desktop), and the
+   passkeys section is the former PasskeysDialog's list/register/remove, folded in here so the entry is one. *@
 <MudDialog>
     <DialogContent>
-        <div style="min-width: 380px; max-width: 460px;">
-            <MudText Typo="Typo.body2" Class="mb-3">
+        <div style="min-width: 420px; max-width: 500px;">
+            <MudText Typo="Typo.subtitle1" Class="mb-1">@Strings.Get("DlgTwoFactor")</MudText>
+            <div style="display:flex; align-items:center; gap:12px;" class="mb-2">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="flex:1 1 auto;">
+                    @Strings.Get(_mfaEnabled ? "MfaOn" : "SecTwoFactorOff")
+                </MudText>
+                @if (_mfaEnabled)
+                {
+                    <MudButton Variant="Variant.Outlined" OnClick="DisableMfaAsync" Disabled="_busy">@Strings.Get("AccountDisableTwoFactor")</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SetUpMfaAsync" Disabled="_busy">@Strings.Get("AccountEnableTwoFactor")</MudButton>
+                }
+            </div>
+
+            <MudDivider Class="my-4" />
+
+            <MudText Typo="Typo.subtitle1" Class="mb-1">@Strings.Get("DlgPasskeys")</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">
                 @Strings.Get("PasskeysInfo")
             </MudText>
 
@@ -19,7 +40,7 @@
             }
             else if (_passkeys.Count == 0)
             {
-                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@Strings.Get("NoPasskeys")</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">@Strings.Get("NoPasskeys")</MudText>
             }
             else
             {
@@ -39,26 +60,71 @@
                 </MudList>
             }
 
-            <MudTextField @bind-Value="_newName" Label="@Strings.Get("PasskeyNewName")" Placeholder="@Strings.Get("PasskeyNamePlaceholder")" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+            <div style="display:flex; align-items:flex-end; gap:8px;" class="mt-2">
+                <MudTextField @bind-Value="_newName" Label="@Strings.Get("PasskeyNewName")" Placeholder="@Strings.Get("PasskeyNamePlaceholder")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="flex:1 1 auto;" />
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="_busy" OnClick="AddAsync">@Strings.Get("PasskeyAdd")</MudButton>
+            </div>
         </div>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Close">@Strings.Get("Close")</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="_busy" OnClick="AddAsync">@Strings.Get("PasskeyAdd")</MudButton>
     </DialogActions>
 </MudDialog>
 
 @code {
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
 
+    /// <summary>The two-factor state the shell read from whoami (ADR 0730: what the shell already knows is handed in).</summary>
+    [Parameter] public bool MfaEnabled { get; set; }
+
+    private bool _mfaEnabled;
     private List<PasskeyDto>? _passkeys;
     private string _newName = string.Empty;
     private bool _busy;
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _mfaEnabled = MfaEnabled;
+        await LoadAsync();
+    }
 
     private async Task LoadAsync() =>
         _passkeys = (await Http.GetFromJsonAsync<PasskeyListResponse>(await ApiRoot.RequireMeAsync("passkeys")))?.Passkeys ?? [];
+
+    // The enrollment wizard stays its own dialog (shared with the desktop): a QR, a typed code and the one-time
+    // recovery codes are one flow, and the section only says whether it has run and what it left behind.
+    private async Task SetUpMfaAsync()
+    {
+        var result = await (await DialogService.ShowAsync<MfaSetupDialog>(Strings.Get("DlgTwoFactor"))).Result;
+        if (result is { Canceled: false })
+        {
+            // The wizard ends on "Two-factor authentication is on" with the recovery codes; no second announcement.
+            _mfaEnabled = true;
+        }
+    }
+
+    private async Task DisableMfaAsync()
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = Strings.Get("MfaDisableTitle"),
+            Message = Strings.Get("MfaDisableMessage"),
+            YesText = Strings.Get("MfaDisableConfirm"),
+            CancelText = Strings.Get("Cancel"),
+        });
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        var response = await Http.DeleteAsync(await ApiRoot.RequireMeAsync("mfa"));
+        if (response.IsSuccessStatusCode)
+        {
+            _mfaEnabled = false;
+            Snackbar.Add(Strings.Get("MfaDisabledSuccess"), Severity.Success);
+            StateHasChanged();
+        }
+    }
 
     private async Task AddAsync()
     {
@@ -108,7 +174,8 @@
         }
     }
 
-    private void Close() => Dialog.Close();
+    // The shell keeps the state its menu is built from: the result carries what the two-factor section left it at.
+    private void Close() => Dialog.Close(DialogResult.Ok(_mfaEnabled));
 
     private record PasskeyListResponse { public List<PasskeyDto> Passkeys { get; set; } = []; }
     private record LinkDto { public string Rel { get; set; } = string.Empty; public string Href { get; set; } = string.Empty; }

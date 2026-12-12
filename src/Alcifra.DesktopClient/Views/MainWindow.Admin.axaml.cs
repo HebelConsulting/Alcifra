@@ -150,28 +150,16 @@ public partial class MainWindow
         }
     });
 
-    internal void OnSetUpMfa(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
+    // Account security (core #2765, owner decision 2026-12-12): two-factor and passkeys under ONE window — its
+    // two-factor section opens the enrollment wizard, its passkeys section lists/removes natively and opens the
+    // browser ceremony for adding (ADR "Desktop passkey management"). The menu no longer splits these.
+    internal void OnAccountSecurity(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
-        if (DataContext is MainWindowViewModel { Api: { } api } vm && await new MfaSetupDialog(api).ShowDialog<bool>(this))
+        if (DataContext is MainWindowViewModel vm)
         {
-            vm.MarkMfaEnabled();
+            await new AccountSecurityDialog(vm).ShowDialog(this);
         }
     });
-
-    internal void OnDisableMfa(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
-    {
-        if (DataContext is not MainWindowViewModel vm)
-        {
-            return;
-        }
-
-        if (await new ConfirmDialog("You'll no longer be asked for a code when you sign in. Continue?", "Disable").ShowDialog<bool>(this))
-        {
-            await vm.DisableMyMfaAsync();
-        }
-    });
-
-    // Passkeys (ADR "Desktop passkey management") — list/remove natively; adding opens the browser ceremony.
     /// <summary>
     /// Browser autofill (ADR 0978): the extension's id and the switch. Saving writes the launcher and manifest and
     /// stores the choice; the bridge is then applied to THIS session, so switching it on takes effect at once and
@@ -184,14 +172,6 @@ public partial class MainWindow
         if (dialog.Saved && DataContext is MainWindowViewModel viewModel)
         {
             Services.BrowserAutofill.Apply(viewModel.Api);
-        }
-    });
-
-    internal void OnManagePasskeys(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
-    {
-        if (DataContext is MainWindowViewModel { Api: { } api })
-        {
-            await new PasskeysDialog(api).ShowDialog(this);
         }
     });
 

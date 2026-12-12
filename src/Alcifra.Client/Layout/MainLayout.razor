@@ -240,15 +240,9 @@
                     @* One entry for your own account (#464): photo and password were two names for one idea, and
                        neither said which account you were signed in as. *@
                     <MudMenuItem Icon="@Icons.Material.Filled.ManageAccounts" OnClick="EditProfileAsync">@Strings.Get("AccountEditProfile")</MudMenuItem>
-                    @if (_mfaEnabled)
-                    {
-                        <MudMenuItem Icon="@Icons.Material.Filled.LockReset" OnClick="DisableMfaAsync">@Strings.Get("AccountDisableTwoFactor")</MudMenuItem>
-                    }
-                    else
-                    {
-                        <MudMenuItem Icon="@Icons.Material.Filled.Security" OnClick="SetUpMfaAsync">@Strings.Get("AccountEnableTwoFactor")</MudMenuItem>
-                    }
-                    <MudMenuItem Icon="@Icons.Material.Filled.Key" OnClick="ManagePasskeysAsync">@Strings.Get("AccountPasskeys")</MudMenuItem>
+                    @* One surface for how this account signs in (#2765, owner decision 2026-12-12): two-factor and
+                       passkeys under one entry, their status read where both are. The menu no longer splits them. *@
+                    <MudMenuItem Icon="@Icons.Material.Filled.Security" OnClick="AccountSecurityAsync">@Strings.Get("AccountSecurity")</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Filled.Devices" OnClick="ManageDevicesAsync">@Strings.Get("DvMenu")</MudMenuItem>
                     @* The demo only (owner, 2026-11-02): where the user has the demo seed's device. Built here, never
                        asked of the server (ADR 1030). *@
@@ -663,18 +657,19 @@
         catch (Exception) { }
     }
 
-    private async Task SetUpMfaAsync()
+    // Account security (#2765, owner decision 2026-12-12): ONE surface for how this account signs in — two-factor
+    // and passkeys under one entry. The dialog is handed the state the shell already read (ADR 0730) and hands
+    // back what it left it at, so the menu and the next open agree with what the person just changed.
+    private async Task AccountSecurityAsync()
     {
-        var result = await (await DialogService.ShowAsync<MfaSetupDialog>(Strings.Get("DlgTwoFactor"))).Result;
-        if (result is { Canceled: false })
+        var parameters = new DialogParameters<AccountSecurityDialog> { { x => x.MfaEnabled, _mfaEnabled } };
+        var result = await (await DialogService.ShowAsync<AccountSecurityDialog>(Strings.Get("AccountSecurity"), parameters)).Result;
+        if (result is { Canceled: false, Data: bool mfaEnabled } && mfaEnabled != _mfaEnabled)
         {
-            _mfaEnabled = true;
+            _mfaEnabled = mfaEnabled;
             StateHasChanged();
         }
     }
-
-    private async Task ManagePasskeysAsync() =>
-        await (await DialogService.ShowAsync<PasskeysDialog>(Strings.Get("DlgPasskeys"))).Result;
 
     // Mail, files, calendars and contacts each reach the archive with a device's own password (#1970).
     private async Task ManageDevicesAsync()
@@ -698,32 +693,8 @@
     private async Task NotificationPreferencesAsync() =>
         await (await DialogService.ShowAsync<NotificationPreferencesDialog>(Strings.Get("DlgNotificationPrefs"))).Result;
 
-    private async Task DisableMfaAsync()
-    {
-        var confirmed = await DialogService.ShowMessageBoxAsync(new MessageBoxOptions
-        {
-            Title = Strings.Get("MfaDisableTitle"),
-            Message = Strings.Get("MfaDisableMessage"),
-            YesText = Strings.Get("MfaDisableConfirm"),
-            CancelText = Strings.Get("Cancel"),
-        });
-        if (confirmed != true)
-        {
-            return;
-        }
-
-        var response = await Http.DeleteAsync(await ApiRoot.RequireMeAsync("mfa"));
-        if (response.IsSuccessStatusCode)
-        {
-            _mfaEnabled = false;
-            Snackbar.Add(Strings.Get("MfaDisabledSuccess"), Severity.Success);
-            StateHasChanged();
-        }
-        else
-        {
-            Snackbar.Add(Strings.Get("MfaDisableError"), Severity.Error);
-        }
-    }
+    // Disabling two-factor moved into the account-security dialog (#2765): it is a state of the account's security,
+    // decided where that state is shown, not a separate menu verb.
 
     private record WhoAmI
     {

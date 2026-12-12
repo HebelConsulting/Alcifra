@@ -258,6 +258,12 @@
   <data name="AccountPasskeys" xml:space="preserve">
     <value>Claves de acceso…</value>
   </data>
+  <data name="AccountSecurity" xml:space="preserve">
+    <value>Seguridad de la cuenta…</value>
+  </data>
+  <data name="SecTwoFactorOff" xml:space="preserve">
+    <value>La autenticación de dos factores está desactivada</value>
+  </data>
   <data name="AccountNotificationPrefs" xml:space="preserve">
     <value>Preferencias de notificación…</value>
   </data>

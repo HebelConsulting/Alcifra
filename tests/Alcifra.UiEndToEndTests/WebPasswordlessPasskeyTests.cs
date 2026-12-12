@@ -38,10 +38,11 @@ public class WebPasswordlessPasskeyTests
                 },
             });
 
-            // Register a passkey via the account menu → Passkeys dialog.
+            // Register a passkey via the account menu → the ONE account-security surface (#2765), whose passkeys
+            // section carries the list and the add form.
             await page.Locator(".wb-userbox").ClickAsync();
-            await page.GetByText("Passkeys").First.ClickAsync();
-            var dialog = page.Locator(".mud-dialog");
+            await page.GetByText("Account security").First.ClickAsync();
+            var dialog = page.Locator(".mud-dialog").First;
             await Expect(dialog).ToBeVisibleAsync();
             var nameInput = dialog.Locator("input").First;
             await nameInput.FillAsync("E2E Passwordless Key");
