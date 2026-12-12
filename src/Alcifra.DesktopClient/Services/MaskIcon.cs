@@ -69,6 +69,7 @@ public static class MaskIcon
         ["password-entry"] = "mdi-key",
         // The CI/CD store (ADR 1084), the web's two glyphs in this set, each with its -outline partner.
         ["cicd-store"] = "mdi-rocket-launch",
+        ["cicd-folder"] = "mdi-folder-wrench",
         ["cicd-secret"] = "mdi-shield-key",
         ["email"] = "mdi-email",
         ["note"] = "mdi-note-text",

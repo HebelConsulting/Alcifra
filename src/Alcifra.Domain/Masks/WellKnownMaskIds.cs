@@ -621,8 +621,10 @@ public static partial class WellKnownMaskIds
             [PasswordStore] = "password-store",
             [PasswordFolder] = "password-folder",
             [PasswordEntry] = "password-entry",
-            // A CI/CD store and one rotation unit in it (ADR 1084).
+            // A CI/CD store, a folder in one and one rotation unit in it (ADR 1084) — the folder's token is what the
+            // desktop's tree menu keys "New CI/CD secret" off; without it that entry never appeared on a folder.
             [CiCdStore] = "cicd-store",
+            [CiCdFolder] = "cicd-folder",
             [CiCdSecret] = "cicd-secret",
         };
 

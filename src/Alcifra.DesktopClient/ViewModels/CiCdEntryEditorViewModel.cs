@@ -177,9 +177,12 @@ public sealed partial class CiCdEntryEditorViewModel : ObservableObject
             await _save(Name.Trim(), Content());
             Saved?.Invoke();
         }
-        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or CiCdEntryInvalidException
-            or ApiClient.ApiActionException or ApiClient.PasswordStore.PasswordEntryChangedException or ApiClient.DocumentNameTakenException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
+            // NOTHING here may take the app down: an AsyncRelayCommand rethrows on the dispatcher, and an exception
+            // outside the old list (a KeyNotFoundException from a shape nobody expected, 2026-12-12) was an
+            // unhandled exception and an abort. The refusal reaches the form; the log keeps the detail.
+            Services.DesktopLog.Error(e, "Saving the CI/CD secret {Name} failed", Name.Trim());
             Problems = e is ApiClient.PasswordStore.PasswordEntryChangedException ? Strings.Get("CiCdChangedMeanwhile") : e.Message;
         }
         finally

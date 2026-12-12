@@ -43,6 +43,7 @@ public class StringEmptyRatchetTests
         // be a constant expression, and string.Empty is a static readonly field.
         ["src/Alcifra.Client/Services/ContactCardForm.cs"] = 1,
         ["src/Alcifra.DesktopClient/ViewModels/CreateTarget.cs"] = 1,
+        ["src/Alcifra.DesktopClient/ViewModels/TreeNodeViewModel.cs"] = 1,   // a default parameter (CS1736)
         // Moved from DocumentsClient to ReferencesClient with the Reference record (#518's per-area split): its
         // positional parameters carry `= ""` defaults, which CS1736 requires -- string.Empty is a static
         // readonly field, not a constant expression. Two LINES, three literals: this guard counts lines that

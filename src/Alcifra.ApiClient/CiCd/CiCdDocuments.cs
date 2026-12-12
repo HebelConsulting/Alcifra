@@ -25,6 +25,39 @@ public static class CiCdDocuments
             : null;
 
     /// <summary>
+    /// The FOLDER resource the DOCUMENT <paramref name="documentId"/> is — the store itself or a folder inside it —
+    /// resolved the same way an entry is: through the store's flat descendants listing, found by id. A folder is not
+    /// in the store-summary list, and a folder's DOCUMENT href is not a store-folder resource; handing it to the
+    /// folder parser threw <c>KeyNotFoundException</c> on save (the owner's crash, 2026-12-12 — #2702's lesson, one
+    /// door over). Null when no store the caller reads holds it.
+    /// </summary>
+    public static async Task<PasswordFolderInfo?> FolderOfAsync(
+        CiCdStoreClient client, Guid documentId, CancellationToken cancellationToken = default)
+    {
+        foreach (var summary in await client.ListStoresAsync(cancellationToken))
+        {
+            var store = await client.GetStoreAsync(summary.Href, cancellationToken);
+            if (store.Id == documentId)
+            {
+                return store;
+            }
+
+            if (store.Links.Href("descendants") is not { } descendants)
+            {
+                continue; // a server from before the descendants listing (#2663) has no nested folders to address
+            }
+
+            if ((await client.Store.AllDescendantsAsync(descendants, cancellationToken))
+                .FirstOrDefault(r => r.IsFolder && r.Id == documentId) is { } row)
+            {
+                return await client.Store.GetFolderAsync(row.Href, cancellationToken);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The entry the DOCUMENT <paramref name="documentId"/> is, with its store: the store's descendants listing carries
     /// every folder and entry in one flat walk (they are few), and each row its own resource address. Null when no
     /// store the caller reads holds it.

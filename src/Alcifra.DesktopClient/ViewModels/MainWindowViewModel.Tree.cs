@@ -69,7 +69,7 @@ public sealed partial class MainWindowViewModel
             // (ADR "GUI-tree Personal space grouping"), even before any real subfolder exists — and its children
             // load through the loader that adds them.
             Tree.Add(root.Selectable
-                ? new TreeNodeViewModel(repository.Id, repository.Name, repository.HasSubfolders, LoadTreeChildrenAsync, links: repository.Links, hasReferences: repository.HasReferences, hasChildren: repository.HasChildren, admits: repository.Admits, icon: repository.Icon,
+                ? new TreeNodeViewModel(repository.Id, repository.Name, repository.HasSubfolders, LoadTreeChildrenAsync, links: repository.Links, hasReferences: repository.HasReferences, hasChildren: repository.HasChildren, admits: repository.Admits, icon: repository.Icon, documentType: repository.DocumentType,
                     canDelete: repository.CanDelete, canEditIndexData: repository.CanEditIndexData, canMove: repository.CanMove, canManagePermissions: repository.CanManagePermissions, canCreateChildren: repository.CanCreateChildren)
                 : new TreeNodeViewModel(repository.Id, repository.Name, hasSubfolders: true, LoadPersonalChildrenAsync, links: repository.Links, isPersonal: true));
         }
@@ -143,7 +143,7 @@ public sealed partial class MainWindowViewModel
         var folderNodes = children
             .Where(c => c.IsFolder)
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(c => new TreeNodeViewModel(c.Id, c.Name, c.HasSubfolders, LoadTreeChildrenAsync, links: c.Links, hasReferences: c.HasReferences, hasChildren: c.HasChildren, admits: c.Admits, icon: c.Icon,
+            .Select(c => new TreeNodeViewModel(c.Id, c.Name, c.HasSubfolders, LoadTreeChildrenAsync, links: c.Links, hasReferences: c.HasReferences, hasChildren: c.HasChildren, admits: c.Admits, icon: c.Icon, documentType: c.DocumentType,
                 canDelete: c.CanDelete, canEditIndexData: c.CanEditIndexData, canMove: c.CanMove, canManagePermissions: c.CanManagePermissions, canCreateChildren: c.CanCreateChildren,
                 encryptedFor: c.EncryptedFor));
 

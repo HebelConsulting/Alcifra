@@ -70,13 +70,15 @@ public partial class MainWindowViewModel
         }
     }
 
-    /// <summary>A new secret in the CI/CD store or folder at <paramref name="folderHref"/>, from the editor: nothing is sent before Save.</summary>
+    /// <summary>A new secret in the CI/CD store or folder the tree node is, from the editor: nothing is sent before Save.</summary>
     /// <remarks>
     /// The target is the folder the menu was opened on (#2663) — a store at the root, or a folder inside it; the folder
-    /// resource carries the same create rel and the same availability the store does. The href addresses it because a
-    /// folder is not in the store-summary list.
+    /// resource carries the same create rel and the same availability the store does. It is resolved from the node's
+    /// DOCUMENT id through the store's own listing, as the preview resolves a secret — a subfolder's document href is
+    /// not a store-folder resource, and handing it to the folder parser threw KeyNotFoundException on save (the
+    /// owner's crash, 2026-12-12; the very lesson of #2702, one door over).
     /// </remarks>
-    public async Task CreateCiCdSecretAsync(Guid folderId, string folderHref)
+    public async Task CreateCiCdSecretAsync(TreeNodeViewModel node)
     {
         if (_api is null || ShowCiCdEditor is not { } show)
         {
@@ -84,18 +86,24 @@ public partial class MainWindowViewModel
         }
 
         var client = CiCd;
+        if (await CiCdDocuments.FolderOfAsync(client, node.Id) is not { } folder)
+        {
+            Status = Strings.Get("CiCdNotYours");
+            return;
+        }
+
         var editor = new CiCdEntryEditorViewModel(null, async (name, content) =>
         {
             // The client's own door refuses where the person may not create (ADR 0982), with the shared sentence.
-            await client.CreateAsync(await client.GetStoreAsync(folderHref), name, content);
+            await client.CreateAsync(folder, name, content);
         });
         if (await show(editor))
         {
             Status = string.Format(Strings.Get("CiCdCreated"), editor.Name.Trim());
-            await ShowNewChildInTreeAsync(folderId);
-            if (_currentFolderId == folderId)
+            await ShowNewChildInTreeAsync(node.Id);
+            if (_currentFolderId == node.Id)
             {
-                await LoadFolderContentsAsync(folderId);
+                await LoadFolderContentsAsync(node.Id);
             }
         }
     }

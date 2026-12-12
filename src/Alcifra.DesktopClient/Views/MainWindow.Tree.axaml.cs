@@ -87,10 +87,13 @@ public partial class MainWindow
             // door, with its values sealed on this machine first, so a client that would ask only for a name must never be
             // offered it. This client has the editor, so it adds the entry itself for a node wearing the store's token;
             // the store's own rel then says whether this person may make one.
-            if (node.MaskIconToken is "cicd-store" or "cicd-folder")
+            // By MASK NAME, deliberately not the icon token (Alcifra.ApiClient.CiCd.CiCdMasks' own rule): the token
+            // heals into the mask rows only once the server runs a release that seeds it, so on a lagging instance
+            // (the vendor's, 2026-12-12) a CI/CD folder carried none and this entry never appeared.
+            if (Alcifra.ApiClient.CiCd.CiCdMasks.IsStore(node.DocumentType) || Alcifra.ApiClient.CiCd.CiCdMasks.IsFolder(node.DocumentType))
             {
                 vm.TreeContextAdmits.Add(TreeMenuEntry.Create(Strings.Get("CiCdNewSecret"), Services.MaskIcon.For("cicd-secret") ?? "mdi-shield-key",
-                    () => Safe.Fire(() => vm.CreateCiCdSecretAsync(node.Id, node.DocumentSelfHref))));
+                    () => Safe.Fire(() => vm.CreateCiCdSecretAsync(node))));
             }
 
             // A password ENTRY (ADR 0964) has the same shape for the same reason (ADR 0982): its content is sealed on this

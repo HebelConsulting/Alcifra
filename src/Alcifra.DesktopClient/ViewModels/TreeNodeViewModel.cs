@@ -17,7 +17,7 @@ public sealed partial class TreeNodeViewModel : ObservableObject
 
     public TreeNodeViewModel(Guid id, string name, bool hasSubfolders, Func<TreeNodeViewModel, Task<IEnumerable<TreeNodeViewModel>>>? loadChildren, bool isReference = false, bool isPersonal = false, string? personalKind = null, bool hasReferences = false, bool hasChildren = true, LinkMap? links = null, IReadOnlyList<Alcifra.ApiClient.CreatableChild>? admits = null, string? icon = null,
         bool canDelete = false, bool canEditIndexData = false, bool canMove = false, bool canManagePermissions = false, bool canCreateChildren = false,
-        Alcifra.ApiClient.EncryptedFor encryptedFor = Alcifra.ApiClient.EncryptedFor.NotEncryptedContent)
+        Alcifra.ApiClient.EncryptedFor encryptedFor = Alcifra.ApiClient.EncryptedFor.NotEncryptedContent, string documentType = "")
     {
         EncryptedFor = encryptedFor;
         Id = id;
@@ -36,6 +36,7 @@ public sealed partial class TreeNodeViewModel : ObservableObject
         CanManagePermissions = canManagePermissions;
         CanCreateChildren = canCreateChildren;
         MaskIconToken = icon;
+        DocumentType = documentType;
 
         // A placeholder child makes the expander appear before the real children are loaded.
         if (hasSubfolders)
@@ -188,6 +189,12 @@ public sealed partial class TreeNodeViewModel : ObservableObject
 
     // Set when this node is loaded as a child (used to build the breadcrumb path from a tree selection).
     public TreeNodeViewModel? Parent { get; private set; }
+
+    /// <summary>The row's mask NAME as the server states it — what the CI/CD family's doors are recognised by
+    /// (<see cref="Alcifra.ApiClient.CiCd.CiCdMasks"/>): a name, deliberately not the icon token, which an older
+    /// server has not healed yet — the vendor instance's CI/CD folders carried no token at all, and the tree's
+    /// "New CI/CD secret" never appeared there.</summary>
+    public string DocumentType { get; } = string.Empty;
 
     public ObservableCollection<TreeNodeViewModel> Children { get; } = [];
 

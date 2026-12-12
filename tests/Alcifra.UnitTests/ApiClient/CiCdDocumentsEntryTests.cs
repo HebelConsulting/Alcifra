@@ -41,6 +41,54 @@ public sealed class CiCdDocumentsEntryTests
         Assert.Null(await CiCdDocuments.EntryOfAsync(new CiCdStoreClient(core), PlainDocument));
     }
 
+    // The CREATE door's resolution (the owner's crash, 2026-12-12): a subfolder's DOCUMENT href is not a store-folder
+    // resource — parsing it threw KeyNotFoundException on save — so the folder is found by id through the same flat
+    // descendants listing an entry is, and the STORE itself resolves from the store list.
+    [Fact]
+    public async Task A_folder_inside_a_store_resolves_to_its_folder_resource()
+    {
+        var core = ApiCore.Over(new HttpClient(new Handler()) { BaseAddress = new Uri("https://api.test/") });
+
+        var folder = await CiCdDocuments.FolderOfAsync(new CiCdStoreClient(core), Folder);
+
+        Assert.NotNull(folder);
+        Assert.Equal(Folder, folder.Id);
+        Assert.False(folder.IsStore);
+        Assert.Equal(Store, folder.StoreId);
+        Assert.True(folder.CanCreateEntries);   // the door the editor saves through
+    }
+
+    [Fact]
+    public async Task The_store_document_resolves_to_the_store_resource()
+    {
+        var core = ApiCore.Over(new HttpClient(new Handler()) { BaseAddress = new Uri("https://api.test/") });
+
+        var store = await CiCdDocuments.FolderOfAsync(new CiCdStoreClient(core), Store);
+
+        Assert.NotNull(store);
+        Assert.True(store.IsStore);
+    }
+
+    [Fact]
+    public async Task A_document_no_store_holds_answers_null_for_a_folder_too()
+    {
+        var core = ApiCore.Over(new HttpClient(new Handler()) { BaseAddress = new Uri("https://api.test/") });
+
+        Assert.Null(await CiCdDocuments.FolderOfAsync(new CiCdStoreClient(core), PlainDocument));
+    }
+
+    // The family's recognition rule says it itself (CiCdMasks): a mask NAME, deliberately not the icon token — the
+    // vendor instance's CI/CD folders carried no token until a release seeds it, and the desktop's tree menu keyed on
+    // the token, so "New CI/CD secret" never appeared on a folder there (2026-12-12).
+    [Fact]
+    public void The_family_is_recognised_by_mask_name_and_the_folder_has_one()
+    {
+        Assert.True(CiCdMasks.IsStore(CiCdMasks.StoreMaskName));
+        Assert.True(CiCdMasks.IsFolder(CiCdMasks.FolderMaskName));
+        Assert.False(CiCdMasks.IsStore(CiCdMasks.FolderMaskName));
+        Assert.False(CiCdMasks.IsSecret(null));
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -84,6 +132,24 @@ public sealed class CiCdDocumentsEntryTests
                         new { id = NestedEntry, name = "Alcifra4BundVariables", kind = "entry", parentId = Folder, links = new object[] { Self($"/api/password-stores/{Store}/entries/{NestedEntry}") } },
                     },
                     links = Array.Empty<object>(),
+                },
+                var p when p == $"/api/password-stores/{Store}/folders/{Folder}" => new
+                {
+                    id = Folder,
+                    name = "Deploy",
+                    kind = "folder",
+                    storeId = Store,
+                    isPersonal = false,
+                    needsReseal = false,
+                    urgentReseal = false,
+                    readerCertificateCount = 1,
+                    eTag = "folder-tag-1",
+                    items = Array.Empty<object>(),
+                    links = new object[]
+                    {
+                        Self($"/api/password-stores/{Store}/folders/{Folder}"),
+                        new { rel = "password-entries", href = $"/api/password-stores/{Store}/folders/{Folder}/entries" },
+                    },
                 },
                 var p when p == $"/api/password-stores/{Store}/entries/{NestedEntry}" => new
                 {

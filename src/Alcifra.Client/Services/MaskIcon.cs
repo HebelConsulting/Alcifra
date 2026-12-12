@@ -73,6 +73,7 @@ public static class MaskIcon
         ["password-entry"] = (Icons.Material.Filled.Key, Icons.Material.Outlined.Key),
         // The CI/CD store (ADR 1084): where pipelines are launched from, and one rotation unit of their secrets.
         ["cicd-store"] = (Icons.Material.Filled.RocketLaunch, Icons.Material.Outlined.RocketLaunch),
+        ["cicd-folder"] = (Icons.Material.Filled.FolderZip, Icons.Material.Outlined.FolderZip),
         ["cicd-secret"] = (Icons.Material.Filled.VpnKey, Icons.Material.Outlined.VpnKey),
         ["email"] = (Icons.Material.Filled.Email, Icons.Material.Outlined.Email),
         ["note"] = (Icons.Material.Filled.StickyNote2, Icons.Material.Outlined.StickyNote2),

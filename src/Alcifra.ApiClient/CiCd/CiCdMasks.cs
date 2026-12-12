@@ -17,9 +17,15 @@ public static class CiCdMasks
     /// <summary>The store's own mask: the folder whose secrets are made through its own door.</summary>
     public const string StoreMaskName = "CI/CD Store";
 
+    /// <summary>A folder inside the store.</summary>
+    public const string FolderMaskName = "CI/CD Folder";
+
     /// <summary>Whether a document row's mask name is a CI/CD secret's.</summary>
     public static bool IsSecret(string? maskName) => string.Equals(maskName, SecretMaskName, StringComparison.Ordinal);
 
     /// <summary>Whether a folder row's mask name is a CI/CD store's.</summary>
     public static bool IsStore(string? maskName) => string.Equals(maskName, StoreMaskName, StringComparison.Ordinal);
+
+    /// <summary>Whether a folder row's mask name is a folder inside a CI/CD store.</summary>
+    public static bool IsFolder(string? maskName) => string.Equals(maskName, FolderMaskName, StringComparison.Ordinal);
 }
