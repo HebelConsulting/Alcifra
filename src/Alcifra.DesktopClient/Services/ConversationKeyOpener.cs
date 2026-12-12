@@ -25,7 +25,7 @@ internal sealed class ConversationKeyOpener : IConversationKeyOpener
 
         bool Admitted(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate) => SealedContent.Admits(certificate, enrolled);
 
-        if (OpenWithSoftwareKey(wrappedKey, recipients, Admitted) is { } opened)
+        if (OpenWithSoftwareKey(wrappedKey, Admitted) is { } opened)
         {
             return opened;
         }
@@ -40,17 +40,20 @@ internal sealed class ConversationKeyOpener : IConversationKeyOpener
         throw EnvelopeOpener.Refusal(recipients, enrolled);
     }
 
-    // A key in the user's certificate store that the envelope is addressed to and that is enrolled for the signed-in user;
-    // null when none is, or it will not open.
+    // The user's ADMITTED store keys, tried against the envelope; null when none opens it. The recipient list is
+    // ADVISORY here, never the verdict (Mobile #495 / core #2767, the #461 walk): a platform CMS decode listed ONE
+    // recipient of an envelope sealed to three, so a pre-check "does any admitted key appear in the list" refused a
+    // file that opens. The envelope's own bytes decide — Decrypt picks the recipient whose key the store holds, and a
+    // store with no addressee among it fails exactly as before.
     private static byte[]? OpenWithSoftwareKey(
-        byte[] cms, IReadOnlyList<(string Issuer, string Serial)> recipients, Func<System.Security.Cryptography.X509Certificates.X509Certificate2, bool> admitted)
+        byte[] cms, Func<System.Security.Cryptography.X509Certificates.X509Certificate2, bool> admitted)
     {
         var all = EnvelopeOpener.Keys();
         var keys = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection(
             all.Cast<System.Security.Cryptography.X509Certificates.X509Certificate2>().Where(admitted).ToArray());
-        if (!keys.Cast<System.Security.Cryptography.X509Certificates.X509Certificate2>().Any(k => EnvelopeRecipients.Matches(k, recipients)))
+        if (keys.Count == 0)
         {
-            return null;
+            return null;   // nothing enrolled here: the card may still hold the key
         }
 
         try
