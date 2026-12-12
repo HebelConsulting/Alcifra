@@ -267,6 +267,20 @@ public class SealedArchiveTests
     }
 
     [Fact]
+    public async Task The_signers_certificate_reads_unverified_so_an_async_caller_can_ask_its_person_first()
+    {
+        // ADR 1162's second half: a caller whose consent dialog is asynchronous (a phone's) reads WHO signed the cover,
+        // asks with that thumbprint, pins the answer and then opens through the strict path, which verifies everything.
+        var foreign = Rsa("Somebody else's installation");
+        var archive = await WriteAsync(foreign, Recipients);
+
+        var offered = SealedArchiveReader.SignerOf(new MemoryStream(archive));
+        Assert.Equal(SealedArchiveWriter.Thumbprint(foreign), SealedArchiveWriter.Thumbprint(offered!));
+
+        Assert.Null(SealedArchiveReader.SignerOf(new MemoryStream("not an archive"u8.ToArray())));
+    }
+
+    [Fact]
     public async Task A_past_signing_key_still_verifies_when_the_reader_trusts_the_published_history()
     {
         var retired = Rsa("Alcifra archive signing (retired)");

@@ -7983,6 +7983,15 @@
   <data name="MobArchiveFreeTier" xml:space="preserve">
     <value>Aprire e consultare un archivio offline (.alcifra) è gratuito: non serve un abbonamento.</value>
   </data>
+  <data name="MobArchiveTrustTitle" xml:space="preserve">
+    <value>Aprire questo archivio?</value>
+  </data>
+  <data name="MobArchiveTrustMessage" xml:space="preserve">
+    <value>L'archivio dichiara di essere stato scritto da «{0}». Questo telefono non ha mai visto la chiave di firma di quell'installazione: l'impronta è {1}. Fidarsi della chiave e aprire l'archivio?</value>
+  </data>
+  <data name="MobArchiveTrustAccept" xml:space="preserve">
+    <value>Fidati e apri</value>
+  </data>
   <data name="MobNothingHere" xml:space="preserve">
     <value>Non disponibile qui (il server ha risposto {0}).</value>
   </data>

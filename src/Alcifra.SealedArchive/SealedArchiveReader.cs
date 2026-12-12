@@ -135,6 +135,37 @@ public static class SealedArchiveReader
         }
     }
 
+    /// <summary>
+    /// The certificate that SIGNED the cover, as the archive claims, verifying NOTHING but the signature's own math —
+    /// the SECOND half of trust on first open (ADR 1162): a caller that cannot make a trust decision synchronously
+    /// (a phone's consent dialog is asynchronous) asks its person with this certificate's thumbprint, pins it, and then
+    /// opens through the ordinary strict path, which re-verifies everything. Null when the file is not an archive or
+    /// its signature does not parse.
+    /// </summary>
+    /// <remarks>
+    /// Like <see cref="PeekCover"/> this is never a trust decision by itself: the certificate proves only that whoever
+    /// wrote the file held its key — that the reader TRUSTS that provenance is the person's answer, recorded once.
+    /// </remarks>
+    public static X509Certificate2? SignerOf(Stream archive)
+    {
+        try
+        {
+            using var zip = OpenZip(archive);
+            if (Read(zip, SealedArchiveLayout.CoverSignature) is not { } signature)
+            {
+                return null;
+            }
+
+            var signed = new SignedCms();
+            signed.Decode(signature);
+            return signed.SignerInfos.Count > 0 ? signed.SignerInfos[0].Certificate : null;
+        }
+        catch (Exception e) when (e is SealedArchiveException or InvalidDataException or IOException or CryptographicException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private static ArchiveCover VerifiedCover(
         ZipArchive zip, IReadOnlyCollection<X509Certificate2> trustedSigningKeys, Func<X509Certificate2, bool>? acceptUnknownSigner = null)
     {
