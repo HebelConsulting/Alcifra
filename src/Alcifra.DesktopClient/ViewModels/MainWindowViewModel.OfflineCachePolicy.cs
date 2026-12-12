@@ -27,6 +27,9 @@ public partial class MainWindowViewModel
     [ObservableProperty] private int _tenantOcRefreshModeIndex;
     [ObservableProperty] private int _tenantOcMaxMinutes = 15;
 
+    /// <summary>The phone may hold the key's PIN for a session (ADR 1160: the tenant's own setting now).</summary>
+    [ObservableProperty] private bool _tenantOcPinOncePerSession;
+
     public bool IsEditingTenantOfflineCache => TenantEditingGroup == "offline-cache";
 
     public IReadOnlyList<string> TenantOcUnlockChoices { get; } =
@@ -68,6 +71,7 @@ public partial class MainWindowViewModel
         TenantOcUnlockModeIndex = Math.Max(0, Array.IndexOf(OfflineCacheUnlockModes, policy.UnlockMode));
         TenantOcRefreshModeIndex = Math.Max(0, Array.IndexOf(OfflineCacheRefreshModes, policy.RefreshMode));
         TenantOcMaxMinutes = policy.MaxUnlockedMinutes;
+        TenantOcPinOncePerSession = policy.PinOncePerSession;
     }
 
     private async Task SaveOfflineCachePolicyGroupAsync()
@@ -88,6 +92,7 @@ public partial class MainWindowViewModel
                 UnlockMode = OfflineCacheUnlockModes[Math.Clamp(TenantOcUnlockModeIndex, 0, 2)],
                 RefreshMode = OfflineCacheRefreshModes[Math.Clamp(TenantOcRefreshModeIndex, 0, 2)],
                 MaxUnlockedMinutes = TenantOcMaxMinutes,
+                PinOncePerSession = TenantOcPinOncePerSession,
             });
             await LoadTenantSettingsAsync();   // re-reads both: they share one concurrency token
             Status = Strings.Get("StTenantSaved");

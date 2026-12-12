@@ -29,8 +29,7 @@ public class OfflineCachePolicyController(
     ICurrentUserAccessor currentUser,
     IUserSystemRightsResolver systemRights,
     Concurrency.TenantVerbs tenants,
-    IAuditRecorder audit,
-    Infrastructure.Modules.ModuleOfflineExportPolicy modulePolicy) : ControllerBase
+    IAuditRecorder audit) : ControllerBase
 {
     public class OfflineCachePolicyResource : HypermediaResource
     {
@@ -51,9 +50,10 @@ public class OfflineCachePolicyController(
         public int MaxUnlockedMinutes { get; set; }
 
         /// <summary>
-        /// Whether a phone may hold the PIN of the user's hardware key for a session (ADR 0931): the Encryption Module's
-        /// per-tenant answer, false where no module answers. Every sealed object is still decrypted by the key; this only
-        /// spares retyping the PIN. It caps <see cref="UnlockMode"/>: false means a PIN for every decryption.
+        /// Whether a phone may hold the PIN of the user's hardware key for a session (ADR 0931, ADR 1160): THIS tenant's
+        /// own setting since the policy moved out of the Encryption Module — the module's per-tenant answer is retired
+        /// and no longer consulted. Every sealed object is still decrypted by the key; this only spares retyping the
+        /// PIN. It caps <see cref="UnlockMode"/>: false means a PIN for every decryption.
         /// </summary>
         public bool PinOncePerSession { get; set; }
 
@@ -63,6 +63,8 @@ public class OfflineCachePolicyController(
 
     public class OfflineCachePolicyRequest
     {
+        public bool PinOncePerSession { get; set; }
+
         public bool Allowed { get; set; }
 
         public bool Notifications { get; set; }
@@ -87,7 +89,7 @@ public class OfflineCachePolicyController(
         }
 
         Concurrency.ConcurrencyHeaders.EmitETag(Response, tenant);
-        return Ok(ToResource(tenant, await IsTenantAdminAsync(cancellationToken), await PinOncePerSessionAsync(cancellationToken)));
+        return Ok(ToResource(tenant, await IsTenantAdminAsync(cancellationToken), tenant.PinOncePerSession));
     }
 
     [HttpHead]
@@ -129,6 +131,7 @@ public class OfflineCachePolicyController(
             tenant.OfflineCacheUnlockMode = unlock;
             tenant.OfflineCacheRefreshMode = refresh;
             tenant.OfflineCacheMaxUnlockedMinutes = request.MaxUnlockedMinutes;
+            tenant.PinOncePerSession = request.PinOncePerSession;
             return Task.CompletedTask;
         }, cancellationToken: cancellationToken);
 
@@ -139,7 +142,7 @@ public class OfflineCachePolicyController(
         }
 
         Concurrency.ConcurrencyHeaders.EmitETag(Response, tenant);
-        return Ok(ToResource(tenant, canEdit: true, await PinOncePerSessionAsync(cancellationToken)));
+        return Ok(ToResource(tenant, canEdit: true, tenant.PinOncePerSession));
     }
 
     private Task<Tenant?> TenantAsync(CancellationToken cancellationToken) =>
@@ -152,11 +155,7 @@ public class OfflineCachePolicyController(
     private static string Describe(Tenant t) =>
         $"allowed={t.OfflineCacheAllowed}, notifications={t.OfflineCacheNotifications}, opened={t.OfflineCacheOpenedDocuments}, "
         + $"folders={t.OfflineCacheChosenFolders}, unlock={t.OfflineCacheUnlockMode}, refresh={t.OfflineCacheRefreshMode}, "
-        + $"maxUnlockedMinutes={t.OfflineCacheMaxUnlockedMinutes}";
-
-    // The module's answer (ABI 1.16's ContentOncePerSession, its meaning per ADR 0931); no module answers "no".
-    private async Task<bool> PinOncePerSessionAsync(CancellationToken cancellationToken) =>
-        (await modulePolicy.ForTenantAsync(cancellationToken)).ContentOncePerSession;
+        + $"maxUnlockedMinutes={t.OfflineCacheMaxUnlockedMinutes}, pinOncePerSession={t.PinOncePerSession}";
 
     private static OfflineCachePolicyResource ToResource(Tenant t, bool canEdit, bool pinOncePerSession) => new()
     {

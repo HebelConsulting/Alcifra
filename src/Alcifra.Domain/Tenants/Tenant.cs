@@ -208,6 +208,14 @@ public class Tenant : IConcurrencyTracked
     public int OfflineCacheMaxUnlockedMinutes { get; set; } = 15;
 
     /// <summary>
+    /// Whether a phone may hold the PIN of the user's hardware key for a session (ADR 0931, and ADR 1160 since the
+    /// policy moved here from the Encryption Module): off unless an administrator turns it on, and it caps
+    /// <see cref="OfflineCacheUnlockMode"/> — false means a PIN for every decryption. Every sealed object is still
+    /// decrypted by the key; this only spares retyping the PIN.
+    /// </summary>
+    public bool PinOncePerSession { get; set; }
+
+    /// <summary>
     /// The tenant's recovery certificate for offline exports (ADR 0960, #1695): the PUBLIC certificate, one PEM block,
     /// every offline archive is also sealed to, so it stays readable after its cards expire. Null = none set, and every
     /// offline export is refused. Its private key never reaches Alcifra. Set by a tenant administrator with

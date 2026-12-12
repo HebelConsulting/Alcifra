@@ -421,6 +421,8 @@ public sealed class ProfileClient(ApiCore core)
                 unlockMode = policy.UnlockMode,
                 refreshMode = policy.RefreshMode,
                 maxUnlockedMinutes = policy.MaxUnlockedMinutes,
+                // The core's own tenant setting since ADR 1160: omitted, a save would clear what an administrator set.
+                pinOncePerSession = policy.PinOncePerSession,
             }),
         };
         if (policy.ETag is { } tag)

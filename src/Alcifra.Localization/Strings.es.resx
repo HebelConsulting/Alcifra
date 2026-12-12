@@ -5715,6 +5715,12 @@
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Carpetas que elige el usuario</value>
   </data>
+  <data name="TenantOcPinOnce" xml:space="preserve">
+    <value>Recordar el PIN de la llave para una sesión</value>
+  </data>
+  <data name="TenantOcPinOnceInfo" xml:space="preserve">
+    <value>Evita volver a escribir el PIN en cada lectura. Cada objeto sellado se sigue abriendo con la llave misma, en memoria: solo se recuerda el PIN, para esta sesión de la aplicación.</value>
+  </data>
   <data name="TenantOcUnlock" xml:space="preserve">
     <value>Desbloqueo</value>
   </data>

@@ -70,6 +70,35 @@ public class OfflineCachePolicyTests
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
     }
 
+    // ADR 1160: the PIN-holding policy is the TENANT's own setting, answered with NO module at all — the morning a
+    // moduleless tenant could not hold the PIN (the #461 walk's repeated prompts) — and it round-trips on save.
+    [Fact]
+    public async Task The_pin_once_per_session_policy_is_the_tenants_own_and_round_trips()
+    {
+        var tenantId = await _factory.SeedTenantNamedAsync($"ocp-{Guid.NewGuid():N}");
+        var admin = await ClientAsync(tenantId, admin: true);
+        var href = await HrefAsync(admin);
+        using var read = await admin.GetAsync(href);
+        Assert.False((await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pinOncePerSession").GetBoolean());
+
+        using var saved = await admin.SendAsync(Put(href, new
+        {
+            allowed = true,
+            notifications = true,
+            openedDocuments = true,
+            chosenFolders = true,
+            unlockMode = "UserChooses",
+            refreshMode = "UserChooses",
+            maxUnlockedMinutes = 15,
+            pinOncePerSession = true,
+        }, read.Headers.ETag?.Tag));
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.True((await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pinOncePerSession").GetBoolean());
+
+        using var reread = await admin.GetAsync(href);
+        Assert.True((await reread.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pinOncePerSession").GetBoolean());
+    }
+
     [Fact]
     public async Task An_administrator_changes_it_with_the_tag_of_what_they_read_and_bad_values_are_refused()
     {

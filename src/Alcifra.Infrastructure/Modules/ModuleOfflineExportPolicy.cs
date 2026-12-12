@@ -51,8 +51,10 @@ public sealed class ModuleOfflineExportPolicy(
             try
             {
                 var answer = await loaded.Module.OfflineExportPolicy!(new OfflineExportPolicyContext(services));
-                logger.LogDebug("Module {ModuleId} answered the offline export policy: allowed {Allowed}, sealed {Sealed}, content once per session {OncePerSession}.",
-                    loaded.Module.ModuleId, answer.Allowed, answer.SealIndexDataAndChat, answer.ContentOncePerSession);
+                // ContentOncePerSession is no longer read (ADR 1160): the phone's one-PIN-per-session policy is the
+                // tenant's own setting on the offline-cache policy, and the module's answer for it is retired.
+                logger.LogDebug("Module {ModuleId} answered the offline export policy: allowed {Allowed}, sealed {Sealed}.",
+                    loaded.Module.ModuleId, answer.Allowed, answer.SealIndexDataAndChat);
                 return answer;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)

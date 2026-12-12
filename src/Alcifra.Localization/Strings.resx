@@ -5715,6 +5715,12 @@
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Folders the user chooses</value>
   </data>
+  <data name="TenantOcPinOnce" xml:space="preserve">
+    <value>Keep the key's PIN for a session</value>
+  </data>
+  <data name="TenantOcPinOnceInfo" xml:space="preserve">
+    <value>Spares retyping the PIN on every read. Every sealed object is still opened by the key itself, in memory — only the PIN is remembered, for this app session.</value>
+  </data>
   <data name="TenantOcUnlock" xml:space="preserve">
     <value>Unlocking</value>
   </data>

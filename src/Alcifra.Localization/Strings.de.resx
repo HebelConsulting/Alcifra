@@ -5715,6 +5715,12 @@
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Vom Benutzer gewählte Ordner</value>
   </data>
+  <data name="TenantOcPinOnce" xml:space="preserve">
+    <value>PIN des Schlüssels für eine Sitzung merken</value>
+  </data>
+  <data name="TenantOcPinOnceInfo" xml:space="preserve">
+    <value>Erspart das erneute Eingeben der PIN bei jedem Lesen. Jedes versiegelte Objekt wird weiterhin vom Schlüssel selbst geöffnet, im Speicher — nur die PIN wird erinnert, für diese App-Sitzung.</value>
+  </data>
   <data name="TenantOcUnlock" xml:space="preserve">
     <value>Entsperren</value>
   </data>

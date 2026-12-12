@@ -51,5 +51,9 @@ internal sealed class LegacySchemaContext(
         // Tenants."ClientDiagnosticsLevel", caught on main — the migration tests run only in the heavy tier).
         modelBuilder.Entity<Tenant>().Ignore(t => t.ClientDiagnosticsLevel);
         modelBuilder.Entity<User>().Ignore(u => u.ClientDiagnosticsLevelOverride).Ignore(u => u.ClientDiagnosticsForced);
+
+        // The phone's one-PIN-per-session policy (ADR 1160, #2774): the same shape a third time — 42703 on
+        // Tenants."PinOncePerSession" in the two migration tests, which the heavy tier caught within the hour.
+        modelBuilder.Entity<Tenant>().Ignore(t => t.PinOncePerSession);
     }
 }

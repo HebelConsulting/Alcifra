@@ -175,11 +175,21 @@ public class StrictOfflineExportTests
     [Fact]
     public async Task The_phone_learns_from_the_offline_policy_whether_it_may_hold_the_PIN_for_a_session()
     {
-        // ADR 0931: the module's answer travels on the policy every phone reads, online too; nothing in the export
-        // invites the device to re-seal anything any more.
+        // ADR 1160: the TENANT's own setting travels on the policy every phone reads — with no module deciding it any
+        // more (the TestModule's offline hook no longer answers this, which is the point) — and nothing in the export
+        // invites the device to re-seal anything.
         var reader = await ReaderWithADocumentAsync();
-        Assert.False(await PinOncePerSessionAsync(reader, policy: null));     // no answer: a PIN for every decryption
-        Assert.True(await PinOncePerSessionAsync(reader, policy: "session"));
+        Assert.False(await PinOncePerSessionAsync(reader));               // the default: a PIN for every decryption
+        try
+        {
+            await SetPinOncePerSessionAsync(reader, value: true);         // the tenant administrator flips it
+            Assert.True(await PinOncePerSessionAsync(reader));
+        }
+        finally
+        {
+            // The Strict tenant is SHARED by this leg's tests (ADR 0884): what this test flips, it flips back.
+            await SetPinOncePerSessionAsync(reader, value: false);
+        }
 
         using var response = await ExportAsync(reader, "session");
         response.EnsureSuccessStatusCode();
@@ -187,18 +197,35 @@ public class StrictOfflineExportTests
         Assert.False(JsonDocument.Parse(Text(zip, "manifest.json")).RootElement.TryGetProperty("contentResealableOnDevice", out _));
     }
 
-    private static async Task<bool> PinOncePerSessionAsync(Reader reader, string? policy)
+    private static async Task<bool> PinOncePerSessionAsync(Reader reader) =>
+        (await TestJson.Get(reader.Api, await PolicyHrefAsync(reader))).GetProperty("pinOncePerSession").GetBoolean();
+
+    // The resource is PUT-only (ADR 0872): the whole policy goes back, the tag from the read it filled (ADR 0794).
+    private static async Task SetPinOncePerSessionAsync(Reader reader, bool value)
     {
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_OFFLINE", policy);
-        try
+        var href = await PolicyHrefAsync(reader);
+        using var read = await reader.Api.GetAsync(href);
+        var policy = await read.Content.ReadFromJsonAsync<JsonElement>();
+        var body = new
         {
-            var href = (await TestJson.Get(reader.Api, "/api/me")).GetProperty("links").EnumerateArray()
-                .Single(l => l.GetProperty("rel").GetString() == "offlineCachePolicy").GetProperty("href").GetString()!;
-            return (await TestJson.Get(reader.Api, href)).GetProperty("pinOncePerSession").GetBoolean();
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_OFFLINE", null);
-        }
+            allowed = policy.GetProperty("allowed").GetBoolean(),
+            notifications = policy.GetProperty("notifications").GetBoolean(),
+            openedDocuments = policy.GetProperty("openedDocuments").GetBoolean(),
+            chosenFolders = policy.GetProperty("chosenFolders").GetBoolean(),
+            unlockMode = policy.GetProperty("unlockMode").GetString(),
+            refreshMode = policy.GetProperty("refreshMode").GetString(),
+            maxUnlockedMinutes = policy.GetProperty("maxUnlockedMinutes").GetInt32(),
+            pinOncePerSession = value,
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Put, href) { Content = JsonContent.Create(body) };
+        request.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag?.Tag);
+        using var saved = await reader.Api.SendAsync(request);
+        await TestJson.Read(saved);
     }
+
+    // Followed from /me (ADR 0543).
+    private static async Task<string> PolicyHrefAsync(Reader reader) =>
+        (await TestJson.Get(reader.Api, "/api/me")).GetProperty("links").EnumerateArray()
+            .Single(l => l.GetProperty("rel").GetString() == "offlineCachePolicy").GetProperty("href").GetString()!;
 }

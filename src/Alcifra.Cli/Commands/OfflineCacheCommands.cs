@@ -49,6 +49,10 @@ public sealed class OfflineCacheSetSettings : TenantSessionSettings
     [CommandOption("--max-unlocked-minutes <MINUTES>")]
     [Description("The longest an unlocked cache stays open in the background, 1 to 1440; the user may choose shorter.")]
     public int? MaxUnlockedMinutes { get; init; }
+
+    [CommandOption("--pin-once-per-session <true|false>")]
+    [Description("Whether a phone may hold the key's PIN for a session, sparing a retype per decryption (ADR 1160; off unless set).")]
+    public bool? PinOncePerSession { get; init; }
 }
 
 /// <summary>
@@ -96,6 +100,10 @@ public static class OfflineCacheSurface
             unlockMode = change.UnlockMode ?? policy.GetProperty("unlockMode").GetString(),
             refreshMode = change.RefreshMode ?? policy.GetProperty("refreshMode").GetString(),
             maxUnlockedMinutes = change.MaxUnlockedMinutes ?? policy.GetProperty("maxUnlockedMinutes").GetInt32(),
+            // A server from before ADR 1160 has no such property: its absence is false, and the field is sent anyway
+            // (an old server ignores unknown body members).
+            pinOncePerSession = change.PinOncePerSession
+                ?? (policy.TryGetProperty("pinOncePerSession", out var pin) && pin.GetBoolean()),
         }, etag, cancellationToken);
     }
 
@@ -103,5 +111,6 @@ public static class OfflineCacheSurface
         $"allowed {p.GetProperty("allowed").GetBoolean()}; notifications {p.GetProperty("notifications").GetBoolean()}; "
         + $"opened documents {p.GetProperty("openedDocuments").GetBoolean()}; chosen folders {p.GetProperty("chosenFolders").GetBoolean()}; "
         + $"unlock {p.GetProperty("unlockMode").GetString()}; refresh {p.GetProperty("refreshMode").GetString()}; "
-        + $"background unlock up to {p.GetProperty("maxUnlockedMinutes").GetInt32()} min";
+        + $"background unlock up to {p.GetProperty("maxUnlockedMinutes").GetInt32()} min; "
+        + $"PIN once per session {(p.TryGetProperty("pinOncePerSession", out var pin) && pin.GetBoolean() ? "on" : "off")}";
 }

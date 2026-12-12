@@ -297,6 +297,11 @@
                             <CheckBox IsChecked="{Binding TenantOcNotifications}" IsEnabled="{Binding IsEditingTenantOfflineCache}" Content="{loc:Tr TenantOcNotifications}" />
                             <CheckBox IsChecked="{Binding TenantOcOpenedDocuments}" IsEnabled="{Binding IsEditingTenantOfflineCache}" Content="{loc:Tr TenantOcOpenedDocuments}" />
                             <CheckBox IsChecked="{Binding TenantOcChosenFolders}" IsEnabled="{Binding IsEditingTenantOfflineCache}" Content="{loc:Tr TenantOcChosenFolders}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <CheckBox IsChecked="{Binding TenantOcPinOncePerSession}" IsEnabled="{Binding IsEditingTenantOfflineCache}" Content="{loc:Tr TenantOcPinOnce}" />
+                                <i:Icon Value="mdi-information-outline" FontSize="14" Foreground="{DynamicResource WbFaint}" VerticalAlignment="Center" Cursor="Help"
+                                        ToolTip.Tip="{loc:Tr TenantOcPinOnceInfo}" />
+                            </StackPanel>
                             <!-- Labels above their fields, as the Storage and Check-out groups do: a fixed label column
                                  cut "Longest unlocked in the background (minutes)" off in the first render. -->
                             <TextBlock Text="{loc:Tr TenantOcUnlock}" Foreground="{DynamicResource WbMuted}" Margin="0,4,0,0" />

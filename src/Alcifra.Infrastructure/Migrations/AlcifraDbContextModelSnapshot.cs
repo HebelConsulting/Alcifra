@@ -2796,8 +2796,9 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<bool>("CertificateSelfServiceEnabled")
                         .HasColumnType("boolean");
 
-                    b.Property<bool>("CertificateUnattestedHardwareAllowed")
-                        .HasColumnType("boolean");
+                    b.Property<bool>("CertificateUnattestedAllowed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("CertificateUnattestedHardwareAllowed");
 
                     b.Property<int>("CheckoutTtlDays")
                         .ValueGeneratedOnAdd()
@@ -2892,6 +2893,11 @@ namespace Alcifra.Infrastructure.Migrations
 
                     b.Property<string>("OfflineExportRecoveryCertificatePem")
                         .HasColumnType("text");
+
+                    b.Property<bool>("PinOncePerSession")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("PushServerUrl")
                         .HasMaxLength(500)

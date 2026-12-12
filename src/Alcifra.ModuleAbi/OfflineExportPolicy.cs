@@ -10,11 +10,10 @@ namespace Alcifra.ModuleAbi;
 public sealed record OfflineExportPolicy(bool Allowed, bool SealIndexDataAndChat)
 {
     /// <summary>
-    /// A phone may hold the PIN of the user's hardware key for a session (core ADR 0931, which changed the meaning this
-    /// member had under ADR 0929): every sealed object is still decrypted by the key, in memory, and nothing is ever
-    /// re-sealed on the device. False: the PIN is asked for every decryption. Asked on every tenant, online and offline,
-    /// not only for offline exports. An init property (ABI 1.16), so the two-value constructor a 1.15 module calls is
-    /// unchanged.
+    /// RETIRED and IGNORED (core ADR 1160, superseding that part of ADR 0931): the phone's one-PIN-per-session policy
+    /// is the TENANT's own setting now, served on <c>offline-cache-policy</c> — a moduleless tenant can hold the PIN
+    /// too, and the module no longer caps it. The member stays so a deployed module compiled against ABI 1.16 keeps
+    /// compiling and supplying it; the core never reads it, and a later ABI minor may drop it (expand/contract).
     /// </summary>
     public bool ContentOncePerSession { get; init; }
 

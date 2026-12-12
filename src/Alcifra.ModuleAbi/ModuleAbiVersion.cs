@@ -106,7 +106,7 @@ public static class ModuleAbiVersion
     /// <para>
     /// 1.16 adds <see cref="OfflineExportPolicy.ContentOncePerSession"/>: whether a device may open an offline export's
     /// content once and keep it sealed to its copy's key (core ADR 0929). An init property only, so a 1.15 module is
-    /// unaffected.
+    /// unaffected. **Retired by core ADR 1160** — the core no longer reads it; it stays for source compatibility.
     /// </para>
     /// <para>
     /// 1.17 adds <see cref="IIndustryModule.LicensesCertificateEnrolment"/>: the module licenses certificate enrolment,

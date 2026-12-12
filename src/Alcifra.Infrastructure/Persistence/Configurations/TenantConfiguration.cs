@@ -93,6 +93,10 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         // owner's default), not the CLR default false. The CHECKs keep the two exclusive modes to their three values and
         // the background unlock within a day: the database refuses what no client can do anything sensible with.
         builder.Property(t => t.OfflineCacheAllowed).HasDefaultValue(true);
+
+        // Off unless an administrator turns it on (ADR 1160): the column is the policy's ONE authority since the
+        // Encryption Module's per-tenant answer was retired.
+        builder.Property(t => t.PinOncePerSession).HasDefaultValue(false);
         builder.Property(t => t.OfflineCacheNotifications).HasDefaultValue(true);
         builder.Property(t => t.OfflineCacheOpenedDocuments).HasDefaultValue(true);
         builder.Property(t => t.OfflineCacheChosenFolders).HasDefaultValue(true);

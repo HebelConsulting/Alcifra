@@ -5715,6 +5715,12 @@
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Cartelle scelte dall'utente</value>
   </data>
+  <data name="TenantOcPinOnce" xml:space="preserve">
+    <value>Ricorda il PIN della chiave per una sessione</value>
+  </data>
+  <data name="TenantOcPinOnceInfo" xml:space="preserve">
+    <value>Evita di ridigitare il PIN a ogni lettura. Ogni oggetto sigillato viene comunque aperto dalla chiave stessa, in memoria — viene ricordato solo il PIN, per questa sessione dell'app.</value>
+  </data>
   <data name="TenantOcUnlock" xml:space="preserve">
     <value>Sblocco</value>
   </data>
