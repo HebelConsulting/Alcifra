@@ -5571,6 +5571,9 @@
   <data name="MobManageProfiles" xml:space="preserve">
     <value>Gestisci profili</value>
   </data>
+  <data name="MobProfileTapToSignIn" xml:space="preserve">
+    <value>Accede con questo profilo</value>
+  </data>
   <data name="MobProfileName" xml:space="preserve">
     <value>Nome del profilo</value>
   </data>
