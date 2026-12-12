@@ -96,7 +96,7 @@
 
                 <div class="field">
                     <label asp-for="Code">@Strings.Get("LoginAuthCode")</label>
-                    <input asp-for="Code" autocomplete="one-time-code" autofocus inputmode="text" placeholder="123456" />
+                    <input asp-for="Code" autocomplete="one-time-code" autofocus inputmode="numeric" pattern="[0-9]*" placeholder="123456" />
                 </div>
 
                 <button type="submit" class="btn-primary">@Strings.Get("LoginVerifyEnable")</button>
@@ -136,7 +136,7 @@
                         <input type="hidden" asp-for="MfaTicket" />
                         <div class="field">
                             <label asp-for="Code">@Strings.Get("LoginAuthCode")</label>
-                            <input asp-for="Code" autocomplete="one-time-code" inputmode="text" placeholder="123456" />
+                            <input asp-for="Code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" placeholder="123456" />
                         </div>
                         <button type="submit" class="btn-primary">@Strings.Get("LoginVerify")</button>
                     </form>
