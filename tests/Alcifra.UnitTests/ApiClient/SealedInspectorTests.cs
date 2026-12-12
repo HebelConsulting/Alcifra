@@ -154,4 +154,78 @@ public class SealedInspectorTests
         Assert.True(new KnownCertificate(null, null, "a1b2", "key", "Ina", null, null, "attested").Is(bySki));
         Assert.False(new KnownCertificate(Tom.Issuer, Tom.SerialNumber, null, "key", "Tom", null, null, "attested").Is(byIssuer));
     }
+
+    // The tool exists to say whom a sealed file is sealed to, never decrypting — and it must never fail on a file the
+    // product itself wrote (#2769). An envelope carrying an RFC 9629 KEMRecipientInfo — the arm the PQ sealer writes for
+    // an ML-KEM reader (core #2623) — is refused outright by the platform's decoder, so the raw reader the openers
+    // already carry names every recipient: the card's and the KEM reader's alike.
+    [Fact]
+    public void A_KEM_envelope_names_its_KEM_recipient_beside_the_transport_recipient_instead_of_failing()
+    {
+        var sealedBytes = EnvelopeWithKemAndTransport();
+        Assert.ThrowsAny<CryptographicException>(() => new EnvelopedCms().Decode(sealedBytes));   // the platform's refusal, pinned
+
+        var inspection = SealedInspector.Inspect(sealedBytes);
+
+        Assert.Equal(SealedKind.Enveloped, inspection.Kind);
+        Assert.Equal(2, inspection.Recipients.Count);
+        Assert.Single(inspection.Recipients, r => r.Method == "key transport");
+        var kem = Assert.Single(inspection.Recipients, r => r.Method == "KEM");
+        Assert.Contains("2.16.840.1.101.3.4.4.2", kem.KeyEncryptionAlgorithm);   // ML-KEM-768, named by its OID
+    }
+
+    // A hand-written CMS EnvelopedData holding one RSA key-transport recipient and one KEM recipient (id-ori-kem).
+    private static byte[] EnvelopeWithKemAndTransport()
+    {
+        var writer = new System.Formats.Asn1.AsnWriter(System.Formats.Asn1.AsnEncodingRules.DER);
+        using (writer.PushSequence())                                                            // ContentInfo
+        {
+            writer.WriteObjectIdentifier("1.2.840.113549.1.7.3");                                 // id-envelopedData
+            using (writer.PushSequence(new System.Formats.Asn1.Asn1Tag(System.Formats.Asn1.TagClass.ContextSpecific, 0, isConstructed: true)))
+            using (writer.PushSequence())                                                        // EnvelopedData
+            {
+                writer.WriteInteger(2);                                                          // version
+                using (writer.PushSetOf())                                                       // recipientInfos
+                {
+                    using (writer.PushSequence())                                                // KeyTransRecipientInfo
+                    {
+                        writer.WriteInteger(0);
+                        using (writer.PushSequence())                                            // issuerAndSerialNumber
+                        {
+                            using (writer.PushSequence()) { }                                    // issuer: the empty Name
+                            writer.WriteInteger(0x0102);
+                        }
+                        using (writer.PushSequence()) { writer.WriteObjectIdentifier("1.2.840.113549.1.1.1"); writer.WriteNull(); }
+                        writer.WriteOctetString(new byte[] { 1, 2, 3 });                         // encryptedKey
+                    }
+                    using (writer.PushSequence(new System.Formats.Asn1.Asn1Tag(System.Formats.Asn1.TagClass.ContextSpecific, 4, isConstructed: true)))   // OtherRecipientInfo
+                    {
+                        writer.WriteObjectIdentifier("1.2.840.113549.1.9.16.13.3");              // id-ori-kem
+                        using (writer.PushSequence())                                            // KEMRecipientInfo
+                        {
+                            writer.WriteInteger(0);
+                            using (writer.PushSequence())                                        // rid issuerAndSerialNumber
+                            {
+                                using (writer.PushSequence()) { }
+                                writer.WriteInteger(0x0102);
+                            }
+                            using (writer.PushSequence()) { writer.WriteObjectIdentifier("2.16.840.1.101.3.4.4.2"); }   // ML-KEM-768
+                            writer.WriteOctetString(new byte[1088]);                             // kemct
+                            using (writer.PushSequence()) { writer.WriteObjectIdentifier("1.2.840.113549.1.9.16.3.28"); }   // HKDF-SHA256
+                            writer.WriteInteger(32);
+                            writer.WriteOctetString(new byte[] { 4, 5, 6 });                     // encryptedKey
+                        }
+                    }
+                }
+                using (writer.PushSequence())                                                    // encryptedContentInfo
+                {
+                    writer.WriteObjectIdentifier("1.2.840.113549.1.7.1");                         // id-data
+                    using (writer.PushSequence()) { writer.WriteObjectIdentifier("2.16.840.1.101.3.4.1.42"); }
+                    writer.WriteOctetString(new byte[16], new System.Formats.Asn1.Asn1Tag(System.Formats.Asn1.TagClass.ContextSpecific, 0, isConstructed: false));
+                }
+            }
+        }
+
+        return writer.Encode();
+    }
 }

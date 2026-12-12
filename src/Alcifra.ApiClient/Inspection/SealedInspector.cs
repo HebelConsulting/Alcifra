@@ -57,27 +57,42 @@ public static class SealedInspector
 
     private static SealedInspection Enveloped(byte[] cms)
     {
-        var envelope = new EnvelopedCms();
-        envelope.Decode(cms);
-        var recipients = new List<InspectedRecipient>();
-        foreach (var info in envelope.RecipientInfos)
+        try
         {
-            var reference = info.RecipientIdentifier.Value switch
+            var envelope = new EnvelopedCms();
+            envelope.Decode(cms);
+            var recipients = new List<InspectedRecipient>();
+            foreach (var info in envelope.RecipientInfos)
             {
-                X509IssuerSerial id => new CmsRecipient(id.IssuerName, id.SerialNumber, null),
-                string ski => new CmsRecipient(null, null, ski),
-                _ => new CmsRecipient(null, null, null),
-            };
-            recipients.Add(info switch
-            {
-                KeyAgreeRecipientInfo agree => new InspectedRecipient(reference, "key agreement", Name(agree.KeyEncryptionAlgorithm.Oid),
-                    agree.OriginatorIdentifierOrKey.Value is PublicKeyInfo originator ? Name(originator.Algorithm.Oid) : null),
-                _ => new InspectedRecipient(reference, "key transport", Name(info.KeyEncryptionAlgorithm.Oid), null),
-            });
-        }
+                var reference = info.RecipientIdentifier.Value switch
+                {
+                    X509IssuerSerial id => new CmsRecipient(id.IssuerName, id.SerialNumber, null),
+                    string ski => new CmsRecipient(null, null, ski),
+                    _ => new CmsRecipient(null, null, null),
+                };
+                recipients.Add(info switch
+                {
+                    KeyAgreeRecipientInfo agree => new InspectedRecipient(reference, "key agreement", Name(agree.KeyEncryptionAlgorithm.Oid),
+                        agree.OriginatorIdentifierOrKey.Value is PublicKeyInfo originator ? Name(originator.Algorithm.Oid) : null),
+                    _ => new InspectedRecipient(reference, "key transport", Name(info.KeyEncryptionAlgorithm.Oid), null),
+                });
+            }
 
-        return new SealedInspection(SealedKind.Enveloped, false, cms.Length, Name(envelope.ContentInfo.ContentType),
-            Name(envelope.ContentEncryptionAlgorithm.Oid), recipients, [], [], null, cms);
+            return new SealedInspection(SealedKind.Enveloped, false, cms.Length, Name(envelope.ContentInfo.ContentType),
+                Name(envelope.ContentEncryptionAlgorithm.Oid), recipients, [], [], null, cms);
+        }
+        catch (Exception e) when (e is CryptographicException or ArgumentException or FormatException)
+        {
+            // The platform's decoder refuses ANY envelope carrying an RFC 9629 OtherRecipientInfo — the arm the
+            // product itself writes for a KEM reader (core #2623, #2710). The tool exists to say whom a file is
+            // sealed to, never decrypting; failing outright on exactly those files was its own defect (#2769). The
+            // raw reader the openers' recipient rule already carries names them, KEM recipients included.
+            return new SealedInspection(SealedKind.Enveloped, false, cms.Length, null, null,
+                [.. EnvelopeRecipients.RawRecipients(cms).Select(raw => new InspectedRecipient(
+                    new CmsRecipient(raw.Issuer, raw.Serial, null), raw.Method,
+                    raw.KeyAlgorithmOid is { } oid ? Name(new Oid(oid)) : "?", null))],
+                [], [], null, cms);
+        }
     }
 
     private static SealedInspection Signed(byte[] cms)
