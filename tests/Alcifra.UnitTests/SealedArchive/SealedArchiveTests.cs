@@ -245,6 +245,28 @@ public class SealedArchiveTests
     }
 
     [Fact]
+    public async Task An_unknown_signer_opens_only_where_the_reader_consented_and_is_offered_with_its_thumbprint()
+    {
+        // ADR 1162 (owner decision 2026-12-12, trust on first open): the archive's SELF-ATTESTED signer is offered to
+        // the caller, which may accept it after asking its person and pin it; where the caller cannot consent — or
+        // declines — the strict rule stands, and nothing the file claims is believed on its own.
+        var foreign = Rsa("Somebody else's installation");
+        var archive = await WriteAsync(foreign, Recipients);
+
+        System.Security.Cryptography.X509Certificates.X509Certificate2? offered = null;
+        var cover = SealedArchiveReader.ReadCover(new MemoryStream(archive), [], signer => { offered = signer; return true; });
+        Assert.Equal("Road copy", cover.Name);
+        Assert.Equal(SealedArchiveWriter.Thumbprint(foreign), SealedArchiveWriter.Thumbprint(offered!));
+
+        await Assert.ThrowsAsync<ArchiveForeignSignatureException>(() =>
+            SealedArchiveReader.OpenAsync(new MemoryStream(archive), [], OpenerFor(Recovery), acceptUnknownSigner: _ => false));
+
+        using var opened = await SealedArchiveReader.OpenAsync(new MemoryStream(archive), [], OpenerFor(Recovery), acceptUnknownSigner: _ => true);
+        Assert.Equal("Road copy", opened.Cover.Name);
+        Assert.Equal("the content", Encoding.UTF8.GetString(opened.Read("blobs/abc")!));
+    }
+
+    [Fact]
     public async Task A_past_signing_key_still_verifies_when_the_reader_trusts_the_published_history()
     {
         var retired = Rsa("Alcifra archive signing (retired)");

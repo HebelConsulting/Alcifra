@@ -25,10 +25,17 @@ namespace Alcifra.SealedArchive;
 public static class SealedArchiveReader
 {
     /// <summary>The verified cover, without a key: the signature holds and its signer is one of <paramref name="trustedSigningKeys"/>.</summary>
-    public static ArchiveCover ReadCover(Stream archive, IReadOnlyCollection<X509Certificate2> trustedSigningKeys)
+    /// <param name="acceptUnknownSigner">
+    /// Trust-on-first-open (owner decision 2026-12-12, ADR 1162): the SELF-ATTESTED signer certificate embedded in the
+    /// cover, offered to the caller when it is not in <paramref name="trustedSigningKeys"/>. Null (the default) keeps
+    /// the strict rule — an unknown signer is refused. The signature is checked either way; the callback only decides
+    /// whether the reader TRUSTS the signer it has never pinned, and a caller that answers true is expected to pin it.
+    /// </param>
+    public static ArchiveCover ReadCover(
+        Stream archive, IReadOnlyCollection<X509Certificate2> trustedSigningKeys, Func<X509Certificate2, bool>? acceptUnknownSigner = null)
     {
         using var zip = OpenZip(archive);
-        return VerifiedCover(zip, trustedSigningKeys);
+        return VerifiedCover(zip, trustedSigningKeys, acceptUnknownSigner);
     }
 
     /// <summary>
@@ -37,16 +44,18 @@ public static class SealedArchiveReader
     /// </summary>
     /// <param name="archive">A seekable stream over the archive; owned by the returned archive from here on.</param>
     /// <param name="openKeyEnvelope">Opens a CMS envelope addressed to the reader's certificate and returns its content.</param>
+    /// <param name="acceptUnknownSigner">The trust-on-first-open hook of <see cref="ReadCover"/>; see there.</param>
     public static async Task<OpenedSealedArchive> OpenAsync(
         Stream archive,
         IReadOnlyCollection<X509Certificate2> trustedSigningKeys,
         Func<byte[], CancellationToken, Task<byte[]>> openKeyEnvelope,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<X509Certificate2, bool>? acceptUnknownSigner = null)
     {
         var zip = OpenZip(archive);
         try
         {
-            var cover = VerifiedCover(zip, trustedSigningKeys);
+            var cover = VerifiedCover(zip, trustedSigningKeys, acceptUnknownSigner);
             var envelope = Read(zip, SealedArchiveLayout.KeyEnvelope) ?? throw new ArchiveFormatException("it has no key envelope");
             if (PayloadCipher.Sha256(envelope) != cover.KeyEnvelopeSha256)
             {
@@ -126,7 +135,8 @@ public static class SealedArchiveReader
         }
     }
 
-    private static ArchiveCover VerifiedCover(ZipArchive zip, IReadOnlyCollection<X509Certificate2> trustedSigningKeys)
+    private static ArchiveCover VerifiedCover(
+        ZipArchive zip, IReadOnlyCollection<X509Certificate2> trustedSigningKeys, Func<X509Certificate2, bool>? acceptUnknownSigner = null)
     {
         var coverBytes = Read(zip, SealedArchiveLayout.Cover) ?? throw new ArchiveFormatException("it has no cover");
         var signature = Read(zip, SealedArchiveLayout.CoverSignature) ?? throw new ArchiveCoverTamperedException("it carries no signature");
@@ -152,7 +162,12 @@ public static class SealedArchiveReader
         var signerKey = signer.PublicKey.ExportSubjectPublicKeyInfo();
         if (!trustedSigningKeys.Any(t => t.PublicKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(signerKey)))
         {
-            throw new ArchiveForeignSignatureException(SealedArchiveWriter.Thumbprint(signer));
+            // Trust-on-first-open (ADR 1162): the caller may accept the self-attested signer after asking its person —
+            // and is expected to pin it, so the NEXT archive of that installation meets the strict rule above.
+            if (acceptUnknownSigner?.Invoke(signer) != true)
+            {
+                throw new ArchiveForeignSignatureException(SealedArchiveWriter.Thumbprint(signer));
+            }
         }
 
         var cover = ArchiveCover.FromBytes(coverBytes) ?? throw new ArchiveFormatException("its cover is not readable");
