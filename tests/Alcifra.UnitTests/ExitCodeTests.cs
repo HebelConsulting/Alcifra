@@ -53,6 +53,29 @@ public class ExitCodeTests
         Assert.Equal(ExitCodes.Usage, PassApp.Run(["definitely-not-a-command"]));
 
     [Fact]
+    public void Both_tools_sign_out_when_there_is_no_session()
+    {
+        // Through the APPS, not the commands: Spectre instantiates the settings type by reflection BEFORE a command
+        // runs, and the abstract CommandSettings the two logout commands named made them fail with a
+        // MissingMethodException that nothing caught — the session stayed signed in and there was no way out (#2768).
+        // The session file is pointed at a path that does not exist, so a real session on this machine is never read,
+        // revoked or deleted.
+        var file = Path.Combine(Path.GetTempPath(), $"alcifra-logout-{Guid.NewGuid():N}.json");
+        var before = Environment.GetEnvironmentVariable(Alcifra.Presentation.WireNames.SessionFileVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(Alcifra.Presentation.WireNames.SessionFileVariable, file);
+            Assert.Equal(ExitCodes.Success, CliApp.Run(["logout"]));
+            Assert.Equal(ExitCodes.Success, PassApp.Run(["logout"]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(Alcifra.Presentation.WireNames.SessionFileVariable, before);
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void The_two_tools_agree_on_every_shared_scenario()
     {
         // A script runs both tools; "unreachable is 3, a bug is 5" must not depend on which one it called.
