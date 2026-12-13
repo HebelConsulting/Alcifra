@@ -10,7 +10,14 @@ namespace Alcifra.ApiClient;
 /// When the access token stops working, as an instant rather than a duration: a duration read at login is
 /// already wrong by the time anyone consults it, and a laptop that slept for an hour makes it wrong by an hour.
 /// </param>
-public sealed record TokenSession(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt)
+/// <param name="ClientId">
+/// The OAuth client registration this session was issued to — the id a refresh must present, because the server
+/// matches the refresh token to its presenter and refuses an empty one (401 invalid_client, measured in
+/// RefreshTokenTests; #2789). Null falls back to <see cref="ApiClientSettings.ClientId"/>, which is right for a
+/// host that serves one registration (every app); a process serving TWO (the benchmark's harness, one process for
+/// desktop and mobile users alike) records each session's own, and no static can answer for both.
+/// </param>
+public sealed record TokenSession(string AccessToken, string? RefreshToken, DateTimeOffset ExpiresAt, string? ClientId = null)
 {
     /// <summary>
     /// One client's live session — mutable, because renewal replaces it while the client keeps working.

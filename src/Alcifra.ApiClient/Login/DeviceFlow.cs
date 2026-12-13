@@ -151,7 +151,7 @@ public sealed class DeviceFlow(HttpClient http, string clientId)
 
             if (response.IsSuccessStatusCode)
             {
-                return RefreshGrant.FromTokenResponse(json, null)
+                return RefreshGrant.FromTokenResponse(json, null, clientId)
                     ?? throw new DeviceFlowException("The token endpoint answered success without an access_token.");
             }
 

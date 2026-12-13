@@ -73,7 +73,10 @@ public sealed class TokenSessions : ITokenSessionStore
     /// standing-debt list and may only get smaller (#466).
     /// </remarks>
     public void Record(string apiRootUrl, AuthResult result) =>
-        Set(apiRootUrl, new TokenSession(result.AccessToken, result.RefreshToken, result.ExpiresAt));
+        // The registration this sign-in was performed as travels with the session (#2789): its renewal presents the
+        // id the token was issued to, never whatever a static happens to hold later.
+        Set(apiRootUrl, new TokenSession(result.AccessToken, result.RefreshToken, result.ExpiresAt,
+            ApiClientSettings.ClientId is { Length: > 0 } clientId ? clientId : null));
 
     /// <summary>Records a session, persisting its refresh token so the next launch starts signed in.</summary>
     public void Set(string apiRootUrl, TokenSession session)

@@ -201,13 +201,16 @@ public sealed class RenewingAuthHandler : DelegatingHandler
                 return latest;
             }
 
-            var refreshToken = latest?.RefreshToken ?? session.RefreshToken;
+            // The token we spend and the registration it was issued to travel TOGETHER (#2789): the server matches a
+            // refresh token to its presenter, and an empty client id is refused outright (401 invalid_client).
+            var source = latest?.RefreshToken is not null ? latest : session;
+            var refreshToken = source.RefreshToken;
             if (string.IsNullOrEmpty(refreshToken))
             {
                 return latest ?? session;
             }
 
-            var next = await RedeemAsync(refreshToken, cancellationToken);
+            var next = await RedeemAsync(refreshToken, source.ClientId, cancellationToken);
 
             // Refused — and yet the slot may now hold a DIFFERENT refresh token, written by somebody outside this gate:
             // another process sharing the store, or a fresh sign-in of the same profile meanwhile (#1869). That
@@ -219,7 +222,7 @@ public sealed class RenewingAuthHandler : DelegatingHandler
                     return stored;
                 }
 
-                next = await RedeemAsync(stored.RefreshToken!, cancellationToken);
+                next = await RedeemAsync(stored.RefreshToken!, stored.ClientId, cancellationToken);
             }
 
             if (next is null)
@@ -248,10 +251,12 @@ public sealed class RenewingAuthHandler : DelegatingHandler
         }
     }
 
-    private Task<TokenSession?> RedeemAsync(string refreshToken, CancellationToken cancellationToken) =>
+    private Task<TokenSession?> RedeemAsync(string refreshToken, string? clientId, CancellationToken cancellationToken) =>
         // Sent through the INNER handler: this request carries its own credential and must not be given a
-        // bearer, retried on 401, or recursed back into this method.
-        Login.RefreshGrant.RedeemAsync(base.SendAsync, _apiRootUrl, refreshToken, ApiClientSettings.ClientId, cancellationToken);
+        // bearer, retried on 401, or recursed back into this method. The session's own registration when it
+        // carries one, the process default otherwise (a host serving one registration needs no more, #2789).
+        Login.RefreshGrant.RedeemAsync(base.SendAsync, _apiRootUrl, refreshToken,
+            clientId is { Length: > 0 } own ? own : ApiClientSettings.ClientId, cancellationToken);
 
     /// <summary>A replayable copy: a sent request cannot be sent again, and its content stream is consumed.</summary>
     private static async Task<HttpRequestMessage> CloneAsync(HttpRequestMessage request, CancellationToken cancellationToken)

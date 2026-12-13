@@ -32,7 +32,9 @@ public static class BenchAccounts
         var session = await SignIn.NativeAsync(
             baseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri, adminEmail, adminPassword);
         var store = new InMemoryTokenSessionStore();
-        store.Set(baseUrl, new TokenSession(session.AccessToken, session.RefreshToken, session.ExpiresAt));
+        // The desktop registration this seeding session signs in with (#2789) — its own renewal path needs it too.
+        store.Set(baseUrl, new TokenSession(session.AccessToken, session.RefreshToken, session.ExpiresAt,
+            Alcifra.Presentation.WireNames.DesktopClientId));
         var core = ApiCore.Bound(baseUrl, store)
             ?? throw new InvalidOperationException("The store held no session straight after sign-in.");
 

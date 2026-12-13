@@ -38,14 +38,17 @@ internal static class RefreshGrant
             throw new HttpRequestException($"Renewing the session answered {(int)response.StatusCode}.", null, response.StatusCode);
         }
 
-        return FromTokenResponse(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken), refreshToken);
+        return FromTokenResponse(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken), refreshToken, clientId);
     }
 
     /// <summary>A token endpoint's answer as a session, or null without an access token.</summary>
     /// <param name="tokens">The answer's body.</param>
     /// <param name="previousRefreshToken">Kept only where the answer names none. Rotation is on server-side, so a NEW refresh
     /// token normally comes back and the old one is spent: keeping the old one would guarantee the next renewal fails.</param>
-    public static TokenSession? FromTokenResponse(JsonElement tokens, string? previousRefreshToken)
+    /// <param name="clientId">The registration the request was made as — carried onto the new session so the NEXT
+    /// renewal presents it too (#2789: the server matches the refresh token to its presenter, and an empty id is
+    /// refused).</param>
+    public static TokenSession? FromTokenResponse(JsonElement tokens, string? previousRefreshToken, string? clientId = null)
     {
         var accessToken = tokens.TryGetProperty("access_token", out var access) ? access.GetString() : null;
         if (string.IsNullOrEmpty(accessToken))
@@ -58,6 +61,6 @@ internal static class RefreshGrant
             ? TimeSpan.FromSeconds(seconds)
             : TimeSpan.Zero;
 
-        return new TokenSession(accessToken, rotated, DateTimeOffset.UtcNow + lifetime);
+        return new TokenSession(accessToken, rotated, DateTimeOffset.UtcNow + lifetime, clientId);
     }
 }

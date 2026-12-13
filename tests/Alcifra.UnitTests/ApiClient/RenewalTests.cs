@@ -53,6 +53,22 @@ public sealed class RenewalTests : ApiClientSettingsTest
         Assert.Equal("refresh-2", _store.For(Root)?.RefreshToken);   // rotated, and persisted through the host's seam
     }
 
+    // #2789: the registration travels WITH the session. The benchmark's harness serves desktop and mobile users in
+    // ONE process, so the process-wide static cannot answer for both — and an empty id is refused at the first
+    // renewal (RefreshTokenTests measures the 401, the night's cascade).
+    [Fact]
+    public async Task A_session_carries_the_client_id_its_renewal_presents_and_rotation_keeps_it()
+    {
+        var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath == "/connect/token" ? Tokens("access-2", "refresh-2") : new HttpResponseMessage(HttpStatusCode.OK));
+
+        await Client(new TokenSession("access-1", "refresh-1", DateTimeOffset.UtcNow.AddSeconds(10), ClientId: "alcifra-desktop"), handler)
+            .SendAsync(Get(), default);
+
+        var (_, _, _, body) = handler.Requests[0];
+        Assert.Contains("client_id=alcifra-desktop", body, StringComparison.Ordinal);   // the session's, not the static's
+        Assert.Equal("alcifra-desktop", _store.For(Root)?.ClientId);                     // rotated, and kept for the NEXT renewal
+    }
+
     [Fact]
     public async Task A_401_is_renewed_and_the_request_replayed_once()
     {

@@ -57,6 +57,30 @@ public class RefreshTokenTests
         Assert.Equal(HttpStatusCode.OK, whoami.StatusCode);
     }
 
+    // #2789: the benchmark's native users all die at their FIRST renewal, and the harness posts an EMPTY client_id
+    // there (ApiClientSettings.ClientId was never set). Whether the server refuses that is the fact the fix rests on —
+    // pinned here rather than assumed: a refresh must name the client the session was issued to.
+    [Theory]
+    [MemberData(nameof(NativeClients))]
+    public async Task A_refresh_with_an_empty_client_id_is_refused(string clientId, string redirect)
+    {
+        var (email, password, _) = await SeedUserAsync();
+        var tokens = await SignInAsync(email, password, clientId, redirect);
+        var refresh = tokens.GetProperty("refresh_token").GetString()!;
+
+        using var client = _factory.CreateClient();
+        using var response = await PostRefreshAsync(client, refresh, clientId: string.Empty);
+
+        // Measured, not assumed: OpenIddict resolves no client from the empty id, so the token request fails client
+        // authentication — 401 invalid_client, which the shared client's RefreshGrant reads as a REFUSAL (400/401/403)
+        // and reports as "the session ended and could not be renewed". Exactly the night's cascade.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        // And the same token still renews when the client names itself, so the refusal is about the missing identity
+        // and not about the session: the harness's own cascade in one test.
+        Assert.Equal(HttpStatusCode.OK, (await PostRefreshAsync(client, refresh, clientId)).StatusCode);
+    }
+
     [Fact]
     public async Task The_refresh_token_rotates_and_the_spent_one_is_refused()
     {

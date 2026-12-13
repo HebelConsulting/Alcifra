@@ -42,7 +42,10 @@ public sealed class ApiUser(
             // store would share a slot and the second would silently become the first. A store per user keeps each
             // session (and each refresh) its own.
             var store = new InMemoryTokenSessionStore();
-            store.Set(baseUrl, new TokenSession(session.AccessToken, session.RefreshToken, session.ExpiresAt));
+            // The client id THIS user signed in with travels with the session (#2789): one process simulates desktop
+            // AND mobile users, so the process-wide static cannot answer for both, and an empty id is refused at the
+            // first renewal.
+            store.Set(baseUrl, new TokenSession(session.AccessToken, session.RefreshToken, session.ExpiresAt, clientId));
             var core = ApiCore.Bound(baseUrl, store)
                 ?? throw new InvalidOperationException("The store held no session straight after sign-in.");
             _documents = new DocumentsClient(core, () => throw new InvalidOperationException("the load harness uses no reminders"));

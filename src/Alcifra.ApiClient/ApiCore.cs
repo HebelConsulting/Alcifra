@@ -466,7 +466,10 @@ public sealed class ApiCore
             return;
         }
 
-        await Login.TokenRevocation.RevokeAsync(_apiRootUrl, session.RefreshToken, session.AccessToken, ApiClientSettings.ClientId);
+        // The registration the session was issued to, when it knows it — revocation names the client the token
+        // belongs to (#2789); a session without one falls back to the process default.
+        await Login.TokenRevocation.RevokeAsync(_apiRootUrl, session.RefreshToken, session.AccessToken,
+            session.ClientId is { Length: > 0 } clientId ? clientId : ApiClientSettings.ClientId);
     }
 
     /// <summary>The API root's advertised href for <paramref name="rel"/> (cached after the first read).</summary>
