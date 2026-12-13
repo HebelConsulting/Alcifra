@@ -1,0 +1,126 @@
+# Publishes the console tools' standalone binaries — alcifra and apass, self-contained single-file, one tarball per
+# platform — and attaches them to the GitHub Release (ADR 1166). PUBLIC repo only (the brand's release role), like
+# the desktop packages: a no-op on the private canonical.
+#
+# WHAT THIS WORKFLOW IS AND IS NOT. It publishes the RAW tarballs the Homebrew formulae install and the packages
+# repository turns into rpm/deb. Their names carry "-tool" so they differ from the desktop's archives by more than
+# case — `alcifra-…` vs `Alcifra-…` are ONE file on a case-insensitive filesystem (macOS), and a user downloading
+# both would lose one silently. It builds no packages and signs nothing: the signing key has exactly one home
+# (HebelConsulting/alcifra-linux-packages, whose workflow signs rpms and repository metadata), and the release page
+# keeps only inspectable archives — never an unsigned .rpm a user could install.
+#
+# The tarballs carry ONLY the binary and the licence. A user can unpack, hash and run one; the formula's sha256 is
+# over exactly that file.
+name: Distribution packages
+
+on:
+  push:
+    tags: ["v*"]
+  # A tag whose push started no workflow, or a backfill of an existing release. Dispatched ON the tag ref the
+  # version is the ref's; dispatched on main with `tag:` (a tag's tree cannot run a workflow it does not contain),
+  # the SOURCE is checked out at that tag — the code built is the release's own, never main's — and the assets are
+  # attached to that release. `gh workflow run distribution-publish.yml --ref main -f tag=vX.Y.Z`.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Backfill: the existing vX.Y.Z tag to build and attach to (empty = this ref)"
+        required: false
+        default: ""
+
+jobs:
+  gate:
+    # Who publishes is the brand's to say (ADR 0996): its release repository, which for Alcifra is the public mirror.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      publishes: ${{ steps.role.outputs.publishes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: role
+        run: scripts/brand-release-role.sh
+
+  tarballs:
+    needs: gate
+    if: ${{ needs.gate.outputs.publishes == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write # upload assets to the GitHub Release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag != '' && inputs.tag || github.ref }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Self-contained single-file, the same flags the desktop's packaging script uses: no .NET prerequisite on
+      # the user's machine, one file to install, and the formula points at the tarball of exactly that file.
+      # Cross-RID publishing of the osx targets from the Ubuntu runner is supported by the runtime packs;
+      # the binaries are unsigned on every platform, as the desktop's Linux and Windows packages are (ADR 0714).
+      - name: Publish alcifra and apass for every platform
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          echo "Building $tag from $(git rev-parse --short HEAD)"
+          rids=(osx-arm64 osx-x64 linux-x64)
+          mkdir -p dist
+          for entry in "src/Alcifra.Cli/Alcifra.Cli.csproj:alcifra" "src/Alcifra.Pass/Alcifra.Pass.csproj:apass"; do
+            project="${entry%%:*}"
+            binary="${entry##*:}"
+            for rid in "${rids[@]}"; do
+              out="dist/publish-$binary-$rid"
+              rm -rf "$out"
+              dotnet publish "$project" -c Release -r "$rid" -f net10.0 --self-contained true \
+                -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+                -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false \
+                -p:Version="$version" -o "$out"
+              [ -x "$out/$binary" ] || { echo "::error::$project did not publish $out/$binary."; exit 1; }
+              tar -czf "dist/$binary-tool-$version-$rid.tar.gz" -C "$out" "$binary" -C "$GITHUB_WORKSPACE" LICENSE
+            done
+          done
+          ls -l dist/*.tar.gz
+
+      # The release itself is created by the desktop packages job, which runs concurrently on the same tag. Wait
+      # for it rather than racing it: an upload before the release exists fails, and the failure would be about
+      # ordering, not about the packages.
+      - name: Wait for the release the desktop packages job creates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
+          for attempt in $(seq 1 40); do
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::the release $tag did not appear within 20 minutes — is the desktop packages job failing?"
+          exit 1
+
+      # Named explicitly rather than `dist/*.tar.gz`: a glob that finds four files uploads four files and reports
+      # success, the shape that once let releases ship without their .dmgs.
+      - name: Attach every tarball to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          assets=()
+          for binary in alcifra apass; do
+            for rid in osx-arm64 osx-x64 linux-x64; do
+              assets+=("dist/$binary-tool-$version-$rid.tar.gz")
+            done
+          done
+          for asset in "${assets[@]}"; do
+            [ -f "$asset" ] || { echo "::error::$asset was not built."; exit 1; }
+          done
+          gh release upload "$tag" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
