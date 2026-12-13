@@ -90,14 +90,42 @@ jobs:
             # compiled at release time from whatever nights are recorded.
             git commit -m "docs(benchmark): record the night's run [skip ci]"
             # MAIN MOVED WHILE THE NIGHT RAN: the manual bot or a release commit lands at ~01:30 local more nights
-            # than not, and the push is then rejected once - losing a night that already staged its evidence. The
-            # night of 2026-12-10 did exactly that and was recovered by hand from the runner's checkout. Rebase onto
-            # whatever main is now and retry; a data-only commit from a clean checkout cannot conflict textually.
-            if ! git push origin HEAD:main; then
-              git pull --rebase origin main
-              git push origin HEAD:main
+            # than not, and the push is then rejected - losing a night that already staged its evidence. The night
+            # of 2026-12-10 did exactly that and was recovered by hand from the runner's checkout; the night of
+            # 2026-12-12 was rejected TWICE (a single pull --rebase retry, itself outrun by main moving again) and
+            # lost its record the same way. So: retry in a LOOP. A data-only commit from a clean checkout rebases
+            # without textual conflicts, so each attempt is: push, and on refusal re-fetch main, rebase onto it,
+            # wait a little longer, and try again. A pull that fails mid-rebase aborts cleanly and the next
+            # attempt starts from the same unpushed commit.
+            pushed=0
+            for attempt in 1 2 3 4 5 6; do
+              if git push origin HEAD:main; then
+                pushed=1
+                break
+              fi
+              echo "main moved under the push (attempt $attempt); rebasing onto it and retrying..."
+              sleep $((attempt * 10))
+              if ! git pull --rebase origin main; then
+                git rebase --abort 2>/dev/null || true
+              fi
+            done
+            if [ "$pushed" != 1 ]; then
+              echo "::error::The night's record could not be pushed after 6 attempts; the artifact carries it."
+              exit 1
             fi
           fi
+
+      # The record travels as the run's artifact TOO, so a night whose push is rejected cannot be lost with the
+      # runner's checkout (the 2026-12-10 and 2026-12-12 nights were recovered by hand from it, which is luck).
+      - name: Keep the night's record as the run's artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-record-${{ github.run_id }}
+          path: docs/benchmark/runs
+          if-no-files-found: ignore
+          retention-days: 90
+
 
       - name: The night's verdict
         run: |
