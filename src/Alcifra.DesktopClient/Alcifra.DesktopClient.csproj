@@ -1,6 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- The Windows build's manifest carries the supported-OS list Avalonia's Win32 native control host requires
+         (#2783); the non-Windows builds have no manifest to embed. -->
+    <ApplicationManifest Condition="'$(TargetFramework)' == 'net10.0-windows'">app.manifest</ApplicationManifest>
     <!-- WinExe, not Exe: a console-subsystem binary makes Windows attach a console window that OWNS the
          process, so closing it killed the client mid-session with no warning and no chance to save (#421).
          On macOS and Linux this is identical to Exe, so it is set unconditionally rather than per-RID.

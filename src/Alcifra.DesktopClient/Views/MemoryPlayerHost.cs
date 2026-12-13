@@ -79,7 +79,17 @@ public sealed class MemoryPlayerHost : Grid
     /// The native surface itself: a separate control so the play button can sit OVER it — an
     /// <see cref="NativeControlHost"/> cannot host Avalonia content of its own.
     /// </summary>
-    private sealed class PlayerSurface : NativeControlHost
+    private sealed class PlayerSurface :
+#if MACOS
+        NativeControlHost
+#else
+        // NOT a NativeControlHost where this build has no player (#2783): a host with no native control still tries to
+        // create one on Win32, and that creation failed on Windows with "Unable to create child window for native
+        // control host. Application manifest with supported OS list might be required." — at login, because the
+        // workbench builds the preview pane immediately. Off macOS the player is never shown (MediaPlayback.Available
+        // is false), so a plain control is both honest and safe.
+        Control
+#endif
     {
 #if MACOS
         private AVPlayerView? _view;

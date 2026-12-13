@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows build's application manifest. Its supported-OS list is what Avalonia's Win32 native control host needs
+     to create its child windows; without it, hosting any native control (the player's AVPlayer surface is macOS-only
+     since #2783, but a future WebView will need this) fails with "Unable to create child window for native control
+     host. Application manifest with supported OS list might be required." Windows 10/11's GUID is the one section. -->
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="Alcifra.DesktopClient" />
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+    </application>
+  </compatibility>
+</assembly>
