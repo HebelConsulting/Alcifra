@@ -38,6 +38,7 @@ public class MeController : ControllerBase
     private readonly AlcifraDbContext _dbContext;
     private readonly Concurrency.UserVerbs _users;
     private readonly Alcifra.Api.Certificates.CertificateEnrolment _enrolment;
+    private readonly Alcifra.Api.Documents.DocumentAccessService _access;
 
     private readonly IReadOnlyList<Alcifra.Infrastructure.Modules.ModuleLoader.LoadedModule> _modules;
 
@@ -46,12 +47,14 @@ public class MeController : ControllerBase
         AlcifraDbContext dbContext,
         Concurrency.UserVerbs users,
         Alcifra.Api.Certificates.CertificateEnrolment enrolment,
+        Alcifra.Api.Documents.DocumentAccessService access,
         IReadOnlyList<Alcifra.Infrastructure.Modules.ModuleLoader.LoadedModule> modules)
     {
         _currentUser = currentUser;
         _dbContext = dbContext;
         _users = users;
         _enrolment = enrolment;
+        _access = access;
         _modules = modules;
     }
 
@@ -142,7 +145,16 @@ public class MeController : ControllerBase
         // its principal type, and a MISSING rel means "not available to you" exactly as everywhere else.
         if (_currentUser.UserId is not { } userId)
         {
-            return Ok(new MeResource { Links = [new Link("self", "/api/me", "GET")] });
+            // …except the tenant policy a service account ADMINISTERS (#2782): the kiosk's seeds sign in as setup
+            // accounts, and the CLI follows this rel to set the one-PIN policy. Offered only where the write would
+            // succeed, because a rel never lies (ADR 0719).
+            var accountLinks = new List<Link> { new("self", "/api/me", "GET") };
+            if (await _access.CanAdministerModulesAsync(cancellationToken))
+            {
+                accountLinks.Add(new Link("offlineCachePolicy", "/api/offline-cache-policy", "GET"));
+            }
+
+            return Ok(new MeResource { Links = accountLinks });
         }
 
         // One projection rather than loading the user: this action is otherwise pure links, and a profile

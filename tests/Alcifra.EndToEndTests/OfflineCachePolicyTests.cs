@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Alcifra.Cli.Commands;
 using Alcifra.Cli.Infrastructure;
 
@@ -68,6 +70,44 @@ public class OfflineCachePolicyTests
 
         using var refused = await user.SendAsync(Put(href, Policy(), read.Headers.ETag?.Tag));
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+    }
+
+    // #2782: a ServiceAccount is never a tenant ADMINISTRATOR, so the policy's write door admits the capability the
+    // certificate policy admits for the same reason — administering modules. The rel rides /me ONLY where the write
+    // would succeed (ADR 0719: a rel never lies), and the kiosk's seeds can set the one-PIN policy through the CLI
+    // instead of a direct row write.
+    [Fact]
+    public async Task A_service_account_that_administers_modules_reads_and_writes_the_policy()
+    {
+        var (clientId, secret, _) = await _factory.SeedServiceAccountAsync(canManageRepositories: false);
+        using var service = _factory.CreateAuthedClient(await _factory.GetTokenAsync(clientId, secret));
+
+        // Without the capability: no rel, and the door refuses — the missing rel means "not available to you".
+        var me = await TestJson.Get(service, "/api/me");
+        Assert.DoesNotContain("offlineCachePolicy",
+            me.GetProperty("links").EnumerateArray().Select(l => l.GetProperty("rel").GetString()));
+        using (var refused = await service.GetAsync("/api/offline-cache-policy"))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Alcifra.Infrastructure.Persistence.AlcifraDbContext>();
+            var account = await db.ServiceAccounts.IgnoreQueryFilters()
+                .SingleAsync(s => s.OpenIddictApplicationClientId == clientId);
+            account.CanManageModules = true;
+            await db.SaveChangesAsync();
+        }
+
+        var href = await HrefAsync(service);
+        using var read = await service.GetAsync(href);
+        var policy = await read.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(policy.GetProperty("canEdit").GetBoolean());
+
+        using var saved = await service.SendAsync(Put(href, Policy(minutes: 9), read.Headers.ETag?.Tag));
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(9, (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("maxUnlockedMinutes").GetInt32());
     }
 
     // ADR 1160: the PIN-holding policy is the TENANT's own setting, answered with NO module at all — the morning a

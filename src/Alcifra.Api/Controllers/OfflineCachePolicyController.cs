@@ -27,7 +27,7 @@ public class OfflineCachePolicyController(
     AlcifraDbContext dbContext,
     ICurrentTenantAccessor currentTenant,
     ICurrentUserAccessor currentUser,
-    IUserSystemRightsResolver systemRights,
+    Documents.DocumentAccessService access,
     Concurrency.TenantVerbs tenants,
     IAuditRecorder audit) : ControllerBase
 {
@@ -83,19 +83,19 @@ public class OfflineCachePolicyController(
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
-        if (currentUser.UserId is null || await TenantAsync(cancellationToken) is not { } tenant)
+        if (await TenantAsync(cancellationToken) is not { } tenant || !await MayReadAsync(cancellationToken))
         {
             return Forbid();
         }
 
         Concurrency.ConcurrencyHeaders.EmitETag(Response, tenant);
-        return Ok(ToResource(tenant, await IsTenantAdminAsync(cancellationToken), tenant.PinOncePerSession));
+        return Ok(ToResource(tenant, await CanEditAsync(cancellationToken), tenant.PinOncePerSession));
     }
 
     [HttpHead]
     public async Task<IActionResult> Head(CancellationToken cancellationToken)
     {
-        if (currentUser.UserId is null || await TenantAsync(cancellationToken) is not { } tenant)
+        if (await TenantAsync(cancellationToken) is not { } tenant || !await MayReadAsync(cancellationToken))
         {
             return Forbid();
         }
@@ -108,7 +108,7 @@ public class OfflineCachePolicyController(
     [HttpPut]
     public async Task<IActionResult> Put([FromBody] OfflineCachePolicyRequest request, CancellationToken cancellationToken)
     {
-        if (!await IsTenantAdminAsync(cancellationToken) || await TenantAsync(cancellationToken) is not { } tenant)
+        if (!await CanEditAsync(cancellationToken) || await TenantAsync(cancellationToken) is not { } tenant)
         {
             return Forbid();
         }
@@ -148,8 +148,18 @@ public class OfflineCachePolicyController(
     private Task<Tenant?> TenantAsync(CancellationToken cancellationToken) =>
         dbContext.Tenants.SingleOrDefaultAsync(t => t.Id == currentTenant.TenantId, cancellationToken);
 
-    private async Task<bool> IsTenantAdminAsync(CancellationToken cancellationToken) =>
-        currentUser.UserId is { } userId && (await systemRights.GetEffectiveSystemRightsAsync(userId, cancellationToken)).IsTenantAdmin;
+    /// <summary>Every USER reads the policy (the phone offers only what is allowed); a service account reads it only
+    /// to write it, so the rel and the read carry the same condition (#2782).</summary>
+    private async Task<bool> MayReadAsync(CancellationToken cancellationToken) =>
+        currentUser.UserId is not null || await access.CanAdministerModulesAsync(cancellationToken);
+
+    /// <summary>
+    /// A tenant administrator, or a service account that administers modules — the same capability the certificate
+    /// policy admits for the same reason (#2782): a ServiceAccount is NEVER a tenant administrator itself, and the
+    /// kiosk's seeds sign in as setup accounts. The audit names whichever principal actually wrote.
+    /// </summary>
+    private Task<bool> CanEditAsync(CancellationToken cancellationToken) =>
+        access.CanAdministerModulesAsync(cancellationToken);
 
     // The audit names what changed, in the policy's own words; nothing here is secret.
     private static string Describe(Tenant t) =>
