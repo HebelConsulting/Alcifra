@@ -47,12 +47,19 @@ public sealed class OfflineArchive
     public sealed record ArchivedMessage(Guid Id, Guid DocumentId, Guid? ParentMessageId, string Body, string Author, DateTimeOffset CreatedAt,
         IReadOnlyList<(Guid UserId, string DisplayName)> Mentions);
 
+    /// <summary>One sticky note or markup shape pinned to a version's page, as the export carries it (#2785). Read-only
+    /// here: offline there is no address to write to, and the responder offers no create/edit rel.</summary>
+    public sealed record ArchivedAnnotation(Guid Id, Guid DocumentId, Guid VersionId, int PageIndex, int Kind,
+        double PositionX, double PositionY, double? Width, double? Height, string? Points, string Text, string Color,
+        string Author, DateTimeOffset CreatedAt);
+
     private readonly Dictionary<Guid, ArchivedDocument> _documents;
     private readonly ILookup<Guid?, ArchivedDocument> _children;
     private readonly ILookup<Guid, ArchivedVersion> _versions;
     private readonly Dictionary<Guid, IReadOnlyList<ArchivedField>> _fields;
     private readonly Dictionary<Guid, string> _maskNames;
     private readonly ILookup<Guid, ArchivedMessage> _chat;
+    private readonly ILookup<Guid, ArchivedAnnotation> _annotations;
     private readonly ILookup<Guid, ArchivedReference> _references;
     private readonly IReadOnlyList<ArchivedNotification>? _notifications;
     private readonly ILookup<Guid, ArchivedPreview> _previews;
@@ -186,6 +193,25 @@ public sealed class OfflineArchive
                 ? [.. mentioned.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String && x.TryGetGuid(out _))
                     .Select(x => (x.GetGuid(), people.GetValueOrDefault(x.GetGuid()) ?? string.Empty))]
                 : [])).ToLookup(m => m.DocumentId);
+
+        // The annotations, keyed by the version they are pinned to (#2785): plain rows, or the ones a merger opened
+        // from the sealed part into the same file (ADR 0931 — kept as they arrived, never re-sealed).
+        _annotations = Lines("tree/annotations.jsonl").Select(a => new ArchivedAnnotation(
+            a.GetProperty("id").GetGuid(),
+            a.TryGetProperty("documentId", out var ad) && ad.ValueKind == JsonValueKind.String ? ad.GetGuid() : Guid.Empty,
+            a.GetProperty("documentVersionId").GetGuid(),
+            a.GetProperty("pageIndex").GetInt32(),
+            a.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.Number ? kind.GetInt32() : 0,
+            a.GetProperty("positionX").GetDouble(),
+            a.GetProperty("positionY").GetDouble(),
+            a.TryGetProperty("width", out var aw) && aw.ValueKind == JsonValueKind.Number ? aw.GetDouble() : null,
+            a.TryGetProperty("height", out var ah) && ah.ValueKind == JsonValueKind.Number ? ah.GetDouble() : null,
+            a.TryGetProperty("points", out var pts) && pts.ValueKind == JsonValueKind.String ? pts.GetString() : null,
+            a.TryGetProperty("text", out var at) ? at.GetString() ?? string.Empty : string.Empty,
+            a.TryGetProperty("color", out var ac) ? ac.GetString() ?? string.Empty : string.Empty,
+            Who(a),
+            a.TryGetProperty("createdAt", out var aca) && aca.TryGetDateTimeOffset(out var pinned) ? pinned : default))
+            .ToLookup(a => a.VersionId);
     }
 
     public IArchiveStorage Storage { get; }
@@ -222,7 +248,7 @@ public sealed class OfflineArchive
     /// <summary>The index files the model is built from, read once.</summary>
     private static readonly string[] IndexFiles =
         ["manifest.json", "principals/principals.json", "masks/masks.json", "labels/labels.json", "tree/documents.jsonl", "tree/versions.jsonl",
-         "tree/index-data.jsonl", "tree/chat.jsonl", "tree/notifications.jsonl", "tree/references.jsonl", "tree/previews.jsonl"];
+         "tree/index-data.jsonl", "tree/chat.jsonl", "tree/annotations.jsonl", "tree/notifications.jsonl", "tree/references.jsonl", "tree/previews.jsonl"];
 
     public static async Task<OfflineArchive> OpenAsync(IArchiveStorage storage, CancellationToken cancellationToken = default)
     {
@@ -257,6 +283,10 @@ public sealed class OfflineArchive
     public IReadOnlyList<ArchivedField> Fields(Guid id) => _fields.GetValueOrDefault(id) ?? [];
 
     public IReadOnlyList<ArchivedMessage> Chat(Guid id) => [.. _chat[id].OrderBy(m => m.CreatedAt)];
+
+    /// <summary>A version's sticky notes and markup, in reading order (#2785): by page, then by when they were pinned.</summary>
+    public IReadOnlyList<ArchivedAnnotation> Annotations(Guid versionId) =>
+        [.. _annotations[versionId].OrderBy(a => a.PageIndex).ThenBy(a => a.CreatedAt)];
 
     public string MaskName(ArchivedDocument document) =>
         document.MaskVersionId is { } mv ? _maskNames.GetValueOrDefault(mv) ?? string.Empty : string.Empty;

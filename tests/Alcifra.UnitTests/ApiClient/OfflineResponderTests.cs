@@ -177,6 +177,95 @@ public sealed class OfflineResponderTests
     }
 
     [Fact]
+    public async Task Annotations_list_read_only_with_their_author_and_reading_order()
+    {
+        // #2785: annotations are exported and kept per version, and the copy serves them READ-ONLY — the same list
+        // shape the server answers (DocumentAnnotationsController), every write capability off, no self on a row.
+        var version = Guid.NewGuid();
+        var anna = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Entry(string path, string text) { using var w = new StreamWriter(zip.CreateEntry(path).Open()); w.Write(text); }
+
+            Entry("manifest.json", JsonSerializer.Serialize(new { root = new { documentId = Root, name = "Archive" } }));
+            Entry("principals/principals.json", JsonSerializer.Serialize(new { users = new[] { new { id = anna, displayName = "Anna" } } }));
+            Entry("tree/documents.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = Root, name = "Archive" }),
+                JsonSerializer.Serialize(new { id = Document, parentId = Root, name = "Report" })));
+            Entry("tree/versions.jsonl", JsonSerializer.Serialize(new
+            {
+                id = version,
+                documentId = Document,
+                versionNumber = 1,
+                documentDate = "2026-12-13",
+                filedAt = DateTimeOffset.UtcNow,
+                sha256 = new string('a', 64),
+                blobRef = new string('a', 64),
+                fileExtension = ".pdf",
+            }));
+            // Written out of page order on purpose: the copy answers in reading order, as the server lists them.
+            Entry("tree/annotations.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new
+                {
+                    id = second,
+                    documentId = Document,
+                    documentVersionId = version,
+                    pageIndex = 2,
+                    kind = 0,
+                    positionX = 0.5,
+                    positionY = 0.5,
+                    text = "later page",
+                    color = "#FFEB3B",
+                    createdByUserId = anna,
+                    createdAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+                }),
+                JsonSerializer.Serialize(new
+                {
+                    id = first,
+                    documentId = Document,
+                    documentVersionId = version,
+                    pageIndex = 0,
+                    kind = 1,
+                    positionX = 0.1,
+                    positionY = 0.2,
+                    width = 0.3,
+                    height = 0.05,
+                    text = "highlight",
+                    color = "#00FF00",
+                    createdByUserId = anna,
+                    createdAt = DateTimeOffset.UtcNow.AddMinutes(-2),
+                })));
+        }
+
+        var client = await ClientAsync(buffer.ToArray());
+        var versions = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{Document}/versions");
+        var annotationsHref = versions.GetProperty("versions")[0].GetProperty("links").EnumerateArray()
+            .Single(l => l.GetProperty("rel").GetString() == "annotations").GetProperty("href").GetString()!;
+
+        var list = await client.GetFromJsonAsync<JsonElement>(annotationsHref.TrimStart('/'));
+        var rows = list.GetProperty("annotations").EnumerateArray().ToList();
+        Assert.Equal([first, second], rows.Select(r => r.GetProperty("id").GetGuid()));
+        Assert.Equal([0, 2], rows.Select(r => r.GetProperty("pageIndex").GetInt32()));
+        Assert.All(rows, r =>
+        {
+            Assert.False(r.GetProperty("canEdit").GetBoolean());
+            Assert.False(r.GetProperty("canDelete").GetBoolean());
+            Assert.Equal(string.Empty, r.GetProperty("etag").GetString());
+            Assert.Equal("Anna", r.GetProperty("authorName").GetString());
+        });
+        Assert.Equal(0.3, rows[0].GetProperty("width").GetDouble());
+        Assert.False(list.GetProperty("canCreate").GetBoolean());
+        Assert.False(list.GetProperty("canEditContent").GetBoolean());
+
+        // A version the copy does not hold answers not-found rather than an empty list (a door that is not there).
+        using var missing = await client.GetAsync($"offline/documents/{Document}/versions/{Guid.NewGuid()}/annotations");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
     public void The_archives_field_types_are_the_domains_names_in_its_order() =>
         Assert.Equal(Enum.GetNames<FieldDataType>(), OfflineArchiveFieldTypes.Names);
 

@@ -40,6 +40,9 @@ public class StrictOfflineExportTests
         var documentId = (await TestJson.Post(api, $"/api/documents/{repository}/children", new { name = $"doc-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         await UploadAsync(api, documentId, Encoding.ASCII.GetBytes($"{Marker} on the road\n"));
         await TestJson.Post(api, $"/api/documents/{documentId}/chat", new { body = $"{Marker} in the chat" });
+        var version = (await TestJson.Get(api, $"/api/documents/{documentId}/versions")).GetProperty("versions")[0].GetProperty("id").GetGuid();
+        await TestJson.Post(api, $"/api/documents/{documentId}/versions/{version}/annotations",
+            new { pageIndex = 0, kind = 0, positionX = 0.1, positionY = 0.2, text = $"{Marker} pinned", color = "#FFEB3B" });
         return new Reader(api, documentId, pkcs12);
     }
 
@@ -151,10 +154,11 @@ public class StrictOfflineExportTests
         Assert.DoesNotContain(Marker, Encoding.ASCII.GetString(envelope), StringComparison.Ordinal);   // nothing readable on the way out
         Assert.Equal($"{Marker} on the road\n", Encoding.ASCII.GetString(await OpenAsync(envelope, reader.Pkcs12)));
         Assert.Contains(Marker, Text(zip, "tree/chat.jsonl"), StringComparison.Ordinal);   // not sealed unless the module says so
+        Assert.Contains(Marker, Text(zip, "tree/annotations.jsonl"), StringComparison.Ordinal);   // idem (#2785)
     }
 
     [Fact]
-    public async Task Where_the_module_seals_them_index_data_and_chat_travel_sealed_to_the_reader()
+    public async Task Where_the_module_seals_them_index_data_chat_and_annotations_travel_sealed_to_the_reader()
     {
         var reader = await ReaderWithADocumentAsync();
 
@@ -164,12 +168,14 @@ public class StrictOfflineExportTests
 
         Assert.Null(zip.GetEntry("tree/chat.jsonl"));
         Assert.Null(zip.GetEntry("tree/index-data.jsonl"));
+        Assert.Null(zip.GetEntry("tree/annotations.jsonl"));   // #2785: the pinned text is as much content as the thread
         var sealedPart = Bytes(zip, "tree/sealed.p7m");
         Assert.DoesNotContain(Marker, Encoding.ASCII.GetString(sealedPart), StringComparison.Ordinal);
         var files = JsonSerializer.Deserialize<Dictionary<string, string>>(await OpenAsync(sealedPart, reader.Pkcs12))!;
         Assert.Contains(Marker, files["tree/chat.jsonl"], StringComparison.Ordinal);
+        Assert.Contains(Marker, files["tree/annotations.jsonl"], StringComparison.Ordinal);
         Assert.True(files.ContainsKey("tree/index-data.jsonl"));
-        Assert.True(JsonDocument.Parse(Text(zip, "manifest.json")).RootElement.GetProperty("sealedIndexDataAndChat").GetBoolean());
+        Assert.True(JsonDocument.Parse(Text(zip, "manifest.json")).RootElement.GetProperty("sealedIndexDataChatAndAnnotations").GetBoolean());
     }
 
     [Fact]

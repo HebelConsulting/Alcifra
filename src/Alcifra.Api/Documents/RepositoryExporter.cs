@@ -466,26 +466,9 @@ public sealed class RepositoryExporter
             createdAt = c.CreatedAt,
         }).ToList();
 
-        // With the module's "seal index data and chat" (ADR 0928) both files travel inside one artefact sealed to the
-        // caller; a merger opens it with the caller's key and reads the two files from it as they would be here.
-        if (audience?.Seal is { } seal)
-        {
-            var sealedPart = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
-            {
-                ["tree/index-data.jsonl"] = Lines(indexRows),
-                ["tree/chat.jsonl"] = Lines(chatRows),
-            }, Json);
-            var entry = archive.CreateEntry("tree/sealed.p7m", CompressionLevel.NoCompression);
-            await using var stream = entry.Open();
-            await stream.WriteAsync(seal(sealedPart), cancellationToken);
-        }
-        else
-        {
-            await WriteJsonLinesAsync(archive, "tree/index-data.jsonl", indexRows, cancellationToken);
-            await WriteJsonLinesAsync(archive, "tree/chat.jsonl", chatRows, cancellationToken);
-        }
-
-        await WriteJsonLinesAsync(archive, "tree/annotations.jsonl", annotations.Select(a => (object)new
+        // The annotations as the export carries them, built once: on a tenant that seals index data and chat they ride
+        // inside the same artefact (#2785) instead of travelling as plain JSON beside it.
+        var annotationRows = annotations.Select(a => (object)new
         {
             id = a.Id,
             documentId = a.DocumentId,
@@ -502,7 +485,31 @@ public sealed class RepositoryExporter
             createdByUserId = a.CreatedByUserId,
             createdByServiceAccountId = a.CreatedByServiceAccountId,
             createdAt = a.CreatedAt,
-        }), cancellationToken);
+        }).ToList();
+
+        // With the module's "seal index data and chat" (ADR 0928) those files travel inside one artefact sealed to the
+        // caller; a merger opens it with the caller's key and reads the files from it as they would be here. The
+        // annotations go with them: the text a person pinned to a page is as much content as the thread beside it, and
+        // on a tenant that seals one it must not travel in the clear with the other (#2785).
+        if (audience?.Seal is { } seal)
+        {
+            var sealedPart = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
+            {
+                ["tree/index-data.jsonl"] = Lines(indexRows),
+                ["tree/chat.jsonl"] = Lines(chatRows),
+                ["tree/annotations.jsonl"] = Lines(annotationRows),
+            }, Json);
+            var entry = archive.CreateEntry("tree/sealed.p7m", CompressionLevel.NoCompression);
+            await using var stream = entry.Open();
+            await stream.WriteAsync(seal(sealedPart), cancellationToken);
+        }
+        else
+        {
+            await WriteJsonLinesAsync(archive, "tree/index-data.jsonl", indexRows, cancellationToken);
+            await WriteJsonLinesAsync(archive, "tree/chat.jsonl", chatRows, cancellationToken);
+            await WriteJsonLinesAsync(archive, "tree/annotations.jsonl", annotationRows, cancellationToken);
+        }
+
 
         if (followed is null)
         {
@@ -635,7 +642,9 @@ public sealed class RepositoryExporter
             // visible folder chain above the root. A merger keeps it apart from a regular export by this flag.
             offline = audience is not null,
             envelopes = envelopes.Count > 0,
-            sealedIndexDataAndChat = audience?.Seal is not null,
+            // What tree/sealed.p7m carries when the module seals it (ADR 0928): the index data, the chat thread and —
+            // since #2785 — the annotations. Named for what is in it, not for what first was.
+            sealedIndexDataChatAndAnnotations = audience?.Seal is not null,
             source = new { tenantId = tenant.Id, tenantName = tenant.Name },
             root = new { documentId = root.Id, name = root.Name },
             filters = new

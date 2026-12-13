@@ -112,6 +112,36 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                         links = new[] { Link("self", $"/offline/documents/{id}/versions/{vid}/preview-pages") },
                     })
                     : new HttpResponseMessage(HttpStatusCode.NoContent),
+            ["offline", "documents", var id, "versions", var vid, "annotations"] =>
+                Guid.TryParse(id, out var anDoc) && Guid.TryParse(vid, out var anVersion)
+                    && archive.Versions(anDoc).Any(v => v.Id == anVersion)
+                    ? Json(new
+                    {
+                        // The server's own list shape (DocumentAnnotationsController), with every write capability off:
+                        // a copy is read-only, so no self address rides on a row and no etag is offered to send back.
+                        annotations = archive.Annotations(anVersion).Select(a => new
+                        {
+                            id = a.Id,
+                            pageIndex = a.PageIndex,
+                            kind = a.Kind,
+                            positionX = a.PositionX,
+                            positionY = a.PositionY,
+                            width = a.Width,
+                            height = a.Height,
+                            points = a.Points,
+                            text = a.Text,
+                            color = a.Color,
+                            authorName = a.Author,
+                            createdAt = a.CreatedAt,
+                            etag = string.Empty,
+                            canEdit = false,
+                            canDelete = false,
+                        }).ToArray(),
+                        canCreate = false,
+                        canEditContent = false,
+                        links = new[] { Link("self", $"/offline/documents/{anDoc}/versions/{anVersion}/annotations") },
+                    })
+                    : NotFound(),
             ["offline", "documents", var id, "index-data"] => Guid.TryParse(id, out var x) && archive.Document(x) is not null
                 ? Json(new { fields = archive.Fields(x).Select(field => new { fieldName = field.Name, values = field.Values, dataType = field.DataType }) })
                 : NotFound(),
@@ -840,6 +870,10 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
         {
             links.Add(Link("preview-pages", $"/offline/documents/{v.DocumentId}/versions/{v.Id}/preview-pages"));
         }
+
+        // A version's sticky notes and markup, read-only offline (#2785) — advertised ALWAYS, as the server's version
+        // resource always advertises it: an empty list is a state, not an absent door (ADR 0543).
+        links.Add(Link("annotations", $"/offline/documents/{v.DocumentId}/versions/{v.Id}/annotations"));
 
         return new
         {
