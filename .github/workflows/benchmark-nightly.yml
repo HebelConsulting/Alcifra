@@ -61,10 +61,18 @@ jobs:
         run: |
           # The NIGHT's directory only — history already committed keeps its own files (the first recorded night has
           # its samples beside it; nothing here may sweep them out of the tree).
+          #
+          # ONE FILE PER SCENARIO (#2788): both scenarios name their file samples.csv, and the first `mv` into one
+          # directory was overwritten by the second — the artifact carried steady30 only. The scenario is its
+          # directory's name; keep it in the file's.
           mkdir -p "$RUNNER_TEMP/benchmark-samples"
           night="docs/benchmark/runs/$(date +%F)"
           if [ -d "$night" ]; then
-            find "$night" -name samples.csv -exec mv {} "$RUNNER_TEMP/benchmark-samples/" \;
+            for csv in "$night"/*/samples.csv; do
+              [ -e "$csv" ] || continue
+              scenario="$(basename "$(dirname "$csv")")"
+              mv "$csv" "$RUNNER_TEMP/benchmark-samples/samples-$scenario.csv"
+            done
           fi
           ls -la "$RUNNER_TEMP/benchmark-samples" 2>/dev/null || true
 
@@ -73,6 +81,30 @@ jobs:
         with:
           name: benchmark-samples-${{ github.run_id }}
           path: ${{ runner.temp }}/benchmark-samples
+          if-no-files-found: ignore
+          retention-days: 90
+
+      # THE KIOSK'S OWN LOGS, kept while the containers still exist (#2787): the 04:00 reset destroys them (`down -v`),
+      # so the night that answered 503 Service Unavailable left the only place the reason was written nowhere. Always,
+      # because a passing night tells the next investigation what normal looks like too.
+      - name: Keep the kiosk's logs for the night
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kiosk-logs"
+          since="$(date -u -v-3H +%FT%TZ)"
+          for container in alcifra-api-1 alcifra-api-b-1 alcifra-edge-caddy-1; do
+            if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk "docker logs --since $since $container" \
+                > "$RUNNER_TEMP/kiosk-logs/$container.log" 2>&1; then
+              echo "could not read $container" > "$RUNNER_TEMP/kiosk-logs/$container.log"
+            fi
+          done
+          ls -la "$RUNNER_TEMP/kiosk-logs"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: kiosk-logs-${{ github.run_id }}
+          path: ${{ runner.temp }}/kiosk-logs
           if-no-files-found: ignore
           retention-days: 90
 
