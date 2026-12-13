@@ -80,11 +80,19 @@ public static class DesktopSupportCommands
 
         // The session the workbench will start with, in the desktop's own store (the OS secret store) — its client id
         // carried on the session (#2789) — and the profile it belongs to, so the logon window lists it like any other.
+        // The profile also keeps the account (the id token's email), so the logon window presets it — the phone's rule.
         TokenSessions.Current.Set(url, session);
         var config = ServerProfileStore.Load();
-        if (config.Servers.All(s => !string.Equals(s.ApiRootUrl.TrimEnd('/'), url, StringComparison.OrdinalIgnoreCase)))
+        var profile = config.Servers.FirstOrDefault(s => string.Equals(s.ApiRootUrl.TrimEnd('/'), url, StringComparison.OrdinalIgnoreCase));
+        if (profile is null)
         {
-            config.Servers.Add(new ServerProfile { Name = new Uri(url).Host, ApiRootUrl = url });
+            profile = new ServerProfile { Name = new Uri(url).Host, ApiRootUrl = url };
+            config.Servers.Add(profile);
+        }
+
+        if (session.Email is { Length: > 0 } email)
+        {
+            profile.Username = email;
         }
 
         config.LastServer = url;

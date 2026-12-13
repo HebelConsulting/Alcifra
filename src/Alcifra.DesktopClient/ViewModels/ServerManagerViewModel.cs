@@ -36,6 +36,7 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     [ObservableProperty] private bool _isAdding;
     [ObservableProperty] private string _editName = string.Empty;
     [ObservableProperty] private string _editUrl = string.Empty;
+    [ObservableProperty] private string _editUsername = string.Empty;
     [ObservableProperty] private string _error = string.Empty;
 
     // The styles this installation can offer: the ones bundled with the client, plus anything dropped into a
@@ -239,6 +240,7 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         IsAdding = false;
         EditName = Selected.Name;
         EditUrl = Selected.ApiRootUrl;
+        EditUsername = Selected.Username ?? string.Empty;
         EditTheme = ThemeFor(Selected.Theme);
         EditEnvironment = EnvironmentFor(Selected.Environment);
         Error = string.Empty;
@@ -253,6 +255,7 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         IsAdding = true;
         EditName = string.Empty;
         EditUrl = string.Empty;
+        EditUsername = string.Empty;
         EditEnvironment = Environments.First(); // "(none)" — a new server declares nothing until told otherwise
         Error = string.Empty;
         IsEditing = true;
@@ -295,6 +298,7 @@ public sealed partial class ServerManagerViewModel : ObservableObject
             {
                 Name = name,
                 ApiRootUrl = url,
+                Username = TypedUsername(),
                 Theme = EditTheme?.Id,
                 Environment = EditEnvironment?.Id ?? string.Empty,
             };
@@ -306,6 +310,7 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         {
             Selected.Name = name;
             Selected.ApiRootUrl = url;
+            Selected.Username = TypedUsername();
             Selected.Theme = EditTheme?.Id;
             Selected.Environment = EditEnvironment?.Id ?? string.Empty;
             // Re-select to refresh the read-only pane bindings.
@@ -339,6 +344,9 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         Themes.FirstOrDefault(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase))
         ?? Themes.First();
 
+    // An empty field is "no username" (the logon window then presets nothing), never an empty string on disk.
+    private string? TypedUsername() => EditUsername.Trim() is { Length: > 0 } username ? username : null;
+
     // Unknown lands on "(none)" for the same reason ThemeFor falls back: the picker must open, whatever is on disk.
     private EnvironmentLevels.Level EnvironmentFor(string? id) =>
         Environments.FirstOrDefault(l => l.Id.Length > 0 && string.Equals(l.Id, id, StringComparison.OrdinalIgnoreCase))
@@ -347,8 +355,18 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     private void Persist()
     {
         var config = ServerProfileStore.Load();
+        // The fields this window does not edit travel along: the profile's username (preset by the logon window)
+        // and its cached archive signing keys (written by the sign-in, ADR 0961).
         config.Servers = Servers
-            .Select(t => new ServerProfile { Name = t.Name, ApiRootUrl = t.ApiRootUrl, Theme = t.Theme, Environment = t.Environment })
+            .Select(t => new ServerProfile
+            {
+                Name = t.Name,
+                ApiRootUrl = t.ApiRootUrl,
+                Username = t.Username,
+                Theme = t.Theme,
+                Environment = t.Environment,
+                ArchiveSigningKeysPem = t.ArchiveSigningKeysPem,
+            })
             .ToList();
         // Keep the remembered last-chosen server only if it still exists.
         if (config.LastServer is not null && Servers.All(t => !string.Equals(t.Name, config.LastServer, StringComparison.OrdinalIgnoreCase)))

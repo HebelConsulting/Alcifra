@@ -89,6 +89,123 @@ public sealed class DesktopLogonTests : IDisposable
         }
     }
 
+    // The username belongs to the PROFILE (the phone's model, AlcifraMobile's profiles carry the same): choosing
+    // a profile presets its own account, and switching alone saves NOTHING — a value typed and then abandoned
+    // belongs to no profile.
+    [Fact]
+    public void Switching_a_server_presets_its_own_username_and_saves_nothing()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), $"logon-{Guid.NewGuid():N}.json");
+        ServerProfileStore.PathOverride = tmp;
+        DesktopClientOptions.ApiBaseUrl = "http://localhost:8080";
+        try
+        {
+            ServerProfileStore.Save(new ServerConfig
+            {
+                Servers =
+                [
+                    new ServerProfile { Name = "Anna", ApiRootUrl = "https://anna.example", Username = "anna@example.com" },
+                    new ServerProfile { Name = "Tom", ApiRootUrl = "https://tom.example", Username = "tom@example.com" },
+                ],
+                LastServer = "Anna",
+            });
+
+            var vm = new LogonViewModel();
+            Assert.Equal("anna@example.com", vm.Username); // the remembered profile presets its own account
+
+            vm.SelectedServer = vm.Servers.First(t => t.Name == "Tom");
+            Assert.Equal("tom@example.com", vm.Username);
+
+            // Switching presets only: an edited field that never signed in is not written anywhere.
+            vm.Username = "typed-but-abandoned@example.com";
+            vm.SelectedServer = vm.Servers.First(t => t.Name == "Anna");
+            Assert.Equal("anna@example.com", vm.Username);
+
+            var stored = ServerProfileStore.Load();
+            Assert.Equal("anna@example.com", stored.Servers.First(t => t.Name == "Anna").Username);
+            Assert.Equal("tom@example.com", stored.Servers.First(t => t.Name == "Tom").Username);
+        }
+        finally
+        {
+            ServerProfileStore.PathOverride = null;
+            if (File.Exists(tmp))
+            {
+                File.Delete(tmp);
+            }
+        }
+    }
+
+    // A successful sign-in stores the account that ACTUALLY signed in on that profile — the phone's rule: the id
+    // token's email is canonical where the field held an alias. A fresh VM then presets it.
+    [Fact]
+    public async Task A_successful_sign_in_stores_the_resolved_email_on_its_profile()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), $"logon-{Guid.NewGuid():N}.json");
+        ServerProfileStore.PathOverride = tmp;
+        DesktopClientOptions.ApiBaseUrl = "http://localhost:8080";
+        try
+        {
+            ServerProfileStore.Save(new ServerConfig
+            {
+                Servers = [new ServerProfile { Name = "Local", ApiRootUrl = "http://localhost:8080" }],
+                LastServer = "Local",
+            });
+
+            var vm = new LogonViewModel();
+            Assert.Equal("", vm.Username); // no account on the profile yet: presets nothing
+            vm.Username = "alias";
+            vm.ReachabilityCheck = (_, _) => Task.FromResult(true);
+            vm.Authenticate = (_, _) => Task.FromResult<AuthResult?>(new AuthResult("token", "canonical@example.com"));
+            await ((IAsyncRelayCommand)vm.LoginCommand).ExecuteAsync(null);
+
+            // The alias in the field resolves to the account, and THAT is what the profile keeps.
+            var stored = ServerProfileStore.Load();
+            Assert.Equal("canonical@example.com", stored.Servers.First(t => t.Name == "Local").Username);
+
+            var reopened = new LogonViewModel();
+            Assert.Equal("canonical@example.com", reopened.Username);
+        }
+        finally
+        {
+            ServerProfileStore.PathOverride = null;
+            if (File.Exists(tmp))
+            {
+                File.Delete(tmp);
+            }
+        }
+    }
+
+    // Compatibility: before profiles carried an account there was one global LastUsername. It seeds the
+    // last-used profile ONCE (the first time this version runs), so an upgrade keeps the remembered account.
+    [Fact]
+    public void The_legacy_global_username_seeds_the_last_used_profile()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), $"logon-{Guid.NewGuid():N}.json");
+        ServerProfileStore.PathOverride = tmp;
+        DesktopClientOptions.ApiBaseUrl = "http://localhost:8080";
+        try
+        {
+            ServerProfileStore.Save(new ServerConfig
+            {
+                Servers = [new ServerProfile { Name = "Local", ApiRootUrl = "http://localhost:8080" }],
+                LastServer = "Local",
+                LastUsername = "legacy@example.com",
+            });
+
+            var vm = new LogonViewModel();
+            Assert.Equal("legacy@example.com", vm.Username);
+            Assert.Equal("legacy@example.com", ServerProfileStore.Load().Servers.First(t => t.Name == "Local").Username);
+        }
+        finally
+        {
+            ServerProfileStore.PathOverride = null;
+            if (File.Exists(tmp))
+            {
+                File.Delete(tmp);
+            }
+        }
+    }
+
     // The self-update check (issue #271) surfaces a newer client with a download link above Login, says nothing
     // when up to date, and shows the "don't install" wording for an inconclusive (dev-SHA) comparison.
     [Fact]

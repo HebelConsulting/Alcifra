@@ -16,6 +16,12 @@ namespace Alcifra.DesktopClient.Services;
 public sealed class ServerProfile
 {
     public string Name { get; set; } = string.Empty;
+
+    // The account last signed in to THIS profile — the phone's model (a profile is server + user), which presets
+    // the logon window's field when the profile is chosen (the mobile app's profiles carry the same). Null until
+    // the first successful sign-in or a hand edit in the server manager.
+    public string? Username { get; set; }
+
     public string ApiRootUrl { get; set; } = string.Empty;
 
     // The style this server wears (ADR 0578) — an id from ThemeCatalog, or null/"default" for the shipped

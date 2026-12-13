@@ -61,6 +61,9 @@ internal static class RefreshGrant
             ? TimeSpan.FromSeconds(seconds)
             : TimeSpan.Zero;
 
-        return new TokenSession(accessToken, rotated, DateTimeOffset.UtcNow + lifetime, clientId);
+        // The id token's email, when the flow issued one: the sign-in's canonical account (an alias typed into the
+        // hint resolves to this), which the desktop keeps on the profile it signed in to (the phone's model).
+        var email = tokens.TryGetProperty("id_token", out var idToken) ? PkceSignIn.ReadEmailFromJwt(idToken.GetString()) : null;
+        return new TokenSession(accessToken, rotated, DateTimeOffset.UtcNow + lifetime, clientId, email);
     }
 }

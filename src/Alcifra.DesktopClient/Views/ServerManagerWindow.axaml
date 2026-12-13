@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="using:Alcifra.DesktopClient.Localization"
         xmlns:vm="using:Alcifra.DesktopClient.ViewModels"
@@ -66,6 +66,10 @@
                     <StackPanel>
                         <TextBlock Text="{loc:Tr SmNameLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
                         <TextBox Text="{Binding EditName}" Watermark="{loc:Tr SmNameWatermark}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr SmUserLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                        <TextBox Text="{Binding EditUsername}" Watermark="{loc:Tr SmUserWatermark}" />
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="{loc:Tr SmUrlEditLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />

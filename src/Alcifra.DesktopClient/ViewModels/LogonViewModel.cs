@@ -121,8 +121,16 @@ public sealed partial class LogonViewModel : ObservableObject
             Servers.Add(t);
         }
 
+        // The username is the PROFILE's (the phone's model: a profile is server + user). The legacy single
+        // LastUsername seeds the last-used profile ONCE, then never presets anything again.
+        if (cfg.Servers.FirstOrDefault(t => string.Equals(t.Name, cfg.LastServer, StringComparison.OrdinalIgnoreCase)) is { Username: null or "" } lastProfile
+            && cfg.LastUsername is { Length: > 0 } legacyUsername)
+        {
+            lastProfile.Username = legacyUsername;
+            ServerProfileStore.Save(cfg);
+        }
+
         SelectedServer = Servers.FirstOrDefault(t => string.Equals(t.Name, cfg.LastServer, StringComparison.OrdinalIgnoreCase)) ?? Servers.FirstOrDefault();
-        Username = cfg.LastUsername ?? "";
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code == cfg.LastLanguage) ?? Languages[0];
     }
 
@@ -151,6 +159,11 @@ public sealed partial class LogonViewModel : ObservableObject
 
     partial void OnSelectedServerChanged(ServerProfile? value)
     {
+        // The profile's own username presets the field (the phone's model: choosing a profile presets its user).
+        // Switching never SAVES the field — Persist() runs on a sign-in; a value typed and then abandoned belongs
+        // to no profile. A profile with none presets nothing, rather than keeping the previous one's.
+        Username = value?.Username ?? string.Empty;
+
         // The style belongs to the SERVER (ADR 0578), so it changes here rather than after signing in: picking
         // a customer's deployment shows their colours from the logon window onward, which is also the only
         // point at which it can be shown before there is a workbench to show it in.
@@ -316,6 +329,14 @@ public sealed partial class LogonViewModel : ObservableObject
                 return;
             }
 
+            // The profile keeps the account that ACTUALLY signed in — the phone's rule: the id token's email is
+            // canonical where the field held an alias, and a profile with no username yet gets one here.
+            if (SelectedServer is { } signedIn && (result.Email ?? Username).Trim() is { Length: > 0 } username)
+            {
+                signedIn.Username = username;
+                RememberUsername(signedIn.Name, username);
+            }
+
             LoginSucceeded?.Invoke(AlcifraApiClient.SignedIn(result), result.Email ?? Username);
         }
         catch (OperationCanceledException)
@@ -337,6 +358,18 @@ public sealed partial class LogonViewModel : ObservableObject
                 Busy = false;
                 _loginCts = null;
             }
+        }
+    }
+
+    // Writes the account onto its profile in the STORE — a fresh load, so whatever else changed the file
+    // meanwhile (the cached archive signing keys) survives; the legacy fields are Persist()'s business.
+    private static void RememberUsername(string profileName, string username)
+    {
+        var cfg = ServerProfileStore.Load();
+        if (cfg.Servers.FirstOrDefault(t => string.Equals(t.Name, profileName, StringComparison.OrdinalIgnoreCase)) is { } profile)
+        {
+            profile.Username = username;
+            ServerProfileStore.Save(cfg);
         }
     }
 

@@ -3666,6 +3666,12 @@
   <data name="SmNameWatermark" xml:space="preserve">
     <value>z. B. Produktion</value>
   </data>
+  <data name="SmUserLabel" xml:space="preserve">
+    <value>Benutzername</value>
+  </data>
+  <data name="SmUserWatermark" xml:space="preserve">
+    <value>name@beispiel.de – wird gesetzt, wenn dieses Profil gewählt wird</value>
+  </data>
   <data name="SmErrNameRequired" xml:space="preserve">
     <value>Ein Name ist erforderlich.</value>
   </data>
