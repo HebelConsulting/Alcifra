@@ -55,6 +55,11 @@ public class DesktopTypedFolderIndexFieldsTests
 
         await vm.BeginEditCommand.ExecuteAsync(null);
 
+        // BeginEdit REPORTS a failure into the status line instead of throwing (the view-model's contract), so
+        // without this the first assertion below reads null and says nothing about why. On 2026-12-13 a CI run
+        // failed exactly that way and the cause had to be guessed at.
+        Assert.True(vm.IsEditing, $"Beginning the edit did not complete: {vm.Status}");
+
         // The mask is named — that much already worked (#671).
         Assert.Equal("Mailbox", vm.SelectedMaskChoice?.Name);
 

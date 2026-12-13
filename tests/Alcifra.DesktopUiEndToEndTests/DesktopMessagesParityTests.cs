@@ -292,6 +292,11 @@ public sealed class DesktopMessagesParityTests : IDisposable
         _messenger.Seal(id, key, _tom, "the secret plan");
         var tab = NewTab();
         var thread = await OpenAsync(id, tab);
+        // Wait for the OPENED text, not only the bubble: a load that arrived while an earlier read still held the
+        // key prompt shows the thread at that earlier state (KeyAsk.Skip — "shows the thread when it is done"),
+        // so the bubble can exist, locked, before the unlocked read lands. Local runs win this race; a loaded CI
+        // runner did not (2026-12-13, twice: a different test each time).
+        await Eventually(() => thread.Bubbles.Any(b => b.Text == "the secret plan"));
         Assert.Contains(thread.Bubbles, b => b.Text == "the secret plan");
 
         await tab.KeyLeftAsync();
@@ -302,6 +307,7 @@ public sealed class DesktopMessagesParityTests : IDisposable
         Assert.True(thread.HasSealed);
 
         await thread.AskForKeyCommand.ExecuteAsync(null);   // the user's own click asks once more
+        await Eventually(() => thread.Bubbles.Any(b => b.Text == "the secret plan"));
         Assert.Contains(thread.Bubbles, b => b.Text == "the secret plan");
     }
 
@@ -323,6 +329,8 @@ public sealed class DesktopMessagesParityTests : IDisposable
 
         EnvelopeOpener.Keys = () => [_anna];
         await thread.AskForKeyCommand.ExecuteAsync(null);
+        // The same settle wait as above: the unlock is a read of its own.
+        await Eventually(() => thread.Bubbles.All(b => b.Text is "one" or "two"));
         Assert.Equal(["one", "two"], thread.Bubbles.Select(b => b.Text));
         Assert.Equal(1, _messenger.RequestCount("POST", "/receipt"));
     }
