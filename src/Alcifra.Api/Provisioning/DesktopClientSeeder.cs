@@ -36,6 +36,10 @@ public static class DesktopClientSeeder
         OpenIddictConstants.Permissions.Prefixes.GrantType + Alcifra.Auth.ImpersonationConstants.TokenExchangeGrantType,
         // RFC 7009: sign-out revokes the session's tokens on the server (#1578, ADR 0895).
         OpenIddictConstants.Permissions.Endpoints.Revocation,
+        // The console sign-in (#2783's refinement, owner decision 2026-12-13): `--login --url` runs the device
+        // authorization grant in a terminal, exactly as alcifra/apass do. The heal adds it to existing installations.
+        OpenIddictConstants.Permissions.Endpoints.DeviceAuthorization,
+        OpenIddictConstants.Permissions.GrantTypes.DeviceCode,
     ];
 
     public static Task SeedAsync(IOpenIddictApplicationManager applications, CancellationToken cancellationToken = default) =>

@@ -29,11 +29,17 @@ public partial class CardModuleSingleInitialiserTests
     // owns its process; a service that merely feels peripheral is not.
     //
     // This list may only get shorter. A new entry needs the same scrutiny as a new initialiser.
+    // The desktop's argument handling, and ONLY it: Program checks its own options first, then hands the
+    // arguments to the headless hooks — both before the app is built, both returning without building it.
+    private const string CommandLineEntry = "src/Alcifra.DesktopClient/Program.cs";
+    private const string HeadlessHooks = "src/Alcifra.DesktopClient/HeadlessHooks.cs";
+
     private static readonly Dictionary<string, string> OwnProcess = new(StringComparer.Ordinal)
     {
         ["src/Alcifra.HardwareKeys/CardEnvelopeCheck.cs"] =
-            "The --card-envelope-test diagnostic. Invoked from Program's argument handling, which returns "
-            + "without building the app, so CardModule is never loaded in that process.",
+            "The --card-envelope-test diagnostic. Invoked from the desktop's argument handling — Program.cs "
+            + "hands the arguments to HeadlessHooks before the app is built — which returns without building "
+            + "the app, so CardModule is never loaded in that process.",
     };
 
     [Fact]
@@ -75,9 +81,9 @@ public partial class CardModuleSingleInitialiserTests
         var contradicted = new List<string>();
 
         // The exemption's reason is "it owns its process", and what makes that true is that nothing in the
-        // running APP calls it. So the claim is checked rather than taken: the only file naming the type may
-        // be Program.cs, where the argument handling lives. A new caller anywhere else means the file now
-        // runs alongside CardModule and its exemption has quietly become false.
+        // running APP calls it. So the claim is checked rather than taken: the only files naming the type may
+        // be the desktop's argument handling, which runs before the app is built. A new caller anywhere else
+        // means the file now runs alongside CardModule and its exemption has quietly become false.
         foreach (var (relative, _) in OwnProcess)
         {
             var type = Path.GetFileNameWithoutExtension(relative);
@@ -87,13 +93,39 @@ public partial class CardModuleSingleInitialiserTests
                 .Where(f => !Path.GetFileName(f).Equals($"{type}.cs", StringComparison.Ordinal))
                 .Where(f => Regex.IsMatch(File.ReadAllText(f), $@"\b{Regex.Escape(type)}\b"))
                 .Select(f => Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/'))
-                .Where(f => f != "src/Alcifra.DesktopClient/Program.cs")
+                .Where(f => f != CommandLineEntry && f != HeadlessHooks)
                 .ToList();
 
             if (callers.Count > 0)
             {
                 contradicted.Add($"  {relative} is now named by: {string.Join(", ", callers)}");
             }
+        }
+
+        // The chain the exemption stands on is checked too, because the hooks moved into their own file (split
+        // out at the 1000-line ceiling): ONLY Program.cs may reach HeadlessHooks, and it must hand the
+        // arguments over BEFORE the app is built. A second caller of HeadlessHooks.Run would put the
+        // diagnostic beside a running CardModule although no new file names the exempted type directly.
+        var hookCallers = sources
+            .SelectMany(dir => Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+            .Where(NotGenerated)
+            .Where(f => !Path.GetFileName(f).Equals("HeadlessHooks.cs", StringComparison.Ordinal))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\bHeadlessHooks\b"))
+            .Select(f => Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(f => f != CommandLineEntry)
+            .ToList();
+        if (hookCallers.Count > 0)
+        {
+            contradicted.Add($"  HeadlessHooks is now called by: {string.Join(", ", hookCallers)}");
+        }
+
+        var program = File.ReadAllText(Path.Combine(root, "src", "Alcifra.DesktopClient", "Program.cs"));
+        var hookAt = program.IndexOf("HeadlessHooks.Run", StringComparison.Ordinal);
+        var appAt = program.IndexOf("BuildAvaloniaApp", StringComparison.Ordinal);
+        if (hookAt < 0 || appAt < 0 || hookAt > appAt)
+        {
+            contradicted.Add("  Program.cs no longer runs the headless hooks - and RETURNS - before "
+                + "BuildAvaloniaApp, so the diagnostics may now run beside a built app.");
         }
 
         Assert.True(contradicted.Count == 0,

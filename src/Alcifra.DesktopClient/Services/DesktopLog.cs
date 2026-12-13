@@ -78,8 +78,7 @@ public static class DesktopLog
     }
 
     /// <summary>The folder the log files live in — what Help ▸ Show log folder opens.</summary>
-    public static string Directory => Path.Combine(
-        UserFolders.Get(Environment.SpecialFolder.ApplicationData), Alcifra.Localization.PersistedNames.DesktopAppData, "logs");
+    public static string Directory => Path.Combine(DesktopPaths.AppData, "logs");
 
     /// <summary>Called once at startup, before anything that might want to log.</summary>
     /// <param name="verbose">
@@ -87,7 +86,7 @@ public static class DesktopLog
     /// this flag only changes what a person watching a terminal sees, so "run it with --verbose and read the
     /// console" and "send me the log file" describe the same detail through two channels.
     /// </param>
-    public static void Initialize(bool verbose = false)
+    public static void Initialize(bool verbose = false, LogEventLevel? level = null)
     {
         try
         {
@@ -97,14 +96,16 @@ public static class DesktopLog
                 // Verbose is Serilog's Trace. The FILE takes it and the console does not unless --verbose:
                 // ADR 0626 asks that a seam be answerable at Trace, which is only true if the level exists at
                 // all — and the file is where a support conversation looks, so a trace that never reached it
-                // would be a level nobody can turn on.
+                // would be a level nobody can turn on. --loglevel (owner decision 2026-12-13) sets BOTH sinks for
+                // a run; it is the user's own choice to keep less.
                 .MinimumLevel.Verbose()
                 .Enrich.WithProperty("Application", "Alcifra.DesktopClient")
                 .Enrich.WithProperty("Version", typeof(DesktopLog).Assembly.GetName().Version?.ToString() ?? "unknown")
                 .WriteTo.Console(outputTemplate: Template,
-                    restrictedToMinimumLevel: verbose ? LogEventLevel.Verbose : LogEventLevel.Information)
+                    restrictedToMinimumLevel: level ?? (verbose ? LogEventLevel.Debug : LogEventLevel.Information))
                 .WriteTo.File(Path.Combine(Directory, "alcifra-.log"),
                     outputTemplate: Template,
+                    restrictedToMinimumLevel: level ?? LogEventLevel.Verbose,
                     rollingInterval: RollingInterval.Day,
                     fileSizeLimitBytes: FileSizeLimitBytes,
                     rollOnFileSizeLimit: true,
@@ -151,6 +152,8 @@ public static class DesktopLog
     public static void Warn(Exception e, string template, params object?[] values) => _logger.Warning(e, template, values);
 
     public static void Error(Exception e, string template, params object?[] values) => _logger.Error(e, template, values);
+
+    public static void Error(string template, params object?[] values) => _logger.Error(template, values);
 
     public static void Fatal(Exception e, string template, params object?[] values) => _logger.Fatal(e, template, values);
 

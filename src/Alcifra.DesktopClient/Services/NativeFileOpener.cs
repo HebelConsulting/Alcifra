@@ -41,7 +41,7 @@ public static class NativeFileOpener
 
     private static string TempDirectory()
     {
-        var directory = TempDirectoryOverride ?? Path.Combine(Path.GetTempPath(), Alcifra.Localization.PersistedNames.DesktopTempFolder);
+        var directory = TempDirectoryOverride ?? DesktopPaths.Temp;
         Directory.CreateDirectory(directory);
         return directory;
     }

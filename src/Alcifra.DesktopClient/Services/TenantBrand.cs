@@ -276,8 +276,7 @@ public static class TenantBrand
     // One directory per pack VERSION (a content hash), under the hidden app-data folder — never the user's visible
     // home folder, whose name follows the brand's file stem. Older versions are pruned when a new one arrives.
     private static string CacheRoot => Path.Combine(
-        UserFolders.Get(Environment.SpecialFolder.LocalApplicationData),
-        PersistedNames.DesktopAppData,
+        DesktopPaths.LocalAppData,
         "brand-cache");
 
     private static string SafeVersion(string? version)

@@ -13,8 +13,7 @@ public sealed record BrowserAutofillSettings(bool Enabled = false, string Extens
 public static class BrowserAutofillSettingsStore
 {
     private static string FilePath => Path.Combine(
-        UserFolders.Get(Environment.SpecialFolder.LocalApplicationData),
-        Alcifra.Localization.PersistedNames.DesktopAppData,
+        DesktopPaths.LocalAppData,
         "desktop-autofill.json");
 
     /// <summary>Overridable so a test points at a throwaway file (the layout store's pattern).</summary>

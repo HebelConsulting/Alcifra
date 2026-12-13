@@ -23,7 +23,7 @@ public static class DesktopDiagnostics
 
     /// <summary>The rolling log every sink feeds; the file lives beside the app's other state (ADR 0613's folder).</summary>
     public static ClientDiagnosticsBuffer Buffer => _buffer ??= new ClientDiagnosticsBuffer(
-        Path.Combine(UserFolders.Get(Environment.SpecialFolder.ApplicationData), Alcifra.Localization.PersistedNames.DesktopAppData, "diagnostics.jsonl"));
+        Path.Combine(DesktopPaths.AppData, "diagnostics.jsonl"));
 
     /// <summary>The reporter of the profile signed in now, or null before one is (and on an opened archive).</summary>
     public static ClientDiagnosticsReporter? Current { get; private set; }
@@ -38,7 +38,7 @@ public static class DesktopDiagnostics
         }
 
         _preferences ??= new DesktopDiagnosticsPreferences(
-            Path.Combine(UserFolders.Get(Environment.SpecialFolder.ApplicationData), Alcifra.Localization.PersistedNames.DesktopAppData, "diagnostics.json"));
+            Path.Combine(DesktopPaths.AppData, "diagnostics.json"));
         var reporter = Current = new ClientDiagnosticsReporter(core, Buffer, _preferences, "desktop",
             () => typeof(DesktopDiagnostics).Assembly.GetName().Version?.ToString() ?? "unknown",
             () => Environment.OSVersion.ToString(),

@@ -263,6 +263,7 @@ public class DesktopContentAddressTests : IDisposable
             ["Alcifra.ApiClient/ServerIdentity.cs"] = "the API root at a configured base URL",
             ["Alcifra.ApiClient/Login/CliSession.cs"] = "the tools' renewal at connect/token of the installation the session file names (ADR 1071); carries no bearer",
             ["Alcifra.ApiClient/Login/TokenRevocation.cs"] = "sign-out at connect/revoke of the session's own installation, moved out of ApiCore (ADR 1071); carries no bearer",
+            ["Alcifra.DesktopClient/Services/DesktopSupportCommands.cs"] = "the console --login's device flow at connect/* of the installation named on the command line; carries no bearer and fetches no content address",
         };
 
         // The desktop AND the shared API client it reads content through (ADR 0917): ApiCore moved there.

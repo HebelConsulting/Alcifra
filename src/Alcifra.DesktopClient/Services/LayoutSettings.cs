@@ -75,8 +75,7 @@ public static class GridLengths
 public static class LayoutSettingsStore
 {
     private static string FilePath => Path.Combine(
-        UserFolders.Get(Environment.SpecialFolder.ApplicationData),
-        Alcifra.Localization.PersistedNames.DesktopAppData,
+        DesktopPaths.AppData,
         "desktop-layout.json");
 
     // Overridable so a test can point at a throwaway file instead of the real app-data path (mirrors

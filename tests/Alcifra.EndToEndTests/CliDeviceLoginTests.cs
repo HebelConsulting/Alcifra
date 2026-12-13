@@ -63,6 +63,31 @@ public class CliDeviceLoginTests
         Assert.Equal(userId, whoami.GetProperty("userId").GetGuid());
     }
 
+    // #2783's refinement: the desktop's `--login --url` uses the DEVICE flow with its OWN registration — a grant the
+    // desktop client did not carry before (the seeder heals existing installations). Proved here with the real flow
+    // the desktop calls, and the session must carry the registration it was issued to (#2789).
+    [Fact]
+    public async Task The_desktop_client_can_sign_in_by_device_code_as_login_does()
+    {
+        var (_, _, tenantId) = await _factory.SeedServiceAccountAsync(canManageRepositories: false);
+        var email = $"desklogin-{Guid.NewGuid():N}@e2e.local";
+        var userId = await _factory.SeedUserAsync(tenantId, email, "desk-1234", "Desktop Console User");
+
+        using var transport = _factory.CreateClient();
+        var flow = new DeviceFlow(transport, Alcifra.Presentation.WireNames.DesktopClientId);
+        var authorization = await flow.RequestAsync(CancellationToken.None);
+
+        var approval = Task.Run(async () => await ApproveAsync(authorization.UserCode, email, "desk-1234"));
+        var session = await flow.PollForSessionAsync(authorization, _ => { }, CancellationToken.None);
+        await approval;
+
+        Assert.Equal(Alcifra.Presentation.WireNames.DesktopClientId, session.ClientId);
+
+        using var tool = _factory.CreateAuthedClient(session.AccessToken);
+        var whoami = await TestJson.Get(tool, "/api/diagnostics/whoami");
+        Assert.Equal(userId, whoami.GetProperty("userId").GetGuid());
+    }
+
     [Fact]
     public async Task A_refusal_reaches_the_cli_as_a_message_rather_than_a_retry()
     {

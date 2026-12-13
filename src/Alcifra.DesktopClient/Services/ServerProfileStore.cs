@@ -50,8 +50,7 @@ public sealed class ServerConfig
 public static class ServerProfileStore
 {
     private static string FilePath => Path.Combine(
-        UserFolders.Get(Environment.SpecialFolder.ApplicationData),
-        Alcifra.Localization.PersistedNames.DesktopAppData,
+        DesktopPaths.AppData,
         "servers.json");
 
     // Overridable so a test can point at a throwaway file instead of the real app-data path.

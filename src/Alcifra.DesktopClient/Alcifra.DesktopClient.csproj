@@ -127,6 +127,7 @@
          apass can reach the same key through ONE implementation: C_Initialize is per process, and two copies of
          the module in one process answer CKR_CRYPTOKI_ALREADY_INITIALIZED (ADR 0832). -->
     <ProjectReference Include="..\Alcifra.BrowserHost\Alcifra.BrowserHost.csproj" />
+    <ProjectReference Include="..\Alcifra.ExitCodes\Alcifra.ExitCodes.csproj" />
     <ProjectReference Include="..\Alcifra.HardwareKeys\Alcifra.HardwareKeys.csproj" />
     <ProjectReference Include="..\Alcifra.Localization\Alcifra.Localization.csproj" />
     <!-- The design tokens (ADR 0578): the shipped palette for the icon art, and the loader that

@@ -96,6 +96,53 @@ public static class HostRegistration
         return path;
     }
 
+    /// <summary>
+    /// Repoints an already-registered host whose launcher MOVED (a renamed settings folder, #2783's refinement): a
+    /// manifest naming the old launcher is rewritten to the new one, so autofill keeps working without the user having
+    /// to open the dialog and save again. An absent manifest is the ordinary case — nothing was ever registered — and
+    /// changes nothing here.
+    /// </summary>
+    public static void RepointLauncher(string clientName, string oldLauncher, string newLauncher, ILogger logger)
+    {
+        if (string.Equals(oldLauncher, newLauncher, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        // Windows keeps ONE manifest for both browsers (the per-browser registration is the .reg file, whose target
+        // path does not change); macOS and Linux keep one per browser under the browser's own folder.
+        var manifests = OperatingSystem.IsWindows()
+            ? [Path.Combine(UserFolders.Get(Environment.SpecialFolder.LocalApplicationData), "apass", $"{HostNameFor(clientName)}.json")]
+            : Browsers.Select(b => Path.Combine(NativeMessagingHostsFolder(b), $"{HostNameFor(clientName)}.json")).ToArray();
+
+        foreach (var path in manifests)
+        {
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) is not { } node
+                    || node["path"]?.GetValue<string>() is not { } current
+                    || !string.Equals(Path.GetFullPath(current), Path.GetFullPath(oldLauncher), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                node["path"] = newLauncher;
+                File.WriteAllText(path, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                logger.LogInformation("Repointed the {Client} autofill host at its renamed launcher: {Manifest}", clientName, path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                // A manifest we cannot read or write is not ours to repair; saving the dialog re-installs it.
+                logger.LogWarning(e, "The autofill host manifest {Manifest} could not be repointed at the renamed launcher", path);
+            }
+        }
+    }
+
     private static string NativeMessagingHostsFolder(string browser) => OperatingSystem.IsMacOS()
         ? Path.Combine(UserFolders.Get(Environment.SpecialFolder.UserProfile), "Library", "Application Support",
             browser == "edge" ? "Microsoft Edge" : "Google Chrome", "NativeMessagingHosts")

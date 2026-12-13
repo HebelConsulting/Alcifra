@@ -138,7 +138,7 @@ public static class ClientUpdate
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         // GitHub's API rejects requests without a User-Agent (403); harmless on the /api call too.
-        http.DefaultRequestHeaders.UserAgent.ParseAdd(Alcifra.Localization.PersistedNames.DesktopUserAgent);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(DesktopPaths.UserAgent);
         return http;
     }
 

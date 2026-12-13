@@ -19,8 +19,7 @@ public static class CompositeKeyStore
     public static Func<string> Folder { get; set; } = DefaultFolder;
 
     private static string DefaultFolder() => Path.Combine(
-        UserFolders.Get(Environment.SpecialFolder.ApplicationData),
-        Alcifra.Localization.PersistedNames.DesktopAppData, "composite-keys");
+        DesktopPaths.AppData, "composite-keys");
 
     /// <summary>The stored keys that carry an issued certificate, newest file last; unreadable files are skipped.</summary>
     public static IReadOnlyList<SoftwareCompositeKey> Load()

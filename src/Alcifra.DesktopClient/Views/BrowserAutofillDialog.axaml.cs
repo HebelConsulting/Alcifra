@@ -43,7 +43,7 @@ public partial class BrowserAutofillDialog : Window
         if (enabled)
         {
             var launcher = Path.Combine(
-                UserFolders.Get(Environment.SpecialFolder.LocalApplicationData), Alcifra.Localization.PersistedNames.DesktopAppData,
+                DesktopPaths.LocalAppData,
                 OperatingSystem.IsWindows() ? "browser-host.cmd" : "browser-host");
 
             // Chrome starts a manifest's path with NO arguments, so the launcher carries the verb (ADR 0978).

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using Alcifra.ApiClient;
 
 namespace Alcifra.DesktopClient.Services;
@@ -32,6 +33,40 @@ public sealed class TokenSessions : ITokenSessionStore
 
     /// <summary>The shared store. One per process, since it is keyed by server rather than by window.</summary>
     public static TokenSessions Current { get; } = new();
+
+    /// <summary>
+    /// Moves every known server's stored refresh token from the OLD secret-store service to the branded one, ONCE
+    /// (#2783's refinement), then retires the old service. Only servers this machine's profiles name can be found —
+    /// the platforms do not all offer enumeration — which is why <see cref="MigratingSecretStore"/>'s per-read
+    /// migration remains the safety net until the marker exists.
+    /// </summary>
+    public static void MigrateLegacySecrets()
+    {
+        var marker = Path.Combine(DesktopPaths.AppData, MigratingSecretStore.RetiredMarker);
+        if (File.Exists(marker)
+            || string.Equals(DesktopPaths.KeychainService, Alcifra.Localization.PersistedNames.DesktopKeychainService, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var profile in ServerProfileStore.Load().Servers)
+            {
+                if (profile.ApiRootUrl is { Length: > 0 } url)
+                {
+                    _ = SecretStores.Current.Read(Key(url));   // the migrating store moves a hit across, old entry deleted
+                }
+            }
+
+            File.WriteAllText(marker, DateTimeOffset.UtcNow.ToString("O"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The marker waits for a run that can write it; the per-read migration keeps working meanwhile.
+            DesktopLog.Warn(e, "The stored sessions could not be migrated to the renamed secret store yet; retrying next start");
+        }
+    }
 
     /// <summary>Normalised so trailing-slash differences do not split one server into two entries.</summary>
     private static string Key(string apiRootUrl) => apiRootUrl.TrimEnd('/');

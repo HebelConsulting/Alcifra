@@ -39,8 +39,7 @@ public sealed record ExpandedNode(Guid Id, Guid? ParentId);
 public static class TreeExpansionStore
 {
     private static string FilePath => Path.Combine(
-        UserFolders.Get(Environment.SpecialFolder.ApplicationData),
-        Alcifra.Localization.PersistedNames.DesktopAppData,
+        DesktopPaths.AppData,
         "desktop-tree.json");
 
     /// <summary>Overridable so a test writes to a throwaway file rather than the developer's own state.</summary>

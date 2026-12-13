@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -52,17 +53,30 @@ public static class SecretStores
 
     private static ISecretStore Create()
     {
+        var current = CreateFor(DesktopPaths.KeychainService);
+        if (string.Equals(DesktopPaths.KeychainService, Alcifra.Localization.PersistedNames.DesktopKeychainService, StringComparison.Ordinal))
+        {
+            return current;
+        }
+
+        return new MigratingSecretStore(current,
+            CreateFor(Alcifra.Localization.PersistedNames.DesktopKeychainService),
+            () => File.Exists(Path.Combine(DesktopPaths.AppData, MigratingSecretStore.RetiredMarker)));
+    }
+
+    private static ISecretStore CreateFor(string service)
+    {
         if (OperatingSystem.IsMacOS())
         {
-            return new KeychainSecretStore();
+            return new KeychainSecretStore(service);
         }
 
         if (OperatingSystem.IsWindows())
         {
-            return new WindowsCredentialStore();
+            return new WindowsCredentialStore(service);
         }
 
-        return OperatingSystem.IsLinux() ? new SecretToolStore() : new UnavailableSecretStore();
+        return OperatingSystem.IsLinux() ? new SecretToolStore(service) : new UnavailableSecretStore();
     }
 }
 
@@ -99,6 +113,56 @@ public sealed class InMemorySecretStore : ISecretStore
     public void Delete(string key) => _secrets.Remove(key);
 }
 
+/// <summary>
+/// The branded secret-store service, with what the OLD service holds migrated on first touch (#2783's refinement;
+/// owner decision 2026-12-13, superseding ADR 0997's "hidden stores stay identifiers" for this name).
+/// </summary>
+/// <remarks>
+/// A read prefers the new service; a hit under the old one is moved across AT ONCE and the old entry deleted, so the
+/// old service stops answering for a key the moment the new one does. The eager pass at startup
+/// (<see cref="TokenSessions.MigrateLegacySecrets"/>) migrates every server the profiles know and writes the marker;
+/// from then on the old service is never consulted, so the compatibility costs nothing for ever after. A run that
+/// cannot write the marker keeps the per-read migration and retries next time — nobody is signed out either way.
+/// </remarks>
+public sealed class MigratingSecretStore(ISecretStore current, ISecretStore legacy, Func<bool> retired) : ISecretStore
+{
+    /// <summary>Written in the settings folder once the startup pass has migrated every known server's entry.</summary>
+    public const string RetiredMarker = ".keychain-migrated";
+
+    public bool IsAvailable => current.IsAvailable;
+
+    public string? Read(string key)
+    {
+        if (current.Read(key) is { Length: > 0 } stored)
+        {
+            return stored;
+        }
+
+        if (retired() || !legacy.IsAvailable || legacy.Read(key) is not { Length: > 0 } earlier)
+        {
+            return null;
+        }
+
+        if (current.Write(key, earlier))
+        {
+            legacy.Delete(key);
+        }
+
+        return earlier;
+    }
+
+    public bool Write(string key, string secret) => current.Write(key, secret);
+
+    public void Delete(string key)
+    {
+        current.Delete(key);
+        if (legacy.IsAvailable)
+        {
+            legacy.Delete(key);
+        }
+    }
+}
+
 /// <summary>The shared plumbing for the two stores that drive a command-line tool.</summary>
 /// <remarks>
 /// The secret goes in on STDIN, never in the argument list: process arguments are readable by any other process
@@ -107,7 +171,11 @@ public sealed class InMemorySecretStore : ISecretStore
 /// </remarks>
 public abstract class ProcessSecretStore : ISecretStore
 {
-    protected const string Service = Alcifra.Localization.PersistedNames.DesktopKeychainService;
+    protected ProcessSecretStore(string service) => Service = service;
+
+    /// <summary>The secret-store service this instance reads and writes — a renamed product is a NEW instance, whose
+    /// predecessor the migrating wrapper still consults (#2783's refinement).</summary>
+    protected string Service { get; }
 
     public abstract bool IsAvailable { get; }
 
@@ -203,7 +271,7 @@ public abstract class ProcessSecretStore : ISecretStore
 }
 
 /// <summary>macOS: the login Keychain, through the <c>security</c> tool that ships with the system.</summary>
-public sealed class KeychainSecretStore : ProcessSecretStore
+public sealed class KeychainSecretStore(string service) : ProcessSecretStore(service)
 {
     public override bool IsAvailable => OperatingSystem.IsMacOS();
 
@@ -234,7 +302,7 @@ public sealed class KeychainSecretStore : ProcessSecretStore
 }
 
 /// <summary>Linux: libsecret's <c>secret-tool</c>, when the distribution has it.</summary>
-public sealed class SecretToolStore : ProcessSecretStore
+public sealed class SecretToolStore(string service) : ProcessSecretStore(service)
 {
     private bool? _available;
 
@@ -253,8 +321,10 @@ public sealed class SecretToolStore : ProcessSecretStore
 }
 
 /// <summary>Windows: Credential Manager, through advapi32 — no package, and no secret on a command line.</summary>
-public sealed class WindowsCredentialStore : ISecretStore
+public sealed class WindowsCredentialStore(string service) : ISecretStore
 {
+    private readonly string _service = service;
+
     private const int CredTypeGeneric = 1;
     private const int CredPersistLocalMachine = 2;
 
@@ -317,7 +387,7 @@ public sealed class WindowsCredentialStore : ISecretStore
         }
     }
 
-    private static string Target(string key) => $"{Alcifra.Localization.PersistedNames.DesktopKeychainService}:{key}";
+    private string Target(string key) => $"{_service}:{key}";
 
     private static byte[] ReadBlob(Credential credential)
     {

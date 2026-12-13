@@ -13,7 +13,7 @@ public sealed class LocalFolders
     public LocalFolders(string tenantName, string userName)
     {
         var basePath = OperatingSystem.IsWindows()
-            ? Path.Combine(UserFolders.Get(Environment.SpecialFolder.ApplicationData), Alcifra.Localization.PersistedNames.DesktopAppData)
+            ? DesktopPaths.AppData
             : HomeFolder(UserFolders.Get(Environment.SpecialFolder.UserProfile), Brand.Shipped.FileStem);
 
         Root = Path.Combine(basePath, Sanitize(tenantName), Sanitize(userName));
