@@ -77,6 +77,27 @@ scripts/package-windows-linux.sh      # Win/Linux x64 → dist/Alcifra-<version>
 
 A local macOS build without a signing identity is signed ad hoc; the Windows/Linux script cross-builds from any OS with the .NET SDK.
 
+Package managers carry it too — the console tools on macOS and Linux through Homebrew, everything on Linux through signed dnf and apt repositories (Rocky Linux 9+ / RHEL 9+, Debian 12+ / Ubuntu 22.04+):
+
+```bash
+brew tap HebelConsulting/alcifra
+brew trust HebelConsulting/alcifra  # once per tap: Homebrew refuses a third-party tap until trusted
+brew install alcifra-cli apass      # the console tools (macOS and Linuxbrew); the `alcifra` command comes from `alcifra-cli`
+brew install --cask alcifra-desktop # the desktop client (macOS)
+
+# Rocky Linux 9+ / RHEL 9+
+sudo curl -fsSL https://hebelconsulting.github.io/alcifra-linux-packages/alcifra.repo -o /etc/yum.repos.d/alcifra.repo
+sudo dnf install alcifra apass alcifra-desktop
+
+# Debian 12+ / Ubuntu 22.04+
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://hebelconsulting.github.io/alcifra-linux-packages/keys/alcifra-packages.asc | sudo tee /etc/apt/keyrings/alcifra-packages.asc >/dev/null
+curl -fsSL https://hebelconsulting.github.io/alcifra-linux-packages/alcifra.list | sudo tee /etc/apt/sources.list.d/alcifra.list >/dev/null
+sudo apt update && sudo apt install alcifra apass alcifra-desktop
+```
+
+Every `.rpm` and both repositories' metadata are signed with one key (fingerprint `FCF8130A 205079DE 5A42B95B D7DC20D8 54236C3A`), which each repository serves next to itself; the repositories serve the current and the previous release, so `dnf upgrade`, `apt upgrade` and `brew upgrade` just work.
+
 ## Connect your own apps — calendars, contacts, notes, files
 
 Your archive also speaks the protocols your existing apps already know, so calendars, contacts, notes and files show up alongside everything else on your devices rather than only in the workbench:
