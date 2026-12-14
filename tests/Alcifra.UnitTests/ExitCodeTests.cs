@@ -39,6 +39,9 @@ public class ExitCodeTests
         { new PassException("The PIN was refused."), ExitCodes.Failed },
         { new DeviceFlowException("The code was not approved."), ExitCodes.Failed },
         { new ApiActionException("You don't have permission to do that here."), ExitCodes.Failed },
+        // A sealed entry no local key opens is a state of the machine (#2799): the card path names it, and the
+        // tool must not call it a bug.
+        { new EnvelopeNotOpenedException("no card in a reader holds a key this entry is sealed to"), ExitCodes.Failed },
         { new HttpRequestException("Connection refused"), ExitCodes.Unreachable },
         { new InvalidOperationException("boom"), ExitCodes.Unexpected },
     };

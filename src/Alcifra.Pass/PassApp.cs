@@ -149,6 +149,12 @@ public static class PassApp
                 // The shared client's refusals carry their sentence (ADR 0982): a state of the store, not a bug.
                 log.LogError("{Message}", e.Message);
                 return ExitCodes.Failed;
+            case EnvelopeNotOpenedException e:
+                // A state of THIS MACHINE, not a bug (#2799): the card path's opener says "no card in a reader holds a
+                // key this entry is sealed to", and the default branch used to print only the TYPE — discarding the
+                // one sentence that explained the refusal. Keep the sentence, and say what to do about it.
+                log.LogError("{Message}. Insert the smart card that holds an enrolled certificate, then try again.", e.Message);
+                return ExitCodes.Failed;
             case ApiActionException e:
                 // Any other refusal the server answered: the client already put it into a sentence, in the reader's
                 // language (ApiWire.ThrowIfProblemAsync). Naming only the type hid what was refused.
