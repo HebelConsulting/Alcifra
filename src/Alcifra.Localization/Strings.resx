@@ -4932,6 +4932,12 @@
   <data name="UgImapMailOnly" xml:space="preserve">
     <value>e-mails only</value>
   </data>
+  <data name="IdxOriginExtracted" xml:space="preserve">
+    <value>Read from the document — a new version refreshes this value.</value>
+  </data>
+  <data name="IdxOriginEdited" xml:space="preserve">
+    <value>Edited by hand — a new version of the document will overwrite this value.</value>
+  </data>
   <data name="IdxTargetUnavailable" xml:space="preserve">
     <value>Not available to you</value>
   </data>

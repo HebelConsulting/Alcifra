@@ -94,12 +94,17 @@ public class MaskAssignabilityListingTests
         // folder by its Purpose. Like Certificate it claims no extension: a classifier stamping every .pem would mint
         // public keys nobody meant to file.
         //
+        // Electronic invoice joined with ADR 1168 (#2810): the classifier stamps it on a detected ZUGFeRD/Factur-X
+        // or XRechnung file, and a person may dress a document with it by hand — a mis-classified invoice, or a
+        // scan of one, is a legitimate document under this mask. Like Certificate it claims no extension, so no
+        // unrelated upload is ever auto-stamped; the classifier itself is what assigns it on finalisation.
+        //
         // The Sealed document mask (ADR 0975) is deliberately ABSENT: a picker assigns a mask to a document whose
         // content already exists and cannot produce sealed content, so switching a plaintext document to it would
         // leave a plaintext confirmed version under a mask that declares the content sealed. It does not change the
         // set below because Password Entry was already excluded through its typed-folder rule; this makes the reason
         // true of the class rather than a property of one mask's placement.
-        Assert.Equal(["Basic Entry", "Bookmarks", "Certificate", "License", "Manual", "Public keys"], assignable);
+        Assert.Equal(["Basic Entry", "Bookmarks", "Certificate", "Electronic invoice", "License", "Manual", "Public keys"], assignable);
 
         // And the ones that must never be offered, named individually so a regression says which.
         // Meeting room types a folder; the Booking mask is placement-constrained to rooms AND created by the

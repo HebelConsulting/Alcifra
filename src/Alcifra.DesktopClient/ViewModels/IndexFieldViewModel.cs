@@ -14,6 +14,22 @@ public sealed partial class IndexFieldViewModel
 
     public required string Values { get; init; }
 
+    /// <summary>Per-value provenance (ADR 1169), index-aligned with the served values: "extracted" (the core
+    /// read it from the document), "edited" (a person wrote it), null (nothing can say).</summary>
+    public IReadOnlyList<string?> Origins { get; init; } = [];
+
+    /// <summary>True when the plain text row draws a badge per value (ADR 1169) — at least one value carries
+    /// provenance. The other renderings keep their own shape: there the value IS the control (a link, a
+    /// target, a toggle), and an icon beside it would read as part of it.</summary>
+    public bool HasOrigins => ShowPlainText && Origins.Any(o => o is not null);
+
+    /// <summary>Whether the joined text row renders — false when the same values are drawn one per row with
+    /// their badges instead.</summary>
+    public bool ShowJoinedText => ShowPlainText && !HasOrigins;
+
+    /// <summary>The plain-text values drawn one per row with their provenance badge (ADR 1169).</summary>
+    public IReadOnlyList<IndexValueOriginViewModel> ValueOrigins { get; init; } = [];
+
     /// <summary>A Url-typed field renders its values as LINKS that open the OS browser (ADR 0763) — the
     /// affordance the flight-planning DABS "Official source" field was waiting for. Everything else keeps
     /// the plain text row.</summary>
@@ -77,22 +93,60 @@ public sealed partial class IndexFieldViewModel
     /// <param name="openDocument">How to reveal a DocumentReference target, or null where this pane cannot
     /// navigate. REQUIRED rather than settable, so the compiler enumerates the call sites: a forgotten
     /// callback disables a visible link, and #854's lesson is that nothing else enumerates them for you.</param>
-    public static IndexFieldViewModel From(Alcifra.ApiClient.DocumentsClient.IndexField field, Func<Guid, Task>? openDocument) => new()
+    public static IndexFieldViewModel From(Alcifra.ApiClient.DocumentsClient.IndexField field, Func<Guid, Task>? openDocument)
     {
-        FieldName = field.FieldName,
-        Values = string.Join(", ", field.Values.Select(v =>
-            field.DataType == "DateTime" ? Alcifra.Presentation.IndexInstant.Display(v, SessionTimeZone.Current) : v)),
-        IsToggle = field.DataType == "Toggle",
-        ToggleOn = field.DataType == "Toggle" && field.Values.Contains("true"),
-        IsUrl = field.DataType == "Url",
-        UrlValues = field.DataType == "Url" ? field.Values : [],
-        IsDocumentReference = field.DataType == "DocumentReference",
-        Targets = field.DataType == "DocumentReference"
-            // Openable means BOTH halves: the server advertised the address, and this pane can navigate. A
-            // link drawn on the first alone would be an affordance that does nothing when clicked.
-            ? field.Targets.Select(t => new IndexFieldTargetViewModel(t, openDocument is not null)).ToList()
-            : [],
-        OpenDocument = openDocument,
+        var displays = Displays(field);
+        return new()
+        {
+            FieldName = field.FieldName,
+            Values = string.Join(", ", displays),
+            Origins = field.Origins,
+            ValueOrigins = field.Origins.Any(o => o is not null)
+                ? displays.Select((value, index) =>
+                    new IndexValueOriginViewModel(value, index < field.Origins.Count ? field.Origins[index] : null)).ToList()
+                : [],
+            IsToggle = field.DataType == "Toggle",
+            ToggleOn = field.DataType == "Toggle" && field.Values.Contains("true"),
+            IsUrl = field.DataType == "Url",
+            UrlValues = field.DataType == "Url" ? field.Values : [],
+            IsDocumentReference = field.DataType == "DocumentReference",
+            Targets = field.DataType == "DocumentReference"
+                // Openable means BOTH halves: the server advertised the address, and this pane can navigate. A
+                // link drawn on the first alone would be an affordance that does nothing when clicked.
+                ? field.Targets.Select(t => new IndexFieldTargetViewModel(t, openDocument is not null)).ToList()
+                : [],
+            OpenDocument = openDocument,
+        };
+    }
+
+    /// <summary>The values as the pane SHOWS them — a DateTime is a wire instant shown as the local wall
+    /// clock; the single rendering rule lives here so the joined row and the badged rows cannot disagree.</summary>
+    private static List<string> Displays(Alcifra.ApiClient.DocumentsClient.IndexField field) =>
+        field.Values.Select(v =>
+            field.DataType == "DateTime" ? Alcifra.Presentation.IndexInstant.Display(v, SessionTimeZone.Current) : v).ToList();
+}
+
+/// <summary>One value of a plain-text field, drawn with its provenance badge (ADR 1169): a green check where
+/// the core read it from the document (a new version will REFRESH it), an orange exclamation where a person
+/// edited it (a new version will OVERWRITE it — the warning exists because the refresh replaces edits
+/// silently). A value nothing can say of shows its text alone.</summary>
+public sealed class IndexValueOriginViewModel(string display, string? origin)
+{
+    public string Display { get; } = display;
+
+    public bool IsExtracted { get; } = origin == Alcifra.Presentation.IndexOrigins.Extracted;
+
+    public bool IsEdited { get; } = origin == Alcifra.Presentation.IndexOrigins.Edited;
+
+    /// <summary>Whether any badge is drawn for this value.</summary>
+    public bool HasOrigin => IsExtracted || IsEdited;
+
+    /// <summary>The badge's explanation — the same strings the web client shows.</summary>
+    public string Tooltip { get; } = origin switch
+    {
+        Alcifra.Presentation.IndexOrigins.Extracted => Alcifra.Localization.Strings.Get("IdxOriginExtracted"),
+        Alcifra.Presentation.IndexOrigins.Edited => Alcifra.Localization.Strings.Get("IdxOriginEdited"),
+        _ => string.Empty,
     };
 }
 

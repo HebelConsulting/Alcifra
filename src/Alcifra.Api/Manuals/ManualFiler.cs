@@ -476,6 +476,7 @@ public sealed class ManualFiler(
                     TenantId = document.TenantId,
                     DocumentId = document.Id,
                     FieldDefinitionId = definition.Id,
+                    SetByMachine = true, // the core's own manual metadata (ADR 1169)
                     Value = value,
                 });
             }

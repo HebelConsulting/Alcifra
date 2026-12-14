@@ -202,6 +202,29 @@ public sealed partial class MaskFieldEditViewModel : ObservableObject
         ? $"{Alcifra.Localization.WellKnownLabels.For(Name)} *"
         : Alcifra.Localization.WellKnownLabels.For(Name);
 
+    /// <summary>
+    /// The field-level provenance badge beside the label (ADR 1169): "edited" where any value was written by
+    /// hand (a new version of the document will overwrite it — the warning a person must see), else
+    /// "extracted" (a new version will refresh it), else null for none. Assigned by whoever fills the editors
+    /// with the document's current values; an editor opened empty has nothing to say about provenance.
+    /// </summary>
+    public string? Origin { get; set; }
+
+    public bool HasOrigin =>
+        Origin is Alcifra.Presentation.IndexOrigins.Extracted or Alcifra.Presentation.IndexOrigins.Edited;
+
+    public bool OriginIsExtracted => Origin == Alcifra.Presentation.IndexOrigins.Extracted;
+
+    public bool OriginIsEdited => Origin == Alcifra.Presentation.IndexOrigins.Edited;
+
+    /// <summary>The same tooltip the web client shows on the badge (ADR 0650/0651).</summary>
+    public string OriginTooltip => Origin switch
+    {
+        Alcifra.Presentation.IndexOrigins.Extracted => Alcifra.Localization.Strings.Get("IdxOriginExtracted"),
+        Alcifra.Presentation.IndexOrigins.Edited => Alcifra.Localization.Strings.Get("IdxOriginEdited"),
+        _ => string.Empty,
+    };
+
     // ---- Machine proposals (ABI 0.11, ADR 0769) --------------------------------------------------------
     // A picker beside this field's editor, offered when a machine proposal fills it. Typing stays primary
     // (the typed-not-picked rule); each choice carries its own apply command so the flyout's menu items

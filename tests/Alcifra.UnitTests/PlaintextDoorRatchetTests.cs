@@ -28,6 +28,8 @@ public partial class PlaintextDoorRatchetTests
         ["Documents/SealInspectionService.cs"] = "Reads a sealed document's stored envelope to describe its structure and recipients, which are in the clear (#2291); never decrypted, only the description is served.",
         ["Documents/DocumentFinalizer.cs"] = "Hashes and classifies what was just uploaded; the bytes are compared and discarded.",
         ["Documents/CalendarContactClassifier.cs"] = "Reads an .ics/.vcf to decide what the document IS. Index fields, not content.",
+        ["Documents/EmailClassifier.cs"] = "Reads an .eml/.msg to decide what the document IS and to re-extract its headers (#1466). Index fields, not content.",
+        ["Documents/InvoiceClassifier.cs"] = "Reads an invoice's own XML or embedded attachment to fill its index fields (#2810). What the document IS, never its served content.",
         ["Documents/StrictEnvelopeDelivery.cs"] = "THE envelope path — it reads plaintext precisely so the reader never does (ADR 0828). And only for an object that is NOT wrapped at rest: where one is, the encryption service decrypts and envelopes it, so this reads nothing (ADR 0862).",
         ["Imap/ImapFetch.cs"] = "Envelopes to the recipient's certificate before serving (#1332), which is the precedent the tier is modelled on.",
         ["Checkouts/CheckoutStash.cs"] = "Hashes the stash to answer 'is it modified' (#1859); the bytes stay in this process, and where the stash itself is served it goes through the presigned door, which the strict tier refuses.",

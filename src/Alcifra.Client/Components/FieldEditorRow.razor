@@ -1,8 +1,9 @@
-@* One index field's editor, by its data type: the label and the control the index-data pane edits a field with. Its
+﻿@* One index field's editor, by its data type: the label and the control the index-data pane edits a field with. Its
    own component (#2217) so the New dialog edits a field exactly as the pane does afterwards — one editor per type
    rather than two that come to disagree about a date or a toggle. The desktop's MaskFieldEditorRow is its twin. *@
 <div class="wb-mask-row">
-    <span class="wb-mask-label">@Field.DisplayLabel</span>
+    <span class="wb-mask-label">@Field.DisplayLabel@if (Origin is not null)
+        {<IndexValueOriginBadge Origin="@Origin" />}</span>
     @if (Field.Locked)
     {
         @* Visible but not editable (#703): a Mailbox's address list for a caller without
@@ -136,6 +137,9 @@
 @inject Alcifra.Client.Services.FieldVocabulary Vocabulary
 
 @code {
+    /// <summary>This field's provenance summary for the label badge (ADR 1169): "extracted", "edited", or null.</summary>
+    [Parameter] public string? Origin { get; set; }
+
     // A vocabulary field's labels (core #2288): what each offered code names, and what the stored one does.
     private readonly Dictionary<string, string> _labels = new(StringComparer.OrdinalIgnoreCase);
     private string? _valueLabel;

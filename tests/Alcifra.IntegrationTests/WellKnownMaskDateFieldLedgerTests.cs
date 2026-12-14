@@ -42,6 +42,11 @@ public sealed class WellKnownMaskDateFieldLedgerTests
             + "to an instant in a zone.",
         ["CI/CD Secret.Exposed since"] =
             "The same verdict as a password entry's (ADR 1084), set by the same sweep from the same revocation.",
+        ["Electronic invoice.Issue date"] =
+            "The day the invoice was issued, as the invoice's own BT-2 states it (#2810, ADR 1168): EN 16931 dates are "
+            + "calendar days — no clock is kept on the document and none could be recovered from it.",
+        ["Electronic invoice.Due date"] =
+            "The day payment is due, as the invoice's BT-9 states it — a contractual day, not an instant in a zone.",
         ["Password Entry.Exposed since"] =
             "The day a certificate the entry was sealed to was revoked (ADR 0964): the owner decided a date (2026-10-23), "
             + "because what it asks of a person is \"change this password, it has been exposed since that day\", and a "

@@ -29,6 +29,25 @@ public static partial class WellKnownMaskIds
         public const string Purpose = "Purpose";
     }
 
+    /// <summary>The electronic-invoice mask's fields (#2810): the MINIMUM/BASIC profile subset that the core
+    /// fills from the document's own content on finalisation — never typed by a hand that the next version's
+    /// refresh would discard.</summary>
+    public static class InvoiceFields
+    {
+        public const string InvoiceNumber = "Invoice number";
+        public const string IssueDate = "Issue date";
+        public const string DueDate = "Due date";
+        public const string Seller = "Seller";
+        public const string SellerVatId = "Seller VAT id";
+        public const string Buyer = "Buyer";
+        public const string BuyerVatId = "Buyer VAT id";
+        public const string Currency = "Currency";
+        public const string NetTotal = "Net total";
+        public const string TaxTotal = "Tax total";
+        public const string GrossTotal = "Gross total";
+        public const string PaymentReference = "Payment reference";
+    }
+
     /// <summary>The Sealed Document mask's one field (owner decision 2026-10-24).</summary>
     public static class SealedDocumentFields
     {

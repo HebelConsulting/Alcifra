@@ -1884,6 +1884,9 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<int>("Ordinal")
                         .HasColumnType("integer");
 
+                    b.Property<bool?>("SetByMachine")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 

@@ -1,0 +1,22 @@
+@* A value's provenance (ADR 1169): where an index value still is what the core read from the document's own
+   content, a green check says a new version will REFRESH it; where a person edited it, an orange exclamation says
+   a new version will OVERWRITE it — the warning exists because the refresh policy replaces edits silently. *@
+@if (Origin == Alcifra.Presentation.IndexOrigins.Extracted)
+{
+    <MudTooltip Text="@Strings.Get("IdxOriginExtracted")">
+        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small"
+                 Class="wb-origin-badge" Style="color:#2e7d32; vertical-align:middle; margin-left:4px" />
+    </MudTooltip>
+}
+else if (Origin == Alcifra.Presentation.IndexOrigins.Edited)
+{
+    <MudTooltip Text="@Strings.Get("IdxOriginEdited")">
+        <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Size="Size.Small"
+                 Class="wb-origin-badge" Style="color:#ef6c00; vertical-align:middle; margin-left:4px" />
+    </MudTooltip>
+}
+
+@code {
+    /// <summary>"extracted", "edited", or null (no badge).</summary>
+    [Parameter] public string? Origin { get; set; }
+}

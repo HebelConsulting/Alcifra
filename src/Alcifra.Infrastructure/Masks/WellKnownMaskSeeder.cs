@@ -385,6 +385,25 @@ public class WellKnownMaskSeeder : IWellKnownMaskSeeder
         // A bookmark file (ADR 1062): no fields, the file is everything.
         await EnsureMaskAsync(tenantId, WellKnownMaskIds.Bookmarks, "Bookmarks", [], cancellationToken);
 
+        // The electronic invoice (#2810, ADR 1168): every field optional for a person, and every one the
+        // finaliser's extractor fills from the invoice's own content — a required field here would make a
+        // MINIMUM-profile invoice (no buyer, no VAT ids) unsavable under its own mask.
+        await EnsureMaskAsync(tenantId, WellKnownMaskIds.EInvoice, "Electronic invoice",
+        [
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.InvoiceNumber, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.IssueDate, FieldDataType.Date, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.DueDate, FieldDataType.Date, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.Seller, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.SellerVatId, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.Buyer, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.BuyerVatId, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.Currency, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.NetTotal, FieldDataType.Number, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.TaxTotal, FieldDataType.Number, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.GrossTotal, FieldDataType.Number, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.PaymentReference, FieldDataType.Text, IsRequired: false),
+        ], cancellationToken);
+
         // After every mask exists, because containment is a relation BETWEEN masks: a Notebook's allowed parent
         // is the Mailbox, which is seeded eight lines below it, so doing this per-mask inside the loop above
         // would write a foreign key to a row that does not exist yet.

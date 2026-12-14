@@ -416,6 +416,7 @@ public sealed class CalendarContactClassifier
                 DocumentId = document.Id,
                 FieldDefinitionId = fieldDefinitionId,
                 Value = value,
+                SetByMachine = true, // read from the .vcf/.ics content (ADR 1169)
             });
         }
 

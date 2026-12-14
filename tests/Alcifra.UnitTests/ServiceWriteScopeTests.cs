@@ -122,6 +122,8 @@ public partial class ServiceWriteScopeTests
 
         ["DocumentFinalizer.cs"] = CalleeOfAContract,
         ["CalendarContactClassifier.cs"] = CalleeOfAContract,
+        ["EmailClassifier.cs"] = CalleeOfAContract,
+        ["InvoiceClassifier.cs"] = CalleeOfAContract,
         ["ResourceCollectionWriter.cs"] = CalleeOfAContract,
         ["NoteComposer.cs"] = CalleeOfAContract,
         ["TypedItemWriter.cs"] = CalleeOfAContract,

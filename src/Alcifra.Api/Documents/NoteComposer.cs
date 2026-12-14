@@ -86,6 +86,7 @@ public sealed class NoteComposer
             TenantId = tenantId,
             DocumentId = document.Id,
             FieldDefinitionId = fieldIds["Note UUID"],
+            SetByMachine = true, // derived from the note's content (ADR 1169)
             Value = uuid,
         });
         _dbContext.FieldValues.Add(new FieldValue
@@ -94,6 +95,7 @@ public sealed class NoteComposer
             TenantId = tenantId,
             DocumentId = document.Id,
             FieldDefinitionId = fieldIds["Modified"],
+            SetByMachine = true, // derived from the note's content (ADR 1169)
             Value = Alcifra.Presentation.IndexInstant.Store(now),
         });
 

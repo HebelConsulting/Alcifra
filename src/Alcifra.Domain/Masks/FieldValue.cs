@@ -37,4 +37,11 @@ public class FieldValue : ITenantScoped
     /// </para>
     /// </remarks>
     public int Ordinal { get; set; }
+
+    /// <summary>Who wrote THIS value (owner decision 2026-12-14, ADR 1169): <c>true</c> when a core extractor
+    /// derived it from the document's own content (the e-invoice's invoice number, an e-mail's From, an OCR code,
+    /// a contact's name, a store's derived index), <c>false</c> when a person's edit wrote it, and <c>null</c> when
+    /// nothing can say — rows that predate the feature, imports, module and seed writes. The index-data surface
+    /// shows the two known states as a check and an exclamation; null shows no badge rather than a guess.</summary>
+    public bool? SetByMachine { get; set; }
 }

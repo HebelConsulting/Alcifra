@@ -174,6 +174,10 @@ public sealed partial class MainWindowViewModel
             var values = valuesByName.GetValueOrDefault(field.Name) is { } v ? v : [];
             var editor = MaskFieldEditViewModel.Create(field, values, CanManageMailRouting);
 
+            // The label's provenance badge (ADR 1169): what the SERVER said about the values this form was
+            // filled from — "edited" wins, because the overwrite warning is the one a person must see.
+            editor.Origin = current.FirstOrDefault(f => f.FieldName == field.Name)?.OriginSummary;
+
             // What the field completes from — the values already filed under it (#1127), and a module's vocabulary
             // (core #2288). Assigned here rather than resolved by the field itself, which owns no api client; absent
             // when the server offered neither rel, and the editor then stays a plain text box.

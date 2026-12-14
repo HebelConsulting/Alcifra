@@ -303,6 +303,12 @@ public static partial class WellKnownMaskIds
     /// </summary>
     public static readonly Guid Bookmarks = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E51");
 
+    /// <summary>The mask an ELECTRONIC INVOICE wears (owner decision 2026-12-14, #2810): a ZUGFeRD/Factur-X PDF
+    /// (CII embedded) or a bare XRechnung XML (CII or UBL). The finalizer DETECTS such a version on finalisation,
+    /// assigns this mask (only while the document is unclassified, never over a mask a person set) and fills the
+    /// fields from the invoice's own content — refreshing them from every new version.</summary>
+    public static readonly Guid EInvoice = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E5A");
+
     /// <summary>
     /// The tenant's <c>Administration</c> root (ADR 1066, #2180): a real folder in place of the branch the clients drew for
     /// administrators, core-owned like <see cref="Documentation"/>, one per tenant, holding only <see cref="Users"/>. Not
@@ -728,6 +734,7 @@ public static partial class WellKnownMaskIds
         {
             BasicEntry, EMail, Note, Contact, Appointment, Booking, License, Block, AvailabilityWindow,
             Certificate, Manual, CertificatePolicy, PasswordEntry, SealedDocument, Bookmarks, CiCdSecret, PublicKeys,
+            EInvoice,
         };
 
     /// <summary>

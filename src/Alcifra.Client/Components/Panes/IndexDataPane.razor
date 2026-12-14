@@ -1,4 +1,4 @@
-@using Alcifra.Client.Models
+﻿@using Alcifra.Client.Models
 @using Alcifra.Client.Services
 @using Alcifra.Presentation
 @inject DetailState Detail
@@ -227,7 +227,7 @@
                    shows for a kind with required fields (#2217), so a field edits here as it edits there. *@
                 @foreach (var f in Detail.EditFields)
                 {
-                    <FieldEditorRow Field="f" Proposal="@ProposalFor(f)" Suggest="Suggest" />
+                    <FieldEditorRow Field="f" Proposal="@ProposalFor(f)" Suggest="Suggest" Origin="@OriginSummaryFor(f)" />
                 }
                 @* Free-form tags (ADR "Document tags") — chips + an autocomplete add box over the tenant catalog. *@
                 <div class="wb-mask-row">
@@ -297,6 +297,15 @@
                                                    is not something to show a person. *@
                                                 <MudText Class="mr-2" Typo="Typo.body2" Style="opacity:.6">@Strings.Get("IdxTargetUnavailable")</MudText>
                                             }
+                                        }
+                                    }
+                                    else if (field.HasOrigins)
+                                    {
+                                        @* Provenance present (ADR 1169): render each value with its own badge, so a
+                                           list that is half extracted and half edited says exactly that. *@
+                                        @for (var i = 0; i < field.Values.Count; i++)
+                                        {
+                                            <span class="mr-2">@field.ValueDisplay(i)<IndexValueOriginBadge Origin="@field.OriginAt(i)" /></span>
                                         }
                                     }
                                     else
@@ -375,6 +384,11 @@
     // The machine proposal for a field, keyed on its stored name (ADR 0769); null where the pane has none for it.
     private DetailState.ProposalOffer? ProposalFor(EditField field) =>
         Detail.Proposals.TryGetValue(field.Label, out var offer) ? offer : null;
+
+    // The field's provenance summary for the editor's label badge (ADR 1169), joined from the READ model by the
+    // field's name — the editor's rows are keyed by mask field, the origins by the stored values.
+    private string? OriginSummaryFor(EditField field) =>
+        Detail.IndexData?.FirstOrDefault(i => i.FieldName == field.Label)?.OriginSummary;
 
     private async Task<IEnumerable<string>> Suggest(string valuesHref, string? typed, CancellationToken token)
     {

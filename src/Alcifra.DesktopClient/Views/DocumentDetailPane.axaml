@@ -166,7 +166,24 @@
                             <DataTemplate x:DataType="vm:IndexFieldViewModel">
                                 <Grid ColumnDefinitions="180,*" Margin="0,2">
                                     <SelectableTextBlock Grid.Column="0" Text="{Binding DisplayName}" Foreground="{DynamicResource WbMuted}" />
-                                    <SelectableTextBlock Grid.Column="1" Text="{Binding Values}" TextWrapping="Wrap" IsVisible="{Binding ShowPlainText}" />
+                                    <SelectableTextBlock Grid.Column="1" Text="{Binding Values}" TextWrapping="Wrap" IsVisible="{Binding ShowJoinedText}" />
+                                    <!-- Per-value provenance (ADR 1169): where the core read the value from the
+                                         document's own content, a green check says a new version will REFRESH it;
+                                         where a person edited it, an orange exclamation says a new version will
+                                         OVERWRITE it. The same two badges and tooltips as the web client. -->
+                                    <ItemsControl Grid.Column="1" ItemsSource="{Binding ValueOrigins}" IsVisible="{Binding HasOrigins}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:IndexValueOriginViewModel">
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,1">
+                                                    <SelectableTextBlock Text="{Binding Display}" TextWrapping="Wrap" />
+                                                    <Panel VerticalAlignment="Center" IsVisible="{Binding HasOrigin}" ToolTip.Tip="{Binding Tooltip}">
+                                                        <i:Icon Value="mdi-check-circle" FontSize="12" Foreground="#2E7D32" IsVisible="{Binding IsExtracted}" />
+                                                        <i:Icon Value="mdi-alert-circle-outline" FontSize="12" Foreground="#EF6C00" IsVisible="{Binding IsEdited}" />
+                                                    </Panel>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <ToggleSwitch Grid.Column="1" Classes="field-toggle" IsVisible="{Binding IsToggle}" IsChecked="{Binding ToggleOn, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" OnContent="{loc:Tr ToggleEnabled}" OffContent="{loc:Tr ToggleDisabled}" />
                                     <!-- A DocumentReference names another document (ADR 0773): each target opens
                                          IN the workbench. An unavailable one is drawn as plain text — the server

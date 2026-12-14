@@ -10,6 +10,16 @@ public sealed partial class DocumentsClient
 {
     public sealed record IndexField(string FieldName, IReadOnlyList<string> Values, string DataType = "Text")
     {
+        /// <summary>Per-value provenance (ADR 1169), index-aligned with <see cref="Values"/>:
+        /// <c>"extracted"</c> (a core extractor read it from the document's content) or <c>"edited"</c>
+        /// (a person wrote it); null when nothing can say. The panes badge the two known states.</summary>
+        public IReadOnlyList<string?> Origins { get; init; } = [];
+
+        /// <summary>The field-level badge for an editor's LABEL (ADR 1169): "edited" wins over "extracted",
+        /// because the overwrite warning is the one a person must see; null when nothing can say. The rule
+        /// lives in <see cref="Alcifra.Presentation.IndexOrigins"/> so both clients answer it identically.</summary>
+        public string? OriginSummary => Alcifra.Presentation.IndexOrigins.Summary(Origins);
+
         /// <summary>A DocumentReference field's resolved targets (ADR 0773), index-aligned with
         /// <see cref="Values"/> — server-resolved, so the pane neither fetches per value nor composes an
         /// address (ADRs 0543/0557). Empty for every other field type.</summary>
@@ -44,11 +54,24 @@ public sealed partial class DocumentsClient
                     field.TryGetProperty("dataType", out var dt) ? dt.GetString() ?? "Text" : "Text")
                 {
                     Targets = ParseTargets(field),
+                    Origins = ParseOrigins(field),
                 });
             }
         }
 
         return fields;
+    }
+
+    /// <summary>The per-value provenance of a field (ADR 1169), index-aligned with the values; an absent
+    /// member is all-null, which the panes show without a badge.</summary>
+    private static List<string?> ParseOrigins(JsonElement field)
+    {
+        if (!field.TryGetProperty("origins", out var origins) || origins.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return [.. origins.EnumerateArray().Select(o => o.ValueKind == JsonValueKind.String ? o.GetString() : null)];
     }
 
     /// <summary>The resolved targets of a DocumentReference field (ADR 0773), in wire order so they stay

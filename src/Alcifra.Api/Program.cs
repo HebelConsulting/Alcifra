@@ -12,6 +12,7 @@ using Serilog;
 using Alcifra.Api.Download;
 using Alcifra.Api.Authentication;
 using Alcifra.Api.Configuration;
+using Alcifra.Api.Documents;
 using Alcifra.Api.Errors;
 using Alcifra.Api.HealthChecks;
 using Alcifra.Api.Logging;
@@ -283,20 +284,9 @@ builder.Services.AddHttpClient<Alcifra.Api.CalDav.DavPushNotifier>()
 // The recorder's doorbell (#806): a FRESH scope per ring, because the ringing DbContext is mid-disposal of
 // its own scope and the notifier needs a context of its own to read subscriptions.
 builder.Services.AddSingleton<Alcifra.Application.Abstractions.IDavChangeNotifier, Alcifra.Api.CalDav.DavChangeNotifierAdapter>();
-builder.Services.AddScoped<Alcifra.Api.Documents.CalendarContactClassifier>();
-// Lets Infrastructure run the Api's finalize (ADR 0781) — how a module's content replace re-enters
-// classification instead of storing bytes nobody re-reads. Resolved lazily inside; see the adapter.
-builder.Services.AddScoped<Alcifra.Application.Abstractions.IDocumentVersionFinalizer,
-    Alcifra.Api.Documents.DocumentVersionFinalizerAdapter>();
-// Composing a note as the .eml a notes client expects (#564) — the workbench's "New note" meets the IMAP
-// write path at one shape, written down in one place.
-builder.Services.AddScoped<Alcifra.Api.Documents.NoteComposer>();
-builder.Services.AddScoped<Alcifra.Api.Documents.DocumentFinalizer>();
-
-// Files a typed item's bytes — a new entry, or a new version of one (#1133). Shared, because editing ONE
-// occurrence of a series does both in a single request.
-builder.Services.AddScoped<Alcifra.Api.Documents.TypedItemWriter>();
-builder.Services.AddScoped<Alcifra.Api.Documents.ChatSystemEntryRecorder>();
+// The document pipeline (finalizer + its classifiers) lives beside the pieces it registers, since this
+// composition root sits at the standing 1000-line ceiling.
+builder.Services.AddDocumentPipeline();
 
 // Permanent purge of recycle-bin documents (blobs + rows + search index) — shared by DocumentsController
 // (per-item) and RepositoriesController (empty recycle bin). See ADR "Manual hard-delete / purge".

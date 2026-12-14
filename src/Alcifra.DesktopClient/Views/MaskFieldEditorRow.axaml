@@ -9,7 +9,15 @@
          own control (#2217) so the New dialog edits a field exactly as the pane does afterwards, one editor per type
          rather than two that come to disagree about a date or a toggle. -->
     <Grid ColumnDefinitions="180,*" Margin="0,3">
-        <SelectableTextBlock Grid.Column="0" Text="{Binding DisplayLabel}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <SelectableTextBlock Text="{Binding DisplayLabel}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" />
+            <!-- The field's provenance beside its label (ADR 1169): green where the core read the values (a new
+                 version refreshes them), orange where a person edited one (a new version overwrites it). -->
+            <Panel VerticalAlignment="Center" IsVisible="{Binding HasOrigin}" ToolTip.Tip="{Binding OriginTooltip}">
+                <i:Icon Value="mdi-check-circle" FontSize="12" Foreground="#2E7D32" IsVisible="{Binding OriginIsExtracted}" />
+                <i:Icon Value="mdi-alert-circle-outline" FontSize="12" Foreground="#EF6C00" IsVisible="{Binding OriginIsEdited}" />
+            </Panel>
+        </StackPanel>
         <Panel Grid.Column="1">
             <CalendarDatePicker IsVisible="{Binding IsDate}" HorizontalAlignment="Left" SelectedDate="{Binding DateValue}" Watermark="yyyy-MM-dd" />
             <!-- A DateTime field is a MOMENT (#660): a day picker alone was the pane bug the

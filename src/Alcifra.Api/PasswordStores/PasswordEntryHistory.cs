@@ -217,6 +217,7 @@ public sealed class PasswordEntryHistory(
             TenantId = tenantId,
             DocumentId = entryId,
             FieldDefinitionId = fieldId,
+            SetByMachine = true, // copied with the entry's derived index (ADR 1169)
             Value = DateOnly.FromDateTime(at.UtcDateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         });
 

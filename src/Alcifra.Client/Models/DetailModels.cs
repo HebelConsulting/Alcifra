@@ -18,6 +18,26 @@ public record FieldGroup
 
     public List<string> Values { get; set; } = [];
 
+    /// <summary>Per-value provenance (ADR 1169), index-aligned with <see cref="Values"/>: "extracted" (the
+    /// core read it from the document), "edited" (a person wrote it), null (nothing can say). Rendered as the
+    /// check and the exclamation, each with its tooltip.</summary>
+    public List<string?> Origins { get; set; } = [];
+
+    /// <summary>The badge for value <paramref name="index"/>: "extracted", "edited", or null for none.</summary>
+    public string? OriginAt(int index) => index < Origins.Count ? Origins[index] : null;
+
+    /// <summary>The display of ONE value, type-aware exactly as <see cref="Display"/> is — what the pane renders
+    /// per value when it shows a badge per value (ADR 1169).</summary>
+    public string ValueDisplay(int index) =>
+        index < Values.Count ? (DataType == "DateTime" ? Alcifra.Presentation.IndexInstant.Display(Values[index], SessionTimeZone.Current) : Values[index]) : string.Empty;
+
+    /// <summary>The field-level badge for the EDITOR's label: any edited value wins, because the overwrite
+    /// warning is the one a person must see; else any extracted value; else none.</summary>
+    public string? OriginSummary => Alcifra.Presentation.IndexOrigins.Summary(Origins);
+
+    /// <summary>True when at least one value carries provenance, which is when the pane renders per value.</summary>
+    public bool HasOrigins => Origins.Any(o => o is not null);
+
     /// <summary>The values as the pane SHOWS them — type-aware, matching the desktop's rendering (ADR 0511).</summary>
     public string Display => string.Join(", ", Values.Select(v =>
         DataType == "DateTime" ? Alcifra.Presentation.IndexInstant.Display(v, SessionTimeZone.Current) : v));

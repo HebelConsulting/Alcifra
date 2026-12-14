@@ -112,6 +112,9 @@ public class IndexDataWriter(AlcifraDbContext dbContext, MailboxAddressClaims ma
                     FieldDefinitionId = field.FieldDefinitionId,
                     Value = field.Values[ordinal],
                     Ordinal = ordinal,
+                    // Every caller of this writer is a PERSON's edit endpoint (the metadata PUT, the combined
+                    // detail PUT, a create-with-values) — ADR 1169's "edited", shown as the exclamation.
+                    SetByMachine = false,
                 });
             }
         }

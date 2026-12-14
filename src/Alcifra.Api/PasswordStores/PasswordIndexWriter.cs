@@ -107,12 +107,14 @@ public static class PasswordIndexWriter
                     TenantId = await TenantOfAsync(dbContext, documentId, cancellationToken),
                     DocumentId = documentId,
                     FieldDefinitionId = definition.Id,
+                    SetByMachine = true, // derived from the sealed entry's content by the filing client (ADR 1169)
                     Value = value,
                 });
             }
             else
             {
                 row.Value = value;
+                row.SetByMachine = true; // re-derived by the filing client (ADR 1169)
             }
         }
     }

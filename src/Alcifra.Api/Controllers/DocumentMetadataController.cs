@@ -423,6 +423,12 @@ public class DocumentMetadataController : ControllerBase
 
         public List<string> Values { get; set; } = [];
 
+        /// <summary>Per-value provenance (ADR 1169), index-aligned with <see cref="Values"/>: <c>"extracted"</c>
+        /// when a core extractor derived the value from the document's content, <c>"edited"</c> when a person's
+        /// edit wrote it, null when nothing can say (pre-feature rows, imports, modules). The clients show the
+        /// two known states as a check and an exclamation; null shows no badge rather than a guess.</summary>
+        public List<string?> Origins { get; set; } = [];
+
         /// <summary>
         /// For a <c>DocumentReference</c> field only: the targets its <see cref="Values"/> name, resolved
         /// server-side and index-aligned with them. Empty for every other type.
@@ -606,7 +612,7 @@ public class DocumentMetadataController : ControllerBase
         // written before ordinals existed, which all share 0 — arbitrary, but no longer different each read.
         var rows = await _dbContext.FieldValues
             .Where(v => v.DocumentId == documentId)
-            .Join(_dbContext.FieldDefinitions, v => v.FieldDefinitionId, f => f.Id, (v, f) => new { f.Id, f.Name, f.DataType, f.SortOrder, v.Value, v.Ordinal, ValueId = v.Id })
+            .Join(_dbContext.FieldDefinitions, v => v.FieldDefinitionId, f => f.Id, (v, f) => new { f.Id, f.Name, f.DataType, f.SortOrder, v.Value, v.Ordinal, v.SetByMachine, ValueId = v.Id })
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Ordinal).ThenBy(r => r.ValueId)
             .ToListAsync(cancellationToken);
 
@@ -618,6 +624,7 @@ public class DocumentMetadataController : ControllerBase
                 FieldName = g.Key.Name,
                 DataType = g.Key.DataType.ToString(),
                 Values = g.Select(r => r.Value).ToList(),
+                Origins = g.Select(r => r.SetByMachine switch { true => "extracted", false => "edited", null => (string?)null }).ToList(),
             })
             .ToList();
 

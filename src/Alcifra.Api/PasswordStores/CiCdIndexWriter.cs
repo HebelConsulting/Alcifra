@@ -67,6 +67,7 @@ public static class CiCdIndexWriter
                     TenantId = tenantId,
                     DocumentId = documentId,
                     FieldDefinitionId = definition.Id,
+                    SetByMachine = true, // derived from the sealed secret's content by the filing client (ADR 1169)
                     Value = value,
                     Ordinal = ordinal,
                 });
