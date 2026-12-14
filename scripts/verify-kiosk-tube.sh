@@ -38,6 +38,7 @@ if not videos:
 channels = set(re.findall(r'^(\w+)="\$\(alcifra document folder [^\n]*--mask "Tube Channel"', text, re.M))
 if not channels:
     sys.exit("FAIL  read no channel from the seed: the seed's shape changed, so this check must change with it")
+noindex = set(re.findall(r'"([^"]+)" \| alcifra module settings set tube tube\.noindex\.channels', text))
 index_of = {var: i for i, (var, _, _) in enumerate(videos) if var}
 referenced = {}   # channel variable -> the indexes referenced into it
 for m in re.finditer(r'^alcifra document reference "\$(\w+)" --into "\$(\w+)"', text, re.M):
@@ -51,6 +52,9 @@ titles = {title for _, _, title in videos}
 failed = []
 def ok(line): print(f"  ok    {line}")
 def fail(line): print(f"  FAIL  {line}"); failed.append(line)
+
+if not noindex:
+    fail("read no noindex channel from the seed: the exclusion would go unchecked")
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs): return None
@@ -78,6 +82,7 @@ for video in listed:
         continue
     seen.add(uuid)
     name = video["name"]
+    channel_name = (video.get("channel") or {}).get("displayName", "")
     with get(f"https://{host}/api/v1/videos/{uuid}") as r:
         detail = json.load(r)
     files = [f["fileUrl"] for f in detail.get("files", []) if f.get("fileUrl")]
@@ -94,6 +99,9 @@ for video in listed:
             (ok if s.status in (200, 206) else fail)(f"{name}: {label} served from storage ({s.status})")
     with get(f"https://{host}/videos/embed/{uuid}") as r:
         (ok if r.status == 200 else fail)(f"{name}: embed page ({r.status})")
+    if channel_name in noindex:
+        with get(f"https://{host}/videos/watch/{uuid}") as r:
+            (ok if r.headers.get("X-Robots-Tag") == "noindex" else fail)(f"{name}: video page is noindex")
 
 # The pages address channels and playlists BY NAME (Tube ADR 0013): a guid-shaped address coming back is the churn
 # regression (a shared link dying at the next reset), so the seeded names are pinned here.
@@ -106,6 +114,8 @@ for channel in channels:
     url = f"https://{host}/c/{urllib.parse.quote(channel, safe='')}"
     with get(url) as r:
         (ok if r.status == 200 else fail)(f"channel page by name: {channel} ({r.status})")
+        if channel in noindex:
+            (ok if r.headers.get("X-Robots-Tag") == "noindex" else fail)(f"channel page is noindex: {channel}")
 for playlist in playlists:
     url = f"https://{host}/c/{urllib.parse.quote(product.group(1), safe='')}/{urllib.parse.quote(playlist, safe='')}"
     with get(url) as r:
@@ -113,5 +123,5 @@ for playlist in playlists:
 
 if failed:
     sys.exit(f"{len(failed)} check(s) failed: the Tube demo is not what the seed files. See /var/log/kiosk-tube-seed.log on the kiosk.")
-print("Every seeded video is listed, plays from storage and embeds; the channel and playlist pages answer by name.")
+print("Every seeded video is listed, plays from storage and embeds; the channel and playlist pages answer by name; the configured channels are noindex.")
 PY
