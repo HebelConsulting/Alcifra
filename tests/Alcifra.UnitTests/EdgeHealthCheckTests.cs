@@ -24,12 +24,17 @@ public class EdgeHealthCheckTests
         var path = Path.Combine(root, "tools", "edge", "Caddyfile");
         Assert.True(File.Exists(path), "tools/edge/Caddyfile has moved, so this guard stopped watching it.");
 
-        // Every block that health-checks the app's readiness endpoint, and nothing else (the push servers check
-        // their own health path on their own terms).
-        var blocks = Regex.Matches(File.ReadAllText(path), @"\{[^{}]*health_uri /health/ready[^{}]*\}")
+        // Every block that health-checks the app upstreams, and nothing else (the push servers check their own
+        // health path on their own terms). The probe is the LIVENESS endpoint: a readiness probe opens a new
+        // database connection (ADR 0807, its job for boot and rollout), and under load it withdrew BOTH demo
+        // instances at once while both were still serving — every client 503 (ADR 1167, #2787). Routing asks
+        // whether the process is up; readiness gates stay with rolling-update.sh.
+        var text = File.ReadAllText(path);
+        var blocks = Regex.Matches(text, @"\{[^{}]*health_uri /health/live[^{}]*\}")
             .Select(m => m.Value)
             .ToList();
-        Assert.True(blocks.Count >= 2, "Expected the demo's upstream snippet and the vendor's upstream to health-check /health/ready.");
+        Assert.True(blocks.Count >= 2, "Expected the demo's upstream snippet and the vendor's upstream to health-check /health/live.");
+        Assert.DoesNotContain("health_uri /health/ready", text);
 
         foreach (var block in blocks)
         {
