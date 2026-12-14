@@ -106,13 +106,16 @@ jobs:
 
       # THE KIOSK'S OWN LOGS, kept while the containers still exist (#2787): the 04:00 reset destroys them (`down -v`),
       # so the night that answered 503 Service Unavailable left the only place the reason was written nowhere. Always,
-      # because a passing night tells the next investigation what normal looks like too.
+      # because a passing night tells the next investigation what normal looks like too. The database, the search
+      # engine and the encryption service ride along (#2787 follow-up): the API logs alone cannot show DB-side
+      # pressure — the 2026-12-14 night's readiness flaps were the app's view of a database that did not answer a
+      # NEW connection in time.
       - name: Keep the kiosk's logs for the night
         if: ${{ always() && github.ref == 'refs/heads/main' }}
         run: |
           mkdir -p "$RUNNER_TEMP/kiosk-logs"
           since="$(date -u -v-3H +%FT%TZ)"
-          for container in alcifra-api-1 alcifra-api-b-1 alcifra-edge-caddy-1; do
+          for container in alcifra-api-1 alcifra-api-b-1 alcifra-edge-caddy-1 alcifra-db-1 alcifra-opensearch-1 alcifra-encryption-1; do
             if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk "docker logs --since $since $container" \
                 > "$RUNNER_TEMP/kiosk-logs/$container.log" 2>&1; then
               echo "could not read $container" > "$RUNNER_TEMP/kiosk-logs/$container.log"

@@ -453,20 +453,31 @@ serviceAccount:
   name: ""
   annotations: {}
 
-# Liveness = the process is up (zero dependency checks); readiness = Postgres reachable. See ADR 0205.
+# The probes split BOOT from ROTATION, as the edge does (ADR 1167; chart: ADR 1170). Readiness opens a NEW
+# unpooled database connection (ADR 0807, its job for boot and rollout) and under load THAT probe times out
+# while the process is still serving — so probing readiness for endpoint membership withdrew every pod at once
+# (the kiosk benchmark's 503 bursts, #2787).
+# - startupProbe gates BOOT: Kubernetes runs it first and holds readiness and liveness back until it passes —
+#   up to failureThreshold x periodSeconds = 3 minutes for a first boot (seed; migrations run in the Job).
+# - readinessProbe and livenessProbe ask LIVENESS only: the process is up and answering, no dependency check.
+startupProbe:
+  httpGet:
+    path: /health/ready
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 18
 livenessProbe:
   httpGet:
     path: /health/live
     port: http
-  initialDelaySeconds: 10
   periodSeconds: 15
   timeoutSeconds: 3
   failureThreshold: 6
 readinessProbe:
   httpGet:
-    path: /health/ready
+    path: /health/live
     port: http
-  initialDelaySeconds: 10
   periodSeconds: 10
   timeoutSeconds: 3
   failureThreshold: 3
