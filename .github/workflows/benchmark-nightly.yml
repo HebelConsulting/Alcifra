@@ -20,7 +20,21 @@ on:
     # 00:17 UTC sits inside the 01:00–03:30 LOCAL window both in CET (01:17) and in CEST (02:17) — the one UTC
     # slot that is never outside it year-round. Off the hour on purpose: GitHub's scheduler queues on the hour.
     - cron: '17 0 * * *'
-  workflow_dispatch: {}
+  # A REHEARSAL: run by hand against the live kiosk outside the night window (the guard exists so a scheduled job
+  # that woke late does not load the public demo in office hours — an explicit dispatch IS the decision to do so).
+  # An explicit label keeps the entry from masquerading as a night; without one the dispatch behaves exactly like
+  # the schedule.
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "Record label (default: the date, like a scheduled night). Use e.g. 2026-12-14-rehearsal."
+        required: false
+        default: ""
+      rehearsal:
+        description: "Skip the 01:00-03:30 night-window guard (a manual run in office hours)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write   # the night's own commit
@@ -50,7 +64,11 @@ jobs:
         id: measure
         run: |
           rc=0
-          caffeinate -dimsu scripts/benchmark-kiosk.sh --label "$(date +%F)" --require-night-window || rc=$?
+          label="${{ inputs.label }}"
+          [ -n "$label" ] || label="$(date +%F)"
+          flags=()
+          if [ "${{ inputs.rehearsal }}" != "true" ]; then flags+=(--require-night-window); fi
+          caffeinate -dimsu scripts/benchmark-kiosk.sh --label "$label" "${flags[@]}" || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
       # samples.csv is NOT committed per night (hundreds of kilobytes a night, hundreds of megabytes a year —
@@ -66,7 +84,9 @@ jobs:
           # directory was overwritten by the second — the artifact carried steady30 only. The scenario is its
           # directory's name; keep it in the file's.
           mkdir -p "$RUNNER_TEMP/benchmark-samples"
-          night="docs/benchmark/runs/$(date +%F)"
+          label="${{ inputs.label }}"
+          [ -n "$label" ] || label="$(date +%F)"
+          night="docs/benchmark/runs/$label"
           if [ -d "$night" ]; then
             for csv in "$night"/*/samples.csv; do
               [ -e "$csv" ] || continue
