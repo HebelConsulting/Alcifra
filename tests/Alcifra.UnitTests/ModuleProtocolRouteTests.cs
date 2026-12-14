@@ -33,11 +33,14 @@ public class ModuleProtocolRouteTests
     public void A_module_may_claim_an_allowlisted_prefix_and_route_under_it() =>
         Assert.Null(ModuleRoutes.Refusal("m", ["nuget"], NoneClaimed, [typeof(FeedController)]));
 
-    // A container client asks for /v2/ at the host's root, so the registry has no other address (ADR 1058).
+    // A container client asks for /v2/ at the host's root, so the registry has no other address (ADR 1058);
+    // the installation's dnf/apt repositories are written into repo files and carry the credential in the path
+    // (ADR 1171, #2798).
     [Theory]
     [InlineData("v2")]
     [InlineData("downloads")]
-    public void The_registry_and_its_download_page_may_be_claimed(string prefix) =>
+    [InlineData("packages")]
+    public void The_registry_its_download_page_and_the_package_repositories_may_be_claimed(string prefix) =>
         Assert.Null(ModuleRoutes.Refusal("licensing", [prefix], new Dictionary<string, string>(), []));
 
     [Fact]
@@ -88,6 +91,8 @@ public class ModuleProtocolRouteTests
     [InlineData("v2", "/v2/", true)]
     [InlineData("v2", "/v2/easyname-archiv/manifests/1.0", true)]
     [InlineData("downloads", "/download/manual/x.pdf", false)]
+    [InlineData("packages", "/packages/sa_x:y/apt/dists/stable/Release", true)]
+    [InlineData("packages", "/packagesx/apt", false)]
     [InlineData("", "/nuget", false)]
     public void A_prefix_covers_whole_segments_only(string prefix, string path, bool covers) =>
         Assert.Equal(covers, ModuleCredentialMiddleware.Covers(prefix, path));

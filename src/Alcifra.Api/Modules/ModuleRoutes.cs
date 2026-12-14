@@ -28,8 +28,11 @@ public static class ModuleRoutes
     /// <c>v2</c>: the Licensing Module's image registry (ADR 1058). A container client asks for <c>/v2/</c> at the host's
     /// root and cannot be given another path.
     /// <c>downloads</c>: the page a person opens with that same credential (ADR 1058).
+    /// <c>packages</c>: the Licensing Module's self-hosted dnf/apt repositories (ADR 1171, #2798). The address is
+    /// written into every machine's repo configuration, where the credential rides in the path as fdroid's does
+    /// (ADR 0909): <c>/packages/&lt;credential&gt;/apt</c> and <c>/packages/&lt;credential&gt;/dnf</c>.
     /// </remarks>
-    public static readonly IReadOnlyList<string> AllowedRootPrefixes = ["nuget", "fdroid", "apps", "peertube", "v2", "downloads"];
+    public static readonly IReadOnlyList<string> AllowedRootPrefixes = ["nuget", "fdroid", "apps", "peertube", "v2", "downloads", "packages"];
 
     /// <summary>The modules whose route claims and controller routes are admissible, in load order. A refused module
     /// is dropped before anything of it is registered; the first claimant of a prefix keeps it.</summary>
