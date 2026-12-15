@@ -254,6 +254,9 @@
             </ScrollViewer>
             <!-- A mail's card (#2215, ADR 1073): the envelope, the body as text (no HTML view on this client yet, #2243), and the
                  attachments, each opened in its own application or saved. -->
+            <!-- A live module report (#2826, ADR 1175): the module's columns, rows, filters, sums, downloads and Go-to. -->
+            <v:ModuleReportView DataContext="{Binding Report}"
+                                IsVisible="{Binding $parent[UserControl].((vm:PreviewViewModel)DataContext).Report, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
             <ScrollViewer IsVisible="{Binding MailCard, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
                 <StackPanel Margin="14" Spacing="6" MaxWidth="720" HorizontalAlignment="Left" DataContext="{Binding MailCard}">
                     <SelectableTextBlock Text="{Binding Subject}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />

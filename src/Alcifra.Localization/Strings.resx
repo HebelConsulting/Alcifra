@@ -8148,4 +8148,46 @@
   <data name="EnrolIssuerNotAllowed" xml:space="preserve">
     <value>This card carries an issuer chain but no key attestation. This organisation admits neither issuer-trusted certificates nor certificates without attestation — ask an administrator to allow issuer-trusted certificates (with the card's issuer root pinned), or use a token that attests its keys.</value>
   </data>
+  <data name="WkMaskLegalEntityDe" xml:space="preserve">
+    <value>Legal entity (DE)</value>
+  </data>
+  <data name="WkMaskLegalEntityFolder" xml:space="preserve">
+    <value>Legal entity folder</value>
+  </data>
+  <data name="WkMaskTaxReportCombined" xml:space="preserve">
+    <value>Tax report — combined</value>
+  </data>
+  <data name="WkMaskTaxReportOwn" xml:space="preserve">
+    <value>Tax report — own</value>
+  </data>
+  <data name="WkMaskTaxReportForeign" xml:space="preserve">
+    <value>Tax report — foreign</value>
+  </data>
+  <data name="WkFieldOwnVatIds" xml:space="preserve">
+    <value>Own VAT ids</value>
+  </data>
+  <data name="ReportGoTo" xml:space="preserve">
+    <value>Go to…</value>
+  </data>
+  <data name="ReportGoToDenied" xml:space="preserve">
+    <value>You do not have access to this document.</value>
+  </data>
+  <data name="ReportLoadFailed" xml:space="preserve">
+    <value>The report could not be loaded.</value>
+  </data>
+  <data name="ReportDownloadFailed" xml:space="preserve">
+    <value>The download could not be prepared.</value>
+  </data>
+  <data name="ReportPage" xml:space="preserve">
+    <value>Page {0} of {1}</value>
+  </data>
+  <data name="ReportPreviousPage" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="ReportNextPage" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="ReportSearch" xml:space="preserve">
+    <value>Search</value>
+  </data>
 </root>

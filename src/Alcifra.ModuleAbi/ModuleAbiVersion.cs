@@ -211,5 +211,12 @@ public static class ModuleAbiVersion
     /// core hands it, one archive entry at a time (#2646). An optional member, so a 2.5 module contributes nothing
     /// and every existing surface is unchanged.
     /// </para>
-    public const int Minor = 6;
+    /// <para>
+    /// 2.7 adds the module REPORTS surface (<see cref="IIndustryModule.ReportMasks"/>,
+    /// <see cref="IIndustryModule.DocumentReport"/>, <see cref="IIndustryModule.DocumentReportDownload"/> and the
+    /// <see cref="ModuleReport"/> family — core ADR 1175, #2826) and changes what <see cref="IIndustryModule.ProjectedMasks"/>
+    /// reaches: a declared projected mask — a CORE mask included — is readable by the module principal for the tenant. An
+    /// optional member and new types only, so a 2.6 module is unaffected.
+    /// </para>
+    public const int Minor = 7;
 }

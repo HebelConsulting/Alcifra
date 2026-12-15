@@ -38,6 +38,14 @@ public static class WellKnownLabels
         ["Password Folder"] = "WkMaskPasswordFolder",
         ["Password Entry"] = "WkMaskPasswordEntry",
         ["Exposed since"] = "WkFieldExposedSince",
+        // The TaxGermany module's masks and field (#2826, ADR 1175): stored English names are identities, the
+        // display names are translated here like every other well-known label.
+        ["LegalEntity-DE"] = "WkMaskLegalEntityDe",
+        ["LegalEntity Folder"] = "WkMaskLegalEntityFolder",
+        ["Tax Report Combined"] = "WkMaskTaxReportCombined",
+        ["Tax Report Own"] = "WkMaskTaxReportOwn",
+        ["Tax Report Foreign"] = "WkMaskTaxReportForeign",
+        ["Own VAT ids"] = "WkFieldOwnVatIds",
     };
 
     /// <summary>The text to show for a stored mask or field name — translated where it is a known one.</summary>

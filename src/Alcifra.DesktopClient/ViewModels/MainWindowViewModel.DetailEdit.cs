@@ -408,6 +408,20 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        // A report document (#2826, ADR 1175): the module's live table, never a rendition.
+        if (_api is not null && _detailLinks?.Href("report") is { Length: > 0 } reportHref)
+        {
+            var api = _api;
+            var report = new ModuleReportViewModel(
+                reportHref,
+                (href, filters) => api.Documents.GetModuleReportAsync(href, filters),
+                href => api.Documents.OpenModuleReportDownloadAsync(href),
+                async (documentId, _) => { await OpenDocumentByIdAsync(documentId); });
+            Preview.ShowReport(report);
+            await report.LoadAsync();
+            return;
+        }
+
         if (await TryShowStructuredCardAsync())
         {
             return;

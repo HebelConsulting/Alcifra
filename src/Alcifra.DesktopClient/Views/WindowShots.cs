@@ -268,6 +268,68 @@ public static class WindowShots
             return true;
         }
 
+        // Headless render of a live module report (#2826, ABI 2.7, ADR 1175): `--report-screenshot <out.png>` — the
+        // dynamic table, filters, sum rows and downloads built from sample data, without a module or a server.
+        var reportShotIndex = Array.IndexOf(args, "--report-screenshot");
+        if (reportShotIndex >= 0 && reportShotIndex + 1 < args.Length)
+        {
+            var reportLangIndex = Array.IndexOf(args, "--lang");
+            if (reportLangIndex >= 0 && reportLangIndex + 1 < args.Length)
+            {
+                Alcifra.Localization.Culture.Apply(args[reportLangIndex + 1]);
+            }
+
+            AppBuilder.Configure<App>()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .UseSkia()
+                .WithBrandFont()
+                .SetupWithoutStarting();
+            var report = new ViewModels.ModuleReportViewModel(
+                "report",
+                (_, _) => Task.FromResult<Alcifra.ApiClient.ModuleReportInfo?>(new Alcifra.ApiClient.ModuleReportInfo(
+                    [
+                        new("kind", "Own/Foreign", "text", false),
+                        new("document", "Document", "text", true) { IsSortable = true },
+                        new("number", "Invoice number", "text", false) { IsSortable = true },
+                        new("date", "Issue date", "date", false) { IsSortable = true },
+                        new("net", "Net total", "decimal", false),
+                        new("gross", "Gross total", "decimal", false) { IsSortable = true },
+                    ],
+                    [
+                        new(new string?[] { "Own", "Invoice 2026-001", "RE-2026-001", "2026-12-01", "1000.00", "1190.00" }, Guid.NewGuid(), null, true),
+                        new(new string?[] { "Foreign", "Invoice 2026-002", "RE-2026-002", "2026-12-02", "500.00", "595.00" }, Guid.NewGuid(), null, false),
+                    ],
+                    [
+                        new(new string?[] { "Sum (EUR, 2 invoices)", "", "", "", "1500.00", "1785.00" }, null, null, false),
+                    ],
+                    [new("Without date", [new(new string?[] { "Own", "Undated invoice", "RE-2026-003", "", "10.00", "11.90" }, null, null, false)])],
+                    [new("year", "Year", [new("2026", "2026"), new("2025", "2025")], "2026"), new("period", "Period", [new("year", "Entire year"), new("q4", "Q4")], "year")],
+                    [new("german", "German CSV", "#"), new("iso", "ISO CSV", "#")])
+                {
+                    TotalRows = 240,
+                    Page = 1,
+                    PageSize = 100,
+                    SortKey = "date",
+                    SortDescending = true,
+                    SearchLabel = "Search invoices",
+                    Search = string.Empty,
+                }),
+                _ => Task.FromResult<Alcifra.ApiClient.ModuleReportDownload?>(null),
+                (_, _) => Task.CompletedTask);
+            report.LoadAsync().GetAwaiter().GetResult();
+            var reportWindow = new Avalonia.Controls.Window
+            {
+                Width = 1000,
+                Height = 520,
+                Title = "Module report",
+                Content = new Views.ModuleReportView { DataContext = report },
+            };
+            reportWindow.Show();
+            Dispatcher.UIThread.RunJobs();
+            reportWindow.CaptureRenderedFrame()?.Save(args[reportShotIndex + 1]);
+            return true;
+        }
+
         // Headless render of the notification preferences dialog with the client-diagnostics block (#2684 slice C):
         // `--notification-preferences-screenshot <out.png> [--forced]`. The block only shows for a signed-in session
         // with a live policy, which a headless render cannot have — so the prepared notice renders the same code path.

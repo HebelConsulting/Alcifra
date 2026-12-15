@@ -371,6 +371,26 @@ public interface IIndustryModule
     Func<ProjectedDocumentContext, Task>? DocumentProjected => null;
 
     /// <summary>
+    /// The masks whose documents are LIVE REPORT TABLES this module answers (ABI 2.7, core ADR 1175): a document wearing
+    /// one of these masks opens as a table the core renders in both clients — the module serves the columns, rows,
+    /// filters, sums and downloads, and the core supplies the caller's right on each row's Go-to target. Default: none.
+    /// </summary>
+    IReadOnlyList<Guid> ReportMasks => [];
+
+    /// <summary>
+    /// Answers a report document's live table (ABI 2.7, core ADR 1175). Called only for a document wearing one of
+    /// <see cref="ReportMasks"/> and only while the module is active for the tenant; returning null means "no report".
+    /// The core renders the result; the module localizes every label into <see cref="ModuleReportContext.Culture"/>.
+    /// </summary>
+    Func<ModuleReportContext, Task<ModuleReport?>>? DocumentReport => null;
+
+    /// <summary>
+    /// Produces one of the downloads the report named in <see cref="ModuleReport.Downloads"/> (ABI 2.7, core ADR 1175) —
+    /// the current filter selection and format key arrive in the context; the core streams the returned file.
+    /// </summary>
+    Func<ModuleReportDownloadContext, Task<ModuleReportFile?>>? DocumentReportDownload => null;
+
+    /// <summary>
     /// The masks whose documents this module may offer actions on (ABI 0.20, core ADR 0786). The core asks
     /// <see cref="DocumentActions"/> only for these, so a module is not consulted on every document read in
     /// the tenant. Default: none.

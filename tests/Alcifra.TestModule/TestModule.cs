@@ -49,6 +49,12 @@ public sealed class TestModule : IIndustryModule
     /// miniature, for the reference picker's tests (#2214).</summary>
     public static readonly Guid PictureMaskId = Guid.Parse("7E57AB1E-0000-0000-0000-00000000000A");
     public static readonly Guid PosterMaskId = Guid.Parse("7E57AB1E-0000-0000-0000-00000000000B");
+
+    /// <summary>A live REPORT mask (ABI 2.7, ADR 1175): a document wearing it opens as the module's table.</summary>
+    public static readonly Guid ReportMaskId = Guid.Parse("7E57AB1E-0000-0000-0000-00000000000C");
+
+    /// <summary>A document id that does not exist — a row target the caller cannot open.</summary>
+    public static readonly Guid MissingTargetId = Guid.Parse("7E57AB1E-0000-0000-0000-0000000000FF");
     public const string PosterPictureField = "Picture";
     public const string ReaderCertificateHolderField = "Holder user";
     public const string ReaderCertificateWithdrawnField = "Withdrawn";
@@ -323,6 +329,7 @@ public sealed class TestModule : IIndustryModule
         // A reader's certificate (ADR 0890): the PEM is the content, the holder a user id. Its own mask, apart
         // from "Test Certificate" (a dossier's validity record, not an X.509 key), so neither fixture's assertions
         // move.
+        new ModuleMaskSeed(ReportMaskId, "Test Report", IsFolderMask: false, IsBookable: false, []),
         new ModuleMaskSeed(ReaderCertificateMaskId, "Test Reader Certificate", IsFolderMask: false, IsBookable: false,
         [
             new ModuleFieldSeed(ReaderCertificateHolderField, "Text", IsRequired: false),
@@ -355,6 +362,84 @@ public sealed class TestModule : IIndustryModule
     /// itself worth exercising), but only a Test Certificate reaches the hook below.
     /// </remarks>
     public IReadOnlyList<Guid> ProjectedMasks { get; } = [CertificateMaskId];
+
+    /// <summary>The mask whose documents are live report tables (ABI 2.7, ADR 1175).</summary>
+    public IReadOnlyList<Guid> ReportMasks { get; } = [ReportMaskId];
+
+    /// <summary>A fixed report table (ABI 2.7): one row targeting the report document itself, one targeting a document
+    /// that does not exist, a filter that changes the rows, a sortable column, a search, paging, a sum row, an extra
+    /// section and a CSV download.</summary>
+    public Func<ModuleReportContext, Task<ModuleReport?>>? DocumentReport => context =>
+    {
+        var firstHalf = context.Filters.TryGetValue("period", out var period) && period == "first";
+        var rows = new List<ModuleReportRow>
+        {
+            new(["Target document", "10.00"], context.DocumentId),
+            new(["Missing document", "20.00"], MissingTargetId),
+        };
+        if (firstHalf)
+        {
+            rows = [rows[0]];
+        }
+
+        if (context.Search is { Length: > 0 } search)
+        {
+            rows = [.. rows.Where(r => r.Cells.Any(c => c is not null && c.Contains(search, StringComparison.OrdinalIgnoreCase)))];
+        }
+
+        var sortKey = context.SortKey is "document" or "amount" ? context.SortKey : null;
+        if (sortKey is not null)
+        {
+            var column = sortKey == "document" ? 0 : 1;
+            rows = [.. context.SortDescending
+                ? rows.OrderByDescending(r => r.Cells[column], StringComparer.Ordinal)
+                : rows.OrderBy(r => r.Cells[column], StringComparer.Ordinal)];
+        }
+
+        var pageSize = Math.Clamp(context.PageSize, 1, ModuleReportPaging.MaxPageSize);
+        var page = Math.Max(1, context.Page);
+        return Task.FromResult<ModuleReport?>(new ModuleReport(
+            [
+                new("document", "Document") { IsRowTarget = true, IsSortable = true },
+                new("amount", "Amount", ModuleReportColumnKind.Decimal) { IsSortable = true },
+            ],
+            [.. rows.Skip((page - 1) * pageSize).Take(pageSize)],
+            [
+                new ModuleReportFilter("period", "Period", [new("all", "Entire year"), new("first", "First half")], firstHalf ? "first" : "all"),
+            ],
+            [new(["Sum", "10.00"])],
+            [new("csv", "Download CSV")],
+            [new ModuleReportSection("Without date", [new(["Undated document", "0.00"])])])
+        {
+            TotalRows = rows.Count,
+            SortKey = sortKey,
+            SortDescending = sortKey is not null && context.SortDescending,
+            SearchLabel = "Search",
+        });
+    };
+
+    public Func<ModuleReportDownloadContext, Task<ModuleReportFile?>>? DocumentReportDownload => context =>
+    {
+        if (context.Format != "csv")
+        {
+            return Task.FromResult<ModuleReportFile?>(null);
+        }
+
+        var rows = new List<string> { "Document;Amount" };
+        if (context.Search is not { Length: > 0 } || "Target document".Contains(context.Search, StringComparison.OrdinalIgnoreCase))
+        {
+            rows.Add("Target document;10.00");
+        }
+
+        if (context.Search is not { Length: > 0 } || "Missing document".Contains(context.Search, StringComparison.OrdinalIgnoreCase))
+        {
+            rows.Add("Missing document;20.00");
+        }
+
+        return Task.FromResult<ModuleReportFile?>(new ModuleReportFile(
+            "test-report.csv", "text/csv; charset=utf-8",
+            new MemoryStream(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', rows) + "\n"))));
+    };
 
     /// <summary>
     /// Records what the hook could SEE of the document it was called about (ABI 1.1, ADR 0848).

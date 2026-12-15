@@ -84,7 +84,14 @@
         }
         @if (!State.HasPages)
         {
-            @if (State.Kind == "card" && _card is { } card)
+            @if (State.Kind == "report" && _reportHref is { } reportHref)
+            {
+                @* A live module report (#2826, ADR 1175): the table, filters, sums, downloads and Go-to the module serves. *@
+                <div class="wb-pv-report" style="padding:14px; overflow:auto; width:100%; box-sizing:border-box;" data-preview-report>
+                    <ModuleReportView @key="reportHref" Href="@reportHref" GoTo="_reportGoTo" />
+                </div>
+            }
+            else if (State.Kind == "card" && _card is { } card)
             {
                 @* A contact's or an appointment's card (#2215): the editor's own form, read-only, chosen by the document's
                    mask. The pencil opens the editor dialog; saving there shows the card again. *@
@@ -322,6 +329,28 @@
     private bool _playing;
     private string? _posterUrl;
     private Alcifra.Client.Services.StructuredCard? _card;
+    private string? _reportHref;
+    private Func<Guid, Guid?, Task>? _reportGoTo;
+
+    /// <summary>Shows a live module report in place of a rendering (#2826, ADR 1175).</summary>
+    public Task ShowReportAsync(string reportHref, Func<Guid, Guid?, Task>? goTo)
+    {
+        _waiting = null;
+        _card = null;
+        _mediaExtension = null;
+        _playing = false;
+        _posterUrl = null;
+        State.Url = null;
+        State.Converted = false;
+        State.Text = null;
+        State.Count = 0;
+        State.Index = 0;
+        State.Kind = "report";
+        _reportHref = reportHref;
+        _reportGoTo = goTo;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
 
     /// <summary>Shows a contact's or an appointment's card in place of a rendering (#2215).</summary>
     public Task ShowCardAsync(Alcifra.Client.Services.StructuredCard card)
@@ -375,6 +404,7 @@
             ? () => RenderAsync(previewUrl, textLayoutUrl, converted, seedQuery)
             : null;
         _card = null;
+        _reportHref = null;
         State.Kind = string.Empty;
         State.Text = null;
         State.Count = 0;
@@ -499,6 +529,8 @@
         _mediaExtension = null;
         _playing = false;
         _posterUrl = null;
+        _reportHref = null;
+        _reportGoTo = null;
         State.Clear();
         if (_fullscreen)
         {

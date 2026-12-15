@@ -8148,4 +8148,46 @@
   <data name="EnrolIssuerNotAllowed" xml:space="preserve">
     <value>Diese Karte enthält eine Ausstellerkette, aber keine Schlüsselbestätigung. Diese Organisation lässt weder ausstellervertraute Zertifikate noch Zertifikate ohne Bestätigung zu – lassen Sie ausstellervertraute Zertifikate zulassen (mit dem Aussteller-Root der Karte hinterlegt) oder verwenden Sie ein Token, das seine Schlüssel bestätigt.</value>
   </data>
+  <data name="WkMaskLegalEntityDe" xml:space="preserve">
+    <value>Juristische Person (DE)</value>
+  </data>
+  <data name="WkMaskLegalEntityFolder" xml:space="preserve">
+    <value>Ordner der juristischen Person</value>
+  </data>
+  <data name="WkMaskTaxReportCombined" xml:space="preserve">
+    <value>Steuerbericht — zusammen</value>
+  </data>
+  <data name="WkMaskTaxReportOwn" xml:space="preserve">
+    <value>Steuerbericht — eigene</value>
+  </data>
+  <data name="WkMaskTaxReportForeign" xml:space="preserve">
+    <value>Steuerbericht — fremde</value>
+  </data>
+  <data name="WkFieldOwnVatIds" xml:space="preserve">
+    <value>Eigene USt-Ids</value>
+  </data>
+  <data name="ReportGoTo" xml:space="preserve">
+    <value>Gehe zu…</value>
+  </data>
+  <data name="ReportGoToDenied" xml:space="preserve">
+    <value>Sie haben keinen Zugriff auf dieses Dokument.</value>
+  </data>
+  <data name="ReportLoadFailed" xml:space="preserve">
+    <value>Der Bericht konnte nicht geladen werden.</value>
+  </data>
+  <data name="ReportDownloadFailed" xml:space="preserve">
+    <value>Der Download konnte nicht vorbereitet werden.</value>
+  </data>
+  <data name="ReportPage" xml:space="preserve">
+    <value>Seite {0} von {1}</value>
+  </data>
+  <data name="ReportPreviousPage" xml:space="preserve">
+    <value>Vorherige Seite</value>
+  </data>
+  <data name="ReportNextPage" xml:space="preserve">
+    <value>Nächste Seite</value>
+  </data>
+  <data name="ReportSearch" xml:space="preserve">
+    <value>Suchen</value>
+  </data>
 </root>

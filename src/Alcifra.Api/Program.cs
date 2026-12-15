@@ -327,6 +327,7 @@ builder.Services.AddScoped<Alcifra.Api.Documents.DocumentResourceLinks>();
 builder.Services.AddScoped<Alcifra.Api.Modules.TransitionInvocationRule>();
 builder.Services.AddScoped<Alcifra.Api.Documents.MachineStatusEvaluator>();
 builder.Services.AddScoped<Alcifra.Api.Documents.ModuleActionEvaluator>();
+builder.Services.AddScoped<Alcifra.Api.Documents.ModuleReportEvaluator>();
 builder.Services.AddScoped<Alcifra.Api.Documents.MailboxAddressClaims>();
 builder.Services.AddScoped<Alcifra.Api.Documents.IndexDataWriter>();
 builder.Services.AddScoped<Alcifra.Api.Documents.TagSetWriter>();

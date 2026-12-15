@@ -51,6 +51,13 @@ public interface IModuleMaskDeclarations
 
     /// <summary>The masks <paramref name="moduleId"/> declares; empty for a module that is not loaded (#2132).</summary>
     IReadOnlySet<Guid> MasksOf(string moduleId);
+
+    /// <summary>
+    /// The masks <paramref name="moduleId"/> declares in <c>ProjectedMasks</c> (ABI 2.7, ADR 1175): documents wearing one
+    /// are visible to the module principal for the tenant, whatever their own masks — how a module projects a CORE
+    /// mask such as the e-invoice mask. Empty for a module that projects nothing.
+    /// </summary>
+    IReadOnlySet<Guid> ProjectedMasksOf(string moduleId);
 }
 
 /// <summary>A folder a module asks the core to provision in each user's personal space (ABI 1.18).</summary>

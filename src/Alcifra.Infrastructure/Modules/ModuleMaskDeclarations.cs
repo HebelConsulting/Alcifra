@@ -29,6 +29,7 @@ public sealed partial class ModuleMaskDeclarations : IModuleMaskDeclarations
     private readonly HashSet<string> _unrenderedSegments = new(StringComparer.Ordinal);
     private readonly HashSet<string> _sealedSegments = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<Guid>> _masksOf = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<Guid>> _projectedOf = new(StringComparer.Ordinal);
 
     public ModuleMaskDeclarations(IReadOnlyList<ModuleLoader.LoadedModule> modules)
     {
@@ -43,6 +44,7 @@ public sealed partial class ModuleMaskDeclarations : IModuleMaskDeclarations
         foreach (var loaded in modules)
         {
             _masksOf[loaded.Module.ModuleId] = [.. loaded.Module.Masks.Select(m => m.MaskId)];
+            _projectedOf[loaded.Module.ModuleId] = [.. loaded.Module.ProjectedMasks];
             foreach (var mask in loaded.Module.Masks)
             {
                 if (mask.ContentSegment is { } segment)
@@ -204,4 +206,7 @@ public sealed partial class ModuleMaskDeclarations : IModuleMaskDeclarations
 
     public IReadOnlySet<Guid> MasksOf(string moduleId) =>
         _masksOf.TryGetValue(moduleId, out var masks) ? masks : new HashSet<Guid>();
+
+    public IReadOnlySet<Guid> ProjectedMasksOf(string moduleId) =>
+        _projectedOf.TryGetValue(moduleId, out var masks) ? masks : new HashSet<Guid>();
 }

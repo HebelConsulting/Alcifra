@@ -28,28 +28,39 @@ public static class ModuleReach
     private const int MaxDepth = 64;
 
     /// <summary>The module principal's rights on each document, with the invitation of a folder of its own in a personal space added.</summary>
+    /// <param name="projectedMasks">The core masks the module declared in <c>ProjectedMasks</c> (ABI 2.7, ADR 1175):
+    /// documents wearing one of them are visible to the module principal for read, whatever their folder.</param>
     public static async Task<IReadOnlyDictionary<Guid, EffectiveRights>> ForPrincipalAsync(
         AlcifraDbContext db, IEffectiveRightsCalculator rights, IReadOnlySet<Guid> moduleMasks, Guid principalId,
-        IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken)
+        IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken,
+        IReadOnlySet<Guid>? projectedMasks = null)
     {
         var granted = await rights.GetEffectiveRightsForManyForServiceAccountAsync(principalId, documentIds, cancellationToken);
         var missing = documentIds.Where(id => !(granted.TryGetValue(id, out var r) && r.CanSee)).ToList();
-        if (missing.Count == 0 || moduleMasks.Count == 0)
+        if (missing.Count == 0)
         {
             return granted;
         }
 
-        var invited = await WithinOwnFoldersAsync(db, moduleMasks, missing, cancellationToken);
-        var open = missing.Where(id => !invited.Contains(id)).ToList();
-        if (open.Count > 0)
-        {
-            invited.UnionWith(await ReferencedFromOwnFoldersAsync(db, rights, moduleMasks, principalId, open, cancellationToken));
-            open.RemoveAll(invited.Contains);
-        }
+        var invited = projectedMasks is { Count: > 0 }
+            ? await ProjectedDocumentsAsync(db, projectedMasks, missing, cancellationToken)
+            : [];
+        missing.RemoveAll(invited.Contains);
 
-        if (open.Count > 0)
+        if (missing.Count > 0 && moduleMasks.Count > 0)
         {
-            invited.UnionWith(await NamedByOwnDocumentsAsync(db, rights, moduleMasks, principalId, open, cancellationToken));
+            invited.UnionWith(await WithinOwnFoldersAsync(db, moduleMasks, missing, cancellationToken));
+            var open = missing.Where(id => !invited.Contains(id)).ToList();
+            if (open.Count > 0)
+            {
+                invited.UnionWith(await ReferencedFromOwnFoldersAsync(db, rights, moduleMasks, principalId, open, cancellationToken));
+                open.RemoveAll(invited.Contains);
+            }
+
+            if (open.Count > 0)
+            {
+                invited.UnionWith(await NamedByOwnDocumentsAsync(db, rights, moduleMasks, principalId, open, cancellationToken));
+            }
         }
 
         if (invited.Count == 0)
@@ -76,8 +87,23 @@ public static class ModuleReach
             return false;
         }
 
-        var visible = await ForPrincipalAsync(db, rights, masks.MasksOf(moduleId), principal.Id, [documentId], cancellationToken);
+        var visible = await ForPrincipalAsync(db, rights, masks.MasksOf(moduleId), principal.Id, [documentId], cancellationToken,
+            masks.ProjectedMasksOf(moduleId));
         return visible.TryGetValue(documentId, out var r) && r.CanSee;
+    }
+
+    // The documents among <paramref name="documentIds"/> wearing a mask the module declared as projected (ADR 1175).
+    private static async Task<HashSet<Guid>> ProjectedDocumentsAsync(
+        AlcifraDbContext db, IReadOnlySet<Guid> projectedMasks, IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken)
+    {
+        var masks = projectedMasks.ToList();
+        return [.. await (
+                from d in db.Documents
+                where documentIds.Contains(d.Id)
+                join v in db.MaskVersions on d.MaskVersionId equals v.Id
+                where masks.Contains(v.MaskId)
+                select d.Id)
+            .ToListAsync(cancellationToken)];
     }
 
     /// <summary>

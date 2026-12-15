@@ -98,10 +98,12 @@ public sealed partial class ModuleArchiveFacade : IModuleArchiveFacade
             return new Dictionary<Guid, EffectiveRights>();
         }
 
-        // Its grants, and a folder of its own that a person made in their space (#2132, ADR 1045).
-        var masks = (_services?.GetService(typeof(IModuleMaskDeclarations)) as IModuleMaskDeclarations)?.MasksOf(moduleId)
-            ?? new HashSet<Guid>();
-        return await ModuleReach.ForPrincipalAsync(_dbContext, _rights, masks, principalId, documentIds, cancellationToken);
+        // Its grants, a folder of its own that a person made in their space (#2132, ADR 1045), and every document
+        // wearing a mask it declared as projected (ABI 2.7, ADR 1175 — a core mask included).
+        var declarations = _services?.GetService(typeof(IModuleMaskDeclarations)) as IModuleMaskDeclarations;
+        var masks = declarations?.MasksOf(moduleId) ?? new HashSet<Guid>();
+        return await ModuleReach.ForPrincipalAsync(_dbContext, _rights, masks, principalId, documentIds, cancellationToken,
+            declarations?.ProjectedMasksOf(moduleId));
     }
 
     private async Task<bool> ModuleMaySeeAsync(Guid documentId, CancellationToken cancellationToken)

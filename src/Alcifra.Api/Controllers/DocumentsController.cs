@@ -54,9 +54,11 @@ public class DocumentsController : ControllerBase
         Documents.DocumentResourceLinks resourceLinks,
         Documents.MachineStatusEvaluator machineStatuses,
         Documents.ModuleActionEvaluator moduleActions,
+        Documents.ModuleReportEvaluator moduleReports,
         Concurrency.DocumentVerbs documents,
         Audience.ContentAudience audience)
     {
+        _moduleReports = moduleReports;
         _audience = audience;
         _currentTenantAccessor = currentTenantAccessor;
         _documents = documents;
@@ -77,6 +79,7 @@ public class DocumentsController : ControllerBase
     private readonly Audience.ContentAudience _audience;
     private readonly ILegalHoldService _legalHold;
     private readonly IUserSystemRightsResolver _userSystemRights;
+    private readonly Documents.ModuleReportEvaluator _moduleReports;
 
     // The retention schedule for the detail pane (ADR "Retention policies (auto-disposition)") — null when the
     // document has no mask or its mask carries no retention period. The clock starts at the record's own issuing
@@ -315,6 +318,13 @@ public class DocumentsController : ControllerBase
             && rights.CanEditContent
             && checkedOut is null
             && !onLegalHold;
+        // A document wearing a REPORT mask of an active module opens as a live table: the rel tells both clients so
+        // (ABI 2.7, ADR 1175); an inactive module's rel is absent, like every other module surface (ADR 0543).
+        if (await _moduleReports.IsReportAsync(maskId, DateTimeOffset.UtcNow, cancellationToken))
+        {
+            links.Add(new Link("report", $"/api/documents/{documentId}/report", "GET"));
+        }
+
         if (audienceRoot is not null)
         {
             links.Add(new Link("audience", $"/api/documents/{audienceRoot.DocumentId}/audience", "GET"));

@@ -165,6 +165,25 @@ public class InvoiceClassificationTests
     }
 
     [Fact]
+    public async Task A_manually_entered_issue_date_where_the_invoice_has_none_carries_no_badge()
+    {
+        // #2826, ADR 1176: the extractor read NOTHING for Issue date, so the value a person types overwrites nothing
+        // and carries NO green/orange badge (neutral); the extracted fields beside it keep theirs.
+        using var api = await AdminAsync();
+        var repoId = await RepoAsync(api);
+
+        var docId = await FileXmlAsync(api, repoId, parentId: null,
+            InvoiceXml("RE-NODATE", "Muster Handel GmbH", "1190.00", issueDate: null));
+        Assert.Null(await FieldAsync(api, docId, InvoiceFields.IssueDate));
+
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.IssueDate] = "2026-12-01" });
+
+        Assert.Equal("2026-12-01", await FieldAsync(api, docId, InvoiceFields.IssueDate));
+        Assert.Equal(new List<string?> { null }, await OriginsAsync(api, docId, InvoiceFields.IssueDate));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.InvoiceNumber));
+    }
+
+    [Fact]
     public async Task A_file_that_is_not_an_invoice_stays_unclassified()
     {
         using var api = await AdminAsync();
@@ -190,7 +209,7 @@ public class InvoiceClassificationTests
         (await TestJson.Post(api, "/api/repositories", new { name = $"invoices-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
 
     /// <summary>A CII invoice carrying the four facts the assertions read, per version.</summary>
-    private static string InvoiceXml(string number, string seller, string grossTotal, string issueDate, string? dueDate = null) =>
+    private static string InvoiceXml(string number, string seller, string grossTotal, string? issueDate, string? dueDate = null) =>
         $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <rsm:CrossIndustryInvoice
@@ -199,7 +218,7 @@ public class InvoiceClassificationTests
             xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
           <rsm:ExchangedDocument>
             <ram:ID>{number}</ram:ID>
-            <ram:IssueDateTime><udt:DateTimeString format="102">{issueDate.Replace("-", "", StringComparison.Ordinal)}</udt:DateTimeString></ram:IssueDateTime>
+            {(issueDate is null ? string.Empty : $"<ram:IssueDateTime><udt:DateTimeString format=\"102\">{issueDate.Replace("-", "", StringComparison.Ordinal)}</udt:DateTimeString></ram:IssueDateTime>")}
           </rsm:ExchangedDocument>
           <rsm:SupplyChainTradeTransaction>
             <ram:ApplicableHeaderTradeAgreement>
@@ -223,7 +242,8 @@ public class InvoiceClassificationTests
     private static async Task PutFieldsAsync(HttpClient api, Guid documentId, IReadOnlyDictionary<string, string?> changes)
     {
         var data = await TestJson.Get(api, $"/api/documents/{documentId}/index-data");
-        var fields = data.GetProperty("fields").EnumerateArray()
+        var present = data.GetProperty("fields").EnumerateArray().ToList();
+        var fields = present
             .Select(field =>
             {
                 var name = field.GetProperty("fieldName").GetString()!;
@@ -232,8 +252,14 @@ public class InvoiceClassificationTests
                     : field.GetProperty("values").EnumerateArray().Select(v => v.GetString()!).ToArray();
                 return new { fieldDefinitionId = field.GetProperty("fieldDefinitionId").GetGuid(), values };
             })
-            .ToArray();
-        await TestJson.Put(api, $"/api/documents/{documentId}/index-data", new { fields });
+            .ToList();
+        // A field the invoice did not carry can still be ADDED by a person: resolve its definition id from the mask.
+        foreach (var added in changes.Keys.Except(present.Select(f => f.GetProperty("fieldName").GetString()!)))
+        {
+            fields.Add(new { fieldDefinitionId = await FieldIdAsync(api, added), values = new[] { changes[added]! } });
+        }
+
+        await TestJson.Put(api, $"/api/documents/{documentId}/index-data", new { fields = fields.ToArray() });
     }
 
     /// <summary>The document's mask as the detail endpoint names it.</summary>

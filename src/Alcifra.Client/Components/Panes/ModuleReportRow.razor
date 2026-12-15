@@ -1,0 +1,38 @@
+<tr class="@(IsSum ? "wb-report-sum" : string.Empty)" data-report-row="@(IsSum ? "sum" : "row")">
+    @for (var i = 0; i < Columns.Count; i++)
+    {
+        var column = Columns[i];
+        var cell = i < Row.Cells.Count ? Row.Cells[i] : null;
+        <td style="@CellStyle(column, IsSum)">
+            @if (column.IsRowTarget && Row.TargetDocumentId is { } targetId)
+            {
+                @if (Row.CanOpenTarget)
+                {
+                    <button type="button" class="wb-report-goto" title="@Strings.Get("ReportGoTo")" @onclick="() => OnGoTo.InvokeAsync(Row)">@cell</button>
+                }
+                else
+                {
+                    <span class="wb-report-goto-denied" title="@Strings.Get("ReportGoToDenied")" style="opacity:.55;">@cell</span>
+                }
+            }
+            else
+            {
+                @cell
+            }
+        </td>
+    }
+</tr>
+
+@code {
+    [Parameter, EditorRequired] public ModuleReportRowDto Row { get; set; } = new();
+    [Parameter, EditorRequired] public IReadOnlyList<ModuleReportColumnDto> Columns { get; set; } = [];
+    [Parameter] public bool IsSum { get; set; }
+    [Parameter] public EventCallback<ModuleReportRowDto> OnGoTo { get; set; }
+
+    private static string CellStyle(ModuleReportColumnDto column, bool isSum)
+    {
+        var align = column.Kind is "decimal" or "integer" ? "right" : "left";
+        var weight = isSum ? "600" : "400";
+        return $"text-align:{align}; padding:4px 8px; border-bottom:1px solid var(--mud-palette-lines-default); font-weight:{weight};";
+    }
+}

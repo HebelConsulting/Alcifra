@@ -100,12 +100,13 @@ public class IndexDataWriter(
             }
         }
 
-        // WHO WROTE EACH VALUE (ADR 1169, #2817): a save replaces the rows, so the badge must not simply reset.
+        // WHO WROTE EACH VALUE (ADR 1169, #2817, ADR 1176): a save replaces the rows, so the badge must not simply reset.
         //  - An UNCHANGED field carries each value's previous origin over (green stays green, orange stays orange).
         //  - On an e-invoice, the extractor's reading of the CURRENT version is the reference: a value equal to it
         //    VERBATIM is extracted (green) again — editing it back to the embedded text turns the badge green —
-        //    while a reformatted spelling stays edited (orange). When the content cannot be read, the carry-over
-        //    rule stands alone.
+        //    while a reformatted spelling stays edited (orange). Where the extractor read NOTHING for the field, a
+        //    person's entry overwrites nothing and carries NO badge (null). When the content cannot be read, the
+        //    carry-over rule stands alone.
         var extractedValues = documentMask is not null && documentMask.MaskId == WellKnownMaskIds.EInvoice
             ? await ExtractedValuesAsync(document, cancellationToken)
             : null;
@@ -136,10 +137,13 @@ public class IndexDataWriter(
             // changed between reads.
             for (var ordinal = 0; ordinal < field.Values.Count; ordinal++)
             {
-                var setByMachine = hasMachineReference
-                    ? field.Values.Count == 1 && embedded is not null
-                        && string.Equals(field.Values[0], embedded, StringComparison.Ordinal)
-                    : unchanged && stored[ordinal].SetByMachine == true;
+                bool? setByMachine = hasMachineReference
+                    ? embedded is null
+                        // The extractor read NOTHING for this field: a value a person typed overwrites nothing, so
+                        // it carries no badge at all (#2826, ADR 1176) — neither extracted nor edited.
+                        ? null
+                        : field.Values.Count == 1 && string.Equals(field.Values[0], embedded, StringComparison.Ordinal)
+                    : unchanged ? stored[ordinal].SetByMachine : false;
                 dbContext.FieldValues.Add(new FieldValue
                 {
                     Id = Guid.NewGuid(),

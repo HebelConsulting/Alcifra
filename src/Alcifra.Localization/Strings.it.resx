@@ -8148,4 +8148,46 @@
   <data name="EnrolIssuerNotAllowed" xml:space="preserve">
     <value>Questa carta contiene una catena dell'emittente ma nessuna attestazione della chiave. Questa organizzazione non ammette né certificati fidati tramite emittente né certificati senza attestazione: chiedi a un amministratore di consentire i certificati fidati tramite emittente (con la radice dell'emittente della carta aggiunta) oppure usa un token che attesta le sue chiavi.</value>
   </data>
+  <data name="WkMaskLegalEntityDe" xml:space="preserve">
+    <value>Persona giuridica (DE)</value>
+  </data>
+  <data name="WkMaskLegalEntityFolder" xml:space="preserve">
+    <value>Cartella della persona giuridica</value>
+  </data>
+  <data name="WkMaskTaxReportCombined" xml:space="preserve">
+    <value>Report fiscale — combinato</value>
+  </data>
+  <data name="WkMaskTaxReportOwn" xml:space="preserve">
+    <value>Report fiscale — proprie</value>
+  </data>
+  <data name="WkMaskTaxReportForeign" xml:space="preserve">
+    <value>Report fiscale — estere</value>
+  </data>
+  <data name="WkFieldOwnVatIds" xml:space="preserve">
+    <value>Partite IVA proprie</value>
+  </data>
+  <data name="ReportGoTo" xml:space="preserve">
+    <value>Vai a…</value>
+  </data>
+  <data name="ReportGoToDenied" xml:space="preserve">
+    <value>Non hai accesso a questo documento.</value>
+  </data>
+  <data name="ReportLoadFailed" xml:space="preserve">
+    <value>Non è stato possibile caricare il report.</value>
+  </data>
+  <data name="ReportDownloadFailed" xml:space="preserve">
+    <value>Non è stato possibile preparare il download.</value>
+  </data>
+  <data name="ReportPage" xml:space="preserve">
+    <value>Pagina {0} di {1}</value>
+  </data>
+  <data name="ReportPreviousPage" xml:space="preserve">
+    <value>Pagina precedente</value>
+  </data>
+  <data name="ReportNextPage" xml:space="preserve">
+    <value>Pagina successiva</value>
+  </data>
+  <data name="ReportSearch" xml:space="preserve">
+    <value>Cerca</value>
+  </data>
 </root>

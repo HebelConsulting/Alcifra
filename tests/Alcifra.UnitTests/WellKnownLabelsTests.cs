@@ -37,6 +37,25 @@ public class WellKnownLabelsTests
     }
 
     [Fact]
+    public void The_TaxGermany_masks_and_field_read_in_german_while_stored_names_stay_identities()
+    {
+        var names = new[] { "LegalEntity-DE", "LegalEntity Folder", "Tax Report Combined", "Tax Report Own", "Tax Report Foreign", "Own VAT ids" };
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo("de");
+            foreach (var name in names)
+            {
+                Assert.NotEqual(name, WellKnownLabels.For(name));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [Fact]
     public void Any_other_name_is_shown_exactly_as_stored()
     {
         Assert.Equal("Invoice number", WellKnownLabels.For("Invoice number"));
