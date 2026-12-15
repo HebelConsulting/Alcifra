@@ -333,7 +333,8 @@ public partial class DocumentFinalizer
         // version stays as its own version regardless. The worker-created successor is never re-enqueued (it
         // isn't finalized through here), and its text layer stops it being re-detected as a scan.
         var searchableSourceExtension = Path.GetExtension(version.ObjectKey);
-        if (SearchablePdfSourceExtensions.Contains(searchableSourceExtension))
+        if (SearchablePdfSourceExtensions.Contains(searchableSourceExtension)
+            && !await Alcifra.Infrastructure.Masks.OcrExemption.IsExemptAsync(_dbContext, version.DocumentId, cancellationToken))
         {
             // A TIFF's verdict is known here without looking inside (#999): trivially convertible. A PDF
             // stays null — judged, and persisted, by the worker where the detector already runs off the

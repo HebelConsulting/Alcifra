@@ -1,3 +1,19 @@
+Alcifra.ModuleAbi.AnonymousRootPrefix::Alcifra.ModuleAbi.AnonymousRootPrefix <Clone>$()
+Alcifra.ModuleAbi.AnonymousRootPrefix::Boolean Equals(Alcifra.ModuleAbi.AnonymousRootPrefix)
+Alcifra.ModuleAbi.AnonymousRootPrefix::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.AnonymousRootPrefix::Boolean op_Equality(Alcifra.ModuleAbi.AnonymousRootPrefix, Alcifra.ModuleAbi.AnonymousRootPrefix)
+Alcifra.ModuleAbi.AnonymousRootPrefix::Boolean op_Inequality(Alcifra.ModuleAbi.AnonymousRootPrefix, Alcifra.ModuleAbi.AnonymousRootPrefix)
+Alcifra.ModuleAbi.AnonymousRootPrefix::Int32 GetHashCode()
+Alcifra.ModuleAbi.AnonymousRootPrefix::System.String HostSettingKey
+Alcifra.ModuleAbi.AnonymousRootPrefix::System.String Prefix
+Alcifra.ModuleAbi.AnonymousRootPrefix::System.String ToString()
+Alcifra.ModuleAbi.AnonymousRootPrefix::System.String get_HostSettingKey()
+Alcifra.ModuleAbi.AnonymousRootPrefix::System.String get_Prefix()
+Alcifra.ModuleAbi.AnonymousRootPrefix::Void .ctor(System.String, System.String)
+Alcifra.ModuleAbi.AnonymousRootPrefix::Void Deconstruct(System.String ByRef, System.String ByRef)
+Alcifra.ModuleAbi.AnonymousRootPrefix::Void set_HostSettingKey(System.String)
+Alcifra.ModuleAbi.AnonymousRootPrefix::Void set_Prefix(System.String)
+Alcifra.ModuleAbi.BookingAdmissionClaim::Alcifra.ModuleAbi.BookingAdmissionClaim <Clone>$()
 Alcifra.ModuleAbi.BookingAdmissionClaim::Boolean Equals(Alcifra.ModuleAbi.BookingAdmissionClaim)
 Alcifra.ModuleAbi.BookingAdmissionClaim::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.BookingAdmissionClaim::Boolean IsDropped
@@ -9,7 +25,6 @@ Alcifra.ModuleAbi.BookingAdmissionClaim::Boolean get_IsNewClaim()
 Alcifra.ModuleAbi.BookingAdmissionClaim::Boolean op_Equality(Alcifra.ModuleAbi.BookingAdmissionClaim, Alcifra.ModuleAbi.BookingAdmissionClaim)
 Alcifra.ModuleAbi.BookingAdmissionClaim::Boolean op_Inequality(Alcifra.ModuleAbi.BookingAdmissionClaim, Alcifra.ModuleAbi.BookingAdmissionClaim)
 Alcifra.ModuleAbi.BookingAdmissionClaim::Int32 GetHashCode()
-Alcifra.ModuleAbi.BookingAdmissionClaim::Alcifra.ModuleAbi.BookingAdmissionClaim <Clone>$()
 Alcifra.ModuleAbi.BookingAdmissionClaim::System.Guid ResourceDocumentId
 Alcifra.ModuleAbi.BookingAdmissionClaim::System.Guid get_ResourceDocumentId()
 Alcifra.ModuleAbi.BookingAdmissionClaim::System.Nullable`1[System.Guid] MaskId
@@ -25,16 +40,16 @@ Alcifra.ModuleAbi.BookingAdmissionClaim::Void set_IsNewClaim(Boolean)
 Alcifra.ModuleAbi.BookingAdmissionClaim::Void set_MaskId(System.Nullable`1[System.Guid])
 Alcifra.ModuleAbi.BookingAdmissionClaim::Void set_RepresentsUserId(System.Nullable`1[System.Guid])
 Alcifra.ModuleAbi.BookingAdmissionClaim::Void set_ResourceDocumentId(System.Guid)
-Alcifra.ModuleAbi.BookingAdmissionContext::Boolean Equals(Alcifra.ModuleAbi.BookingAdmissionContext)
-Alcifra.ModuleAbi.BookingAdmissionContext::Boolean Equals(System.Object)
-Alcifra.ModuleAbi.BookingAdmissionContext::Boolean op_Equality(Alcifra.ModuleAbi.BookingAdmissionContext, Alcifra.ModuleAbi.BookingAdmissionContext)
-Alcifra.ModuleAbi.BookingAdmissionContext::Boolean op_Inequality(Alcifra.ModuleAbi.BookingAdmissionContext, Alcifra.ModuleAbi.BookingAdmissionContext)
-Alcifra.ModuleAbi.BookingAdmissionContext::Int32 GetHashCode()
 Alcifra.ModuleAbi.BookingAdmissionContext::Alcifra.ModuleAbi.BookingAdmissionContext <Clone>$()
 Alcifra.ModuleAbi.BookingAdmissionContext::Alcifra.ModuleAbi.BookingAdmissionRequest Request
 Alcifra.ModuleAbi.BookingAdmissionContext::Alcifra.ModuleAbi.BookingAdmissionRequest get_Request()
 Alcifra.ModuleAbi.BookingAdmissionContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
 Alcifra.ModuleAbi.BookingAdmissionContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.BookingAdmissionContext::Boolean Equals(Alcifra.ModuleAbi.BookingAdmissionContext)
+Alcifra.ModuleAbi.BookingAdmissionContext::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.BookingAdmissionContext::Boolean op_Equality(Alcifra.ModuleAbi.BookingAdmissionContext, Alcifra.ModuleAbi.BookingAdmissionContext)
+Alcifra.ModuleAbi.BookingAdmissionContext::Boolean op_Inequality(Alcifra.ModuleAbi.BookingAdmissionContext, Alcifra.ModuleAbi.BookingAdmissionContext)
+Alcifra.ModuleAbi.BookingAdmissionContext::Int32 GetHashCode()
 Alcifra.ModuleAbi.BookingAdmissionContext::System.IServiceProvider Services
 Alcifra.ModuleAbi.BookingAdmissionContext::System.IServiceProvider get_Services()
 Alcifra.ModuleAbi.BookingAdmissionContext::System.String ToString()
@@ -43,6 +58,7 @@ Alcifra.ModuleAbi.BookingAdmissionContext::Void Deconstruct(Alcifra.ModuleAbi.Bo
 Alcifra.ModuleAbi.BookingAdmissionContext::Void set_Archive(Alcifra.ModuleAbi.IModuleArchiveFacade)
 Alcifra.ModuleAbi.BookingAdmissionContext::Void set_Request(Alcifra.ModuleAbi.BookingAdmissionRequest)
 Alcifra.ModuleAbi.BookingAdmissionContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.BookingAdmissionRequest::Alcifra.ModuleAbi.BookingAdmissionRequest <Clone>$()
 Alcifra.ModuleAbi.BookingAdmissionRequest::Boolean Equals(Alcifra.ModuleAbi.BookingAdmissionRequest)
 Alcifra.ModuleAbi.BookingAdmissionRequest::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.BookingAdmissionRequest::Boolean IsNew
@@ -52,7 +68,6 @@ Alcifra.ModuleAbi.BookingAdmissionRequest::Boolean get_SlotChanged()
 Alcifra.ModuleAbi.BookingAdmissionRequest::Boolean op_Equality(Alcifra.ModuleAbi.BookingAdmissionRequest, Alcifra.ModuleAbi.BookingAdmissionRequest)
 Alcifra.ModuleAbi.BookingAdmissionRequest::Boolean op_Inequality(Alcifra.ModuleAbi.BookingAdmissionRequest, Alcifra.ModuleAbi.BookingAdmissionRequest)
 Alcifra.ModuleAbi.BookingAdmissionRequest::Int32 GetHashCode()
-Alcifra.ModuleAbi.BookingAdmissionRequest::Alcifra.ModuleAbi.BookingAdmissionRequest <Clone>$()
 Alcifra.ModuleAbi.BookingAdmissionRequest::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.BookingAdmissionClaim] Claims
 Alcifra.ModuleAbi.BookingAdmissionRequest::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.BookingAdmissionClaim] get_Claims()
 Alcifra.ModuleAbi.BookingAdmissionRequest::System.DateTimeOffset EndsAtUtc
@@ -76,12 +91,12 @@ Alcifra.ModuleAbi.BookingAdmissionRequest::Void set_SlotChanged(Boolean)
 Alcifra.ModuleAbi.BookingAdmissionRequest::Void set_StartsAtUtc(System.DateTimeOffset)
 Alcifra.ModuleAbi.BookingAdmissionRequest::Void set_WriterServiceAccountId(System.Nullable`1[System.Guid])
 Alcifra.ModuleAbi.BookingAdmissionRequest::Void set_WriterUserId(System.Nullable`1[System.Guid])
+Alcifra.ModuleAbi.ConditionExplanation::Alcifra.ModuleAbi.ConditionExplanation <Clone>$()
 Alcifra.ModuleAbi.ConditionExplanation::Boolean Equals(Alcifra.ModuleAbi.ConditionExplanation)
 Alcifra.ModuleAbi.ConditionExplanation::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ConditionExplanation::Boolean op_Equality(Alcifra.ModuleAbi.ConditionExplanation, Alcifra.ModuleAbi.ConditionExplanation)
 Alcifra.ModuleAbi.ConditionExplanation::Boolean op_Inequality(Alcifra.ModuleAbi.ConditionExplanation, Alcifra.ModuleAbi.ConditionExplanation)
 Alcifra.ModuleAbi.ConditionExplanation::Int32 GetHashCode()
-Alcifra.ModuleAbi.ConditionExplanation::Alcifra.ModuleAbi.ConditionExplanation <Clone>$()
 Alcifra.ModuleAbi.ConditionExplanation::System.String Code
 Alcifra.ModuleAbi.ConditionExplanation::System.String Text
 Alcifra.ModuleAbi.ConditionExplanation::System.String ToString()
@@ -94,7 +109,6 @@ Alcifra.ModuleAbi.ConditionExplanation::Void Deconstruct(System.String ByRef, Sy
 Alcifra.ModuleAbi.ConditionExplanation::Void set_Code(System.String)
 Alcifra.ModuleAbi.ConditionExplanation::Void set_Text(System.String)
 Alcifra.ModuleAbi.ConditionExplanation::Void set_Value(System.String)
-Alcifra.ModuleAbi.ConditionTest::Int32 value__
 Alcifra.ModuleAbi.ConditionTest::Alcifra.ModuleAbi.ConditionTest AtLeast
 Alcifra.ModuleAbi.ConditionTest::Alcifra.ModuleAbi.ConditionTest DateNotPast
 Alcifra.ModuleAbi.ConditionTest::Alcifra.ModuleAbi.ConditionTest DatePast
@@ -102,22 +116,79 @@ Alcifra.ModuleAbi.ConditionTest::Alcifra.ModuleAbi.ConditionTest DateWithinDays
 Alcifra.ModuleAbi.ConditionTest::Alcifra.ModuleAbi.ConditionTest Equals
 Alcifra.ModuleAbi.ConditionTest::Alcifra.ModuleAbi.ConditionTest NotEquals
 Alcifra.ModuleAbi.ConditionTest::Alcifra.ModuleAbi.ConditionTest Present
+Alcifra.ModuleAbi.ConditionTest::Int32 value__
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid Availability
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid BasicEntry
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid Blockers
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid Booking
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid Certificate
+Alcifra.ModuleAbi.CoreMaskIds::System.Guid EInvoice
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid Folder
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid Maintenance
+Alcifra.ModuleAbi.CoreMaskIds::System.Guid Repository
 Alcifra.ModuleAbi.CoreMaskIds::System.Guid Schedule
+Alcifra.ModuleAbi.DeviceProfileContext::Alcifra.ModuleAbi.DeviceProfileContext <Clone>$()
+Alcifra.ModuleAbi.DeviceProfileContext::Boolean Equals(Alcifra.ModuleAbi.DeviceProfileContext)
+Alcifra.ModuleAbi.DeviceProfileContext::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.DeviceProfileContext::Boolean op_Equality(Alcifra.ModuleAbi.DeviceProfileContext, Alcifra.ModuleAbi.DeviceProfileContext)
+Alcifra.ModuleAbi.DeviceProfileContext::Boolean op_Inequality(Alcifra.ModuleAbi.DeviceProfileContext, Alcifra.ModuleAbi.DeviceProfileContext)
+Alcifra.ModuleAbi.DeviceProfileContext::Int32 GetHashCode()
+Alcifra.ModuleAbi.DeviceProfileContext::System.Func`2[System.String,System.String] PayloadUuid
+Alcifra.ModuleAbi.DeviceProfileContext::System.Func`2[System.String,System.String] get_PayloadUuid()
+Alcifra.ModuleAbi.DeviceProfileContext::System.Guid DeviceId
+Alcifra.ModuleAbi.DeviceProfileContext::System.Guid TenantId
+Alcifra.ModuleAbi.DeviceProfileContext::System.Guid UserId
+Alcifra.ModuleAbi.DeviceProfileContext::System.Guid get_DeviceId()
+Alcifra.ModuleAbi.DeviceProfileContext::System.Guid get_TenantId()
+Alcifra.ModuleAbi.DeviceProfileContext::System.Guid get_UserId()
+Alcifra.ModuleAbi.DeviceProfileContext::System.IServiceProvider Services
+Alcifra.ModuleAbi.DeviceProfileContext::System.IServiceProvider get_Services()
+Alcifra.ModuleAbi.DeviceProfileContext::System.String DeviceName
+Alcifra.ModuleAbi.DeviceProfileContext::System.String ToString()
+Alcifra.ModuleAbi.DeviceProfileContext::System.String UserEmail
+Alcifra.ModuleAbi.DeviceProfileContext::System.String WebHost
+Alcifra.ModuleAbi.DeviceProfileContext::System.String get_DeviceName()
+Alcifra.ModuleAbi.DeviceProfileContext::System.String get_UserEmail()
+Alcifra.ModuleAbi.DeviceProfileContext::System.String get_WebHost()
+Alcifra.ModuleAbi.DeviceProfileContext::Void .ctor(System.Guid, System.Guid, System.String, System.Guid, System.String, System.String, System.Func`2[System.String,System.String], System.IServiceProvider)
+Alcifra.ModuleAbi.DeviceProfileContext::Void Deconstruct(System.Guid ByRef, System.Guid ByRef, System.String ByRef, System.Guid ByRef, System.String ByRef, System.String ByRef, System.Func`2[System.String,System.String] ByRef, System.IServiceProvider ByRef)
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_DeviceId(System.Guid)
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_DeviceName(System.String)
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_PayloadUuid(System.Func`2[System.String,System.String])
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_TenantId(System.Guid)
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_UserEmail(System.String)
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_UserId(System.Guid)
+Alcifra.ModuleAbi.DeviceProfileContext::Void set_WebHost(System.String)
+Alcifra.ModuleAbi.DeviceRevokedContext::Alcifra.ModuleAbi.DeviceRevokedContext <Clone>$()
+Alcifra.ModuleAbi.DeviceRevokedContext::Boolean Equals(Alcifra.ModuleAbi.DeviceRevokedContext)
+Alcifra.ModuleAbi.DeviceRevokedContext::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.DeviceRevokedContext::Boolean op_Equality(Alcifra.ModuleAbi.DeviceRevokedContext, Alcifra.ModuleAbi.DeviceRevokedContext)
+Alcifra.ModuleAbi.DeviceRevokedContext::Boolean op_Inequality(Alcifra.ModuleAbi.DeviceRevokedContext, Alcifra.ModuleAbi.DeviceRevokedContext)
+Alcifra.ModuleAbi.DeviceRevokedContext::Int32 GetHashCode()
+Alcifra.ModuleAbi.DeviceRevokedContext::System.Guid DeviceId
+Alcifra.ModuleAbi.DeviceRevokedContext::System.Guid TenantId
+Alcifra.ModuleAbi.DeviceRevokedContext::System.Guid UserId
+Alcifra.ModuleAbi.DeviceRevokedContext::System.Guid get_DeviceId()
+Alcifra.ModuleAbi.DeviceRevokedContext::System.Guid get_TenantId()
+Alcifra.ModuleAbi.DeviceRevokedContext::System.Guid get_UserId()
+Alcifra.ModuleAbi.DeviceRevokedContext::System.IServiceProvider Services
+Alcifra.ModuleAbi.DeviceRevokedContext::System.IServiceProvider get_Services()
+Alcifra.ModuleAbi.DeviceRevokedContext::System.String ToString()
+Alcifra.ModuleAbi.DeviceRevokedContext::Void .ctor(System.Guid, System.Guid, System.Guid, System.IServiceProvider)
+Alcifra.ModuleAbi.DeviceRevokedContext::Void Deconstruct(System.Guid ByRef, System.Guid ByRef, System.Guid ByRef, System.IServiceProvider ByRef)
+Alcifra.ModuleAbi.DeviceRevokedContext::Void set_DeviceId(System.Guid)
+Alcifra.ModuleAbi.DeviceRevokedContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.DeviceRevokedContext::Void set_TenantId(System.Guid)
+Alcifra.ModuleAbi.DeviceRevokedContext::Void set_UserId(System.Guid)
+Alcifra.ModuleAbi.DocumentFieldCondition::Alcifra.ModuleAbi.ConditionTest Test
+Alcifra.ModuleAbi.DocumentFieldCondition::Alcifra.ModuleAbi.ConditionTest get_Test()
+Alcifra.ModuleAbi.DocumentFieldCondition::Alcifra.ModuleAbi.DocumentFieldCondition <Clone>$()
 Alcifra.ModuleAbi.DocumentFieldCondition::Boolean Equals(Alcifra.ModuleAbi.DocumentFieldCondition)
 Alcifra.ModuleAbi.DocumentFieldCondition::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.DocumentFieldCondition::Boolean op_Equality(Alcifra.ModuleAbi.DocumentFieldCondition, Alcifra.ModuleAbi.DocumentFieldCondition)
 Alcifra.ModuleAbi.DocumentFieldCondition::Boolean op_Inequality(Alcifra.ModuleAbi.DocumentFieldCondition, Alcifra.ModuleAbi.DocumentFieldCondition)
 Alcifra.ModuleAbi.DocumentFieldCondition::Int32 GetHashCode()
-Alcifra.ModuleAbi.DocumentFieldCondition::Alcifra.ModuleAbi.ConditionTest Test
-Alcifra.ModuleAbi.DocumentFieldCondition::Alcifra.ModuleAbi.ConditionTest get_Test()
-Alcifra.ModuleAbi.DocumentFieldCondition::Alcifra.ModuleAbi.DocumentFieldCondition <Clone>$()
 Alcifra.ModuleAbi.DocumentFieldCondition::System.Nullable`1[System.Guid] ChildMaskId
 Alcifra.ModuleAbi.DocumentFieldCondition::System.Nullable`1[System.Guid] get_ChildMaskId()
 Alcifra.ModuleAbi.DocumentFieldCondition::System.String FieldName
@@ -131,12 +202,12 @@ Alcifra.ModuleAbi.DocumentFieldCondition::Void set_ChildMaskId(System.Nullable`1
 Alcifra.ModuleAbi.DocumentFieldCondition::Void set_FieldName(System.String)
 Alcifra.ModuleAbi.DocumentFieldCondition::Void set_Operand(System.String)
 Alcifra.ModuleAbi.DocumentFieldCondition::Void set_Test(Alcifra.ModuleAbi.ConditionTest)
+Alcifra.ModuleAbi.EscalationNotice::Alcifra.ModuleAbi.EscalationNotice <Clone>$()
 Alcifra.ModuleAbi.EscalationNotice::Boolean Equals(Alcifra.ModuleAbi.EscalationNotice)
 Alcifra.ModuleAbi.EscalationNotice::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.EscalationNotice::Boolean op_Equality(Alcifra.ModuleAbi.EscalationNotice, Alcifra.ModuleAbi.EscalationNotice)
 Alcifra.ModuleAbi.EscalationNotice::Boolean op_Inequality(Alcifra.ModuleAbi.EscalationNotice, Alcifra.ModuleAbi.EscalationNotice)
 Alcifra.ModuleAbi.EscalationNotice::Int32 GetHashCode()
-Alcifra.ModuleAbi.EscalationNotice::Alcifra.ModuleAbi.EscalationNotice <Clone>$()
 Alcifra.ModuleAbi.EscalationNotice::System.Nullable`1[System.Guid] AttachmentDocumentId
 Alcifra.ModuleAbi.EscalationNotice::System.Nullable`1[System.Guid] get_AttachmentDocumentId()
 Alcifra.ModuleAbi.EscalationNotice::System.String Message
@@ -155,14 +226,14 @@ Alcifra.ModuleAbi.EscalationNotice::Void set_Message(System.String)
 Alcifra.ModuleAbi.EscalationNotice::Void set_RecipientEmail(System.String)
 Alcifra.ModuleAbi.EscalationNotice::Void set_ReplyTo(System.String)
 Alcifra.ModuleAbi.EscalationNotice::Void set_Title(System.String)
+Alcifra.ModuleAbi.FactCondition::Alcifra.ModuleAbi.ConditionTest Test
+Alcifra.ModuleAbi.FactCondition::Alcifra.ModuleAbi.ConditionTest get_Test()
+Alcifra.ModuleAbi.FactCondition::Alcifra.ModuleAbi.FactCondition <Clone>$()
 Alcifra.ModuleAbi.FactCondition::Boolean Equals(Alcifra.ModuleAbi.FactCondition)
 Alcifra.ModuleAbi.FactCondition::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.FactCondition::Boolean op_Equality(Alcifra.ModuleAbi.FactCondition, Alcifra.ModuleAbi.FactCondition)
 Alcifra.ModuleAbi.FactCondition::Boolean op_Inequality(Alcifra.ModuleAbi.FactCondition, Alcifra.ModuleAbi.FactCondition)
 Alcifra.ModuleAbi.FactCondition::Int32 GetHashCode()
-Alcifra.ModuleAbi.FactCondition::Alcifra.ModuleAbi.ConditionTest Test
-Alcifra.ModuleAbi.FactCondition::Alcifra.ModuleAbi.ConditionTest get_Test()
-Alcifra.ModuleAbi.FactCondition::Alcifra.ModuleAbi.FactCondition <Clone>$()
 Alcifra.ModuleAbi.FactCondition::System.String FactName
 Alcifra.ModuleAbi.FactCondition::System.String Operand
 Alcifra.ModuleAbi.FactCondition::System.String ToString()
@@ -173,12 +244,12 @@ Alcifra.ModuleAbi.FactCondition::Void Deconstruct(System.String ByRef, Alcifra.M
 Alcifra.ModuleAbi.FactCondition::Void set_FactName(System.String)
 Alcifra.ModuleAbi.FactCondition::Void set_Operand(System.String)
 Alcifra.ModuleAbi.FactCondition::Void set_Test(Alcifra.ModuleAbi.ConditionTest)
+Alcifra.ModuleAbi.FactValue::Alcifra.ModuleAbi.FactValue <Clone>$()
 Alcifra.ModuleAbi.FactValue::Boolean Equals(Alcifra.ModuleAbi.FactValue)
 Alcifra.ModuleAbi.FactValue::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.FactValue::Boolean op_Equality(Alcifra.ModuleAbi.FactValue, Alcifra.ModuleAbi.FactValue)
 Alcifra.ModuleAbi.FactValue::Boolean op_Inequality(Alcifra.ModuleAbi.FactValue, Alcifra.ModuleAbi.FactValue)
 Alcifra.ModuleAbi.FactValue::Int32 GetHashCode()
-Alcifra.ModuleAbi.FactValue::Alcifra.ModuleAbi.FactValue <Clone>$()
 Alcifra.ModuleAbi.FactValue::System.String DisplayText
 Alcifra.ModuleAbi.FactValue::System.String ToString()
 Alcifra.ModuleAbi.FactValue::System.String Value
@@ -191,6 +262,12 @@ Alcifra.ModuleAbi.FactValue::Void set_Value(System.String)
 Alcifra.ModuleAbi.HypermediaResource::System.Collections.Generic.List`1[Alcifra.ModuleAbi.Link] Links
 Alcifra.ModuleAbi.HypermediaResource::System.Collections.Generic.List`1[Alcifra.ModuleAbi.Link] get_Links()
 Alcifra.ModuleAbi.HypermediaResource::Void set_Links(System.Collections.Generic.List`1[Alcifra.ModuleAbi.Link])
+Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.IModuleDeviceProfiles DeviceProfiles
+Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.IModuleDeviceProfiles get_DeviceProfiles()
+Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.ModuleManual Manual
+Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.ModuleManual get_Manual()
+Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.PerUserEnrolment PerUserCertificateEnrolment
+Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.PerUserEnrolment get_PerUserCertificateEnrolment()
 Alcifra.ModuleAbi.IIndustryModule::Boolean LicensesCertificateEnrolment
 Alcifra.ModuleAbi.IIndustryModule::Boolean RequiresLicence
 Alcifra.ModuleAbi.IIndustryModule::Boolean SendsExternalNotices
@@ -201,12 +278,12 @@ Alcifra.ModuleAbi.IIndustryModule::Int32 AbiMajorVersion
 Alcifra.ModuleAbi.IIndustryModule::Int32 AbiMinorVersion
 Alcifra.ModuleAbi.IIndustryModule::Int32 get_AbiMajorVersion()
 Alcifra.ModuleAbi.IIndustryModule::Int32 get_AbiMinorVersion()
-Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.ModuleManual Manual
-Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.ModuleManual get_Manual()
-Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.PerUserEnrolment PerUserCertificateEnrolment
-Alcifra.ModuleAbi.IIndustryModule::Alcifra.ModuleAbi.PerUserEnrolment get_PerUserCertificateEnrolment()
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String]] LocalizedTexts
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String]] get_LocalizedTexts()
+Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.AnonymousRootPrefix] AnonymousRootPrefixes
+Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.AnonymousRootPrefix] get_AnonymousRootPrefixes()
+Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleJob] Jobs
+Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleJob] get_Jobs()
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleMaskSeed] Masks
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleMaskSeed] get_Masks()
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReadModelSet] ReadModels
@@ -217,8 +294,10 @@ Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Al
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleSetting] get_Settings()
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.Guid] ActionSubjectMasks
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.Guid] ProjectedMasks
+Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.Guid] ReportMasks
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.Guid] get_ActionSubjectMasks()
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.Guid] get_ProjectedMasks()
+Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.Guid] get_ReportMasks()
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.String] LicenseVerifyKeysPem
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.String] OutboundHosts
 Alcifra.ModuleAbi.IIndustryModule::System.Collections.Generic.IReadOnlyList`1[System.String] RootRoutePrefixes
@@ -229,8 +308,16 @@ Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.BookingAdmiss
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.BookingAdmissionContext,System.Threading.Tasks.Task] get_ReviewBooking()
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleDocumentActionContext,System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleDocumentAction]]] DocumentActions
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleDocumentActionContext,System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleDocumentAction]]] get_DocumentActions()
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleDocumentWriteContext,System.Threading.Tasks.Task] ReviewDocumentWrite
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleDocumentWriteContext,System.Threading.Tasks.Task] get_ReviewDocumentWrite()
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleReportContext,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleReport]] DocumentReport
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleReportContext,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleReport]] get_DocumentReport()
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleReportDownloadContext,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleReportFile]] DocumentReportDownload
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ModuleReportDownloadContext,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleReportFile]] get_DocumentReportDownload()
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.OfflineExportPolicyContext,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.OfflineExportPolicy]] OfflineExportPolicy
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.OfflineExportPolicyContext,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.OfflineExportPolicy]] get_OfflineExportPolicy()
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.OfflineExportSectionContext,System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleOfflineSection]]] OfflineExportSections
+Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.OfflineExportSectionContext,System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleOfflineSection]]] get_OfflineExportSections()
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ProjectedDocumentContext,System.Threading.Tasks.Task] DocumentProjected
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ProjectedDocumentContext,System.Threading.Tasks.Task] get_DocumentProjected()
 Alcifra.ModuleAbi.IIndustryModule::System.Func`2[Alcifra.ModuleAbi.ReaderCertificateContext,System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ReaderCertificate]]] ReaderCertificates
@@ -262,6 +349,7 @@ Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Boo
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Byte[]] GetDocumentContentAsync(System.Guid, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleDocument]] GetByMaskAsync(System.Guid, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleDocument]] GetChildrenAsync(System.Guid, System.Guid, System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleDocument]] GetReferencedAsync(System.Guid, System.Guid, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleUser]] SearchUsersAsync(System.String, Int32, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ReaderCertificate]] GetUserCertificatesAsync(System.Guid, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Guid] CreateContentDocumentAsync(System.Guid, System.Guid, System.String, Byte[], System.String, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String], System.Nullable`1[System.Guid], System.Nullable`1[System.DateOnly], System.Nullable`1[System.TimeOnly], System.Threading.CancellationToken)
@@ -270,7 +358,10 @@ Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Gui
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Guid] StageContentAsync(System.Guid, System.Guid, System.String, Byte[], System.String, System.DateTimeOffset, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String], System.Nullable`1[System.Guid], System.Nullable`1[System.DateOnly], System.Nullable`1[System.TimeOnly], System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.IO.Stream] OpenUploadAsync(System.String, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Nullable`1[System.Guid]] GetPersonalSpaceFolderAsync(System.Guid, System.Guid, System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Nullable`1[System.Guid]] GetStandardRepositoryAsync(System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.String] GetDocumentContentExtensionAsync(System.Guid, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.String] GetSettingAsync(System.String, System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Uri] GetDocumentContentUrlAsync(System.Guid, System.TimeSpan, System.String, Boolean, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleArchiveFacade::System.Threading.Tasks.Task`1[System.Uri] GetDocumentContentUrlAsync(System.Guid, System.TimeSpan, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleAudit::System.Threading.Tasks.Task RecordAsync(System.String, System.Nullable`1[System.Guid], System.String, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleCallerContext::System.Guid TenantId
@@ -282,6 +373,7 @@ Alcifra.ModuleAbi.IModuleCallerContext::System.Nullable`1[System.Guid] get_UserI
 Alcifra.ModuleAbi.IModuleCallerContext::System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleCallerIdentity] GetIdentityAsync(System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleCallerContext::System.Threading.Tasks.Task`1[System.Boolean] CanAdministerModulesAsync(System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleCallerContext::System.Threading.Tasks.Task`1[System.Boolean] IsTenantAdminAsync(System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleCallerContext::System.Threading.Tasks.Task`1[System.Boolean] TenantEncryptsAtRestAsync(System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleCredentialAuthenticator::Alcifra.ModuleAbi.ModuleChallenge Challenge
 Alcifra.ModuleAbi.IModuleCredentialAuthenticator::Alcifra.ModuleAbi.ModuleChallenge get_Challenge()
 Alcifra.ModuleAbi.IModuleCredentialAuthenticator::System.Collections.Generic.IReadOnlyList`1[System.String] ApiKeyHeaders
@@ -293,6 +385,8 @@ Alcifra.ModuleAbi.IModuleCredentialAuthenticator::System.Collections.Generic.IRe
 Alcifra.ModuleAbi.IModuleCredentialAuthenticator::System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleCredentialIdentity] AuthenticateAsync(System.String, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleCredentialContext::Alcifra.ModuleAbi.ModuleCredentialIdentity Identity
 Alcifra.ModuleAbi.IModuleCredentialContext::Alcifra.ModuleAbi.ModuleCredentialIdentity get_Identity()
+Alcifra.ModuleAbi.IModuleDeviceProfiles::System.Threading.Tasks.Task DeviceRevokedAsync(Alcifra.ModuleAbi.DeviceRevokedContext, System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleDeviceProfiles::System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ProfilePayload]] PayloadsAsync(Alcifra.ModuleAbi.DeviceProfileContext, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleDocumentRights::System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleDocumentRightsAnswer] GetAsync(System.Guid, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleFactProvider::System.Collections.Generic.IReadOnlyList`1[System.String] FactNames
 Alcifra.ModuleAbi.IModuleFactProvider::System.Collections.Generic.IReadOnlyList`1[System.String] get_FactNames()
@@ -301,10 +395,21 @@ Alcifra.ModuleAbi.IModuleHttpClient::System.Threading.Tasks.Task`1[Alcifra.Modul
 Alcifra.ModuleAbi.IModuleHttpClient::System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleHttpResponse] GetAsync(System.String, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleHttpClient::System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleHttpResponse] HeadAsync(System.String, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleHttpClient::System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleHttpResponse] PostFormAsync(System.String, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String], System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String], System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleJobContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.IModuleJobContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.IModuleJobContext::System.Guid TenantId
+Alcifra.ModuleAbi.IModuleJobContext::System.Guid get_TenantId()
+Alcifra.ModuleAbi.IModuleJobContext::System.IServiceProvider Services
+Alcifra.ModuleAbi.IModuleJobContext::System.IServiceProvider get_Services()
+Alcifra.ModuleAbi.IModuleJobContext::System.Threading.Tasks.Task InTransactionAsync(System.Func`1[System.Threading.Tasks.Task], System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleJobContext::System.Threading.Tasks.Task ReleaseAsync(System.String, System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleJobContext::System.Threading.Tasks.Task`1[System.Boolean] TryClaimAsync(System.String, System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleJobStatus::System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleJobLastRun] LastRunAsync(System.String, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleLiveEvents::System.Threading.Tasks.Task`1[System.Int32] SendAsync(Alcifra.ModuleAbi.ModuleLiveEvent, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleNotices::System.Threading.Tasks.Task ClearSignalsAsync(System.Guid, System.Guid, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleNotices::System.Threading.Tasks.Task SignalAsync(Alcifra.ModuleAbi.ModuleSignal, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleNotices::System.Threading.Tasks.Task`1[System.Boolean] QueueAsync(Alcifra.ModuleAbi.ModuleNotice, System.Threading.CancellationToken)
+Alcifra.ModuleAbi.IModuleOfflineSectionWriter::System.Threading.Tasks.Task`1[System.IO.Stream] BeginEntryAsync(System.String, System.Threading.CancellationToken)
 Alcifra.ModuleAbi.IModuleProjectionRebuilder::System.Collections.Generic.IReadOnlyList`1[System.String] ProjectionNames
 Alcifra.ModuleAbi.IModuleProjectionRebuilder::System.Collections.Generic.IReadOnlyList`1[System.String] get_ProjectionNames()
 Alcifra.ModuleAbi.IModuleProjectionRebuilder::System.Threading.Tasks.Task RebuildAsync(System.String, System.Threading.CancellationToken)
@@ -333,6 +438,8 @@ Alcifra.ModuleAbi.Link::Void set_Href(System.String)
 Alcifra.ModuleAbi.Link::Void set_Label(System.String)
 Alcifra.ModuleAbi.Link::Void set_Method(System.String)
 Alcifra.ModuleAbi.Link::Void set_Rel(System.String)
+Alcifra.ModuleAbi.MobileLicense::Alcifra.ModuleAbi.MobileLicense <Clone>$()
+Alcifra.ModuleAbi.MobileLicense::Alcifra.ModuleAbi.MobileLicense Sign(System.Security.Cryptography.ECDsa)
 Alcifra.ModuleAbi.MobileLicense::Boolean Equals(Alcifra.ModuleAbi.MobileLicense)
 Alcifra.ModuleAbi.MobileLicense::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.MobileLicense::Boolean IsPro
@@ -343,8 +450,6 @@ Alcifra.ModuleAbi.MobileLicense::Boolean get_IsPro()
 Alcifra.ModuleAbi.MobileLicense::Boolean op_Equality(Alcifra.ModuleAbi.MobileLicense, Alcifra.ModuleAbi.MobileLicense)
 Alcifra.ModuleAbi.MobileLicense::Boolean op_Inequality(Alcifra.ModuleAbi.MobileLicense, Alcifra.ModuleAbi.MobileLicense)
 Alcifra.ModuleAbi.MobileLicense::Int32 GetHashCode()
-Alcifra.ModuleAbi.MobileLicense::Alcifra.ModuleAbi.MobileLicense <Clone>$()
-Alcifra.ModuleAbi.MobileLicense::Alcifra.ModuleAbi.MobileLicense Sign(System.Security.Cryptography.ECDsa)
 Alcifra.ModuleAbi.MobileLicense::System.Collections.Generic.IReadOnlyList`1[System.String] Domains
 Alcifra.ModuleAbi.MobileLicense::System.Collections.Generic.IReadOnlyList`1[System.String] get_Domains()
 Alcifra.ModuleAbi.MobileLicense::System.DateOnly ValidUntil
@@ -369,17 +474,17 @@ Alcifra.ModuleAbi.MobileLicense::Void set_Signature(System.String)
 Alcifra.ModuleAbi.MobileLicense::Void set_ValidUntil(System.DateOnly)
 Alcifra.ModuleAbi.ModuleAbiVersion::Int32 Major
 Alcifra.ModuleAbi.ModuleAbiVersion::Int32 Minor
-Alcifra.ModuleAbi.ModuleAccess::Int32 value__
 Alcifra.ModuleAbi.ModuleAccess::Alcifra.ModuleAbi.ModuleAccess Contribute
 Alcifra.ModuleAbi.ModuleAccess::Alcifra.ModuleAbi.ModuleAccess Read
+Alcifra.ModuleAbi.ModuleAccess::Int32 value__
+Alcifra.ModuleAbi.ModuleActionResult::Alcifra.ModuleAbi.ModuleActionResult <Clone>$()
+Alcifra.ModuleAbi.ModuleActionResult::Alcifra.ModuleAbi.RevealedValue RevealOnce
+Alcifra.ModuleAbi.ModuleActionResult::Alcifra.ModuleAbi.RevealedValue get_RevealOnce()
 Alcifra.ModuleAbi.ModuleActionResult::Boolean Equals(Alcifra.ModuleAbi.ModuleActionResult)
 Alcifra.ModuleAbi.ModuleActionResult::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleActionResult::Boolean op_Equality(Alcifra.ModuleAbi.ModuleActionResult, Alcifra.ModuleAbi.ModuleActionResult)
 Alcifra.ModuleAbi.ModuleActionResult::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleActionResult, Alcifra.ModuleAbi.ModuleActionResult)
 Alcifra.ModuleAbi.ModuleActionResult::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleActionResult::Alcifra.ModuleAbi.ModuleActionResult <Clone>$()
-Alcifra.ModuleAbi.ModuleActionResult::Alcifra.ModuleAbi.RevealedValue RevealOnce
-Alcifra.ModuleAbi.ModuleActionResult::Alcifra.ModuleAbi.RevealedValue get_RevealOnce()
 Alcifra.ModuleAbi.ModuleActionResult::System.String Message
 Alcifra.ModuleAbi.ModuleActionResult::System.String ToString()
 Alcifra.ModuleAbi.ModuleActionResult::System.String get_Message()
@@ -395,12 +500,12 @@ Alcifra.ModuleAbi.ModuleApiException::System.String ErrorCode
 Alcifra.ModuleAbi.ModuleApiException::System.String get_ErrorCode()
 Alcifra.ModuleAbi.ModuleApiException::Void .ctor(System.String, Int32, System.String)
 Alcifra.ModuleAbi.ModuleApiException::Void .ctor(System.String, Int32, System.String, System.Collections.Generic.IReadOnlyList`1[System.String])
+Alcifra.ModuleAbi.ModuleCallerIdentity::Alcifra.ModuleAbi.ModuleCallerIdentity <Clone>$()
 Alcifra.ModuleAbi.ModuleCallerIdentity::Boolean Equals(Alcifra.ModuleAbi.ModuleCallerIdentity)
 Alcifra.ModuleAbi.ModuleCallerIdentity::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleCallerIdentity::Boolean op_Equality(Alcifra.ModuleAbi.ModuleCallerIdentity, Alcifra.ModuleAbi.ModuleCallerIdentity)
 Alcifra.ModuleAbi.ModuleCallerIdentity::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleCallerIdentity, Alcifra.ModuleAbi.ModuleCallerIdentity)
 Alcifra.ModuleAbi.ModuleCallerIdentity::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleCallerIdentity::Alcifra.ModuleAbi.ModuleCallerIdentity <Clone>$()
 Alcifra.ModuleAbi.ModuleCallerIdentity::System.String DisplayName
 Alcifra.ModuleAbi.ModuleCallerIdentity::System.String Email
 Alcifra.ModuleAbi.ModuleCallerIdentity::System.String ToString()
@@ -410,12 +515,12 @@ Alcifra.ModuleAbi.ModuleCallerIdentity::Void .ctor(System.String, System.String)
 Alcifra.ModuleAbi.ModuleCallerIdentity::Void Deconstruct(System.String ByRef, System.String ByRef)
 Alcifra.ModuleAbi.ModuleCallerIdentity::Void set_DisplayName(System.String)
 Alcifra.ModuleAbi.ModuleCallerIdentity::Void set_Email(System.String)
+Alcifra.ModuleAbi.ModuleChallenge::Alcifra.ModuleAbi.ModuleChallenge <Clone>$()
 Alcifra.ModuleAbi.ModuleChallenge::Boolean Equals(Alcifra.ModuleAbi.ModuleChallenge)
 Alcifra.ModuleAbi.ModuleChallenge::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleChallenge::Boolean op_Equality(Alcifra.ModuleAbi.ModuleChallenge, Alcifra.ModuleAbi.ModuleChallenge)
 Alcifra.ModuleAbi.ModuleChallenge::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleChallenge, Alcifra.ModuleAbi.ModuleChallenge)
 Alcifra.ModuleAbi.ModuleChallenge::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleChallenge::Alcifra.ModuleAbi.ModuleChallenge <Clone>$()
 Alcifra.ModuleAbi.ModuleChallenge::System.String Realm
 Alcifra.ModuleAbi.ModuleChallenge::System.String Scheme
 Alcifra.ModuleAbi.ModuleChallenge::System.String ToString()
@@ -429,12 +534,12 @@ Alcifra.ModuleAbi.ModuleContentNotSealedException::Void .ctor()
 Alcifra.ModuleAbi.ModuleCredentialFormat::Boolean TryParse(System.String, System.Guid ByRef, System.String ByRef)
 Alcifra.ModuleAbi.ModuleCredentialFormat::System.String Compose(System.Guid, System.String)
 Alcifra.ModuleAbi.ModuleCredentialFormat::System.String Prefix
+Alcifra.ModuleAbi.ModuleCredentialIdentity::Alcifra.ModuleAbi.ModuleCredentialIdentity <Clone>$()
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Boolean Equals(Alcifra.ModuleAbi.ModuleCredentialIdentity)
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Boolean op_Equality(Alcifra.ModuleAbi.ModuleCredentialIdentity, Alcifra.ModuleAbi.ModuleCredentialIdentity)
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleCredentialIdentity, Alcifra.ModuleAbi.ModuleCredentialIdentity)
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleCredentialIdentity::Alcifra.ModuleAbi.ModuleCredentialIdentity <Clone>$()
 Alcifra.ModuleAbi.ModuleCredentialIdentity::System.String PrincipalLabel
 Alcifra.ModuleAbi.ModuleCredentialIdentity::System.String Subject
 Alcifra.ModuleAbi.ModuleCredentialIdentity::System.String ToString()
@@ -444,6 +549,7 @@ Alcifra.ModuleAbi.ModuleCredentialIdentity::Void .ctor(System.String, System.Str
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Void Deconstruct(System.String ByRef, System.String ByRef)
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Void set_PrincipalLabel(System.String)
 Alcifra.ModuleAbi.ModuleCredentialIdentity::Void set_Subject(System.String)
+Alcifra.ModuleAbi.ModuleDavCollection::Alcifra.ModuleAbi.ModuleDavCollection <Clone>$()
 Alcifra.ModuleAbi.ModuleDavCollection::Boolean Equals(Alcifra.ModuleAbi.ModuleDavCollection)
 Alcifra.ModuleAbi.ModuleDavCollection::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleDavCollection::Boolean ReadOnly
@@ -451,7 +557,6 @@ Alcifra.ModuleAbi.ModuleDavCollection::Boolean get_ReadOnly()
 Alcifra.ModuleAbi.ModuleDavCollection::Boolean op_Equality(Alcifra.ModuleAbi.ModuleDavCollection, Alcifra.ModuleAbi.ModuleDavCollection)
 Alcifra.ModuleAbi.ModuleDavCollection::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleDavCollection, Alcifra.ModuleAbi.ModuleDavCollection)
 Alcifra.ModuleAbi.ModuleDavCollection::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleDavCollection::Alcifra.ModuleAbi.ModuleDavCollection <Clone>$()
 Alcifra.ModuleAbi.ModuleDavCollection::System.Guid ItemMaskId
 Alcifra.ModuleAbi.ModuleDavCollection::System.Guid get_ItemMaskId()
 Alcifra.ModuleAbi.ModuleDavCollection::System.String EndFieldName
@@ -471,18 +576,22 @@ Alcifra.ModuleAbi.ModuleDavCollection::Void set_ItemMaskId(System.Guid)
 Alcifra.ModuleAbi.ModuleDavCollection::Void set_ReadOnly(Boolean)
 Alcifra.ModuleAbi.ModuleDavCollection::Void set_StartFieldName(System.String)
 Alcifra.ModuleAbi.ModuleDavCollection::Void set_UidFieldName(System.String)
+Alcifra.ModuleAbi.ModuleDocument::Alcifra.ModuleAbi.ModuleDocument <Clone>$()
 Alcifra.ModuleAbi.ModuleDocument::Boolean Equals(Alcifra.ModuleAbi.ModuleDocument)
 Alcifra.ModuleAbi.ModuleDocument::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleDocument::Boolean op_Equality(Alcifra.ModuleAbi.ModuleDocument, Alcifra.ModuleAbi.ModuleDocument)
 Alcifra.ModuleAbi.ModuleDocument::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleDocument, Alcifra.ModuleAbi.ModuleDocument)
 Alcifra.ModuleAbi.ModuleDocument::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleDocument::Alcifra.ModuleAbi.ModuleDocument <Clone>$()
 Alcifra.ModuleAbi.ModuleDocument::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]] FieldLists
 Alcifra.ModuleAbi.ModuleDocument::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]] get_FieldLists()
 Alcifra.ModuleAbi.ModuleDocument::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] Fields
 Alcifra.ModuleAbi.ModuleDocument::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] get_Fields()
+Alcifra.ModuleAbi.ModuleDocument::System.DateTimeOffset CreatedAt
+Alcifra.ModuleAbi.ModuleDocument::System.DateTimeOffset get_CreatedAt()
 Alcifra.ModuleAbi.ModuleDocument::System.Guid Id
 Alcifra.ModuleAbi.ModuleDocument::System.Guid get_Id()
+Alcifra.ModuleAbi.ModuleDocument::System.Nullable`1[System.DateTimeOffset] ReferencedAt
+Alcifra.ModuleAbi.ModuleDocument::System.Nullable`1[System.DateTimeOffset] get_ReferencedAt()
 Alcifra.ModuleAbi.ModuleDocument::System.Nullable`1[System.Guid] MaskId
 Alcifra.ModuleAbi.ModuleDocument::System.Nullable`1[System.Guid] ParentId
 Alcifra.ModuleAbi.ModuleDocument::System.Nullable`1[System.Guid] RepresentsUserId
@@ -494,19 +603,21 @@ Alcifra.ModuleAbi.ModuleDocument::System.String ToString()
 Alcifra.ModuleAbi.ModuleDocument::System.String get_Name()
 Alcifra.ModuleAbi.ModuleDocument::Void .ctor(System.Guid, System.Nullable`1[System.Guid], System.String, System.Nullable`1[System.Guid], System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String])
 Alcifra.ModuleAbi.ModuleDocument::Void Deconstruct(System.Guid ByRef, System.Nullable`1[System.Guid] ByRef, System.String ByRef, System.Nullable`1[System.Guid] ByRef, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] ByRef)
+Alcifra.ModuleAbi.ModuleDocument::Void set_CreatedAt(System.DateTimeOffset)
 Alcifra.ModuleAbi.ModuleDocument::Void set_FieldLists(System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]])
 Alcifra.ModuleAbi.ModuleDocument::Void set_Fields(System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String])
 Alcifra.ModuleAbi.ModuleDocument::Void set_Id(System.Guid)
 Alcifra.ModuleAbi.ModuleDocument::Void set_MaskId(System.Nullable`1[System.Guid])
 Alcifra.ModuleAbi.ModuleDocument::Void set_Name(System.String)
 Alcifra.ModuleAbi.ModuleDocument::Void set_ParentId(System.Nullable`1[System.Guid])
+Alcifra.ModuleAbi.ModuleDocument::Void set_ReferencedAt(System.Nullable`1[System.DateTimeOffset])
 Alcifra.ModuleAbi.ModuleDocument::Void set_RepresentsUserId(System.Nullable`1[System.Guid])
+Alcifra.ModuleAbi.ModuleDocumentAction::Alcifra.ModuleAbi.ModuleDocumentAction <Clone>$()
 Alcifra.ModuleAbi.ModuleDocumentAction::Boolean Equals(Alcifra.ModuleAbi.ModuleDocumentAction)
 Alcifra.ModuleAbi.ModuleDocumentAction::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleDocumentAction::Boolean op_Equality(Alcifra.ModuleAbi.ModuleDocumentAction, Alcifra.ModuleAbi.ModuleDocumentAction)
 Alcifra.ModuleAbi.ModuleDocumentAction::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleDocumentAction, Alcifra.ModuleAbi.ModuleDocumentAction)
 Alcifra.ModuleAbi.ModuleDocumentAction::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleDocumentAction::Alcifra.ModuleAbi.ModuleDocumentAction <Clone>$()
 Alcifra.ModuleAbi.ModuleDocumentAction::System.String CommitPath
 Alcifra.ModuleAbi.ModuleDocumentAction::System.String Label
 Alcifra.ModuleAbi.ModuleDocumentAction::System.String OptionsPath
@@ -528,14 +639,14 @@ Alcifra.ModuleAbi.ModuleDocumentAction::Void set_OptionsPath(System.String)
 Alcifra.ModuleAbi.ModuleDocumentAction::Void set_Prompt(System.String)
 Alcifra.ModuleAbi.ModuleDocumentAction::Void set_Rel(System.String)
 Alcifra.ModuleAbi.ModuleDocumentAction::Void set_ValueField(System.String)
+Alcifra.ModuleAbi.ModuleDocumentActionContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.ModuleDocumentActionContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.ModuleDocumentActionContext::Alcifra.ModuleAbi.ModuleDocumentActionContext <Clone>$()
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Boolean Equals(Alcifra.ModuleAbi.ModuleDocumentActionContext)
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Boolean op_Equality(Alcifra.ModuleAbi.ModuleDocumentActionContext, Alcifra.ModuleAbi.ModuleDocumentActionContext)
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleDocumentActionContext, Alcifra.ModuleAbi.ModuleDocumentActionContext)
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleDocumentActionContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
-Alcifra.ModuleAbi.ModuleDocumentActionContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
-Alcifra.ModuleAbi.ModuleDocumentActionContext::Alcifra.ModuleAbi.ModuleDocumentActionContext <Clone>$()
 Alcifra.ModuleAbi.ModuleDocumentActionContext::System.Guid DocumentId
 Alcifra.ModuleAbi.ModuleDocumentActionContext::System.Guid get_DocumentId()
 Alcifra.ModuleAbi.ModuleDocumentActionContext::System.IServiceProvider Services
@@ -549,6 +660,7 @@ Alcifra.ModuleAbi.ModuleDocumentActionContext::Void set_Archive(Alcifra.ModuleAb
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Void set_DocumentId(System.Guid)
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Void set_MaskId(System.Nullable`1[System.Guid])
 Alcifra.ModuleAbi.ModuleDocumentActionContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Alcifra.ModuleAbi.ModuleDocumentRightsAnswer <Clone>$()
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Boolean CanAnnotate
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Boolean CanCreateSubItems
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Boolean CanDelete
@@ -572,7 +684,6 @@ Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Boolean get_CanSee()
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Boolean op_Equality(Alcifra.ModuleAbi.ModuleDocumentRightsAnswer, Alcifra.ModuleAbi.ModuleDocumentRightsAnswer)
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleDocumentRightsAnswer, Alcifra.ModuleAbi.ModuleDocumentRightsAnswer)
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Alcifra.ModuleAbi.ModuleDocumentRightsAnswer <Clone>$()
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::System.String ToString()
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Void .ctor(Boolean, Boolean, Boolean, Boolean, Boolean, Boolean, Boolean, Boolean, Boolean)
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Void Deconstruct(Boolean ByRef, Boolean ByRef, Boolean ByRef, Boolean ByRef, Boolean ByRef, Boolean ByRef, Boolean ByRef, Boolean ByRef, Boolean ByRef)
@@ -585,6 +696,43 @@ Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Void set_CanManagePermissions(Bool
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Void set_CanMove(Boolean)
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Void set_CanReadContent(Boolean)
 Alcifra.ModuleAbi.ModuleDocumentRightsAnswer::Void set_CanSee(Boolean)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Alcifra.ModuleAbi.ModuleDocumentWriteContext <Clone>$()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean Equals(Alcifra.ModuleAbi.ModuleDocumentWriteContext)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean IsNew
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean IsTopLevel
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean get_IsNew()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean get_IsTopLevel()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean op_Equality(Alcifra.ModuleAbi.ModuleDocumentWriteContext, Alcifra.ModuleAbi.ModuleDocumentWriteContext)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleDocumentWriteContext, Alcifra.ModuleAbi.ModuleDocumentWriteContext)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]] Values
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]] get_Values()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Guid DocumentId
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Guid MaskId
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Guid TenantId
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Guid get_DocumentId()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Guid get_MaskId()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Guid get_TenantId()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.IServiceProvider Services
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.IServiceProvider get_Services()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Nullable`1[System.Guid] ParentId
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.Nullable`1[System.Guid] get_ParentId()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::System.String ToString()
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void .ctor(System.Guid, System.Guid, System.Guid, System.Nullable`1[System.Guid], Boolean, Boolean, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]], Alcifra.ModuleAbi.IModuleArchiveFacade, System.IServiceProvider)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void Deconstruct(System.Guid ByRef, System.Guid ByRef, System.Guid ByRef, System.Nullable`1[System.Guid] ByRef, Boolean ByRef, Boolean ByRef, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]] ByRef, Alcifra.ModuleAbi.IModuleArchiveFacade ByRef, System.IServiceProvider ByRef)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_Archive(Alcifra.ModuleAbi.IModuleArchiveFacade)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_DocumentId(System.Guid)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_IsNew(Boolean)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_IsTopLevel(Boolean)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_MaskId(System.Guid)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_ParentId(System.Nullable`1[System.Guid])
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_TenantId(System.Guid)
+Alcifra.ModuleAbi.ModuleDocumentWriteContext::Void set_Values(System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.String]])
+Alcifra.ModuleAbi.ModuleFieldSeed::Alcifra.ModuleAbi.ModuleFieldSeed <Clone>$()
 Alcifra.ModuleAbi.ModuleFieldSeed::Boolean Equals(Alcifra.ModuleAbi.ModuleFieldSeed)
 Alcifra.ModuleAbi.ModuleFieldSeed::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleFieldSeed::Boolean IsList
@@ -594,18 +742,24 @@ Alcifra.ModuleAbi.ModuleFieldSeed::Boolean get_IsRequired()
 Alcifra.ModuleAbi.ModuleFieldSeed::Boolean op_Equality(Alcifra.ModuleAbi.ModuleFieldSeed, Alcifra.ModuleAbi.ModuleFieldSeed)
 Alcifra.ModuleAbi.ModuleFieldSeed::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleFieldSeed, Alcifra.ModuleAbi.ModuleFieldSeed)
 Alcifra.ModuleAbi.ModuleFieldSeed::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleFieldSeed::Alcifra.ModuleAbi.ModuleFieldSeed <Clone>$()
+Alcifra.ModuleAbi.ModuleFieldSeed::System.Collections.Generic.IReadOnlyList`1[System.Guid] AcceptedMasks
+Alcifra.ModuleAbi.ModuleFieldSeed::System.Collections.Generic.IReadOnlyList`1[System.Guid] get_AcceptedMasks()
 Alcifra.ModuleAbi.ModuleFieldSeed::System.String DataType
 Alcifra.ModuleAbi.ModuleFieldSeed::System.String Name
 Alcifra.ModuleAbi.ModuleFieldSeed::System.String ToString()
+Alcifra.ModuleAbi.ModuleFieldSeed::System.String ValueVocabularyRel
 Alcifra.ModuleAbi.ModuleFieldSeed::System.String get_DataType()
 Alcifra.ModuleAbi.ModuleFieldSeed::System.String get_Name()
+Alcifra.ModuleAbi.ModuleFieldSeed::System.String get_ValueVocabularyRel()
 Alcifra.ModuleAbi.ModuleFieldSeed::Void .ctor(System.String, System.String, Boolean, Boolean)
 Alcifra.ModuleAbi.ModuleFieldSeed::Void Deconstruct(System.String ByRef, System.String ByRef, Boolean ByRef, Boolean ByRef)
+Alcifra.ModuleAbi.ModuleFieldSeed::Void set_AcceptedMasks(System.Collections.Generic.IReadOnlyList`1[System.Guid])
 Alcifra.ModuleAbi.ModuleFieldSeed::Void set_DataType(System.String)
 Alcifra.ModuleAbi.ModuleFieldSeed::Void set_IsList(Boolean)
 Alcifra.ModuleAbi.ModuleFieldSeed::Void set_IsRequired(Boolean)
 Alcifra.ModuleAbi.ModuleFieldSeed::Void set_Name(System.String)
+Alcifra.ModuleAbi.ModuleFieldSeed::Void set_ValueVocabularyRel(System.String)
+Alcifra.ModuleAbi.ModuleHttpResponse::Alcifra.ModuleAbi.ModuleHttpResponse <Clone>$()
 Alcifra.ModuleAbi.ModuleHttpResponse::Boolean Equals(Alcifra.ModuleAbi.ModuleHttpResponse)
 Alcifra.ModuleAbi.ModuleHttpResponse::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleHttpResponse::Boolean IsSuccess
@@ -617,7 +771,6 @@ Alcifra.ModuleAbi.ModuleHttpResponse::Byte[] get_Content()
 Alcifra.ModuleAbi.ModuleHttpResponse::Int32 GetHashCode()
 Alcifra.ModuleAbi.ModuleHttpResponse::Int32 StatusCode
 Alcifra.ModuleAbi.ModuleHttpResponse::Int32 get_StatusCode()
-Alcifra.ModuleAbi.ModuleHttpResponse::Alcifra.ModuleAbi.ModuleHttpResponse <Clone>$()
 Alcifra.ModuleAbi.ModuleHttpResponse::System.Nullable`1[System.Int64] ContentLength
 Alcifra.ModuleAbi.ModuleHttpResponse::System.Nullable`1[System.Int64] get_ContentLength()
 Alcifra.ModuleAbi.ModuleHttpResponse::System.String ContentType
@@ -633,6 +786,76 @@ Alcifra.ModuleAbi.ModuleHttpResponse::Void set_ContentType(System.String)
 Alcifra.ModuleAbi.ModuleHttpResponse::Void set_ETag(System.String)
 Alcifra.ModuleAbi.ModuleHttpResponse::Void set_IsSuccess(Boolean)
 Alcifra.ModuleAbi.ModuleHttpResponse::Void set_StatusCode(Int32)
+Alcifra.ModuleAbi.ModuleJob::Alcifra.ModuleAbi.ModuleJob <Clone>$()
+Alcifra.ModuleAbi.ModuleJob::Boolean Equals(Alcifra.ModuleAbi.ModuleJob)
+Alcifra.ModuleAbi.ModuleJob::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleJob::Boolean op_Equality(Alcifra.ModuleAbi.ModuleJob, Alcifra.ModuleAbi.ModuleJob)
+Alcifra.ModuleAbi.ModuleJob::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleJob, Alcifra.ModuleAbi.ModuleJob)
+Alcifra.ModuleAbi.ModuleJob::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleJob::System.Func`3[Alcifra.ModuleAbi.IModuleJobContext,System.Threading.CancellationToken,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleJobReport]] Run
+Alcifra.ModuleAbi.ModuleJob::System.Func`3[Alcifra.ModuleAbi.IModuleJobContext,System.Threading.CancellationToken,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleJobReport]] get_Run()
+Alcifra.ModuleAbi.ModuleJob::System.String DisplayName
+Alcifra.ModuleAbi.ModuleJob::System.String Key
+Alcifra.ModuleAbi.ModuleJob::System.String ToString()
+Alcifra.ModuleAbi.ModuleJob::System.String get_DisplayName()
+Alcifra.ModuleAbi.ModuleJob::System.String get_Key()
+Alcifra.ModuleAbi.ModuleJob::System.TimeSpan Interval
+Alcifra.ModuleAbi.ModuleJob::System.TimeSpan Timeout
+Alcifra.ModuleAbi.ModuleJob::System.TimeSpan get_Interval()
+Alcifra.ModuleAbi.ModuleJob::System.TimeSpan get_Timeout()
+Alcifra.ModuleAbi.ModuleJob::Void .ctor(System.String, System.String, System.TimeSpan, System.TimeSpan, System.Func`3[Alcifra.ModuleAbi.IModuleJobContext,System.Threading.CancellationToken,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleJobReport]])
+Alcifra.ModuleAbi.ModuleJob::Void Deconstruct(System.String ByRef, System.String ByRef, System.TimeSpan ByRef, System.TimeSpan ByRef, System.Func`3[Alcifra.ModuleAbi.IModuleJobContext,System.Threading.CancellationToken,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleJobReport]] ByRef)
+Alcifra.ModuleAbi.ModuleJob::Void set_DisplayName(System.String)
+Alcifra.ModuleAbi.ModuleJob::Void set_Interval(System.TimeSpan)
+Alcifra.ModuleAbi.ModuleJob::Void set_Key(System.String)
+Alcifra.ModuleAbi.ModuleJob::Void set_Run(System.Func`3[Alcifra.ModuleAbi.IModuleJobContext,System.Threading.CancellationToken,System.Threading.Tasks.Task`1[Alcifra.ModuleAbi.ModuleJobReport]])
+Alcifra.ModuleAbi.ModuleJob::Void set_Timeout(System.TimeSpan)
+Alcifra.ModuleAbi.ModuleJobLastRun::Alcifra.ModuleAbi.ModuleJobLastRun <Clone>$()
+Alcifra.ModuleAbi.ModuleJobLastRun::Boolean Equals(Alcifra.ModuleAbi.ModuleJobLastRun)
+Alcifra.ModuleAbi.ModuleJobLastRun::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleJobLastRun::Boolean op_Equality(Alcifra.ModuleAbi.ModuleJobLastRun, Alcifra.ModuleAbi.ModuleJobLastRun)
+Alcifra.ModuleAbi.ModuleJobLastRun::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleJobLastRun, Alcifra.ModuleAbi.ModuleJobLastRun)
+Alcifra.ModuleAbi.ModuleJobLastRun::Int32 Claimed
+Alcifra.ModuleAbi.ModuleJobLastRun::Int32 Done
+Alcifra.ModuleAbi.ModuleJobLastRun::Int32 Failed
+Alcifra.ModuleAbi.ModuleJobLastRun::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleJobLastRun::Int32 get_Claimed()
+Alcifra.ModuleAbi.ModuleJobLastRun::Int32 get_Done()
+Alcifra.ModuleAbi.ModuleJobLastRun::Int32 get_Failed()
+Alcifra.ModuleAbi.ModuleJobLastRun::System.DateTimeOffset FinishedAt
+Alcifra.ModuleAbi.ModuleJobLastRun::System.DateTimeOffset StartedAt
+Alcifra.ModuleAbi.ModuleJobLastRun::System.DateTimeOffset get_FinishedAt()
+Alcifra.ModuleAbi.ModuleJobLastRun::System.DateTimeOffset get_StartedAt()
+Alcifra.ModuleAbi.ModuleJobLastRun::System.String Failure
+Alcifra.ModuleAbi.ModuleJobLastRun::System.String ToString()
+Alcifra.ModuleAbi.ModuleJobLastRun::System.String get_Failure()
+Alcifra.ModuleAbi.ModuleJobLastRun::Void .ctor(System.DateTimeOffset, System.DateTimeOffset, Int32, Int32, Int32, System.String)
+Alcifra.ModuleAbi.ModuleJobLastRun::Void Deconstruct(System.DateTimeOffset ByRef, System.DateTimeOffset ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef, System.String ByRef)
+Alcifra.ModuleAbi.ModuleJobLastRun::Void set_Claimed(Int32)
+Alcifra.ModuleAbi.ModuleJobLastRun::Void set_Done(Int32)
+Alcifra.ModuleAbi.ModuleJobLastRun::Void set_Failed(Int32)
+Alcifra.ModuleAbi.ModuleJobLastRun::Void set_Failure(System.String)
+Alcifra.ModuleAbi.ModuleJobLastRun::Void set_FinishedAt(System.DateTimeOffset)
+Alcifra.ModuleAbi.ModuleJobLastRun::Void set_StartedAt(System.DateTimeOffset)
+Alcifra.ModuleAbi.ModuleJobReport::Alcifra.ModuleAbi.ModuleJobReport <Clone>$()
+Alcifra.ModuleAbi.ModuleJobReport::Boolean Equals(Alcifra.ModuleAbi.ModuleJobReport)
+Alcifra.ModuleAbi.ModuleJobReport::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleJobReport::Boolean op_Equality(Alcifra.ModuleAbi.ModuleJobReport, Alcifra.ModuleAbi.ModuleJobReport)
+Alcifra.ModuleAbi.ModuleJobReport::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleJobReport, Alcifra.ModuleAbi.ModuleJobReport)
+Alcifra.ModuleAbi.ModuleJobReport::Int32 Claimed
+Alcifra.ModuleAbi.ModuleJobReport::Int32 Done
+Alcifra.ModuleAbi.ModuleJobReport::Int32 Failed
+Alcifra.ModuleAbi.ModuleJobReport::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleJobReport::Int32 get_Claimed()
+Alcifra.ModuleAbi.ModuleJobReport::Int32 get_Done()
+Alcifra.ModuleAbi.ModuleJobReport::Int32 get_Failed()
+Alcifra.ModuleAbi.ModuleJobReport::System.String ToString()
+Alcifra.ModuleAbi.ModuleJobReport::Void .ctor(Int32, Int32, Int32)
+Alcifra.ModuleAbi.ModuleJobReport::Void Deconstruct(Int32 ByRef, Int32 ByRef, Int32 ByRef)
+Alcifra.ModuleAbi.ModuleJobReport::Void set_Claimed(Int32)
+Alcifra.ModuleAbi.ModuleJobReport::Void set_Done(Int32)
+Alcifra.ModuleAbi.ModuleJobReport::Void set_Failed(Int32)
+Alcifra.ModuleAbi.ModuleLiveEvent::Alcifra.ModuleAbi.ModuleLiveEvent <Clone>$()
 Alcifra.ModuleAbi.ModuleLiveEvent::Boolean Equals(Alcifra.ModuleAbi.ModuleLiveEvent)
 Alcifra.ModuleAbi.ModuleLiveEvent::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleLiveEvent::Boolean op_Equality(Alcifra.ModuleAbi.ModuleLiveEvent, Alcifra.ModuleAbi.ModuleLiveEvent)
@@ -644,7 +867,6 @@ Alcifra.ModuleAbi.ModuleLiveEvent::Int32 MaxNameLength
 Alcifra.ModuleAbi.ModuleLiveEvent::Int32 MaxPayloadBytes
 Alcifra.ModuleAbi.ModuleLiveEvent::Int32 MaxRecipients
 Alcifra.ModuleAbi.ModuleLiveEvent::Int32 RateWindowSeconds
-Alcifra.ModuleAbi.ModuleLiveEvent::Alcifra.ModuleAbi.ModuleLiveEvent <Clone>$()
 Alcifra.ModuleAbi.ModuleLiveEvent::System.Collections.Generic.IReadOnlyList`1[System.Guid] RecipientUserIds
 Alcifra.ModuleAbi.ModuleLiveEvent::System.Collections.Generic.IReadOnlyList`1[System.Guid] get_RecipientUserIds()
 Alcifra.ModuleAbi.ModuleLiveEvent::System.String Name
@@ -661,12 +883,12 @@ Alcifra.ModuleAbi.ModuleLiveEventInvalidException::Void .ctor(System.String)
 Alcifra.ModuleAbi.ModuleLiveEventNotPermittedException::Void .ctor(System.String)
 Alcifra.ModuleAbi.ModuleLiveEventRateLimitedException::Void .ctor()
 Alcifra.ModuleAbi.ModuleLiveEventTooLargeException::Void .ctor(System.String)
+Alcifra.ModuleAbi.ModuleManual::Alcifra.ModuleAbi.ModuleManual <Clone>$()
 Alcifra.ModuleAbi.ModuleManual::Boolean Equals(Alcifra.ModuleAbi.ModuleManual)
 Alcifra.ModuleAbi.ModuleManual::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleManual::Boolean op_Equality(Alcifra.ModuleAbi.ModuleManual, Alcifra.ModuleAbi.ModuleManual)
 Alcifra.ModuleAbi.ModuleManual::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleManual, Alcifra.ModuleAbi.ModuleManual)
 Alcifra.ModuleAbi.ModuleManual::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleManual::Alcifra.ModuleAbi.ModuleManual <Clone>$()
 Alcifra.ModuleAbi.ModuleManual::System.Func`1[System.IO.Stream] Open
 Alcifra.ModuleAbi.ModuleManual::System.Func`1[System.IO.Stream] get_Open()
 Alcifra.ModuleAbi.ModuleManual::System.String ContentType
@@ -679,13 +901,18 @@ Alcifra.ModuleAbi.ModuleManual::Void Deconstruct(System.String ByRef, System.Fun
 Alcifra.ModuleAbi.ModuleManual::Void set_ContentType(System.String)
 Alcifra.ModuleAbi.ModuleManual::Void set_FileName(System.String)
 Alcifra.ModuleAbi.ModuleManual::Void set_Open(System.Func`1[System.IO.Stream])
-Alcifra.ModuleAbi.ModuleMaskExemptions::Int32 value__
 Alcifra.ModuleAbi.ModuleMaskExemptions::Alcifra.ModuleAbi.ModuleMaskExemptions All
 Alcifra.ModuleAbi.ModuleMaskExemptions::Alcifra.ModuleAbi.ModuleMaskExemptions LegalHold
 Alcifra.ModuleAbi.ModuleMaskExemptions::Alcifra.ModuleAbi.ModuleMaskExemptions None
 Alcifra.ModuleAbi.ModuleMaskExemptions::Alcifra.ModuleAbi.ModuleMaskExemptions Renditions
 Alcifra.ModuleAbi.ModuleMaskExemptions::Alcifra.ModuleAbi.ModuleMaskExemptions Retention
 Alcifra.ModuleAbi.ModuleMaskExemptions::Alcifra.ModuleAbi.ModuleMaskExemptions Search
+Alcifra.ModuleAbi.ModuleMaskExemptions::Int32 value__
+Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleDavCollection DavCollection
+Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleDavCollection get_DavCollection()
+Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleMaskExemptions Exemptions
+Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleMaskExemptions get_Exemptions()
+Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleMaskSeed <Clone>$()
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean AdmitsOnlyDeclaredChildren
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean ContentIsSealed
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean Equals(Alcifra.ModuleAbi.ModuleMaskSeed)
@@ -693,25 +920,24 @@ Alcifra.ModuleAbi.ModuleMaskSeed::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean IsBookable
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean IsFolderMask
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean NameVocabularyIsMultiple
+Alcifra.ModuleAbi.ModuleMaskSeed::Boolean ReferencesObeyAdmission
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean get_AdmitsOnlyDeclaredChildren()
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean get_ContentIsSealed()
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean get_IsBookable()
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean get_IsFolderMask()
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean get_NameVocabularyIsMultiple()
+Alcifra.ModuleAbi.ModuleMaskSeed::Boolean get_ReferencesObeyAdmission()
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean op_Equality(Alcifra.ModuleAbi.ModuleMaskSeed, Alcifra.ModuleAbi.ModuleMaskSeed)
 Alcifra.ModuleAbi.ModuleMaskSeed::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleMaskSeed, Alcifra.ModuleAbi.ModuleMaskSeed)
 Alcifra.ModuleAbi.ModuleMaskSeed::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleDavCollection DavCollection
-Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleDavCollection get_DavCollection()
-Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleMaskExemptions Exemptions
-Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleMaskExemptions get_Exemptions()
-Alcifra.ModuleAbi.ModuleMaskSeed::Alcifra.ModuleAbi.ModuleMaskSeed <Clone>$()
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleFieldSeed] Fields
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleFieldSeed] get_Fields()
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[System.Guid] AdmittedChildren
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[System.Guid] AllowedParents
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[System.Guid] get_AdmittedChildren()
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[System.Guid] get_AllowedParents()
+Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[System.String] AcceptedExtensions
+Alcifra.ModuleAbi.ModuleMaskSeed::System.Collections.Generic.IReadOnlyList`1[System.String] get_AcceptedExtensions()
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Guid MaskId
 Alcifra.ModuleAbi.ModuleMaskSeed::System.Guid get_MaskId()
 Alcifra.ModuleAbi.ModuleMaskSeed::System.String ContentSegment
@@ -727,6 +953,7 @@ Alcifra.ModuleAbi.ModuleMaskSeed::System.String get_PersonalSpaceFolderName()
 Alcifra.ModuleAbi.ModuleMaskSeed::System.String get_RepresentsPrincipalField()
 Alcifra.ModuleAbi.ModuleMaskSeed::Void .ctor(System.Guid, System.String, Boolean, Boolean, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleFieldSeed], Boolean, System.Collections.Generic.IReadOnlyList`1[System.Guid], System.Collections.Generic.IReadOnlyList`1[System.Guid], System.String)
 Alcifra.ModuleAbi.ModuleMaskSeed::Void Deconstruct(System.Guid ByRef, System.String ByRef, Boolean ByRef, Boolean ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleFieldSeed] ByRef, Boolean ByRef, System.Collections.Generic.IReadOnlyList`1[System.Guid] ByRef, System.Collections.Generic.IReadOnlyList`1[System.Guid] ByRef, System.String ByRef)
+Alcifra.ModuleAbi.ModuleMaskSeed::Void set_AcceptedExtensions(System.Collections.Generic.IReadOnlyList`1[System.String])
 Alcifra.ModuleAbi.ModuleMaskSeed::Void set_AdmitsOnlyDeclaredChildren(Boolean)
 Alcifra.ModuleAbi.ModuleMaskSeed::Void set_AdmittedChildren(System.Collections.Generic.IReadOnlyList`1[System.Guid])
 Alcifra.ModuleAbi.ModuleMaskSeed::Void set_AllowedParents(System.Collections.Generic.IReadOnlyList`1[System.Guid])
@@ -742,13 +969,14 @@ Alcifra.ModuleAbi.ModuleMaskSeed::Void set_Name(System.String)
 Alcifra.ModuleAbi.ModuleMaskSeed::Void set_NameVocabularyIsMultiple(Boolean)
 Alcifra.ModuleAbi.ModuleMaskSeed::Void set_NameVocabularyRel(System.String)
 Alcifra.ModuleAbi.ModuleMaskSeed::Void set_PersonalSpaceFolderName(System.String)
+Alcifra.ModuleAbi.ModuleMaskSeed::Void set_ReferencesObeyAdmission(Boolean)
 Alcifra.ModuleAbi.ModuleMaskSeed::Void set_RepresentsPrincipalField(System.String)
+Alcifra.ModuleAbi.ModuleNotice::Alcifra.ModuleAbi.ModuleNotice <Clone>$()
 Alcifra.ModuleAbi.ModuleNotice::Boolean Equals(Alcifra.ModuleAbi.ModuleNotice)
 Alcifra.ModuleAbi.ModuleNotice::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleNotice::Boolean op_Equality(Alcifra.ModuleAbi.ModuleNotice, Alcifra.ModuleAbi.ModuleNotice)
 Alcifra.ModuleAbi.ModuleNotice::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleNotice, Alcifra.ModuleAbi.ModuleNotice)
 Alcifra.ModuleAbi.ModuleNotice::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleNotice::Alcifra.ModuleAbi.ModuleNotice <Clone>$()
 Alcifra.ModuleAbi.ModuleNotice::System.Nullable`1[System.Guid] AttachmentDocumentId
 Alcifra.ModuleAbi.ModuleNotice::System.Nullable`1[System.Guid] get_AttachmentDocumentId()
 Alcifra.ModuleAbi.ModuleNotice::System.String Message
@@ -767,18 +995,290 @@ Alcifra.ModuleAbi.ModuleNotice::Void set_Message(System.String)
 Alcifra.ModuleAbi.ModuleNotice::Void set_RecipientEmail(System.String)
 Alcifra.ModuleAbi.ModuleNotice::Void set_ReplyTo(System.String)
 Alcifra.ModuleAbi.ModuleNotice::Void set_Subject(System.String)
+Alcifra.ModuleAbi.ModuleOfflineSection::Alcifra.ModuleAbi.ModuleOfflineSection <Clone>$()
+Alcifra.ModuleAbi.ModuleOfflineSection::Boolean Equals(Alcifra.ModuleAbi.ModuleOfflineSection)
+Alcifra.ModuleAbi.ModuleOfflineSection::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleOfflineSection::Boolean op_Equality(Alcifra.ModuleAbi.ModuleOfflineSection, Alcifra.ModuleAbi.ModuleOfflineSection)
+Alcifra.ModuleAbi.ModuleOfflineSection::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleOfflineSection, Alcifra.ModuleAbi.ModuleOfflineSection)
+Alcifra.ModuleAbi.ModuleOfflineSection::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleOfflineSection::System.Func`3[Alcifra.ModuleAbi.IModuleOfflineSectionWriter,System.Threading.CancellationToken,System.Threading.Tasks.Task] WriteAsync
+Alcifra.ModuleAbi.ModuleOfflineSection::System.Func`3[Alcifra.ModuleAbi.IModuleOfflineSectionWriter,System.Threading.CancellationToken,System.Threading.Tasks.Task] get_WriteAsync()
+Alcifra.ModuleAbi.ModuleOfflineSection::System.String PathPrefix
+Alcifra.ModuleAbi.ModuleOfflineSection::System.String ToString()
+Alcifra.ModuleAbi.ModuleOfflineSection::System.String get_PathPrefix()
+Alcifra.ModuleAbi.ModuleOfflineSection::Void .ctor(System.String, System.Func`3[Alcifra.ModuleAbi.IModuleOfflineSectionWriter,System.Threading.CancellationToken,System.Threading.Tasks.Task])
+Alcifra.ModuleAbi.ModuleOfflineSection::Void Deconstruct(System.String ByRef, System.Func`3[Alcifra.ModuleAbi.IModuleOfflineSectionWriter,System.Threading.CancellationToken,System.Threading.Tasks.Task] ByRef)
+Alcifra.ModuleAbi.ModuleOfflineSection::Void set_PathPrefix(System.String)
+Alcifra.ModuleAbi.ModuleOfflineSection::Void set_WriteAsync(System.Func`3[Alcifra.ModuleAbi.IModuleOfflineSectionWriter,System.Threading.CancellationToken,System.Threading.Tasks.Task])
+Alcifra.ModuleAbi.ModuleReadModelSet::Alcifra.ModuleAbi.ModuleReadModelSet <Clone>$()
 Alcifra.ModuleAbi.ModuleReadModelSet::Boolean Equals(Alcifra.ModuleAbi.ModuleReadModelSet)
 Alcifra.ModuleAbi.ModuleReadModelSet::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleReadModelSet::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReadModelSet, Alcifra.ModuleAbi.ModuleReadModelSet)
 Alcifra.ModuleAbi.ModuleReadModelSet::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReadModelSet, Alcifra.ModuleAbi.ModuleReadModelSet)
 Alcifra.ModuleAbi.ModuleReadModelSet::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleReadModelSet::Alcifra.ModuleAbi.ModuleReadModelSet <Clone>$()
 Alcifra.ModuleAbi.ModuleReadModelSet::System.String ToString()
 Alcifra.ModuleAbi.ModuleReadModelSet::System.Type ContextType
 Alcifra.ModuleAbi.ModuleReadModelSet::System.Type get_ContextType()
 Alcifra.ModuleAbi.ModuleReadModelSet::Void .ctor(System.Type)
 Alcifra.ModuleAbi.ModuleReadModelSet::Void Deconstruct(System.Type ByRef)
 Alcifra.ModuleAbi.ModuleReadModelSet::Void set_ContextType(System.Type)
+Alcifra.ModuleAbi.ModuleReport::Alcifra.ModuleAbi.ModuleReport <Clone>$()
+Alcifra.ModuleAbi.ModuleReport::Boolean Equals(Alcifra.ModuleAbi.ModuleReport)
+Alcifra.ModuleAbi.ModuleReport::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReport::Boolean SortDescending
+Alcifra.ModuleAbi.ModuleReport::Boolean get_SortDescending()
+Alcifra.ModuleAbi.ModuleReport::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReport, Alcifra.ModuleAbi.ModuleReport)
+Alcifra.ModuleAbi.ModuleReport::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReport, Alcifra.ModuleAbi.ModuleReport)
+Alcifra.ModuleAbi.ModuleReport::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportColumn] Columns
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportColumn] get_Columns()
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportDownload] Downloads
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportDownload] get_Downloads()
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilter] Filters
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilter] get_Filters()
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] Rows
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] SumRows
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] get_Rows()
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] get_SumRows()
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportSection] ExtraSections
+Alcifra.ModuleAbi.ModuleReport::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportSection] get_ExtraSections()
+Alcifra.ModuleAbi.ModuleReport::System.Nullable`1[System.Int32] TotalRows
+Alcifra.ModuleAbi.ModuleReport::System.Nullable`1[System.Int32] get_TotalRows()
+Alcifra.ModuleAbi.ModuleReport::System.String SearchLabel
+Alcifra.ModuleAbi.ModuleReport::System.String SortKey
+Alcifra.ModuleAbi.ModuleReport::System.String ToString()
+Alcifra.ModuleAbi.ModuleReport::System.String get_SearchLabel()
+Alcifra.ModuleAbi.ModuleReport::System.String get_SortKey()
+Alcifra.ModuleAbi.ModuleReport::Void .ctor(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportColumn], System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow], System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilter], System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow], System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportDownload], System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportSection])
+Alcifra.ModuleAbi.ModuleReport::Void Deconstruct(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportColumn] ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilter] ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportDownload] ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportSection] ByRef)
+Alcifra.ModuleAbi.ModuleReport::Void set_Columns(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportColumn])
+Alcifra.ModuleAbi.ModuleReport::Void set_Downloads(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportDownload])
+Alcifra.ModuleAbi.ModuleReport::Void set_ExtraSections(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportSection])
+Alcifra.ModuleAbi.ModuleReport::Void set_Filters(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilter])
+Alcifra.ModuleAbi.ModuleReport::Void set_Rows(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow])
+Alcifra.ModuleAbi.ModuleReport::Void set_SearchLabel(System.String)
+Alcifra.ModuleAbi.ModuleReport::Void set_SortDescending(Boolean)
+Alcifra.ModuleAbi.ModuleReport::Void set_SortKey(System.String)
+Alcifra.ModuleAbi.ModuleReport::Void set_SumRows(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow])
+Alcifra.ModuleAbi.ModuleReport::Void set_TotalRows(System.Nullable`1[System.Int32])
+Alcifra.ModuleAbi.ModuleReportColumn::Alcifra.ModuleAbi.ModuleReportColumn <Clone>$()
+Alcifra.ModuleAbi.ModuleReportColumn::Alcifra.ModuleAbi.ModuleReportColumnKind Kind
+Alcifra.ModuleAbi.ModuleReportColumn::Alcifra.ModuleAbi.ModuleReportColumnKind get_Kind()
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean Equals(Alcifra.ModuleAbi.ModuleReportColumn)
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean IsRowTarget
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean IsSortable
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean get_IsRowTarget()
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean get_IsSortable()
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportColumn, Alcifra.ModuleAbi.ModuleReportColumn)
+Alcifra.ModuleAbi.ModuleReportColumn::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportColumn, Alcifra.ModuleAbi.ModuleReportColumn)
+Alcifra.ModuleAbi.ModuleReportColumn::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportColumn::System.String Key
+Alcifra.ModuleAbi.ModuleReportColumn::System.String Label
+Alcifra.ModuleAbi.ModuleReportColumn::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportColumn::System.String get_Key()
+Alcifra.ModuleAbi.ModuleReportColumn::System.String get_Label()
+Alcifra.ModuleAbi.ModuleReportColumn::Void .ctor(System.String, System.String, Alcifra.ModuleAbi.ModuleReportColumnKind)
+Alcifra.ModuleAbi.ModuleReportColumn::Void Deconstruct(System.String ByRef, System.String ByRef, Alcifra.ModuleAbi.ModuleReportColumnKind ByRef)
+Alcifra.ModuleAbi.ModuleReportColumn::Void set_IsRowTarget(Boolean)
+Alcifra.ModuleAbi.ModuleReportColumn::Void set_IsSortable(Boolean)
+Alcifra.ModuleAbi.ModuleReportColumn::Void set_Key(System.String)
+Alcifra.ModuleAbi.ModuleReportColumn::Void set_Kind(Alcifra.ModuleAbi.ModuleReportColumnKind)
+Alcifra.ModuleAbi.ModuleReportColumn::Void set_Label(System.String)
+Alcifra.ModuleAbi.ModuleReportColumnKind::Alcifra.ModuleAbi.ModuleReportColumnKind Date
+Alcifra.ModuleAbi.ModuleReportColumnKind::Alcifra.ModuleAbi.ModuleReportColumnKind Decimal
+Alcifra.ModuleAbi.ModuleReportColumnKind::Alcifra.ModuleAbi.ModuleReportColumnKind Integer
+Alcifra.ModuleAbi.ModuleReportColumnKind::Alcifra.ModuleAbi.ModuleReportColumnKind Text
+Alcifra.ModuleAbi.ModuleReportColumnKind::Int32 value__
+Alcifra.ModuleAbi.ModuleReportContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.ModuleReportContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.ModuleReportContext::Alcifra.ModuleAbi.ModuleReportContext <Clone>$()
+Alcifra.ModuleAbi.ModuleReportContext::Boolean Equals(Alcifra.ModuleAbi.ModuleReportContext)
+Alcifra.ModuleAbi.ModuleReportContext::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportContext::Boolean SortDescending
+Alcifra.ModuleAbi.ModuleReportContext::Boolean get_SortDescending()
+Alcifra.ModuleAbi.ModuleReportContext::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportContext, Alcifra.ModuleAbi.ModuleReportContext)
+Alcifra.ModuleAbi.ModuleReportContext::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportContext, Alcifra.ModuleAbi.ModuleReportContext)
+Alcifra.ModuleAbi.ModuleReportContext::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportContext::Int32 Page
+Alcifra.ModuleAbi.ModuleReportContext::Int32 PageSize
+Alcifra.ModuleAbi.ModuleReportContext::Int32 get_Page()
+Alcifra.ModuleAbi.ModuleReportContext::Int32 get_PageSize()
+Alcifra.ModuleAbi.ModuleReportContext::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] Filters
+Alcifra.ModuleAbi.ModuleReportContext::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] get_Filters()
+Alcifra.ModuleAbi.ModuleReportContext::System.Globalization.CultureInfo Culture
+Alcifra.ModuleAbi.ModuleReportContext::System.Globalization.CultureInfo get_Culture()
+Alcifra.ModuleAbi.ModuleReportContext::System.Guid DocumentId
+Alcifra.ModuleAbi.ModuleReportContext::System.Guid MaskId
+Alcifra.ModuleAbi.ModuleReportContext::System.Guid TenantId
+Alcifra.ModuleAbi.ModuleReportContext::System.Guid get_DocumentId()
+Alcifra.ModuleAbi.ModuleReportContext::System.Guid get_MaskId()
+Alcifra.ModuleAbi.ModuleReportContext::System.Guid get_TenantId()
+Alcifra.ModuleAbi.ModuleReportContext::System.IServiceProvider Services
+Alcifra.ModuleAbi.ModuleReportContext::System.IServiceProvider get_Services()
+Alcifra.ModuleAbi.ModuleReportContext::System.String Search
+Alcifra.ModuleAbi.ModuleReportContext::System.String SortKey
+Alcifra.ModuleAbi.ModuleReportContext::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportContext::System.String get_Search()
+Alcifra.ModuleAbi.ModuleReportContext::System.String get_SortKey()
+Alcifra.ModuleAbi.ModuleReportContext::Void .ctor(System.Guid, System.Guid, System.Guid, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String], System.Globalization.CultureInfo, Alcifra.ModuleAbi.IModuleArchiveFacade, System.IServiceProvider)
+Alcifra.ModuleAbi.ModuleReportContext::Void Deconstruct(System.Guid ByRef, System.Guid ByRef, System.Guid ByRef, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] ByRef, System.Globalization.CultureInfo ByRef, Alcifra.ModuleAbi.IModuleArchiveFacade ByRef, System.IServiceProvider ByRef)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_Archive(Alcifra.ModuleAbi.IModuleArchiveFacade)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_Culture(System.Globalization.CultureInfo)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_DocumentId(System.Guid)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_Filters(System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String])
+Alcifra.ModuleAbi.ModuleReportContext::Void set_MaskId(System.Guid)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_Page(Int32)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_PageSize(Int32)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_Search(System.String)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_SortDescending(Boolean)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_SortKey(System.String)
+Alcifra.ModuleAbi.ModuleReportContext::Void set_TenantId(System.Guid)
+Alcifra.ModuleAbi.ModuleReportDownload::Alcifra.ModuleAbi.ModuleReportDownload <Clone>$()
+Alcifra.ModuleAbi.ModuleReportDownload::Boolean Equals(Alcifra.ModuleAbi.ModuleReportDownload)
+Alcifra.ModuleAbi.ModuleReportDownload::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportDownload::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportDownload, Alcifra.ModuleAbi.ModuleReportDownload)
+Alcifra.ModuleAbi.ModuleReportDownload::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportDownload, Alcifra.ModuleAbi.ModuleReportDownload)
+Alcifra.ModuleAbi.ModuleReportDownload::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportDownload::System.String Key
+Alcifra.ModuleAbi.ModuleReportDownload::System.String Label
+Alcifra.ModuleAbi.ModuleReportDownload::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportDownload::System.String get_Key()
+Alcifra.ModuleAbi.ModuleReportDownload::System.String get_Label()
+Alcifra.ModuleAbi.ModuleReportDownload::Void .ctor(System.String, System.String)
+Alcifra.ModuleAbi.ModuleReportDownload::Void Deconstruct(System.String ByRef, System.String ByRef)
+Alcifra.ModuleAbi.ModuleReportDownload::Void set_Key(System.String)
+Alcifra.ModuleAbi.ModuleReportDownload::Void set_Label(System.String)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Alcifra.ModuleAbi.ModuleReportDownloadContext <Clone>$()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Boolean Equals(Alcifra.ModuleAbi.ModuleReportDownloadContext)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Boolean SortDescending
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Boolean get_SortDescending()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportDownloadContext, Alcifra.ModuleAbi.ModuleReportDownloadContext)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportDownloadContext, Alcifra.ModuleAbi.ModuleReportDownloadContext)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] Filters
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] get_Filters()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Globalization.CultureInfo Culture
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Globalization.CultureInfo get_Culture()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Guid DocumentId
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Guid MaskId
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Guid TenantId
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Guid get_DocumentId()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Guid get_MaskId()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.Guid get_TenantId()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.IServiceProvider Services
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.IServiceProvider get_Services()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.String Format
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.String Search
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.String SortKey
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.String get_Format()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.String get_Search()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::System.String get_SortKey()
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void .ctor(System.Guid, System.Guid, System.Guid, System.String, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String], System.Globalization.CultureInfo, Alcifra.ModuleAbi.IModuleArchiveFacade, System.IServiceProvider)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void Deconstruct(System.Guid ByRef, System.Guid ByRef, System.Guid ByRef, System.String ByRef, System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String] ByRef, System.Globalization.CultureInfo ByRef, Alcifra.ModuleAbi.IModuleArchiveFacade ByRef, System.IServiceProvider ByRef)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_Archive(Alcifra.ModuleAbi.IModuleArchiveFacade)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_Culture(System.Globalization.CultureInfo)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_DocumentId(System.Guid)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_Filters(System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String])
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_Format(System.String)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_MaskId(System.Guid)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_Search(System.String)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_SortDescending(Boolean)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_SortKey(System.String)
+Alcifra.ModuleAbi.ModuleReportDownloadContext::Void set_TenantId(System.Guid)
+Alcifra.ModuleAbi.ModuleReportFile::Alcifra.ModuleAbi.ModuleReportFile <Clone>$()
+Alcifra.ModuleAbi.ModuleReportFile::Boolean Equals(Alcifra.ModuleAbi.ModuleReportFile)
+Alcifra.ModuleAbi.ModuleReportFile::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportFile::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportFile, Alcifra.ModuleAbi.ModuleReportFile)
+Alcifra.ModuleAbi.ModuleReportFile::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportFile, Alcifra.ModuleAbi.ModuleReportFile)
+Alcifra.ModuleAbi.ModuleReportFile::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportFile::System.IO.Stream Content
+Alcifra.ModuleAbi.ModuleReportFile::System.IO.Stream get_Content()
+Alcifra.ModuleAbi.ModuleReportFile::System.String ContentType
+Alcifra.ModuleAbi.ModuleReportFile::System.String FileName
+Alcifra.ModuleAbi.ModuleReportFile::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportFile::System.String get_ContentType()
+Alcifra.ModuleAbi.ModuleReportFile::System.String get_FileName()
+Alcifra.ModuleAbi.ModuleReportFile::Void .ctor(System.String, System.String, System.IO.Stream)
+Alcifra.ModuleAbi.ModuleReportFile::Void Deconstruct(System.String ByRef, System.String ByRef, System.IO.Stream ByRef)
+Alcifra.ModuleAbi.ModuleReportFile::Void set_Content(System.IO.Stream)
+Alcifra.ModuleAbi.ModuleReportFile::Void set_ContentType(System.String)
+Alcifra.ModuleAbi.ModuleReportFile::Void set_FileName(System.String)
+Alcifra.ModuleAbi.ModuleReportFilter::Alcifra.ModuleAbi.ModuleReportFilter <Clone>$()
+Alcifra.ModuleAbi.ModuleReportFilter::Boolean Equals(Alcifra.ModuleAbi.ModuleReportFilter)
+Alcifra.ModuleAbi.ModuleReportFilter::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportFilter::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportFilter, Alcifra.ModuleAbi.ModuleReportFilter)
+Alcifra.ModuleAbi.ModuleReportFilter::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportFilter, Alcifra.ModuleAbi.ModuleReportFilter)
+Alcifra.ModuleAbi.ModuleReportFilter::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportFilter::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilterOption] Options
+Alcifra.ModuleAbi.ModuleReportFilter::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilterOption] get_Options()
+Alcifra.ModuleAbi.ModuleReportFilter::System.String Key
+Alcifra.ModuleAbi.ModuleReportFilter::System.String Label
+Alcifra.ModuleAbi.ModuleReportFilter::System.String SelectedValue
+Alcifra.ModuleAbi.ModuleReportFilter::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportFilter::System.String get_Key()
+Alcifra.ModuleAbi.ModuleReportFilter::System.String get_Label()
+Alcifra.ModuleAbi.ModuleReportFilter::System.String get_SelectedValue()
+Alcifra.ModuleAbi.ModuleReportFilter::Void .ctor(System.String, System.String, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilterOption], System.String)
+Alcifra.ModuleAbi.ModuleReportFilter::Void Deconstruct(System.String ByRef, System.String ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilterOption] ByRef, System.String ByRef)
+Alcifra.ModuleAbi.ModuleReportFilter::Void set_Key(System.String)
+Alcifra.ModuleAbi.ModuleReportFilter::Void set_Label(System.String)
+Alcifra.ModuleAbi.ModuleReportFilter::Void set_Options(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportFilterOption])
+Alcifra.ModuleAbi.ModuleReportFilter::Void set_SelectedValue(System.String)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Alcifra.ModuleAbi.ModuleReportFilterOption <Clone>$()
+Alcifra.ModuleAbi.ModuleReportFilterOption::Boolean Equals(Alcifra.ModuleAbi.ModuleReportFilterOption)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportFilterOption, Alcifra.ModuleAbi.ModuleReportFilterOption)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportFilterOption, Alcifra.ModuleAbi.ModuleReportFilterOption)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportFilterOption::System.String Label
+Alcifra.ModuleAbi.ModuleReportFilterOption::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportFilterOption::System.String Value
+Alcifra.ModuleAbi.ModuleReportFilterOption::System.String get_Label()
+Alcifra.ModuleAbi.ModuleReportFilterOption::System.String get_Value()
+Alcifra.ModuleAbi.ModuleReportFilterOption::Void .ctor(System.String, System.String)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Void Deconstruct(System.String ByRef, System.String ByRef)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Void set_Label(System.String)
+Alcifra.ModuleAbi.ModuleReportFilterOption::Void set_Value(System.String)
+Alcifra.ModuleAbi.ModuleReportPaging::Int32 DefaultPageSize
+Alcifra.ModuleAbi.ModuleReportPaging::Int32 MaxPageSize
+Alcifra.ModuleAbi.ModuleReportRow::Alcifra.ModuleAbi.ModuleReportRow <Clone>$()
+Alcifra.ModuleAbi.ModuleReportRow::Boolean Equals(Alcifra.ModuleAbi.ModuleReportRow)
+Alcifra.ModuleAbi.ModuleReportRow::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportRow::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportRow, Alcifra.ModuleAbi.ModuleReportRow)
+Alcifra.ModuleAbi.ModuleReportRow::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportRow, Alcifra.ModuleAbi.ModuleReportRow)
+Alcifra.ModuleAbi.ModuleReportRow::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportRow::System.Collections.Generic.IReadOnlyList`1[System.String] Cells
+Alcifra.ModuleAbi.ModuleReportRow::System.Collections.Generic.IReadOnlyList`1[System.String] get_Cells()
+Alcifra.ModuleAbi.ModuleReportRow::System.Nullable`1[System.Guid] TargetDocumentId
+Alcifra.ModuleAbi.ModuleReportRow::System.Nullable`1[System.Guid] get_TargetDocumentId()
+Alcifra.ModuleAbi.ModuleReportRow::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportRow::Void .ctor(System.Collections.Generic.IReadOnlyList`1[System.String], System.Nullable`1[System.Guid])
+Alcifra.ModuleAbi.ModuleReportRow::Void Deconstruct(System.Collections.Generic.IReadOnlyList`1[System.String] ByRef, System.Nullable`1[System.Guid] ByRef)
+Alcifra.ModuleAbi.ModuleReportRow::Void set_Cells(System.Collections.Generic.IReadOnlyList`1[System.String])
+Alcifra.ModuleAbi.ModuleReportRow::Void set_TargetDocumentId(System.Nullable`1[System.Guid])
+Alcifra.ModuleAbi.ModuleReportSection::Alcifra.ModuleAbi.ModuleReportSection <Clone>$()
+Alcifra.ModuleAbi.ModuleReportSection::Boolean Equals(Alcifra.ModuleAbi.ModuleReportSection)
+Alcifra.ModuleAbi.ModuleReportSection::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ModuleReportSection::Boolean op_Equality(Alcifra.ModuleAbi.ModuleReportSection, Alcifra.ModuleAbi.ModuleReportSection)
+Alcifra.ModuleAbi.ModuleReportSection::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleReportSection, Alcifra.ModuleAbi.ModuleReportSection)
+Alcifra.ModuleAbi.ModuleReportSection::Int32 GetHashCode()
+Alcifra.ModuleAbi.ModuleReportSection::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] Rows
+Alcifra.ModuleAbi.ModuleReportSection::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] get_Rows()
+Alcifra.ModuleAbi.ModuleReportSection::System.String Title
+Alcifra.ModuleAbi.ModuleReportSection::System.String ToString()
+Alcifra.ModuleAbi.ModuleReportSection::System.String get_Title()
+Alcifra.ModuleAbi.ModuleReportSection::Void .ctor(System.String, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow])
+Alcifra.ModuleAbi.ModuleReportSection::Void Deconstruct(System.String ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow] ByRef)
+Alcifra.ModuleAbi.ModuleReportSection::Void set_Rows(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ModuleReportRow])
+Alcifra.ModuleAbi.ModuleReportSection::Void set_Title(System.String)
+Alcifra.ModuleAbi.ModuleRootLink::Alcifra.ModuleAbi.ModuleRootLink <Clone>$()
 Alcifra.ModuleAbi.ModuleRootLink::Boolean Equals(Alcifra.ModuleAbi.ModuleRootLink)
 Alcifra.ModuleAbi.ModuleRootLink::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleRootLink::Boolean InstallationWide
@@ -786,7 +1286,6 @@ Alcifra.ModuleAbi.ModuleRootLink::Boolean get_InstallationWide()
 Alcifra.ModuleAbi.ModuleRootLink::Boolean op_Equality(Alcifra.ModuleAbi.ModuleRootLink, Alcifra.ModuleAbi.ModuleRootLink)
 Alcifra.ModuleAbi.ModuleRootLink::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleRootLink, Alcifra.ModuleAbi.ModuleRootLink)
 Alcifra.ModuleAbi.ModuleRootLink::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleRootLink::Alcifra.ModuleAbi.ModuleRootLink <Clone>$()
 Alcifra.ModuleAbi.ModuleRootLink::System.String Method
 Alcifra.ModuleAbi.ModuleRootLink::System.String Path
 Alcifra.ModuleAbi.ModuleRootLink::System.String Rel
@@ -802,6 +1301,10 @@ Alcifra.ModuleAbi.ModuleRootLink::Void set_InstallationWide(Boolean)
 Alcifra.ModuleAbi.ModuleRootLink::Void set_Method(System.String)
 Alcifra.ModuleAbi.ModuleRootLink::Void set_Path(System.String)
 Alcifra.ModuleAbi.ModuleRootLink::Void set_Rel(System.String)
+Alcifra.ModuleAbi.ModuleRouteClaims::System.Collections.Generic.IReadOnlyList`1[System.String] ClaimedRootPrefixes(Alcifra.ModuleAbi.IIndustryModule)
+Alcifra.ModuleAbi.ModuleSetting::Alcifra.ModuleAbi.ModuleSetting <Clone>$()
+Alcifra.ModuleAbi.ModuleSetting::Alcifra.ModuleAbi.ModuleSettingKind Kind
+Alcifra.ModuleAbi.ModuleSetting::Alcifra.ModuleAbi.ModuleSettingKind get_Kind()
 Alcifra.ModuleAbi.ModuleSetting::Boolean Equals(Alcifra.ModuleAbi.ModuleSetting)
 Alcifra.ModuleAbi.ModuleSetting::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleSetting::Boolean IsSecret
@@ -809,9 +1312,6 @@ Alcifra.ModuleAbi.ModuleSetting::Boolean get_IsSecret()
 Alcifra.ModuleAbi.ModuleSetting::Boolean op_Equality(Alcifra.ModuleAbi.ModuleSetting, Alcifra.ModuleAbi.ModuleSetting)
 Alcifra.ModuleAbi.ModuleSetting::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleSetting, Alcifra.ModuleAbi.ModuleSetting)
 Alcifra.ModuleAbi.ModuleSetting::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleSetting::Alcifra.ModuleAbi.ModuleSetting <Clone>$()
-Alcifra.ModuleAbi.ModuleSetting::Alcifra.ModuleAbi.ModuleSettingKind Kind
-Alcifra.ModuleAbi.ModuleSetting::Alcifra.ModuleAbi.ModuleSettingKind get_Kind()
 Alcifra.ModuleAbi.ModuleSetting::System.Collections.Generic.IReadOnlyList`1[System.String] Choices
 Alcifra.ModuleAbi.ModuleSetting::System.Collections.Generic.IReadOnlyList`1[System.String] get_Choices()
 Alcifra.ModuleAbi.ModuleSetting::System.String Description
@@ -829,16 +1329,16 @@ Alcifra.ModuleAbi.ModuleSetting::Void set_IsSecret(Boolean)
 Alcifra.ModuleAbi.ModuleSetting::Void set_Key(System.String)
 Alcifra.ModuleAbi.ModuleSetting::Void set_Kind(Alcifra.ModuleAbi.ModuleSettingKind)
 Alcifra.ModuleAbi.ModuleSetting::Void set_Label(System.String)
-Alcifra.ModuleAbi.ModuleSettingKind::Int32 value__
 Alcifra.ModuleAbi.ModuleSettingKind::Alcifra.ModuleAbi.ModuleSettingKind Boolean
 Alcifra.ModuleAbi.ModuleSettingKind::Alcifra.ModuleAbi.ModuleSettingKind Choice
 Alcifra.ModuleAbi.ModuleSettingKind::Alcifra.ModuleAbi.ModuleSettingKind Text
+Alcifra.ModuleAbi.ModuleSettingKind::Int32 value__
+Alcifra.ModuleAbi.ModuleSignal::Alcifra.ModuleAbi.ModuleSignal <Clone>$()
 Alcifra.ModuleAbi.ModuleSignal::Boolean Equals(Alcifra.ModuleAbi.ModuleSignal)
 Alcifra.ModuleAbi.ModuleSignal::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleSignal::Boolean op_Equality(Alcifra.ModuleAbi.ModuleSignal, Alcifra.ModuleAbi.ModuleSignal)
 Alcifra.ModuleAbi.ModuleSignal::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleSignal, Alcifra.ModuleAbi.ModuleSignal)
 Alcifra.ModuleAbi.ModuleSignal::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleSignal::Alcifra.ModuleAbi.ModuleSignal <Clone>$()
 Alcifra.ModuleAbi.ModuleSignal::System.Guid DocumentId
 Alcifra.ModuleAbi.ModuleSignal::System.Guid RecipientUserId
 Alcifra.ModuleAbi.ModuleSignal::System.Guid get_DocumentId()
@@ -854,6 +1354,7 @@ Alcifra.ModuleAbi.ModuleSignal::Void set_Body(System.String)
 Alcifra.ModuleAbi.ModuleSignal::Void set_DocumentId(System.Guid)
 Alcifra.ModuleAbi.ModuleSignal::Void set_RecipientUserId(System.Guid)
 Alcifra.ModuleAbi.ModuleSignal::Void set_Title(System.String)
+Alcifra.ModuleAbi.ModuleUpload::Alcifra.ModuleAbi.ModuleUpload <Clone>$()
 Alcifra.ModuleAbi.ModuleUpload::Boolean Equals(Alcifra.ModuleAbi.ModuleUpload)
 Alcifra.ModuleAbi.ModuleUpload::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleUpload::Boolean op_Equality(Alcifra.ModuleAbi.ModuleUpload, Alcifra.ModuleAbi.ModuleUpload)
@@ -861,7 +1362,6 @@ Alcifra.ModuleAbi.ModuleUpload::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleUp
 Alcifra.ModuleAbi.ModuleUpload::Int32 GetHashCode()
 Alcifra.ModuleAbi.ModuleUpload::Int64 MaxBytes
 Alcifra.ModuleAbi.ModuleUpload::Int64 get_MaxBytes()
-Alcifra.ModuleAbi.ModuleUpload::Alcifra.ModuleAbi.ModuleUpload <Clone>$()
 Alcifra.ModuleAbi.ModuleUpload::System.DateTimeOffset ExpiresAt
 Alcifra.ModuleAbi.ModuleUpload::System.DateTimeOffset get_ExpiresAt()
 Alcifra.ModuleAbi.ModuleUpload::System.String ToString()
@@ -879,12 +1379,12 @@ Alcifra.ModuleAbi.ModuleUploadMissingException::Void .ctor(System.String)
 Alcifra.ModuleAbi.ModuleUploadProtocol::System.String CommitRel
 Alcifra.ModuleAbi.ModuleUploadProtocol::System.String UrlField
 Alcifra.ModuleAbi.ModuleUploadTooLargeException::Void .ctor(Int64, Int64)
+Alcifra.ModuleAbi.ModuleUser::Alcifra.ModuleAbi.ModuleUser <Clone>$()
 Alcifra.ModuleAbi.ModuleUser::Boolean Equals(Alcifra.ModuleAbi.ModuleUser)
 Alcifra.ModuleAbi.ModuleUser::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleUser::Boolean op_Equality(Alcifra.ModuleAbi.ModuleUser, Alcifra.ModuleAbi.ModuleUser)
 Alcifra.ModuleAbi.ModuleUser::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleUser, Alcifra.ModuleAbi.ModuleUser)
 Alcifra.ModuleAbi.ModuleUser::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleUser::Alcifra.ModuleAbi.ModuleUser <Clone>$()
 Alcifra.ModuleAbi.ModuleUser::System.Guid Id
 Alcifra.ModuleAbi.ModuleUser::System.Guid get_Id()
 Alcifra.ModuleAbi.ModuleUser::System.String DisplayName
@@ -897,12 +1397,12 @@ Alcifra.ModuleAbi.ModuleUser::Void Deconstruct(System.Guid ByRef, System.String 
 Alcifra.ModuleAbi.ModuleUser::Void set_DisplayName(System.String)
 Alcifra.ModuleAbi.ModuleUser::Void set_Email(System.String)
 Alcifra.ModuleAbi.ModuleUser::Void set_Id(System.Guid)
+Alcifra.ModuleAbi.ModuleVocabularyItem::Alcifra.ModuleAbi.ModuleVocabularyItem <Clone>$()
 Alcifra.ModuleAbi.ModuleVocabularyItem::Boolean Equals(Alcifra.ModuleAbi.ModuleVocabularyItem)
 Alcifra.ModuleAbi.ModuleVocabularyItem::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ModuleVocabularyItem::Boolean op_Equality(Alcifra.ModuleAbi.ModuleVocabularyItem, Alcifra.ModuleAbi.ModuleVocabularyItem)
 Alcifra.ModuleAbi.ModuleVocabularyItem::Boolean op_Inequality(Alcifra.ModuleAbi.ModuleVocabularyItem, Alcifra.ModuleAbi.ModuleVocabularyItem)
 Alcifra.ModuleAbi.ModuleVocabularyItem::Int32 GetHashCode()
-Alcifra.ModuleAbi.ModuleVocabularyItem::Alcifra.ModuleAbi.ModuleVocabularyItem <Clone>$()
 Alcifra.ModuleAbi.ModuleVocabularyItem::System.String Description
 Alcifra.ModuleAbi.ModuleVocabularyItem::System.String Label
 Alcifra.ModuleAbi.ModuleVocabularyItem::System.String ToString()
@@ -925,6 +1425,7 @@ Alcifra.ModuleAbi.ModuleVocabularyResource::Void .ctor()
 Alcifra.ModuleAbi.ModuleVocabularyResource::Void set_Count(Int32)
 Alcifra.ModuleAbi.ModuleVocabularyResource::Void set_Items(System.Collections.Generic.List`1[Alcifra.ModuleAbi.ModuleVocabularyItem])
 Alcifra.ModuleAbi.ModuleVocabularyResource::Void set_Query(System.String)
+Alcifra.ModuleAbi.OfflineExportPolicy::Alcifra.ModuleAbi.OfflineExportPolicy <Clone>$()
 Alcifra.ModuleAbi.OfflineExportPolicy::Boolean Allowed
 Alcifra.ModuleAbi.OfflineExportPolicy::Boolean ContentOncePerSession
 Alcifra.ModuleAbi.OfflineExportPolicy::Boolean Equals(Alcifra.ModuleAbi.OfflineExportPolicy)
@@ -936,33 +1437,53 @@ Alcifra.ModuleAbi.OfflineExportPolicy::Boolean get_SealIndexDataAndChat()
 Alcifra.ModuleAbi.OfflineExportPolicy::Boolean op_Equality(Alcifra.ModuleAbi.OfflineExportPolicy, Alcifra.ModuleAbi.OfflineExportPolicy)
 Alcifra.ModuleAbi.OfflineExportPolicy::Boolean op_Inequality(Alcifra.ModuleAbi.OfflineExportPolicy, Alcifra.ModuleAbi.OfflineExportPolicy)
 Alcifra.ModuleAbi.OfflineExportPolicy::Int32 GetHashCode()
-Alcifra.ModuleAbi.OfflineExportPolicy::Alcifra.ModuleAbi.OfflineExportPolicy <Clone>$()
+Alcifra.ModuleAbi.OfflineExportPolicy::System.Nullable`1[System.Int32] PhoneKeyAuthenticationWindowSeconds
+Alcifra.ModuleAbi.OfflineExportPolicy::System.Nullable`1[System.Int32] get_PhoneKeyAuthenticationWindowSeconds()
+Alcifra.ModuleAbi.OfflineExportPolicy::System.String PhoneKeyAuthentication
 Alcifra.ModuleAbi.OfflineExportPolicy::System.String ToString()
+Alcifra.ModuleAbi.OfflineExportPolicy::System.String get_PhoneKeyAuthentication()
 Alcifra.ModuleAbi.OfflineExportPolicy::Void .ctor(Boolean, Boolean)
 Alcifra.ModuleAbi.OfflineExportPolicy::Void Deconstruct(Boolean ByRef, Boolean ByRef)
 Alcifra.ModuleAbi.OfflineExportPolicy::Void set_Allowed(Boolean)
 Alcifra.ModuleAbi.OfflineExportPolicy::Void set_ContentOncePerSession(Boolean)
+Alcifra.ModuleAbi.OfflineExportPolicy::Void set_PhoneKeyAuthentication(System.String)
+Alcifra.ModuleAbi.OfflineExportPolicy::Void set_PhoneKeyAuthenticationWindowSeconds(System.Nullable`1[System.Int32])
 Alcifra.ModuleAbi.OfflineExportPolicy::Void set_SealIndexDataAndChat(Boolean)
+Alcifra.ModuleAbi.OfflineExportPolicyContext::Alcifra.ModuleAbi.OfflineExportPolicyContext <Clone>$()
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Boolean Equals(Alcifra.ModuleAbi.OfflineExportPolicyContext)
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Boolean op_Equality(Alcifra.ModuleAbi.OfflineExportPolicyContext, Alcifra.ModuleAbi.OfflineExportPolicyContext)
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Boolean op_Inequality(Alcifra.ModuleAbi.OfflineExportPolicyContext, Alcifra.ModuleAbi.OfflineExportPolicyContext)
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Int32 GetHashCode()
-Alcifra.ModuleAbi.OfflineExportPolicyContext::Alcifra.ModuleAbi.OfflineExportPolicyContext <Clone>$()
 Alcifra.ModuleAbi.OfflineExportPolicyContext::System.IServiceProvider Services
 Alcifra.ModuleAbi.OfflineExportPolicyContext::System.IServiceProvider get_Services()
 Alcifra.ModuleAbi.OfflineExportPolicyContext::System.String ToString()
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Void .ctor(System.IServiceProvider)
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Void Deconstruct(System.IServiceProvider ByRef)
 Alcifra.ModuleAbi.OfflineExportPolicyContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Alcifra.ModuleAbi.OfflineExportSectionContext <Clone>$()
+Alcifra.ModuleAbi.OfflineExportSectionContext::Boolean Equals(Alcifra.ModuleAbi.OfflineExportSectionContext)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Boolean op_Equality(Alcifra.ModuleAbi.OfflineExportSectionContext, Alcifra.ModuleAbi.OfflineExportSectionContext)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Boolean op_Inequality(Alcifra.ModuleAbi.OfflineExportSectionContext, Alcifra.ModuleAbi.OfflineExportSectionContext)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Int32 GetHashCode()
+Alcifra.ModuleAbi.OfflineExportSectionContext::System.Guid CallerUserId
+Alcifra.ModuleAbi.OfflineExportSectionContext::System.Guid get_CallerUserId()
+Alcifra.ModuleAbi.OfflineExportSectionContext::System.IServiceProvider Services
+Alcifra.ModuleAbi.OfflineExportSectionContext::System.IServiceProvider get_Services()
+Alcifra.ModuleAbi.OfflineExportSectionContext::System.String ToString()
+Alcifra.ModuleAbi.OfflineExportSectionContext::Void .ctor(System.IServiceProvider, System.Guid)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Void Deconstruct(System.IServiceProvider ByRef, System.Guid ByRef)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Void set_CallerUserId(System.Guid)
+Alcifra.ModuleAbi.OfflineExportSectionContext::Void set_Services(System.IServiceProvider)
+Alcifra.ModuleAbi.PerUserEnrolment::Alcifra.ModuleAbi.PerUserEnrolment <Clone>$()
+Alcifra.ModuleAbi.PerUserEnrolment::Alcifra.ModuleAbi.PerUserEnrolmentInput Input
+Alcifra.ModuleAbi.PerUserEnrolment::Alcifra.ModuleAbi.PerUserEnrolmentInput get_Input()
 Alcifra.ModuleAbi.PerUserEnrolment::Boolean Equals(Alcifra.ModuleAbi.PerUserEnrolment)
 Alcifra.ModuleAbi.PerUserEnrolment::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.PerUserEnrolment::Boolean op_Equality(Alcifra.ModuleAbi.PerUserEnrolment, Alcifra.ModuleAbi.PerUserEnrolment)
 Alcifra.ModuleAbi.PerUserEnrolment::Boolean op_Inequality(Alcifra.ModuleAbi.PerUserEnrolment, Alcifra.ModuleAbi.PerUserEnrolment)
 Alcifra.ModuleAbi.PerUserEnrolment::Int32 GetHashCode()
-Alcifra.ModuleAbi.PerUserEnrolment::Alcifra.ModuleAbi.PerUserEnrolment <Clone>$()
-Alcifra.ModuleAbi.PerUserEnrolment::Alcifra.ModuleAbi.PerUserEnrolmentInput Input
-Alcifra.ModuleAbi.PerUserEnrolment::Alcifra.ModuleAbi.PerUserEnrolmentInput get_Input()
 Alcifra.ModuleAbi.PerUserEnrolment::System.String Field
 Alcifra.ModuleAbi.PerUserEnrolment::System.String GateSetting
 Alcifra.ModuleAbi.PerUserEnrolment::System.String LabelField
@@ -982,8 +1503,32 @@ Alcifra.ModuleAbi.PerUserEnrolment::Void set_Input(Alcifra.ModuleAbi.PerUserEnro
 Alcifra.ModuleAbi.PerUserEnrolment::Void set_LabelField(System.String)
 Alcifra.ModuleAbi.PerUserEnrolment::Void set_Route(System.String)
 Alcifra.ModuleAbi.PerUserEnrolment::Void set_TitleKey(System.String)
-Alcifra.ModuleAbi.PerUserEnrolmentInput::Int32 value__
 Alcifra.ModuleAbi.PerUserEnrolmentInput::Alcifra.ModuleAbi.PerUserEnrolmentInput Certificate
+Alcifra.ModuleAbi.PerUserEnrolmentInput::Int32 value__
+Alcifra.ModuleAbi.ProfilePayload::Alcifra.ModuleAbi.ProfilePayload <Clone>$()
+Alcifra.ModuleAbi.ProfilePayload::Boolean Equals(Alcifra.ModuleAbi.ProfilePayload)
+Alcifra.ModuleAbi.ProfilePayload::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.ProfilePayload::Boolean op_Equality(Alcifra.ModuleAbi.ProfilePayload, Alcifra.ModuleAbi.ProfilePayload)
+Alcifra.ModuleAbi.ProfilePayload::Boolean op_Inequality(Alcifra.ModuleAbi.ProfilePayload, Alcifra.ModuleAbi.ProfilePayload)
+Alcifra.ModuleAbi.ProfilePayload::Int32 GetHashCode()
+Alcifra.ModuleAbi.ProfilePayload::System.String BodyXml
+Alcifra.ModuleAbi.ProfilePayload::System.String DisplayName
+Alcifra.ModuleAbi.ProfilePayload::System.String Part
+Alcifra.ModuleAbi.ProfilePayload::System.String ToString()
+Alcifra.ModuleAbi.ProfilePayload::System.String Type
+Alcifra.ModuleAbi.ProfilePayload::System.String get_BodyXml()
+Alcifra.ModuleAbi.ProfilePayload::System.String get_DisplayName()
+Alcifra.ModuleAbi.ProfilePayload::System.String get_Part()
+Alcifra.ModuleAbi.ProfilePayload::System.String get_Type()
+Alcifra.ModuleAbi.ProfilePayload::Void .ctor(System.String, System.String, System.String, System.String)
+Alcifra.ModuleAbi.ProfilePayload::Void Deconstruct(System.String ByRef, System.String ByRef, System.String ByRef, System.String ByRef)
+Alcifra.ModuleAbi.ProfilePayload::Void set_BodyXml(System.String)
+Alcifra.ModuleAbi.ProfilePayload::Void set_DisplayName(System.String)
+Alcifra.ModuleAbi.ProfilePayload::Void set_Part(System.String)
+Alcifra.ModuleAbi.ProfilePayload::Void set_Type(System.String)
+Alcifra.ModuleAbi.ProjectedDocumentContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.ProjectedDocumentContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.ProjectedDocumentContext::Alcifra.ModuleAbi.ProjectedDocumentContext <Clone>$()
 Alcifra.ModuleAbi.ProjectedDocumentContext::Boolean Equals(Alcifra.ModuleAbi.ProjectedDocumentContext)
 Alcifra.ModuleAbi.ProjectedDocumentContext::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ProjectedDocumentContext::Boolean Removed
@@ -991,9 +1536,6 @@ Alcifra.ModuleAbi.ProjectedDocumentContext::Boolean get_Removed()
 Alcifra.ModuleAbi.ProjectedDocumentContext::Boolean op_Equality(Alcifra.ModuleAbi.ProjectedDocumentContext, Alcifra.ModuleAbi.ProjectedDocumentContext)
 Alcifra.ModuleAbi.ProjectedDocumentContext::Boolean op_Inequality(Alcifra.ModuleAbi.ProjectedDocumentContext, Alcifra.ModuleAbi.ProjectedDocumentContext)
 Alcifra.ModuleAbi.ProjectedDocumentContext::Int32 GetHashCode()
-Alcifra.ModuleAbi.ProjectedDocumentContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
-Alcifra.ModuleAbi.ProjectedDocumentContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
-Alcifra.ModuleAbi.ProjectedDocumentContext::Alcifra.ModuleAbi.ProjectedDocumentContext <Clone>$()
 Alcifra.ModuleAbi.ProjectedDocumentContext::System.Guid DocumentId
 Alcifra.ModuleAbi.ProjectedDocumentContext::System.Guid MaskId
 Alcifra.ModuleAbi.ProjectedDocumentContext::System.Guid TenantId
@@ -1011,12 +1553,12 @@ Alcifra.ModuleAbi.ProjectedDocumentContext::Void set_MaskId(System.Guid)
 Alcifra.ModuleAbi.ProjectedDocumentContext::Void set_Removed(Boolean)
 Alcifra.ModuleAbi.ProjectedDocumentContext::Void set_Services(System.IServiceProvider)
 Alcifra.ModuleAbi.ProjectedDocumentContext::Void set_TenantId(System.Guid)
+Alcifra.ModuleAbi.ProposalItem::Alcifra.ModuleAbi.ProposalItem <Clone>$()
 Alcifra.ModuleAbi.ProposalItem::Boolean Equals(Alcifra.ModuleAbi.ProposalItem)
 Alcifra.ModuleAbi.ProposalItem::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ProposalItem::Boolean op_Equality(Alcifra.ModuleAbi.ProposalItem, Alcifra.ModuleAbi.ProposalItem)
 Alcifra.ModuleAbi.ProposalItem::Boolean op_Inequality(Alcifra.ModuleAbi.ProposalItem, Alcifra.ModuleAbi.ProposalItem)
 Alcifra.ModuleAbi.ProposalItem::Int32 GetHashCode()
-Alcifra.ModuleAbi.ProposalItem::Alcifra.ModuleAbi.ProposalItem <Clone>$()
 Alcifra.ModuleAbi.ProposalItem::System.String Detail
 Alcifra.ModuleAbi.ProposalItem::System.String Label
 Alcifra.ModuleAbi.ProposalItem::System.String ToString()
@@ -1029,16 +1571,16 @@ Alcifra.ModuleAbi.ProposalItem::Void Deconstruct(System.String ByRef, System.Str
 Alcifra.ModuleAbi.ProposalItem::Void set_Detail(System.String)
 Alcifra.ModuleAbi.ProposalItem::Void set_Label(System.String)
 Alcifra.ModuleAbi.ProposalItem::Void set_Value(System.String)
-Alcifra.ModuleAbi.ProtocolReadRefresh::Int32 value__
 Alcifra.ModuleAbi.ProtocolReadRefresh::Alcifra.ModuleAbi.ProtocolReadRefresh Never
 Alcifra.ModuleAbi.ProtocolReadRefresh::Alcifra.ModuleAbi.ProtocolReadRefresh WhenTenantEnables
+Alcifra.ModuleAbi.ProtocolReadRefresh::Int32 value__
 Alcifra.ModuleAbi.ProtocolReadRefreshSetting::System.String Key
+Alcifra.ModuleAbi.ReaderCertificate::Alcifra.ModuleAbi.ReaderCertificate <Clone>$()
 Alcifra.ModuleAbi.ReaderCertificate::Boolean Equals(Alcifra.ModuleAbi.ReaderCertificate)
 Alcifra.ModuleAbi.ReaderCertificate::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ReaderCertificate::Boolean op_Equality(Alcifra.ModuleAbi.ReaderCertificate, Alcifra.ModuleAbi.ReaderCertificate)
 Alcifra.ModuleAbi.ReaderCertificate::Boolean op_Inequality(Alcifra.ModuleAbi.ReaderCertificate, Alcifra.ModuleAbi.ReaderCertificate)
 Alcifra.ModuleAbi.ReaderCertificate::Int32 GetHashCode()
-Alcifra.ModuleAbi.ReaderCertificate::Alcifra.ModuleAbi.ReaderCertificate <Clone>$()
 Alcifra.ModuleAbi.ReaderCertificate::System.DateTimeOffset NotAfter
 Alcifra.ModuleAbi.ReaderCertificate::System.DateTimeOffset get_NotAfter()
 Alcifra.ModuleAbi.ReaderCertificate::System.String CertificatePem
@@ -1051,14 +1593,14 @@ Alcifra.ModuleAbi.ReaderCertificate::Void Deconstruct(System.String ByRef, Syste
 Alcifra.ModuleAbi.ReaderCertificate::Void set_CertificatePem(System.String)
 Alcifra.ModuleAbi.ReaderCertificate::Void set_Label(System.String)
 Alcifra.ModuleAbi.ReaderCertificate::Void set_NotAfter(System.DateTimeOffset)
+Alcifra.ModuleAbi.ReaderCertificateContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.ReaderCertificateContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.ReaderCertificateContext::Alcifra.ModuleAbi.ReaderCertificateContext <Clone>$()
 Alcifra.ModuleAbi.ReaderCertificateContext::Boolean Equals(Alcifra.ModuleAbi.ReaderCertificateContext)
 Alcifra.ModuleAbi.ReaderCertificateContext::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.ReaderCertificateContext::Boolean op_Equality(Alcifra.ModuleAbi.ReaderCertificateContext, Alcifra.ModuleAbi.ReaderCertificateContext)
 Alcifra.ModuleAbi.ReaderCertificateContext::Boolean op_Inequality(Alcifra.ModuleAbi.ReaderCertificateContext, Alcifra.ModuleAbi.ReaderCertificateContext)
 Alcifra.ModuleAbi.ReaderCertificateContext::Int32 GetHashCode()
-Alcifra.ModuleAbi.ReaderCertificateContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
-Alcifra.ModuleAbi.ReaderCertificateContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
-Alcifra.ModuleAbi.ReaderCertificateContext::Alcifra.ModuleAbi.ReaderCertificateContext <Clone>$()
 Alcifra.ModuleAbi.ReaderCertificateContext::System.Guid UserId
 Alcifra.ModuleAbi.ReaderCertificateContext::System.Guid get_UserId()
 Alcifra.ModuleAbi.ReaderCertificateContext::System.IServiceProvider Services
@@ -1069,12 +1611,12 @@ Alcifra.ModuleAbi.ReaderCertificateContext::Void Deconstruct(System.Guid ByRef, 
 Alcifra.ModuleAbi.ReaderCertificateContext::Void set_Archive(Alcifra.ModuleAbi.IModuleArchiveFacade)
 Alcifra.ModuleAbi.ReaderCertificateContext::Void set_Services(System.IServiceProvider)
 Alcifra.ModuleAbi.ReaderCertificateContext::Void set_UserId(System.Guid)
+Alcifra.ModuleAbi.RevealedValue::Alcifra.ModuleAbi.RevealedValue <Clone>$()
 Alcifra.ModuleAbi.RevealedValue::Boolean Equals(Alcifra.ModuleAbi.RevealedValue)
 Alcifra.ModuleAbi.RevealedValue::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.RevealedValue::Boolean op_Equality(Alcifra.ModuleAbi.RevealedValue, Alcifra.ModuleAbi.RevealedValue)
 Alcifra.ModuleAbi.RevealedValue::Boolean op_Inequality(Alcifra.ModuleAbi.RevealedValue, Alcifra.ModuleAbi.RevealedValue)
 Alcifra.ModuleAbi.RevealedValue::Int32 GetHashCode()
-Alcifra.ModuleAbi.RevealedValue::Alcifra.ModuleAbi.RevealedValue <Clone>$()
 Alcifra.ModuleAbi.RevealedValue::System.String Label
 Alcifra.ModuleAbi.RevealedValue::System.String ScanAddress
 Alcifra.ModuleAbi.RevealedValue::System.String ToString()
@@ -1087,11 +1629,6 @@ Alcifra.ModuleAbi.RevealedValue::Void Deconstruct(System.String ByRef, System.St
 Alcifra.ModuleAbi.RevealedValue::Void set_Label(System.String)
 Alcifra.ModuleAbi.RevealedValue::Void set_ScanAddress(System.String)
 Alcifra.ModuleAbi.RevealedValue::Void set_Value(System.String)
-Alcifra.ModuleAbi.StateCondition::Boolean Equals(Alcifra.ModuleAbi.StateCondition)
-Alcifra.ModuleAbi.StateCondition::Boolean Equals(System.Object)
-Alcifra.ModuleAbi.StateCondition::Boolean op_Equality(Alcifra.ModuleAbi.StateCondition, Alcifra.ModuleAbi.StateCondition)
-Alcifra.ModuleAbi.StateCondition::Boolean op_Inequality(Alcifra.ModuleAbi.StateCondition, Alcifra.ModuleAbi.StateCondition)
-Alcifra.ModuleAbi.StateCondition::Int32 GetHashCode()
 Alcifra.ModuleAbi.StateCondition::Alcifra.ModuleAbi.DocumentFieldCondition Field
 Alcifra.ModuleAbi.StateCondition::Alcifra.ModuleAbi.DocumentFieldCondition get_Field()
 Alcifra.ModuleAbi.StateCondition::Alcifra.ModuleAbi.FactCondition Fact
@@ -1100,6 +1637,11 @@ Alcifra.ModuleAbi.StateCondition::Alcifra.ModuleAbi.StateCondition <Clone>$()
 Alcifra.ModuleAbi.StateCondition::Alcifra.ModuleAbi.StateCondition ChildField(System.Guid, System.String, Alcifra.ModuleAbi.ConditionTest, System.String, System.String, System.String)
 Alcifra.ModuleAbi.StateCondition::Alcifra.ModuleAbi.StateCondition FactAtLeast(System.String, Int64, System.String, System.String)
 Alcifra.ModuleAbi.StateCondition::Alcifra.ModuleAbi.StateCondition SubjectField(System.String, Alcifra.ModuleAbi.ConditionTest, System.String, System.String, System.String)
+Alcifra.ModuleAbi.StateCondition::Boolean Equals(Alcifra.ModuleAbi.StateCondition)
+Alcifra.ModuleAbi.StateCondition::Boolean Equals(System.Object)
+Alcifra.ModuleAbi.StateCondition::Boolean op_Equality(Alcifra.ModuleAbi.StateCondition, Alcifra.ModuleAbi.StateCondition)
+Alcifra.ModuleAbi.StateCondition::Boolean op_Inequality(Alcifra.ModuleAbi.StateCondition, Alcifra.ModuleAbi.StateCondition)
+Alcifra.ModuleAbi.StateCondition::Int32 GetHashCode()
 Alcifra.ModuleAbi.StateCondition::System.String FailCode
 Alcifra.ModuleAbi.StateCondition::System.String FailText
 Alcifra.ModuleAbi.StateCondition::System.String ToString()
@@ -1111,6 +1653,7 @@ Alcifra.ModuleAbi.StateCondition::Void set_Fact(Alcifra.ModuleAbi.FactCondition)
 Alcifra.ModuleAbi.StateCondition::Void set_FailCode(System.String)
 Alcifra.ModuleAbi.StateCondition::Void set_FailText(System.String)
 Alcifra.ModuleAbi.StateCondition::Void set_Field(Alcifra.ModuleAbi.DocumentFieldCondition)
+Alcifra.ModuleAbi.StatusResult::Alcifra.ModuleAbi.StatusResult <Clone>$()
 Alcifra.ModuleAbi.StatusResult::Boolean Equals(Alcifra.ModuleAbi.StatusResult)
 Alcifra.ModuleAbi.StatusResult::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.StatusResult::Boolean Satisfied
@@ -1118,7 +1661,6 @@ Alcifra.ModuleAbi.StatusResult::Boolean get_Satisfied()
 Alcifra.ModuleAbi.StatusResult::Boolean op_Equality(Alcifra.ModuleAbi.StatusResult, Alcifra.ModuleAbi.StatusResult)
 Alcifra.ModuleAbi.StatusResult::Boolean op_Inequality(Alcifra.ModuleAbi.StatusResult, Alcifra.ModuleAbi.StatusResult)
 Alcifra.ModuleAbi.StatusResult::Int32 GetHashCode()
-Alcifra.ModuleAbi.StatusResult::Alcifra.ModuleAbi.StatusResult <Clone>$()
 Alcifra.ModuleAbi.StatusResult::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ConditionExplanation] Failed
 Alcifra.ModuleAbi.StatusResult::System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ConditionExplanation] get_Failed()
 Alcifra.ModuleAbi.StatusResult::System.String ToString()
@@ -1126,6 +1668,8 @@ Alcifra.ModuleAbi.StatusResult::Void .ctor(Boolean, System.Collections.Generic.I
 Alcifra.ModuleAbi.StatusResult::Void Deconstruct(Boolean ByRef, System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ConditionExplanation] ByRef)
 Alcifra.ModuleAbi.StatusResult::Void set_Failed(System.Collections.Generic.IReadOnlyList`1[Alcifra.ModuleAbi.ConditionExplanation])
 Alcifra.ModuleAbi.StatusResult::Void set_Satisfied(Boolean)
+Alcifra.ModuleAbi.TenantLicense::Alcifra.ModuleAbi.TenantLicense <Clone>$()
+Alcifra.ModuleAbi.TenantLicense::Alcifra.ModuleAbi.TenantLicense Sign(System.Security.Cryptography.ECDsa)
 Alcifra.ModuleAbi.TenantLicense::Boolean Entitles(System.String)
 Alcifra.ModuleAbi.TenantLicense::Boolean Equals(Alcifra.ModuleAbi.TenantLicense)
 Alcifra.ModuleAbi.TenantLicense::Boolean Equals(System.Object)
@@ -1135,8 +1679,6 @@ Alcifra.ModuleAbi.TenantLicense::Boolean op_Inequality(Alcifra.ModuleAbi.TenantL
 Alcifra.ModuleAbi.TenantLicense::Int32 AbiMajorVersion
 Alcifra.ModuleAbi.TenantLicense::Int32 GetHashCode()
 Alcifra.ModuleAbi.TenantLicense::Int32 get_AbiMajorVersion()
-Alcifra.ModuleAbi.TenantLicense::Alcifra.ModuleAbi.TenantLicense <Clone>$()
-Alcifra.ModuleAbi.TenantLicense::Alcifra.ModuleAbi.TenantLicense Sign(System.Security.Cryptography.ECDsa)
 Alcifra.ModuleAbi.TenantLicense::System.Collections.Generic.IReadOnlyList`1[System.String] ModuleIds
 Alcifra.ModuleAbi.TenantLicense::System.Collections.Generic.IReadOnlyList`1[System.String] get_ModuleIds()
 Alcifra.ModuleAbi.TenantLicense::System.DateOnly SupportContractEnd
@@ -1154,14 +1696,14 @@ Alcifra.ModuleAbi.TenantLicense::Void set_ModuleIds(System.Collections.Generic.I
 Alcifra.ModuleAbi.TenantLicense::Void set_Signature(System.String)
 Alcifra.ModuleAbi.TenantLicense::Void set_SupportContractEnd(System.DateOnly)
 Alcifra.ModuleAbi.TenantLicense::Void set_TenantId(System.Guid)
+Alcifra.ModuleAbi.TransitionContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
+Alcifra.ModuleAbi.TransitionContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
+Alcifra.ModuleAbi.TransitionContext::Alcifra.ModuleAbi.TransitionContext <Clone>$()
 Alcifra.ModuleAbi.TransitionContext::Boolean Equals(Alcifra.ModuleAbi.TransitionContext)
 Alcifra.ModuleAbi.TransitionContext::Boolean Equals(System.Object)
 Alcifra.ModuleAbi.TransitionContext::Boolean op_Equality(Alcifra.ModuleAbi.TransitionContext, Alcifra.ModuleAbi.TransitionContext)
 Alcifra.ModuleAbi.TransitionContext::Boolean op_Inequality(Alcifra.ModuleAbi.TransitionContext, Alcifra.ModuleAbi.TransitionContext)
 Alcifra.ModuleAbi.TransitionContext::Int32 GetHashCode()
-Alcifra.ModuleAbi.TransitionContext::Alcifra.ModuleAbi.IModuleArchiveFacade Archive
-Alcifra.ModuleAbi.TransitionContext::Alcifra.ModuleAbi.IModuleArchiveFacade get_Archive()
-Alcifra.ModuleAbi.TransitionContext::Alcifra.ModuleAbi.TransitionContext <Clone>$()
 Alcifra.ModuleAbi.TransitionContext::System.Guid SubjectDocumentId
 Alcifra.ModuleAbi.TransitionContext::System.Guid get_SubjectDocumentId()
 Alcifra.ModuleAbi.TransitionContext::System.IServiceProvider Services

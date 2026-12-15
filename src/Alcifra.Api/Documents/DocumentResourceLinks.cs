@@ -5,6 +5,7 @@ using Alcifra.Api.Hypermedia;
 using Alcifra.Domain.Documents;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Masks;
+using Alcifra.Infrastructure.Masks;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Documents;
@@ -410,7 +411,11 @@ public sealed class DocumentResourceLinks
             else
             {
                 links.Add(new Link("sensitivity", $"/api/documents/{documentId}/sensitivity", "PUT"));
-                links.Add(new Link("ocr-languages", $"/api/documents/{documentId}/ocr-languages", "PUT"));
+                // An electronic invoice is never OCR-converted (ADR 1180): no language override to offer.
+                if (!OcrExemption.IsExempt(folderMaskId))
+                {
+                    links.Add(new Link("ocr-languages", $"/api/documents/{documentId}/ocr-languages", "PUT"));
+                }
             }
         }
 

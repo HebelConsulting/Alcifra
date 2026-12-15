@@ -51,11 +51,14 @@ public class DocumentSearchableController : ControllerBase
     [HttpPut]
     public async Task<IActionResult> MakeSearchable(Guid documentId, Guid versionId, CancellationToken cancellationToken)
     {
-        var documentName = await _dbContext.Documents.Where(d => d.Id == documentId).Select(d => d.Name).SingleOrDefaultAsync(cancellationToken);
-        if (documentName is null)
+        var document = await _dbContext.Documents.Where(d => d.Id == documentId)
+            .Select(d => new { d.Name, d.MaskVersionId }).FirstOrDefaultAsync(cancellationToken);
+        if (document is null)
         {
             return NotFound();
         }
+
+        var documentName = document.Name;
 
         // Creating a successor version is a content edit — the same gate as filing a version.
         if (!await _access.CanEditContentAsync(documentId, cancellationToken))
@@ -77,6 +80,14 @@ public class DocumentSearchableController : ControllerBase
         {
             // OCR would break the signature — the rel was withheld, so only a non-conforming caller lands here.
             throw new Errors.Exceptions.Documents.SignedVersionNotConvertibleException();
+        }
+
+        var maskId = await _dbContext.MaskVersions.Where(v => v.Id == document.MaskVersionId)
+            .Select(v => (Guid?)v.MaskId).FirstOrDefaultAsync(cancellationToken);
+        if (Alcifra.Infrastructure.Masks.OcrExemption.IsExempt(maskId))
+        {
+            // An electronic invoice is never OCR-converted (ADR 1180) — the rel was withheld too.
+            throw new Errors.Exceptions.Documents.OcrExemptDocumentException();
         }
 
         await _searchablePdfQueue.EnqueueAsync(documentId, versionId, force: true, cancellationToken: cancellationToken);

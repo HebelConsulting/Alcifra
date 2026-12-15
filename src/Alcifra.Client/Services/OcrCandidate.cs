@@ -22,7 +22,7 @@ public sealed record OcrCandidate(string? Verdict, List<string> OcrCodes, string
                 || key.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
 
         var source = confirmed
-            .Where(v => IsCandidate(v.ObjectKey) && !v.IsSigned)
+            .Where(v => IsCandidate(v.ObjectKey) && !v.IsSigned && !v.OcrExempt)
             .OrderByDescending(v => v.VersionNumber ?? 0)
             .FirstOrDefault();
         if (source is null)

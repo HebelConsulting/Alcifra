@@ -204,6 +204,7 @@ public sealed class DetailLoader(
         detail.SysCreatedAt = current.CreatedAt;
         detail.SysCreatedBy = current.CreatedByName ?? "";
         detail.SysOcrCandidate = candidate is not null;
+        detail.SysOcrExempt = current.OcrExempt;
         detail.SysContentIsEnveloped = current.ContentIsEnveloped;
         detail.SysOcrVerdict = candidate?.Verdict;
         detail.SysOcrCodes = candidate?.OcrCodes ?? [];

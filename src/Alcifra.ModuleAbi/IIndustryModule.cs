@@ -253,6 +253,28 @@ public interface IIndustryModule
     Func<BookingAdmissionContext, Task>? ReviewBooking => null;
 
     /// <summary>
+    /// Vets a DOCUMENT WRITE before the core saves it (ABI 2.8, core ADR 1179) — the seam where a rule the core
+    /// cannot express lives on a module's own masks: a tenant-wide unique number, a placement only directly under a
+    /// repository root, a field that must not be duplicated across the module's documents. Only the module knows what
+    /// its product's rules are; the core knows only how to save a document.
+    /// <para>
+    /// <b>Return to admit; throw <see cref="ModuleApiException"/> to refuse</b>, with your own code, status and
+    /// localized args — the refusal reaches the caller as the same RFC 7807 problem a core refusal does. Any OTHER
+    /// exception is a review failure: the save is refused, naming the module, and logged at Error (the direction
+    /// <see cref="ReviewBooking"/> explains — admitting an unreviewed write fails silently).
+    /// </para>
+    /// <para>
+    /// Called BEFORE the save, per document this save creates or changes, for a document whose outgoing mask is one of
+    /// this module's own <see cref="Masks"/> (a mask change INTO one is reviewed too), and only while the module is
+    /// active for the tenant. It runs as the module on its own scope, so <see cref="ModuleDocumentWriteContext.Archive"/>
+    /// reads committed state, and the outgoing facts arrive in <see cref="ModuleDocumentWriteContext"/>. Keep it short:
+    /// it sits on the write path of every document wearing the mask, and re-enters if its own write is reviewed.
+    /// </para>
+    /// Default null — a module that vets nothing declares nothing, and every document write is admitted as before.
+    /// </summary>
+    Func<ModuleDocumentWriteContext, Task>? ReviewDocumentWrite => null;
+
+    /// <summary>
     /// The module's part in a device's setup profile, and its word on a revoked device (ABI 1.27, core ADR 1036). Null —
     /// the default — means the module adds nothing and is told nothing. A DEFAULT-IMPLEMENTED property, so a module
     /// built against 1.26 or earlier compiles and runs unchanged.

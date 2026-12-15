@@ -3,6 +3,7 @@ using Alcifra.Api.Errors.Exceptions.Documents;
 using Alcifra.Api.Errors.Exceptions.Ocr;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
+using Alcifra.Infrastructure.Masks;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Documents;
@@ -35,6 +36,15 @@ public class OcrLanguageWriter(AlcifraDbContext dbContext)
         if (unknown is not null)
         {
             throw UnknownOcrLanguageException.Unsupported(unknown);
+        }
+
+        // An electronic invoice is never OCR-converted (ADR 1180): no language override applies.
+        var maskId = await dbContext.Documents.Where(d => d.Id == documentId)
+            .Select(d => dbContext.MaskVersions.Where(v => v.Id == d.MaskVersionId).Select(v => (Guid?)v.MaskId).FirstOrDefault())
+            .FirstOrDefaultAsync(cancellationToken);
+        if (OcrExemption.IsExempt(maskId))
+        {
+            throw new NoOcrSourceVersionException();
         }
 
         // The conversion source: the latest confirmed OCR-candidate version — TIFF or PDF since #999 (the

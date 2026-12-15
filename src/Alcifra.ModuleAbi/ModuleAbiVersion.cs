@@ -218,5 +218,12 @@ public static class ModuleAbiVersion
     /// reaches: a declared projected mask — a CORE mask included — is readable by the module principal for the tenant. An
     /// optional member and new types only, so a 2.6 module is unaffected.
     /// </para>
-    public const int Minor = 7;
+    /// <para>
+    /// 2.8 adds <see cref="IIndustryModule.ReviewDocumentWrite"/> and <see cref="ModuleDocumentWriteContext"/> — the
+    /// core asks a module before saving a document wearing one of the module's own masks, so a rule the core cannot
+    /// express may refuse the write — plus <see cref="IModuleArchiveFacade.GetStandardRepositoryAsync"/> and the
+    /// <see cref="CoreMaskIds.Repository"/>/<see cref="CoreMaskIds.EInvoice"/> constants (core ADR 1179/1181). Default
+    /// members and new constants only, so a 2.7 module is unaffected.
+    /// </para>
+    public const int Minor = 8;
 }

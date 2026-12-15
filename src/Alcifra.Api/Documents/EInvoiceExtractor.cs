@@ -18,7 +18,11 @@ public sealed record ExtractedEInvoice(
     decimal? NetTotal,
     decimal? TaxTotal,
     decimal? GrossTotal,
-    string? PaymentReference);
+    string? PaymentReference,
+    string? DocumentTypeCode = null,
+    string? PrecedingInvoice = null,
+    string? SellerTaxNumber = null,
+    string? BuyerTaxNumber = null);
 
 /// <summary>
 /// Reads the basic invoice metadata out of a ZUGFeRD/Factur-X PDF-A-3 (CII embedded), or a bare XRechnung XML
@@ -139,7 +143,8 @@ public static class EInvoiceExtractor
         return root.Name.LocalName switch
         {
             "CrossIndustryInvoice" => ParseCii(root),
-            "Invoice" => ParseUbl(root),
+            // UBL spells a credit note as a CreditNote root with the same EN 16931 structure.
+            "Invoice" or "CreditNote" => ParseUbl(root),
             _ => null,
         };
     }
@@ -163,14 +168,20 @@ public static class EInvoiceExtractor
             DueDate: Date(Descendant(Descendant(settlement, "SpecifiedTradePaymentTerms"), "DueDateDateTime")),
             Seller: PartyName(seller),
             SellerVatId: VatId(seller),
+            SellerTaxNumber: TaxNumber(seller),
             Buyer: PartyName(buyer),
             BuyerVatId: VatId(buyer),
+            BuyerTaxNumber: TaxNumber(buyer),
             Currency: Text(settlement, "InvoiceCurrencyCode"),
             NetTotal: Number(summation, "TaxBasisTotalAmount"),
             TaxTotal: Number(summation, "TaxTotalAmount"),
             GrossTotal: Number(summation, "GrandTotalAmount"),
             // BT-83 sits on the settlement itself (HeaderTradeSettlementType), BEFORE InvoiceCurrencyCode.
-            PaymentReference: Text(settlement, "PaymentReference"));
+            PaymentReference: Text(settlement, "PaymentReference"),
+            // UNCL1001 document type (380 invoice, 381 credit note, 384 corrected invoice …).
+            DocumentTypeCode: Text(exchanged, "TypeCode"),
+            PrecedingInvoice: ReferencedInvoice(
+                Descendant(settlement, "InvoiceReferencedDocument") ?? Descendant(root, "InvoiceReferencedDocument")));
     }
 
     // UBL (XRechnung and the UBL family of Factur-X 1.x-era producers).
@@ -186,13 +197,37 @@ public static class EInvoiceExtractor
             DueDate: DateOnlyText(root, "DueDate"),
             Seller: UblPartyName(supplier),
             SellerVatId: UblVatId(supplier),
+            SellerTaxNumber: UblTaxNumber(supplier),
             Buyer: UblPartyName(customer),
             BuyerVatId: UblVatId(customer),
+            BuyerTaxNumber: UblTaxNumber(customer),
             Currency: Text(root, "DocumentCurrencyCode"),
             NetTotal: Number(totals, "TaxExclusiveAmount"),
             TaxTotal: Number(Descendant(root, "TaxTotal"), "TaxAmount"),
             GrossTotal: Number(totals, "TaxInclusiveAmount"),
-            PaymentReference: Text(Descendant(root, "PaymentMeans"), "PaymentID"));
+            PaymentReference: Text(Descendant(root, "PaymentMeans"), "PaymentID"),
+            DocumentTypeCode: Text(root, "InvoiceTypeCode") ?? Text(root, "CreditNoteTypeCode") ?? Text(root, "TypeCode"),
+            PrecedingInvoice: UblPrecedingInvoice(root));
+    }
+
+    // The preceding invoice number of a CII reference (BT-25) — IssuerAssignedID, with ID as the fallback some
+    // producers spell it.
+    private static string? ReferencedInvoice(XElement? reference) =>
+        Text(reference, "IssuerAssignedID") ?? Text(reference, "ID");
+
+    // UBL carries the preceding invoice under BillingReference/InvoiceDocumentReference/ID (a corrected credit note
+    // may name a CreditNoteDocumentReference instead).
+    private static string? UblPrecedingInvoice(XElement root)
+    {
+        if (Descendant(root, "BillingReference") is not { } reference)
+        {
+            return null;
+        }
+
+        return Text(Descendant(reference, "InvoiceDocumentReference"), "ID")
+            ?? Text(Descendant(reference, "CreditNoteDocumentReference"), "ID")
+            ?? Text(Descendant(reference, "DocumentReference"), "ID")
+            ?? Text(reference, "ID");
     }
 
     // ---- small readers, all local-name based ---------------------------------------------------------------
@@ -254,12 +289,34 @@ public static class EInvoiceExtractor
                 ? value
                 : null;
 
+    // CII's non-VAT tax registration (Steuernummer): schemeID FC, kept apart from the VAT id.
+    private static string? TaxNumber(XElement? party) =>
+        Descendant(party, "SpecifiedTaxRegistration") is null
+            ? null
+            : party!.Descendants().Where(e => e.Name.LocalName == "SpecifiedTaxRegistration")
+                .Select(registration => Descendant(registration, "ID"))
+                .FirstOrDefault(id => id is not null && string.Equals(id.Attribute("schemeID")?.Value, "FC", StringComparison.OrdinalIgnoreCase))
+                ?.Value.Trim() is { Length: > 0 } value
+                ? value
+                : null;
+
     private static string? UblPartyName(XElement? party) =>
         Text(Descendant(party, "PartyName"), "Name") ?? Text(party, "Name");
 
     private static string? UblVatId(XElement? party) =>
-        Text(Descendant(party, "PartyTaxScheme"), "CompanyID")
-        ?? party?.Descendants().Where(e => e.Name.LocalName == "PartyTaxScheme")
+        UblTaxSchemeCompanyId(party, "VAT", "VA")
+        ?? UblPartyTaxSchemes(party).Select(scheme => Text(scheme, "CompanyID")).FirstOrDefault(v => v is not null);
+
+    // UBL carries the scheme in cac:TaxScheme/cbc:ID ("VAT", "FC"); a party with no TaxScheme keeps the old first-id read.
+    private static string? UblTaxNumber(XElement? party) => UblTaxSchemeCompanyId(party, "FC");
+
+    private static IEnumerable<XElement> UblPartyTaxSchemes(XElement? party) =>
+        party?.Descendants().Where(e => e.Name.LocalName == "PartyTaxScheme") ?? [];
+
+    private static string? UblTaxSchemeCompanyId(XElement? party, params string[] schemeIds) =>
+        UblPartyTaxSchemes(party)
+            .Where(scheme => schemeIds.Any(id => string.Equals(
+                Text(Descendant(scheme, "TaxScheme"), "ID"), id, StringComparison.OrdinalIgnoreCase)))
             .Select(scheme => Text(scheme, "CompanyID"))
-            .FirstOrDefault(v => v is not null);
+            .FirstOrDefault(value => value is not null);
 }

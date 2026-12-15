@@ -83,11 +83,14 @@
         </MudButton>
         @* Make searchable (#999) left the details pane for the document actions (ADR 0970): the ARCHIVED version's
            override, following the make-searchable rel it advertised for the selected row — greyed without it. *@
-        <MudButton Class="wb-rib-btn ml-1" Size="Size.Small" Disabled="@(_ocr?.MakeSearchableHref is null || _ocrBusy || _selectedIds.Count > 1)"
-                   OnClick="MakeSearchableAsync" data-doc-action="make-searchable"
-                   title="@Strings.Get("MakeSearchable")" aria-label="@Strings.Get("MakeSearchable")">
-            <MudIcon Icon="@Icons.Material.Filled.DocumentScanner" Size="Size.Small" /><span class="wb-rib-label">@Strings.Get("MakeSearchable")</span>
-        </MudButton>
+        @if (!_ocrExempt)
+        {
+            <MudButton Class="wb-rib-btn ml-1" Size="Size.Small" Disabled="@(_ocr?.MakeSearchableHref is null || _ocrBusy || _selectedIds.Count > 1)"
+                       OnClick="MakeSearchableAsync" data-doc-action="make-searchable"
+                       title="@Strings.Get("MakeSearchable")" aria-label="@Strings.Get("MakeSearchable")">
+                <MudIcon Icon="@Icons.Material.Filled.DocumentScanner" Size="Size.Small" /><span class="wb-rib-label">@Strings.Get("MakeSearchable")</span>
+            </MudButton>
+        }
         <MudButton Class="wb-rib-btn ml-3" Size="Size.Small" Disabled="@(!SelectedRows.Any(r => r.IsModified))"
                    OnClick="CheckInSelectionAsync"
                    title="@Strings.Get("CoCheckIn")" aria-label="@Strings.Get("CoCheckIn")">
@@ -204,7 +207,14 @@
                            verdict says what the automatic path decided, and Make searchable follows the rel
                            the candidate version advertised (ADR 0543). One derivation with the Repositories
                            pane (OcrCandidate.From) — two copies is how panes disagree about one document. *@
-                        @if (_ocr is not null)
+                        @if (_ocrExempt)
+                        {
+                            <tr data-ocr-exempt>
+                                <td>@Strings.Get("SysOcrStatus")</td>
+                                <td><span class="mud-text-secondary">@Strings.Get("SysOcrInvoiceNotApplicable")</span></td>
+                            </tr>
+                        }
+                        else if (_ocr is not null)
                         {
                             <tr>
                                 <td>@Strings.Get("SysOcrLanguages")</td>
@@ -312,6 +322,7 @@
 
     private List<FieldGroup> _indexFields = [];
     private OcrCandidate? _ocr;
+    private bool _ocrExempt;
     private List<string> _ocrCodes = [];
     private string? _ocrLanguagesHref;
     private bool _ocrBusy;
@@ -409,6 +420,7 @@
         _selected = c;
         _indexFields = [];
         _ocr = null; // an affordance must not outlive its subject (ADR 0559)
+        _ocrExempt = false;
         _ocrCodes = [];
         _ocrLanguagesHref = null;
         _pages = null;
@@ -446,6 +458,7 @@
             if (Links.Href(document?.Links, "versions") is { } versionsHref)
             {
                 var versions = await Http.GetFromJsonAsync<VersionListResponse>(versionsHref);
+                _ocrExempt = (versions?.Versions ?? []).Any(v => v.Status == "Confirmed" && v.OcrExempt);
                 _ocr = OcrCandidate.From((versions?.Versions ?? []).Where(v => v.Status == "Confirmed"));
                 _ocrCodes = _ocr?.OcrCodes ?? [];
                 if (_ocr is not null && _ocrCatalog.Count == 0)

@@ -695,6 +695,7 @@ public partial class Home
         Detail.SysCreatedAt = null;
         Detail.SysCreatedBy = string.Empty;
         Detail.SysOcrCandidate = false;
+        Detail.SysOcrExempt = false;
         // Cleared with the rest (ADR 0559): a stale true would tell the user a readable document needs the
         // desktop client, and a stale false would report "no preview available" about an enveloped one.
         Detail.SysContentIsEnveloped = false;

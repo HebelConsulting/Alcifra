@@ -490,6 +490,7 @@ builder.Services.AddSingleton<Alcifra.Application.Abstractions.IDavCollectionKin
 // see — the pencil in the workbench, WebDAV, a new confirmed version (ABI 1.1, ADR 0848).
 Alcifra.Infrastructure.Modules.ModuleReadModelWiring.AddModuleReadModels(builder.Services, modules);
 Alcifra.Infrastructure.Modules.ModuleProjectionWiring.AddModuleProjections(builder.Services, modules);
+Alcifra.Infrastructure.Modules.ModuleDocumentWriteWiring.AddDocumentWriteReviews(builder.Services, modules);
 
 // Module CONTROLLERS (ADR 0737): each module assembly joins MVC as an application part — full native
 // controllers, same conventions, module-private routes — and the gate convention pins the per-tenant

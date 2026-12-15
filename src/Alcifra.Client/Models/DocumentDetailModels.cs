@@ -93,6 +93,10 @@ public record VersionResponse
     /// unjudged — what the detail pane's verdict line renders.</summary>
     public string? OcrVerdict { get; set; }
 
+    /// <summary>True when the document wears an OCR-exempt mask (ADR 1180) — an electronic invoice. The clients
+    /// hide OCR controls and explain why.</summary>
+    public bool OcrExempt { get; set; }
+
     public bool IsSigned { get; set; }
 
     /// <summary>

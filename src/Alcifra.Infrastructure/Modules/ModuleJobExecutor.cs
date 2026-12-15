@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Modules;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.ModuleAbi;
@@ -38,6 +39,7 @@ public sealed class ModuleJobExecutor(
     AlcifraDbContext dbContext,
     CurrentTenantAccessor tenantAccessor,
     ModuleIdentityAccessor identity,
+    ICurrentServiceAccountAccessor serviceAccountAccessor,
     IModuleArchiveFacade archive,
     IServiceProvider services,
     IServiceScopeFactory scopeFactory,
@@ -55,6 +57,15 @@ public sealed class ModuleJobExecutor(
     {
         tenantAccessor.TenantId = tenantId;
         identity.ModuleId = moduleId;
+
+        // The run's CALLING identity is the module's principal (ADR 0736): a background job has no user, and the
+        // facade's writes attribute themselves to the caller — without this a job creating a document through
+        // CreateDocumentAsync fails with "requires a calling identity". The tenant was set just above, so the
+        // principal is resolved in this run's tenant (each run has its own scope).
+        if (serviceAccountAccessor is CurrentServiceAccountAccessor mutablePrincipal)
+        {
+            mutablePrincipal.ServiceAccountId = (await ModulePrincipal.FindAsync(dbContext, moduleId, cancellationToken))?.Id;
+        }
 
         var lease = TimeSpan.FromTicks(Math.Max(job.Timeout.Ticks * 2, MinLease.Ticks));
         var context = new ModuleJobContext(dbContext, tenantId, moduleId, job.Key, lease, services, archive);

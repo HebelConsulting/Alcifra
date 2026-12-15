@@ -46,6 +46,10 @@ public static partial class WellKnownMaskIds
         public const string TaxTotal = "Tax total";
         public const string GrossTotal = "Gross total";
         public const string PaymentReference = "Payment reference";
+        public const string DocumentType = "Document type";
+        public const string PrecedingInvoice = "Preceding invoice";
+        public const string SellerTaxNumber = "Seller tax number";
+        public const string BuyerTaxNumber = "Buyer tax number";
     }
 
     /// <summary>The Sealed Document mask's one field (owner decision 2026-10-24).</summary>

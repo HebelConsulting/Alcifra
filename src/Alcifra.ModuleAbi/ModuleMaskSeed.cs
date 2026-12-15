@@ -269,6 +269,14 @@ public static class CoreMaskIds
     /// declaring its own, so a tenant does not end up holding one "Certificate" mask per vendor.
     /// </summary>
     public static readonly Guid Certificate = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E4A");
+
+    /// <summary>The core's <c>Repository</c> mask (core ADR 0627, 0200): each repository root wears it. Published so a
+    /// module can name it in <see cref="IIndustryModule.ProjectedMasks"/> or <c>AllowedParents</c> declarations (ABI 2.8).</summary>
+    public static readonly Guid Repository = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E3D");
+
+    /// <summary>The core's <c>Electronic invoice</c> mask (core ADR 1168, #2810): a module that reports on e-invoices
+    /// names it in <see cref="IIndustryModule.ProjectedMasks"/> (ABI 2.8, core ADR 1175).</summary>
+    public static readonly Guid EInvoice = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E5A");
 }
 
 /// <summary>One field of a module mask. The type vocabulary mirrors the core's field catalog.</summary>

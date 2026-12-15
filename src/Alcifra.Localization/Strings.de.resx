@@ -8166,6 +8166,15 @@
   <data name="WkFieldOwnVatIds" xml:space="preserve">
     <value>Eigene USt-Ids</value>
   </data>
+  <data name="WkFieldLegalEntityName" xml:space="preserve">
+    <value>Name der juristischen Person</value>
+  </data>
+  <data name="WkFieldTaxNumber" xml:space="preserve">
+    <value>Steuernummer</value>
+  </data>
+  <data name="WkFieldKleinunternehmer" xml:space="preserve">
+    <value>Kleinunternehmer</value>
+  </data>
   <data name="ReportGoTo" xml:space="preserve">
     <value>Gehe zu…</value>
   </data>
@@ -8189,5 +8198,8 @@
   </data>
   <data name="ReportSearch" xml:space="preserve">
     <value>Suchen</value>
+  </data>
+  <data name="SysOcrInvoiceNotApplicable" xml:space="preserve">
+    <value>Elektronische Rechnung – wird aus ihren strukturierten Daten verarbeitet; es wird kein OCR angewendet.</value>
   </data>
 </root>

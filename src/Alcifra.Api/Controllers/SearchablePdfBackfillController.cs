@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
+using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Controllers;
@@ -114,6 +115,12 @@ public class SearchablePdfBackfillController : ControllerBase
     {
         var versions = allTenants ? _dbContext.DocumentVersions.IgnoreQueryFilters(TenantFilterOnly) : _dbContext.DocumentVersions;
         var documents = allTenants ? _dbContext.Documents.IgnoreQueryFilters(TenantFilterOnly) : _dbContext.Documents;
+        var maskVersions = allTenants ? _dbContext.MaskVersions.IgnoreQueryFilters(TenantFilterOnly) : _dbContext.MaskVersions;
+        var exemptMasks = WellKnownMaskIds.OcrExemptMasks.ToList();
+        var exemptDocuments = await documents
+            .Where(d => maskVersions.Any(m => m.Id == d.MaskVersionId && exemptMasks.Contains(m.MaskId)))
+            .Select(d => d.Id)
+            .ToListAsync(cancellationToken);
 
         var rows = await versions
             .Where(v => v.Status == DocumentVersionStatus.Confirmed
@@ -122,6 +129,8 @@ public class SearchablePdfBackfillController : ControllerBase
             .Where(v => !versions.Any(v2 => v2.DocumentId == v.DocumentId && v2.Status == DocumentVersionStatus.Confirmed && v2.VersionNumber > v.VersionNumber))
             // the document is live (the Documents filter drops soft-deleted rows)
             .Where(v => documents.Any(d => d.Id == v.DocumentId))
+            // an OCR-exempt document (an electronic invoice, ADR 1180) is never a candidate
+            .Where(v => !exemptDocuments.Contains(v.DocumentId))
             // not already queued
             .Where(v => !_dbContext.SearchablePdfOutbox.Any(o => o.SourceVersionId == v.Id))
             .Select(v => new { v.Id, v.DocumentId, v.TenantId })

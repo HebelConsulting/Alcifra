@@ -8166,6 +8166,15 @@
   <data name="WkFieldOwnVatIds" xml:space="preserve">
     <value>Own VAT ids</value>
   </data>
+  <data name="WkFieldLegalEntityName" xml:space="preserve">
+    <value>Legal entity name</value>
+  </data>
+  <data name="WkFieldTaxNumber" xml:space="preserve">
+    <value>Tax number</value>
+  </data>
+  <data name="WkFieldKleinunternehmer" xml:space="preserve">
+    <value>Kleinunternehmer (small business)</value>
+  </data>
   <data name="ReportGoTo" xml:space="preserve">
     <value>Go to…</value>
   </data>
@@ -8189,5 +8198,8 @@
   </data>
   <data name="ReportSearch" xml:space="preserve">
     <value>Search</value>
+  </data>
+  <data name="SysOcrInvoiceNotApplicable" xml:space="preserve">
+    <value>Electronic invoice — processed from its structured data; no OCR is applied.</value>
   </data>
 </root>

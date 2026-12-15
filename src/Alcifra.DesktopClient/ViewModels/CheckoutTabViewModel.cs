@@ -154,6 +154,10 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
     /// <summary>The OCR affordance line (#999): languages + verdict, shown for an OCR-candidate document.</summary>
     [ObservableProperty] private string _ocrLineText = string.Empty;
 
+    /// <summary>True when the selected document is OCR-exempt (ADR 1180): the OCR line becomes a note and
+    /// Make searchable is hidden.</summary>
+    [ObservableProperty] private bool _isOcrExempt;
+
     public bool HasOcrLine => OcrLineText.Length > 0;
 
     public bool CanMakeSearchable => _makeSearchableHref is not null;
@@ -208,6 +212,7 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
 
     private void SetOcrLine(DocumentsClient.SystemFields? fields)
     {
+        IsOcrExempt = fields?.OcrExempt == true;
         _makeSearchableHref = fields?.MakeSearchableHref;
         _ocrCodes = string.IsNullOrWhiteSpace(fields?.OcrLanguages) ? [] : fields!.OcrLanguages!.Split('+', StringSplitOptions.RemoveEmptyEntries);
         var verdict = fields?.OcrVerdict switch

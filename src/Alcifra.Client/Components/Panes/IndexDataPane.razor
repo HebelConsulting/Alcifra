@@ -88,7 +88,13 @@
                         }
                     </td>
                 </tr>
-                @if (Detail.SysOcrCandidate)
+                @if (Detail.SysOcrExempt)
+                {
+                    <tr data-ocr-exempt>
+                        <td colspan="2" class="wb-sys-muted">@Strings.Get("SysOcrInvoiceNotApplicable")</td>
+                    </tr>
+                }
+                else if (Detail.SysOcrCandidate)
                 {
                     <tr>
                         <td>@Strings.Get("SysOcrLanguages")</td>

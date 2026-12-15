@@ -8166,6 +8166,15 @@
   <data name="WkFieldOwnVatIds" xml:space="preserve">
     <value>NIF-IVA propios</value>
   </data>
+  <data name="WkFieldLegalEntityName" xml:space="preserve">
+    <value>Nombre de la entidad jurídica</value>
+  </data>
+  <data name="WkFieldTaxNumber" xml:space="preserve">
+    <value>Número fiscal</value>
+  </data>
+  <data name="WkFieldKleinunternehmer" xml:space="preserve">
+    <value>Pequeño empresario (Kleinunternehmer)</value>
+  </data>
   <data name="ReportGoTo" xml:space="preserve">
     <value>Ir a…</value>
   </data>
@@ -8189,5 +8198,8 @@
   </data>
   <data name="ReportSearch" xml:space="preserve">
     <value>Buscar</value>
+  </data>
+  <data name="SysOcrInvoiceNotApplicable" xml:space="preserve">
+    <value>Factura electrónica: se procesa a partir de sus datos estructurados; no se aplica OCR.</value>
   </data>
 </root>

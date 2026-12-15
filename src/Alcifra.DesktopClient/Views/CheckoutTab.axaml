@@ -106,6 +106,10 @@
                                 <Button Click="OnEditOcrLanguages" Padding="4,2" ToolTip.Tip="{loc:Tr MwEditOcr}" IsVisible="{Binding CanEditOcr}"><i:Icon Value="mdi-pencil-outline" /></Button>
                             </StackPanel>
                         </Grid>
+                        <Grid ColumnDefinitions="180,*" IsVisible="{Binding IsOcrExempt}" Margin="0,3">
+                            <TextBlock Grid.Column="0" Text="{loc:Tr SysOcrStatus}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" />
+                            <SelectableTextBlock Grid.Column="1" Text="{loc:Tr SysOcrInvoiceNotApplicable}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </Grid>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

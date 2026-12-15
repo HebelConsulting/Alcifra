@@ -402,6 +402,10 @@ public class WellKnownMaskSeeder : IWellKnownMaskSeeder
             new FieldSpec(WellKnownMaskIds.InvoiceFields.TaxTotal, FieldDataType.Number, IsRequired: false),
             new FieldSpec(WellKnownMaskIds.InvoiceFields.GrossTotal, FieldDataType.Number, IsRequired: false),
             new FieldSpec(WellKnownMaskIds.InvoiceFields.PaymentReference, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.DocumentType, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.PrecedingInvoice, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.SellerTaxNumber, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.InvoiceFields.BuyerTaxNumber, FieldDataType.Text, IsRequired: false),
         ], cancellationToken);
 
         // After every mask exists, because containment is a relation BETWEEN masks: a Notebook's allowed parent

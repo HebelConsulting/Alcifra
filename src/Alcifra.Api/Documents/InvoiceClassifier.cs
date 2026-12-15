@@ -126,10 +126,10 @@ public sealed class InvoiceClassifier(
             .Select(f => new { f.Name, f.Id })
             .ToDictionaryAsync(f => f.Name, f => f.Id, cancellationToken);
 
-        // The refresh REPLACES everything the extractor owns — all twelve fields, whatever the new version
-        // carried: a value the new version no longer holds is removed rather than left stale (the e-mail
-        // refresh's #1466 lesson), and a person's edit is overwritten — the policy the badge warns about
-        // (ADR 1169).
+        // The refresh REPLACES everything the extractor owns — every field in ValuesOf, whatever the new
+        // version carried: a value the new version no longer holds is removed rather than left stale (the
+        // e-mail refresh's #1466 lesson), and a person's edit is overwritten — the policy the badge warns
+        // about (ADR 1169).
         var produced = ValuesOf(extracted);
         if (refresh)
         {
@@ -186,5 +186,9 @@ public sealed class InvoiceClassifier(
         [WellKnownMaskIds.InvoiceFields.TaxTotal] = invoice.TaxTotal?.ToString(CultureInfo.InvariantCulture),
         [WellKnownMaskIds.InvoiceFields.GrossTotal] = invoice.GrossTotal?.ToString(CultureInfo.InvariantCulture),
         [WellKnownMaskIds.InvoiceFields.PaymentReference] = invoice.PaymentReference,
+        [WellKnownMaskIds.InvoiceFields.DocumentType] = invoice.DocumentTypeCode,
+        [WellKnownMaskIds.InvoiceFields.PrecedingInvoice] = invoice.PrecedingInvoice,
+        [WellKnownMaskIds.InvoiceFields.SellerTaxNumber] = invoice.SellerTaxNumber,
+        [WellKnownMaskIds.InvoiceFields.BuyerTaxNumber] = invoice.BuyerTaxNumber,
     };
 }

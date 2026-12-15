@@ -53,6 +53,10 @@ public sealed class TestModule : IIndustryModule
     /// <summary>A live REPORT mask (ABI 2.7, ADR 1175): a document wearing it opens as the module's table.</summary>
     public static readonly Guid ReportMaskId = Guid.Parse("7E57AB1E-0000-0000-0000-00000000000C");
 
+    /// <summary>A mask whose writes the module reviews before the save (ABI 2.8, ADR 1179).</summary>
+    public static readonly Guid WriteReviewMaskId = Guid.Parse("7E57AB1E-0000-0000-0000-00000000000D");
+    public const string WriteReviewVerdictField = "Verdict";
+
     /// <summary>A document id that does not exist — a row target the caller cannot open.</summary>
     public static readonly Guid MissingTargetId = Guid.Parse("7E57AB1E-0000-0000-0000-0000000000FF");
     public const string PosterPictureField = "Picture";
@@ -330,6 +334,10 @@ public sealed class TestModule : IIndustryModule
         // from "Test Certificate" (a dossier's validity record, not an X.509 key), so neither fixture's assertions
         // move.
         new ModuleMaskSeed(ReportMaskId, "Test Report", IsFolderMask: false, IsBookable: false, []),
+        new ModuleMaskSeed(WriteReviewMaskId, "Test Write Review", IsFolderMask: true, IsBookable: false,
+        [
+            new ModuleFieldSeed(WriteReviewVerdictField, "Text", IsRequired: false),
+        ]),
         new ModuleMaskSeed(ReaderCertificateMaskId, "Test Reader Certificate", IsFolderMask: false, IsBookable: false,
         [
             new ModuleFieldSeed(ReaderCertificateHolderField, "Text", IsRequired: false),
@@ -365,6 +373,31 @@ public sealed class TestModule : IIndustryModule
 
     /// <summary>The mask whose documents are live report tables (ABI 2.7, ADR 1175).</summary>
     public IReadOnlyList<Guid> ReportMasks { get; } = [ReportMaskId];
+
+    /// <summary>Vets writes to the Test Write Review mask before the save (ABI 2.8, ADR 1179): the Verdict field drives
+    /// the fixture — "refuse" and "throw" refuse, "require-top-level" refuses outside a top level.</summary>
+    public Func<ModuleDocumentWriteContext, Task>? ReviewDocumentWrite => context =>
+    {
+        var verdict = context.Values.TryGetValue(WriteReviewVerdictField, out var values) && values.Count > 0
+            ? values[0]
+            : null;
+        if (verdict == "throw")
+        {
+            throw new InvalidOperationException("Test module review failure.");
+        }
+
+        if (verdict == "refuse")
+        {
+            throw new ModuleApiException("TEST_WRITE_REFUSED", 422, "The test module refuses this write.");
+        }
+
+        if (verdict == "require-top-level" && !context.IsTopLevel)
+        {
+            throw new ModuleApiException("TEST_WRITE_NOT_TOP_LEVEL", 422, "Only directly under a repository root.");
+        }
+
+        return Task.CompletedTask;
+    };
 
     /// <summary>A fixed report table (ABI 2.7): one row targeting the report document itself, one targeting a document
     /// that does not exist, a filter that changes the rows, a sortable column, a search, paging, a sum row, an extra

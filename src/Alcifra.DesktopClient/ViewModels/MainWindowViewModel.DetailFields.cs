@@ -60,6 +60,7 @@ public sealed partial class MainWindowViewModel
         ClearWorkflowTransitions();
         SysFileExtension = string.Empty;
         SysOcrCandidate = false;
+        SysOcrExempt = false;
         SetOcrStatus(null);
         SysOcrLanguages = string.Empty;
         SysCurrentVersion = string.Empty;
@@ -144,7 +145,8 @@ public sealed partial class MainWindowViewModel
         SysDocumentTime = fields.DocumentTime;
         DocumentTimeEntry = fields.DocumentTime ?? string.Empty;
         SysOcrCandidate = fields.IsOcrCandidate;
-        SetOcrStatus(fields.OcrVerdict);
+        SysOcrExempt = fields.OcrExempt;
+        SetOcrStatus(fields.OcrExempt ? null : fields.OcrVerdict);
 
         if (SysOcrCandidate)
         {

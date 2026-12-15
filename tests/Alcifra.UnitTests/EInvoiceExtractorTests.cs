@@ -21,6 +21,7 @@ public class EInvoiceExtractorTests
             xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
           <rsm:ExchangedDocument>
             <ram:ID>RE-2026-0042</ram:ID>
+            <ram:TypeCode>380</ram:TypeCode>
             <ram:IssueDateTime>
               <udt:DateTimeString format="102">20261201</udt:DateTimeString>
             </ram:IssueDateTime>
@@ -75,6 +76,7 @@ public class EInvoiceExtractorTests
                  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
           <cbc:CustomizationID>urn:cen.eu:en16931:2017</cbc:CustomizationID>
           <cbc:ID>UBL-2026-7</cbc:ID>
+          <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
           <cbc:IssueDate>2026-12-02</cbc:IssueDate>
           <cbc:DueDate>2026-12-23</cbc:DueDate>
           <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
@@ -87,7 +89,14 @@ public class EInvoiceExtractorTests
           <cac:AccountingCustomerParty>
             <cac:Party>
               <cac:PartyName><cbc:Name>Kunde GmbH</cbc:Name></cac:PartyName>
-              <cac:PartyTaxScheme><cbc:CompanyID>DE444555666</cbc:CompanyID></cac:PartyTaxScheme>
+              <cac:PartyTaxScheme>
+                <cbc:CompanyID>ST-123</cbc:CompanyID>
+                <cac:TaxScheme><cbc:ID>FC</cbc:ID></cac:TaxScheme>
+              </cac:PartyTaxScheme>
+              <cac:PartyTaxScheme>
+                <cbc:CompanyID>DE444555666</cbc:CompanyID>
+                <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+              </cac:PartyTaxScheme>
             </cac:Party>
           </cac:AccountingCustomerParty>
           <cac:PaymentMeans><cbc:PaymentID>RF11800000000000001</cbc:PaymentID></cac:PaymentMeans>
@@ -113,11 +122,15 @@ public class EInvoiceExtractorTests
         Assert.Equal("Beispiel AG", invoice.Buyer);
         // The VA scheme wins over the FC registration beside it: a customer number is not a VAT id.
         Assert.Equal("DE987654321", invoice.BuyerVatId);
+        Assert.Equal("KUNDE-1", invoice.BuyerTaxNumber);
+        Assert.Null(invoice.SellerTaxNumber);
         Assert.Equal("EUR", invoice.Currency);
         Assert.Equal(1000.00m, invoice.NetTotal);
         Assert.Equal(190.00m, invoice.TaxTotal);
         Assert.Equal(1190.00m, invoice.GrossTotal);
         Assert.Equal("RF18539007547034", invoice.PaymentReference);
+        Assert.Equal("380", invoice.DocumentTypeCode);
+        Assert.Null(invoice.PrecedingInvoice);
     }
 
     [Fact]
@@ -133,11 +146,101 @@ public class EInvoiceExtractorTests
         Assert.Equal("DE111222333", invoice.SellerVatId);
         Assert.Equal("Kunde GmbH", invoice.Buyer);
         Assert.Equal("DE444555666", invoice.BuyerVatId);
+        Assert.Equal("ST-123", invoice.BuyerTaxNumber);
         Assert.Equal("EUR", invoice.Currency);
         Assert.Equal(100.00m, invoice.NetTotal);
         Assert.Equal(19.00m, invoice.TaxTotal);
         Assert.Equal(119.00m, invoice.GrossTotal);
         Assert.Equal("RF11800000000000001", invoice.PaymentReference);
+        Assert.Equal("380", invoice.DocumentTypeCode);
+        Assert.Null(invoice.PrecedingInvoice);
+    }
+
+    [Fact]
+    public void A_CII_credit_note_reads_its_type_and_preceding_invoice()
+    {
+        const string creditNote =
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rsm:CrossIndustryInvoice
+                xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+                xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+                xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+              <rsm:ExchangedDocument>
+                <ram:ID>CN-2026-1</ram:ID>
+                <ram:TypeCode>381</ram:TypeCode>
+                <ram:IssueDateTime>
+                  <udt:DateTimeString format="102">20261203</udt:DateTimeString>
+                </ram:IssueDateTime>
+              </rsm:ExchangedDocument>
+              <rsm:SupplyChainTradeTransaction>
+                <ram:ApplicableHeaderTradeAgreement>
+                  <ram:SellerTradeParty><ram:Name>Lieferant AG</ram:Name></ram:SellerTradeParty>
+                  <ram:BuyerTradeParty><ram:Name>Kunde GmbH</ram:Name></ram:BuyerTradeParty>
+                </ram:ApplicableHeaderTradeAgreement>
+                <ram:ApplicableHeaderTradeSettlement>
+                  <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+                  <ram:InvoiceReferencedDocument>
+                    <ram:IssuerAssignedID>RE-2026-0042</ram:IssuerAssignedID>
+                  </ram:InvoiceReferencedDocument>
+                  <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+                    <ram:GrandTotalAmount>-119.00</ram:GrandTotalAmount>
+                  </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+                </ram:ApplicableHeaderTradeSettlement>
+              </rsm:SupplyChainTradeTransaction>
+            </rsm:CrossIndustryInvoice>
+            """;
+
+        var invoice = EInvoiceExtractor.ParseXml(Encoding.UTF8.GetBytes(creditNote));
+
+        Assert.NotNull(invoice);
+        Assert.Equal("CN-2026-1", invoice.InvoiceNumber);
+        Assert.Equal("381", invoice.DocumentTypeCode);
+        Assert.Equal("RE-2026-0042", invoice.PrecedingInvoice);
+        Assert.Equal(new DateOnly(2026, 12, 3), invoice.IssueDate);
+        Assert.Equal(-119.00m, invoice.GrossTotal);
+    }
+
+    [Fact]
+    public void A_UBL_credit_note_reads_its_type_and_preceding_invoice()
+    {
+        const string creditNote =
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+                        xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+                        xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+              <cbc:ID>CN-UBL-1</cbc:ID>
+              <cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>
+              <cbc:IssueDate>2026-12-04</cbc:IssueDate>
+              <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+              <cac:BillingReference>
+                <cac:InvoiceDocumentReference>
+                  <cbc:ID>UBL-2026-7</cbc:ID>
+                </cac:InvoiceDocumentReference>
+              </cac:BillingReference>
+              <cac:AccountingSupplierParty>
+                <cac:Party><cac:PartyName><cbc:Name>Lieferant AG</cbc:Name></cac:PartyName></cac:Party>
+              </cac:AccountingSupplierParty>
+              <cac:AccountingCustomerParty>
+                <cac:Party><cac:PartyName><cbc:Name>Kunde GmbH</cbc:Name></cac:PartyName></cac:Party>
+              </cac:AccountingCustomerParty>
+              <cac:LegalMonetaryTotal>
+                <cbc:TaxExclusiveAmount>-100.00</cbc:TaxExclusiveAmount>
+                <cbc:TaxInclusiveAmount>-119.00</cbc:TaxInclusiveAmount>
+              </cac:LegalMonetaryTotal>
+            </CreditNote>
+            """;
+
+        var invoice = EInvoiceExtractor.ParseXml(Encoding.UTF8.GetBytes(creditNote));
+
+        Assert.NotNull(invoice);
+        Assert.Equal("CN-UBL-1", invoice.InvoiceNumber);
+        Assert.Equal("381", invoice.DocumentTypeCode);
+        Assert.Equal("UBL-2026-7", invoice.PrecedingInvoice);
+        Assert.Equal("Lieferant AG", invoice.Seller);
+        Assert.Equal("Kunde GmbH", invoice.Buyer);
+        Assert.Equal(-119.00m, invoice.GrossTotal);
     }
 
     [Fact]

@@ -23,7 +23,10 @@ public sealed partial class DocumentsClient
         // The creator's USER id where the creator was a person (null for a service account): what a client acts ON,
         // rather than the name it shows — the details pane's "Message" (ADR 0974). Last with a default, so a caller
         // built against the older record still compiles.
-        Guid? CreatedByUserId = null);
+        Guid? CreatedByUserId = null,
+        // True when the document wears an OCR-exempt mask (ADR 1180): an electronic invoice. No OCR candidate is
+        // returned, no make-searchable href is advertised, and the clients hide the OCR controls with a note.
+        bool OcrExempt = false);
 
     public async Task<SystemFields?> GetSystemFieldsAsync(string versionsHref, CancellationToken cancellationToken = default)
     {
@@ -35,6 +38,7 @@ public sealed partial class DocumentsClient
 
         var cur = picked.Version;
         var currentNumber = picked.Number;
+        var ocrExempt = cur.TryGetProperty("ocrExempt", out var exemptFlag) && exemptFlag.ValueKind == JsonValueKind.True;
 
         // The latest OCR-candidate version — the OCR source, a separate concept from "current". Any
         // unsigned TIFF or PDF since #999 (the TIFF-only rule predated scanned-PDF support, and its copy
@@ -53,6 +57,11 @@ public sealed partial class DocumentsClient
                 if (v.TryGetProperty("isSigned", out var signed) && signed.ValueKind == JsonValueKind.True)
                 {
                     continue; // OCR would break the signature — no affordance for a signed version.
+                }
+
+                if (v.TryGetProperty("ocrExempt", out var exempt) && exempt.ValueKind == JsonValueKind.True)
+                {
+                    continue; // An electronic invoice is never OCR-converted (ADR 1180).
                 }
 
                 var number = v.TryGetProperty("versionNumber", out var vn) && vn.ValueKind == JsonValueKind.Number ? vn.GetInt32() : 0;
@@ -89,7 +98,8 @@ public sealed partial class DocumentsClient
             ApiCore.RelHref(cur, "document-date"), ApiWire.StrOrNull(cur, "workflowStatus"),
             tiff is { } tv ? ApiWire.StrOrNull(tv, "ocrVerdict") : null,
             tiff is { } tl ? ApiCore.RelHref(tl, "make-searchable") : null,
-            cur.TryGetProperty("createdByUserId", out var cbu) && cbu.ValueKind == JsonValueKind.String ? cbu.GetGuid() : null);
+            cur.TryGetProperty("createdByUserId", out var cbu) && cbu.ValueKind == JsonValueKind.String ? cbu.GetGuid() : null,
+            ocrExempt);
     }
 
     // Sets the document's OCR-language override (ordered codes) and re-runs the searchable-PDF conversion.

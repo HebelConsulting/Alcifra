@@ -184,6 +184,29 @@ public class InvoiceClassificationTests
     }
 
     [Fact]
+    public async Task A_credit_note_records_its_type_and_preceding_invoice_and_a_new_version_replaces_them()
+    {
+        using var api = await AdminAsync();
+        var repoId = await RepoAsync(api);
+
+        var docId = await FileXmlAsync(api, repoId, parentId: null,
+            InvoiceXml("CN-1", "Muster Handel GmbH", "-119.00", "2026-12-03", typeCode: "381", precedingInvoice: "RE-2026-0042"));
+
+        Assert.Equal("Electronic invoice", await MaskNameAsync(api, docId));
+        Assert.Equal("381", await FieldAsync(api, docId, InvoiceFields.DocumentType));
+        Assert.Equal("RE-2026-0042", await FieldAsync(api, docId, InvoiceFields.PrecedingInvoice));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.DocumentType));
+
+        // The next version is an ordinary invoice without a reference: both refresh, and the absent reference
+        // does not linger (the refresh REPLACES what the extractor owns).
+        await FileXmlAsync(api, repoId, parentId: docId,
+            InvoiceXml("RE-NEXT", "Muster Handel GmbH", "1190.00", "2026-12-04"));
+
+        Assert.Equal("380", await FieldAsync(api, docId, InvoiceFields.DocumentType));
+        Assert.Null(await FieldAsync(api, docId, InvoiceFields.PrecedingInvoice));
+    }
+
+    [Fact]
     public async Task A_file_that_is_not_an_invoice_stays_unclassified()
     {
         using var api = await AdminAsync();
@@ -208,8 +231,10 @@ public class InvoiceClassificationTests
     private static async Task<Guid> RepoAsync(HttpClient api) =>
         (await TestJson.Post(api, "/api/repositories", new { name = $"invoices-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
 
-    /// <summary>A CII invoice carrying the four facts the assertions read, per version.</summary>
-    private static string InvoiceXml(string number, string seller, string grossTotal, string? issueDate, string? dueDate = null) =>
+    /// <summary>A CII invoice carrying the facts the assertions read, per version.</summary>
+    private static string InvoiceXml(
+        string number, string seller, string grossTotal, string? issueDate, string? dueDate = null,
+        string typeCode = "380", string? precedingInvoice = null) =>
         $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <rsm:CrossIndustryInvoice
@@ -218,6 +243,7 @@ public class InvoiceClassificationTests
             xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
           <rsm:ExchangedDocument>
             <ram:ID>{number}</ram:ID>
+            <ram:TypeCode>{typeCode}</ram:TypeCode>
             {(issueDate is null ? string.Empty : $"<ram:IssueDateTime><udt:DateTimeString format=\"102\">{issueDate.Replace("-", "", StringComparison.Ordinal)}</udt:DateTimeString></ram:IssueDateTime>")}
           </rsm:ExchangedDocument>
           <rsm:SupplyChainTradeTransaction>
@@ -226,6 +252,7 @@ public class InvoiceClassificationTests
             </ram:ApplicableHeaderTradeAgreement>
             <ram:ApplicableHeaderTradeSettlement>
               <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+              {(precedingInvoice is null ? string.Empty : $"<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>{precedingInvoice}</ram:IssuerAssignedID></ram:InvoiceReferencedDocument>")}
               {(dueDate is null ? string.Empty : $"<ram:SpecifiedTradePaymentTerms><ram:DueDateDateTime><udt:DateTimeString format=\"102\">{dueDate.Replace("-", "", StringComparison.Ordinal)}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>")}
               <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
                 <ram:GrandTotalAmount>{grossTotal}</ram:GrandTotalAmount>

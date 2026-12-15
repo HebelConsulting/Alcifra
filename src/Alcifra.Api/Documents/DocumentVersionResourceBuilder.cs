@@ -6,6 +6,7 @@ using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Domain.Workflow;
 using Alcifra.Api.Controllers;
+using Alcifra.Infrastructure.Masks;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Documents;
@@ -49,10 +50,25 @@ public sealed class DocumentVersionResourceBuilder(
     // carries whatever the uploader sent, which is a guess and never the contract.
     private const string SealedContentType = "application/pkcs7-mime";
 
-    // Whether a document's content arrives as an envelope, answered once per request: a version LIST asks this
-    // for every row and the answer belongs to the DOCUMENT (the mask is assigned on the document, not per
-    // version). Cached per builder, which is scoped — one request.
-    private readonly Dictionary<Guid, bool> _servesContentAsEnvelope = [];
+    // The mask of each document in this request, answered once: a version LIST asks per row and the answer belongs
+    // to the DOCUMENT (the mask is assigned on the document, not per version). Cached per builder, which is scoped.
+    private readonly Dictionary<Guid, Guid?> _maskIds = [];
+
+    private async Task<Guid?> MaskIdAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        if (_maskIds.TryGetValue(documentId, out var known))
+        {
+            return known;
+        }
+
+        var maskId = await dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"])
+            .Where(d => d.Id == documentId)
+            .Select(d => dbContext.MaskVersions.Where(v => v.Id == d.MaskVersionId).Select(v => (Guid?)v.MaskId).FirstOrDefault())
+            .FirstOrDefaultAsync(cancellationToken);
+
+        _maskIds[documentId] = maskId;
+        return maskId;
+    }
 
     /// <summary>
     /// Whether this document's content IS a CMS envelope — a Sealed document (ADR 0975) — so the ordinary content
@@ -70,20 +86,8 @@ public sealed class DocumentVersionResourceBuilder(
     /// "Recycle bin tab"), and the mask decides how its content is served there as well.
     /// </para>
     /// </remarks>
-    public async Task<bool> ServesContentAsEnvelopeAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        if (_servesContentAsEnvelope.TryGetValue(documentId, out var known))
-        {
-            return known;
-        }
-
-        var maskId = await dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"])
-            .Where(d => d.Id == documentId)
-            .Select(d => dbContext.MaskVersions.Where(v => v.Id == d.MaskVersionId).Select(v => v.MaskId).FirstOrDefault())
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return _servesContentAsEnvelope[documentId] = maskId == WellKnownMaskIds.SealedDocument;
-    }
+    public async Task<bool> ServesContentAsEnvelopeAsync(Guid documentId, CancellationToken cancellationToken) =>
+        await MaskIdAsync(documentId, cancellationToken) == WellKnownMaskIds.SealedDocument;
 
     private async Task<Guid?> PosterDocumentAsync(Guid documentId, CancellationToken cancellationToken)
     {
@@ -109,7 +113,11 @@ public sealed class DocumentVersionResourceBuilder(
         // A SEALED document's content is the envelope itself, so there is nothing for the server to envelope:
         // it holds no key for it (ADR 0975). The stored bytes are served as the S/MIME message they are, and
         // both clients' one content funnel opens it on the device.
-        var sealedContent = await ServesContentAsEnvelopeAsync(version.DocumentId, cancellationToken);
+        var maskId = await MaskIdAsync(version.DocumentId, cancellationToken);
+        var sealedContent = maskId == WellKnownMaskIds.SealedDocument;
+        // An electronic invoice's PDF carries its XML data layer; an OCR successor version would rewrite it
+        // (ADR 1180) — no OCR affordance, and the clients explain why instead.
+        var ocrExempt = OcrExemption.IsExempt(maskId);
 
         // CIPHERTEXT ONLY TO THE AUDIENCE (ADR 0983), for EVERY version of a Sealed document or a Password Entry: the
         // old envelopes stay as they are (history, retention, WORM), but somebody removed from the audience can no
@@ -317,7 +325,7 @@ public sealed class DocumentVersionResourceBuilder(
             // overrule the detector — a detector-blind scan, or a re-run with changed languages. CONDITIONAL
             // on what the enforcer refuses (ADR 0543): an OCR-candidate extension, and not signed (OCR would
             // break the signature). DocumentSearchableController is the enforcer of the same predicate.
-            if (DocumentSearchableController.IsOcrCandidate(version.ObjectKey) && version.IsSigned != true)
+            if (DocumentSearchableController.IsOcrCandidate(version.ObjectKey) && version.IsSigned != true && !ocrExempt)
             {
                 links.Add(new Link("make-searchable", $"/api/documents/{version.DocumentId}/versions/{version.Id}/searchable", "PUT"));
             }
@@ -355,6 +363,7 @@ public sealed class DocumentVersionResourceBuilder(
             // The core's own note beside it (ADR 1110) — a token the clients resolve, never a sentence.
             SystemComment = version.SystemComment,
             OcrVerdict = version.OcrVerdict?.ToString(),
+            OcrExempt = ocrExempt,
             IsSigned = version.IsSigned == true,
             // Stated rather than left to be inferred from the absent rels (#1352): a strict tenant's version
             // looks exactly like one whose rendition failed, and "no preview available" is the wrong

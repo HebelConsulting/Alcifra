@@ -367,6 +367,14 @@ public interface IModuleArchiveFacade
         Task.FromResult<Guid?>(null);
 
     /// <summary>
+    /// The tenant's STANDARD repository (ABI 2.8, core ADR 1179): the root where a module seeds its first folder —
+    /// TaxGermany's <c>LegalEntity-DE</c> — and where the core keeps its own container folder. Null when the tenant
+    /// has none. Default-implemented as null so a facade built before 2.8 still compiles.
+    /// </summary>
+    Task<Guid?> GetStandardRepositoryAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<Guid?>(null);
+
+    /// <summary>
     /// The active user of this tenant with <paramref name="userId"/>, by name and e-mail, or null (ABI 1.21, ADR 0942): how
     /// a module that keeps people by id shows them, or matches them to an e-mail it stored. Unlike
     /// <see cref="SearchUsersAsync"/> it needs no enrolled key — a member whose certificate expired is still that person.
@@ -401,6 +409,10 @@ public sealed record ModuleDocument(
     /// <see cref="IModuleArchiveFacade.GetReferencedAsync"/> only (ABI 1.29), null everywhere else.
     /// </summary>
     public DateTimeOffset? ReferencedAt { get; init; }
+
+    /// <summary>When the document was created in the archive (ABI 2.8): the canonical-copy order a module's duplicate
+    /// handling needs (oldest first, then id). The epoch (default) when a facade built before 2.8 did not populate it.</summary>
+    public DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>
     /// Every field's values in stored (ordinal) order (ABI 0.2, #1014) — the faithful shape.

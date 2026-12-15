@@ -47,7 +47,7 @@ public class ModuleLoaderTests
             // prove the boundary; the count is here to prove the boundary carries ALL of them, so it moves whenever
             // the fixture grows and that is the point.
             // Fourteen since #2304: the one whose content segment proves the key factory's rule.
-            Assert.Equal(15, module.Masks.Count);
+            Assert.Equal(16, module.Masks.Count);
             var mask = module.Masks.Single(m => m.Name == "Test Certificate");
             Assert.False(mask.IsBookable);
 

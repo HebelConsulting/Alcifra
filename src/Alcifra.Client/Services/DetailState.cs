@@ -159,6 +159,10 @@ public sealed class DetailState
     /// </summary>
     public bool SysOcrCandidate { get; set; }
 
+    /// <summary>True when the document wears an OCR-exempt mask (ADR 1180) — an electronic invoice: no OCR
+    /// controls, and a short note explains why.</summary>
+    public bool SysOcrExempt { get; set; }
+
     /// <summary>
     /// True when this tenant delivers content ENVELOPED to the reader's own key (the strict tier) — which a
     /// browser cannot open, so the panes explain that rather than reporting a missing preview (#1352).

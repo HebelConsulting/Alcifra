@@ -104,6 +104,15 @@ public sealed class SearchablePdfWorker : BackgroundService
             return true;
         }
 
+        if (await Masks.OcrExemption.IsExemptAsync(dbContext, source.DocumentId, cancellationToken))
+        {
+            // An electronic invoice is never OCR-converted (ADR 1180) — including a row queued before the mask
+            // was assigned or the exemption existed. Drop it rather than rewriting the invoice's XML layer.
+            dbContext.SearchablePdfOutbox.Remove(row);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
         // A TIFF always converts; a PDF converts only if it's a scanned image-only document (ADR "Scanned
         // image-only PDF detection") — a born-digital / already-OCR'd / signed / encrypted PDF is dropped.
         // A module's sealed content (ABI 1.18, ADR 0937): the core cannot read it, so there is nothing to recognise.

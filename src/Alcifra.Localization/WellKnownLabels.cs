@@ -46,6 +46,9 @@ public static class WellKnownLabels
         ["Tax Report Own"] = "WkMaskTaxReportOwn",
         ["Tax Report Foreign"] = "WkMaskTaxReportForeign",
         ["Own VAT ids"] = "WkFieldOwnVatIds",
+        ["Legal entity name"] = "WkFieldLegalEntityName",
+        ["Tax number"] = "WkFieldTaxNumber",
+        ["Kleinunternehmer"] = "WkFieldKleinunternehmer",
     };
 
     /// <summary>The text to show for a stored mask or field name — translated where it is a known one.</summary>

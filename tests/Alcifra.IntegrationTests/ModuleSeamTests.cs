@@ -97,16 +97,20 @@ public class ModuleSeamTests
         var certId = await facade.CreateDocumentAsync(rootId, TestModule.TestModule.CertificateMaskId, "Medical 2026",
             new Dictionary<string, string> { ["Valid to"] = "2026-12-31" });
 
+        var storedCreatedAt = (await context.Documents.AsNoTracking().SingleAsync(d => d.Id == certId)).CreatedAt;
         var read = await facade.GetDocumentAsync(certId);
         Assert.NotNull(read);
         Assert.Equal(TestModule.TestModule.CertificateMaskId, read.MaskId);
         Assert.Equal("2026-12-31", read.Fields["Valid to"]);
+        Assert.Equal(storedCreatedAt, read.CreatedAt);
 
         await facade.SetFieldsAsync(certId, new Dictionary<string, string> { ["Valid to"] = "2027-06-30" });
         Assert.Equal("2027-06-30", (await facade.GetDocumentAsync(certId))!.Fields["Valid to"]);
 
         var children = await facade.GetChildrenAsync(rootId, TestModule.TestModule.CertificateMaskId);
         Assert.Equal(certId, Assert.Single(children).Id);
+        Assert.Equal(storedCreatedAt, children[0].CreatedAt);
+        Assert.Equal(storedCreatedAt, Assert.Single(await facade.GetByMaskAsync(TestModule.TestModule.CertificateMaskId)).CreatedAt);
 
         // One entry, referenced — never copied (module ADR 0002's shape, the facade's job to make cheap).
         var logbookId = Guid.NewGuid();

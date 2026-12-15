@@ -69,6 +69,10 @@ public class DocumentVersionResource : HypermediaResource
     /// </summary>
     public string? OcrVerdict { get; set; }
 
+    /// <summary>True when the document wears an OCR-exempt mask (ADR 1180) — an electronic invoice, whose PDF's
+    /// XML data layer an OCR successor version would rewrite. The clients hide OCR controls and say why.</summary>
+    public bool OcrExempt { get; set; }
+
     /// <summary>True when this version carries a digital signature — OCR would break it, so the OCR
     /// affordances are absent for it (the emitter and the enforcer share this predicate).</summary>
     public bool IsSigned { get; set; }

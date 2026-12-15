@@ -597,8 +597,15 @@ public sealed class RepositoryImporter
         await _indexQueue.EnqueueManyAsync(touchedDocs.Select(d => docMap[d.Id]).ToList(), cancellationToken);
 
         // Trigger the TIFF/PDF → searchable-PDF (OCR) conversion for the imported versions (ADR 0527) — the same
-        // successor an uploaded TIFF/PDF gets; the worker does the OCR off the request path.
-        await _searchablePdfQueue.EnqueueManyAsync(_searchablePdfJobs, cancellationToken);
+        // successor an uploaded TIFF/PDF gets; the worker does the OCR off the request path. An OCR-exempt mask
+        // (an electronic invoice, ADR 1180) is skipped here like everywhere else.
+        if (_searchablePdfJobs.Count > 0)
+        {
+            var exempt = await Alcifra.Infrastructure.Masks.OcrExemption.ExemptDocumentIdsAsync(
+                _dbContext, [.. _searchablePdfJobs.Select(j => j.DocumentId).Distinct()], cancellationToken);
+            await _searchablePdfQueue.EnqueueManyAsync(
+                [.. _searchablePdfJobs.Where(j => !exempt.Contains(j.DocumentId))], cancellationToken);
+        }
 
         // Everything above becomes visible at once, or not at all. Committing last — after the outbox rows — is
         // what makes the queued work and the documents it refers to appear in the same instant.

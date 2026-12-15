@@ -78,11 +78,13 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         IDavCollectionKindRegistry? davCollectionKinds = null,
         IModuleProjectionDispatcher? moduleProjections = null,
         IPhonePushNotifier? phonePush = null,
-        IModuleMaskDeclarations? moduleMasks = null)
+        IModuleMaskDeclarations? moduleMasks = null,
+        IModuleDocumentWriteReviewer? moduleWriteReviews = null)
         : base(options)
     {
         _moduleMasks = moduleMasks;
         _phonePush = phonePush;
+        _moduleWriteReviews = moduleWriteReviews;
         _currentTenantAccessor = currentTenantAccessor;
         _realtimeNotifier = realtimeNotifier;
         _containmentProvider = containmentProvider ?? new MaskContainmentProvider();
@@ -382,6 +384,7 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         EmailOutboxEnqueuer.Enqueue(this, ChangeTracker);
         DocumentChangeStamper.StampAsync(this, CancellationToken.None).GetAwaiter().GetResult();
         RegenerateConcurrencyTokens();
+        ModuleDocumentWriteReviews.Review(this, _moduleWriteReviews);
         return base.SaveChanges();
     }
 
@@ -425,6 +428,7 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         await DocumentChangeStamper.StampAsync(this, cancellationToken);
 
         RegenerateConcurrencyTokens();
+        await ModuleDocumentWriteReviews.ReviewAsync(this, _moduleWriteReviews, cancellationToken);
 
         // Snapshot the notifications being inserted BEFORE the save (so the state is still Added), then push them
         // live AFTER the commit — a single choke point covering every write path (ADR "Real-time notifications").

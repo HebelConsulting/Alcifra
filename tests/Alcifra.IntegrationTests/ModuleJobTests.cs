@@ -46,7 +46,8 @@ public class ModuleJobTests
         services.AddScoped<ICurrentTenantAccessor>(sp => sp.GetRequiredService<CurrentTenantAccessor>());
         services.AddScoped<ModuleIdentityAccessor>();
         services.AddScoped<ICurrentUserAccessor, TestUserAccessor>();
-        services.AddScoped<ICurrentServiceAccountAccessor, TestServiceAccountAccessor>();
+        services.AddScoped<CurrentServiceAccountAccessor>();
+        services.AddScoped<ICurrentServiceAccountAccessor>(sp => sp.GetRequiredService<CurrentServiceAccountAccessor>());
         services.AddScoped(sp => contextFactory(sp.GetRequiredService<CurrentTenantAccessor>()));
         services.AddScoped(_ => ModuleReadModelCatalog.Empty);
         services.AddScoped<IModuleArchiveFacade>(sp => new ModuleArchiveFacade(
@@ -221,6 +222,40 @@ public class ModuleJobTests
         {
             Assert.Null(await stranger.ServiceProvider.GetRequiredService<IModuleJobStatus>().LastRunAsync("publisher"));
         }
+    }
+
+    [Fact]
+    public async Task A_job_acts_as_the_modules_own_principal()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        var tenantId = Guid.NewGuid();
+        await SeedAsync(() => new AlcifraDbContext(Options(connection), new CurrentTenantAccessor()), tenantId);
+        await using var provider = BuildProvider(accessor => new AlcifraDbContext(Options(connection), accessor));
+
+        Guid? principalId;
+        using (var seed = provider.CreateScope())
+        {
+            seed.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().TenantId = tenantId;
+            principalId = (await ModulePrincipal.EnsureAsync(
+                seed.ServiceProvider.GetRequiredService<AlcifraDbContext>(), ModuleId, "Job Module", tenantId, CancellationToken.None)).Id;
+        }
+
+        using var host = provider.CreateScope();
+        host.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().TenantId = tenantId;
+        var job = new ModuleJob(
+            "identity", "Identity", TimeSpan.FromHours(1), TimeSpan.FromMinutes(1),
+            (context, _) =>
+            {
+                var id = context.Services.GetRequiredService<ICurrentServiceAccountAccessor>().ServiceAccountId;
+                return Task.FromResult(new ModuleJobReport(1, id == principalId ? 1 : 0, 0));
+            });
+
+        var outcome = await host.ServiceProvider.GetRequiredService<ModuleJobExecutor>()
+            .ExecuteAsync(ModuleId, job, tenantId, CancellationToken.None);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(1, outcome.Report.Done);
     }
 
     [Fact]
