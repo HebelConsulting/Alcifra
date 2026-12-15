@@ -5206,7 +5206,7 @@
     <value>Der private Schlüssel verbleibt auf dem Gerät. Registriert wird nur das Zertifikat.</value>
   </data>
   <data name="CardNoModule" xml:space="preserve">
-    <value>Auf diesem Computer wurde kein PKCS#11-Modul gefunden. Installieren Sie OpenSC oder wählen Sie die Moduldatei selbst aus.</value>
+    <value>Auf diesem Computer ist kein PKCS#11-Modul konfiguriert. Öffnen Sie Zertifikat registrieren → Module…, um eines hinzuzufügen (zum Beispiel OpenSC oder die Bibliothek Ihrer Karte).</value>
   </data>
   <data name="CardChooseModule" xml:space="preserve">
     <value>Modul auswählen…</value>
@@ -8102,5 +8102,50 @@
   </data>
   <data name="EnrolCompositeStored" xml:space="preserve">
     <value>Der Schlüssel ist auf diesem Rechner gespeichert.</value>
+  </data>
+  <data name="CardSomeModulesFailed" xml:space="preserve">
+    <value>{0} konfigurierte PKCS#11-Module konnten nicht geladen werden; Einzelheiten stehen im Protokoll.</value>
+  </data>
+  <data name="CardModules" xml:space="preserve">
+    <value>Module…</value>
+  </data>
+  <data name="CardModulesTitle" xml:space="preserve">
+    <value>PKCS#11-Module</value>
+  </data>
+  <data name="CardModulesBody" xml:space="preserve">
+    <value>Die PKCS#11-Bibliotheken, die dieser Computer für Karten und Token lädt. Jedes konfigurierte Modul wird nacheinander geladen; ein Modul, das nicht geladen werden kann, wird als Fehler protokolliert und übersprungen.</value>
+  </data>
+  <data name="CardModulesEmpty" xml:space="preserve">
+    <value>Es ist kein PKCS#11-Modul konfiguriert. „Neu“ fügt eines hinzu – einen Namen und die Bibliotheksdatei.</value>
+  </data>
+  <data name="CardModulesName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="CardModulesLibrary" xml:space="preserve">
+    <value>Bibliotheksdatei</value>
+  </data>
+  <data name="CardModulesBrowse" xml:space="preserve">
+    <value>Durchsuchen…</value>
+  </data>
+  <data name="CardModulesNew" xml:space="preserve">
+    <value>Neu</value>
+  </data>
+  <data name="CardModulesDelete" xml:space="preserve">
+    <value>Löschen</value>
+  </data>
+  <data name="CardModulesCopyName" xml:space="preserve">
+    <value>{0} (Kopie)</value>
+  </data>
+  <data name="CardModulesPathMissing" xml:space="preserve">
+    <value>Geben Sie einen Namen und eine vorhandene PKCS#11-Bibliotheksdatei an.</value>
+  </data>
+  <data name="EnrolIssuerChainRead" xml:space="preserve">
+    <value>Die Ausstellerkette der Karte wurde gelesen und wird mit dem Zertifikat gesendet. Sie kann als ausstellervertraut angenommen werden, niemals als hardware-bestätigt.</value>
+  </data>
+  <data name="EnrolNoEvidenceRefused" xml:space="preserve">
+    <value>Diese Karte liefert weder eine Schlüsselbestätigung noch eine Ausstellerkette, und diese Organisation akzeptiert nur bestätigte Schlüssel. Verwenden Sie ein Token, das seine Schlüssel bestätigt, oder lassen Sie von einer Administration Zertifikate ohne Bestätigung zulassen.</value>
+  </data>
+  <data name="EnrolIssuerNotAllowed" xml:space="preserve">
+    <value>Diese Karte enthält eine Ausstellerkette, aber keine Schlüsselbestätigung. Diese Organisation lässt weder ausstellervertraute Zertifikate noch Zertifikate ohne Bestätigung zu – lassen Sie ausstellervertraute Zertifikate zulassen (mit dem Aussteller-Root der Karte hinterlegt) oder verwenden Sie ein Token, das seine Schlüssel bestätigt.</value>
   </data>
 </root>

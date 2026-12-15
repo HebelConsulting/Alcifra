@@ -100,6 +100,56 @@ public class DesktopCardAttestationTests
     }
 
     [Fact]
+    public void A_card_that_carries_its_issuer_chain_yields_issuer_chain_evidence()
+    {
+        // The D-TRUST shape (#2818): the token carries its own issuing CA and root; no PIV attestation exists. The
+        // evidence is the chain, sent as issuer-chain for the server to verify against its pinned issuer roots.
+        using var caKey = RSA.Create(2048);
+        using var rootKey = RSA.Create(2048);
+        var from = DateTimeOffset.UtcNow.AddDays(-1);
+        var until = DateTimeOffset.UtcNow.AddYears(1);
+        var rootRequest = new CertificateRequest("CN=Card Root CA", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var root = rootRequest.CreateSelfSigned(from, until);
+        var caRequest = new CertificateRequest("CN=Card Issuing CA", caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var ca = caRequest.Create(root, from, until, [11]).CopyWithPrivateKey(caKey);
+        using var leafKey = RSA.Create(2048);
+        using var leaf = new CertificateRequest("CN=holder", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .Create(ca, from, until, [12]);
+
+        var leafFound = On("Card", "Authentisierung", leaf.ExportCertificatePem());
+        var all = new List<CardCertificates.Found>
+        {
+            leafFound,
+            On("Card", "CA", ca.ExportCertificatePem()),
+            On("Card", "Root CA", root.ExportCertificatePem()),
+        };
+
+        var evidence = CardCertificates.EvidenceFor(all, leafFound)!;
+
+        Assert.Equal(CardCertificates.IssuerChainFormat, evidence.Format);
+        using var intermediateSent = X509Certificate2.CreateFromPem(evidence.AttestationCertificatePem);
+        using var rootSent = X509Certificate2.CreateFromPem(evidence.IntermediateCertificatePem);
+        Assert.Equal("Card Issuing CA", intermediateSent.GetNameInfo(X509NameType.SimpleName, false));
+        Assert.Equal("Card Root CA", rootSent.GetNameInfo(X509NameType.SimpleName, false));
+        Assert.Null(evidence.Slot);
+        Assert.Equal(evidence, CardCertificates.IssuerChainFor(all, leafFound));
+    }
+
+    [Fact]
+    public void A_chain_the_card_does_not_carry_is_no_evidence()
+    {
+        using var leafKey = RSA.Create(2048);
+        using var leaf = new CertificateRequest("CN=holder", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        var leafFound = On("Card", "Holder", leaf.ExportCertificatePem());
+
+        Assert.Null(CardCertificates.IssuerChainFor([leafFound], leafFound));
+        Assert.Null(CardCertificates.EvidenceFor([leafFound], leafFound));
+    }
+
+    [Fact]
     public void A_reader_certificate_whose_issuing_ca_sits_on_the_token_too_is_still_offered()
     {
         // Issued by another certificate on the token is not enough to be evidence: nothing shares a key here.

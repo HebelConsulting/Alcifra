@@ -5,12 +5,16 @@ using Alcifra.ApiClient;
 
 namespace Alcifra.HardwareKeys;
 
+/// <summary>One configured PKCS#11 module as the load attempt left it: loaded, or failed with the reason (#2818).</summary>
+public sealed record CardModuleEntry(string Name, string Path, bool Loaded, Exception? Error = null);
+
 /// <summary>
-/// The one loaded PKCS#11 module in this process, and the gate that serialises access to it (#1353, ADR 0832).
+/// The loaded PKCS#11 modules in this process, and the gate that serialises access to them (#1353, ADR 0832; module
+/// list #2818, ADR 1172).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>`C_Initialize` is PER PROCESS, not per handle.</b> A second <c>Pkcs11Library</c> over the same module
+/// <b>`C_Initialize` is PER PROCESS PER MODULE, not per handle.</b> A second <c>Pkcs11Library</c> over the same module
 /// while a first is alive answers <c>CKR_CRYPTOKI_ALREADY_INITIALIZED</c> — and there were two creators: the
 /// certificate reader (used by registration, and again to check the addressee) and the login session. They
 /// never collided in a single scripted read, which is exactly why this survived every check I ran and failed
@@ -21,17 +25,26 @@ namespace Alcifra.HardwareKeys;
 /// CKR_CRYPTOKI_ALREADY_INITIALIZED (0x00000191).
 /// </code>
 /// <para>
-/// So the module is owned HERE, loaded once, and every card operation runs through <see cref="UseAsync"/> or
-/// <see cref="Use"/>. The gate is not only about initialisation: PKCS#11 sessions carry operation state
-/// (<c>C_DecryptInit</c> then <c>C_Decrypt</c>), so two interleaved unwraps on one session would corrupt each
-/// other even with the module loaded exactly once.
+/// So the modules are owned HERE, each library loaded once per path, and every card operation runs through
+/// <see cref="UseAsync"/> or <see cref="Use"/>. The gate is not only about initialisation: PKCS#11 sessions carry
+/// operation state (<c>C_DecryptInit</c> then <c>C_Decrypt</c>), so two interleaved unwraps on one session would
+/// corrupt each other even with the module loaded exactly once.
+/// </para>
+/// <para>
+/// <b>Every configured module is loaded in its OWN attempt</b> (#2818, owner decision): a driver that will not load —
+/// a missing file, a wrong architecture, a library that throws while initialising — is logged at ERROR and skipped,
+/// and the others still show their cards. A card operation runs against each loaded module in configured order until
+/// one answers; that is what lets a YubiKey and a D-TRUST card, each read by its own driver, work side by side.
 /// </para>
 /// </remarks>
 public static class CardModule
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
-    private static Pkcs11Library? _library;
-    private static string? _loadedFrom;
+
+    // One library per PATH, loaded once for the process: a different configuration entry naming the same file reuses it.
+    private static readonly Dictionary<string, LoadedModule> Libraries = new(StringComparer.Ordinal);
+
+    private sealed record LoadedModule(Pkcs11Library Library);
 
     /// <summary>
     /// Whether a token was there the last time anything actually looked — null if nothing ever has.
@@ -54,18 +67,115 @@ public static class CardModule
     /// <summary>Records what a slot query saw, for <see cref="LastSawToken"/>.</summary>
     public static void Observed(bool tokenPresent) => LastSawToken = tokenPresent;
 
-    /// <summary>Runs <paramref name="work"/> against the shared module, or answers <paramref name="whenUnavailable"/>.</summary>
+    /// <summary>
+    /// Loads every configured module (<see cref="Pkcs11ModuleStore.Load"/>) that is not loaded yet, each in its own
+    /// try/catch. A failed load is logged at ERROR and reported in the answer; a module that loaded stays loaded.
+    /// </summary>
+    public static IReadOnlyList<CardModuleEntry> LoadConfigured()
+    {
+        Gate.Wait();
+        try
+        {
+            return LoadConfiguredHeld();
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <summary>Runs <paramref name="work"/> against each loaded configured module, inside the gate.</summary>
+    public static IReadOnlyList<(CardModuleEntry Module, T Value)> AcrossLoaded<T>(Func<CardModuleEntry, Pkcs11Library, T> work)
+    {
+        Gate.Wait();
+        try
+        {
+            var entries = LoadConfiguredHeld();
+            var results = new List<(CardModuleEntry, T)>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in entries.Where(e => e.Loaded))
+            {
+                if (!seen.Add(entry.Path) || !Libraries.TryGetValue(entry.Path, out var loaded))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    results.Add((entry, work(entry, loaded.Library)));
+                }
+                catch (Exception e)
+                {
+                    ApiClientSettings.Logger.LogWarning(e, "A card operation failed for module {Module} ({Path})", entry.Name, entry.Path);
+                    LastFailure = e;
+                }
+            }
+
+            return results;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <summary>Runs <paramref name="work"/> against ONE module by its library path, loading it if needed (inside the gate).</summary>
+    public static T UseModule<T>(string modulePath, Func<Pkcs11Library, T> work, T whenUnavailable)
+    {
+        Gate.Wait();
+        try
+        {
+            if (LoadModule(modulePath, Path.GetFileNameWithoutExtension(modulePath)) is not { } library)
+            {
+                return whenUnavailable;
+            }
+
+            try
+            {
+                return work(library.Library);
+            }
+            catch (Exception e)
+            {
+                ApiClientSettings.Logger.LogWarning(e, "A card operation failed for module {Path}", modulePath);
+                LastFailure = e;
+                return whenUnavailable;
+            }
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <summary>Runs <paramref name="work"/> against the loaded configured modules, or answers <paramref name="whenUnavailable"/>.</summary>
     public static async Task<T> UseAsync<T>(Func<Pkcs11Library, Task<T>> work, T whenUnavailable)
     {
         await Gate.WaitAsync();
         try
         {
-            return Library() is { } library ? await work(library) : whenUnavailable;
-        }
-        catch (Exception e)
-        {
-            ApiClientSettings.Logger.LogWarning(e, "A card operation failed");
-            LastFailure = e;
+            var entries = LoadConfiguredHeld();
+            foreach (var entry in entries.Where(e => e.Loaded).DistinctBy(e => e.Path, StringComparer.Ordinal))
+            {
+                if (!Libraries.TryGetValue(entry.Path, out var library))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var result = await work(library.Library);
+                    if (!EqualityComparer<T>.Default.Equals(result, whenUnavailable))
+                    {
+                        return result;
+                    }
+                }
+                catch (Exception e)
+                {
+                    ApiClientSettings.Logger.LogWarning(e, "A card operation failed for module {Module} ({Path})", entry.Name, entry.Path);
+                    LastFailure = e;
+                }
+            }
+
             return whenUnavailable;
         }
         finally
@@ -96,12 +206,30 @@ public static class CardModule
 
         try
         {
-            return Library() is { } library ? work(library) : whenBusyOrUnavailable;
-        }
-        catch (Exception e)
-        {
-            ApiClientSettings.Logger.LogWarning(e, "A card presence check failed");
-            return whenBusyOrUnavailable;
+            var entries = LoadConfiguredHeld();
+            var any = false;
+            foreach (var entry in entries.Where(e => e.Loaded).DistinctBy(e => e.Path, StringComparer.Ordinal))
+            {
+                if (!Libraries.TryGetValue(entry.Path, out var library))
+                {
+                    continue;
+                }
+
+                any = true;
+                try
+                {
+                    if (work(library.Library))
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception e)
+                {
+                    ApiClientSettings.Logger.LogWarning(e, "A card presence check failed for module {Module} ({Path})", entry.Name, entry.Path);
+                }
+            }
+
+            return any ? false : whenBusyOrUnavailable;
         }
         finally
         {
@@ -110,7 +238,7 @@ public static class CardModule
     }
 
     /// <summary>
-    /// Drops the logged-in session but KEEPS the module loaded — the answer to card removal and sign-out.
+    /// Drops the logged-in session but KEEPS the modules loaded — the answer to card removal and sign-out.
     /// </summary>
     /// <remarks>
     /// <b>Deliberately not <c>C_Finalize</c>.</b> Unloading and re-initialising inside one process is a known
@@ -158,7 +286,7 @@ public static class CardModule
         }
     }
 
-    /// <summary>Unloads the module entirely — for shutdown, and when a different module path is chosen.</summary>
+    /// <summary>Unloads every module entirely — for shutdown.</summary>
     /// <remarks>
     /// Callers hold the gate through <see cref="UseAsync"/>, so this takes it too rather than tearing the
     /// module out from under a decryption in flight. Not the card-removal path: see <see cref="DropSession"/>.
@@ -176,45 +304,92 @@ public static class CardModule
         }
     }
 
-    private static Pkcs11Library? Library()
-    {
-        if (CardCertificates.FindModule() is not { } path)
+    // Loads every configured module not yet loaded, each in its own attempt. Caller holds the gate.
+    private static IReadOnlyList<CardModuleEntry> LoadConfiguredHeld() =>
+        [.. Pkcs11ModuleStore.Load().Select(module =>
         {
-            Unload();
+            var path = module.LibraryPath?.Trim() ?? string.Empty;
+            if (path.Length == 0)
+            {
+                return new CardModuleEntry(module.Name, path, false, new ArgumentException("The module has no library file."));
+            }
+
+            return LoadModule(path, module.Name) is { } loaded
+                ? new CardModuleEntry(module.Name, path, true)
+                : new CardModuleEntry(module.Name, path, false, FailedLoads.GetValueOrDefault(path));
+        })];
+
+    private static readonly Dictionary<string, Exception> FailedLoads = new(StringComparer.Ordinal);
+
+    /// <summary>Forgets which modules failed to load, so the next attempt tries them again (the module list was edited).</summary>
+    public static void RetryFailedLoads()
+    {
+        Gate.Wait();
+        try
+        {
+            FailedLoads.Clear();
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    // The one place a Pkcs11Library is constructed (#1490: C_Initialize is per process per module).
+    private static LoadedModule? LoadModule(string path, string name)
+    {
+        if (Libraries.TryGetValue(path, out var loaded))
+        {
+            return loaded;
+        }
+
+        if (FailedLoads.ContainsKey(path))
+        {
+            return null;   // logged when it failed; do not repeat the ERROR on every card read
+        }
+
+        try
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("The PKCS#11 library file does not exist.", path);
+            }
+
+            var library = new Pkcs11Library(new Pkcs11Options { ModulePath = path });
+            // TOUCH THE LIBRARY NOW: the dynamic load must fail HERE, inside this attempt and its ERROR, rather than
+            // on the first card read later as a quiet "no card" (#2818).
+            _ = library.GetInfo();
+            var module = new LoadedModule(library);
+            Libraries[path] = module;
+            FailedLoads.Remove(path);
+            return module;
+        }
+        catch (Exception e)
+        {
+            FailedLoads[path] = e;
+            LastFailure = e;
+            // The owner's requirement (#2818): a library that will not load is an ERROR, not a quiet "no card".
+            ApiClientSettings.Logger.LogError(e, "Loading the PKCS#11 module {Name} from {Path} failed", name, path);
             return null;
         }
-
-        // A different module than the one loaded — the Browse fallback was used — means unloading the old one
-        // first, because the second C_Initialize is what this class exists to prevent.
-        if (_library is not null && !string.Equals(_loadedFrom, path, StringComparison.Ordinal))
-        {
-            Unload();
-        }
-
-        if (_library is null)
-        {
-            _library = new Pkcs11Library(new Pkcs11Options { ModulePath = path });
-            _loadedFrom = path;
-        }
-
-        return _library;
     }
 
     private static void Unload()
     {
-        try
+        foreach (var (_, loaded) in Libraries)
         {
-            CardSession.DropHeld();
-            _library?.Dispose();
+            try
+            {
+                CardSession.DropHeld();
+                loaded.Library.Dispose();
+            }
+            catch (Exception e)
+            {
+                ApiClientSettings.Logger.LogWarning(e, "Unloading a PKCS#11 module did not complete cleanly");
+            }
         }
-        catch (Exception e)
-        {
-            ApiClientSettings.Logger.LogWarning(e, "Unloading the PKCS#11 module did not complete cleanly");
-        }
-        finally
-        {
-            _library = null;
-            _loadedFrom = null;
-        }
+
+        Libraries.Clear();
+        FailedLoads.Clear();
     }
 }

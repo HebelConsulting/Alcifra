@@ -5206,7 +5206,7 @@
     <value>La chiave privata resta sul dispositivo. Viene registrato solo il certificato.</value>
   </data>
   <data name="CardNoModule" xml:space="preserve">
-    <value>Nessun modulo PKCS#11 trovato su questo computer. Installare OpenSC oppure scegliere il file del modulo.</value>
+    <value>Su questo computer non è configurato alcun modulo PKCS#11. Apri Registra un certificato → Moduli… per aggiungerne uno (ad esempio OpenSC o la libreria della tua carta).</value>
   </data>
   <data name="CardChooseModule" xml:space="preserve">
     <value>Scegli modulo…</value>
@@ -8102,5 +8102,50 @@
   </data>
   <data name="EnrolCompositeStored" xml:space="preserve">
     <value>La chiave è memorizzata su questo computer.</value>
+  </data>
+  <data name="CardSomeModulesFailed" xml:space="preserve">
+    <value>Non è stato possibile caricare {0} modulo/i PKCS#11 configurati; i dettagli sono nel registro.</value>
+  </data>
+  <data name="CardModules" xml:space="preserve">
+    <value>Moduli…</value>
+  </data>
+  <data name="CardModulesTitle" xml:space="preserve">
+    <value>Moduli PKCS#11</value>
+  </data>
+  <data name="CardModulesBody" xml:space="preserve">
+    <value>Le librerie PKCS#11 che questo computer carica per carte e token. Ogni modulo configurato viene caricato a turno; un modulo che non si carica viene registrato come errore e saltato.</value>
+  </data>
+  <data name="CardModulesEmpty" xml:space="preserve">
+    <value>Nessun modulo PKCS#11 configurato. «Nuovo» ne aggiunge uno: un nome e il file della libreria.</value>
+  </data>
+  <data name="CardModulesName" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="CardModulesLibrary" xml:space="preserve">
+    <value>File della libreria</value>
+  </data>
+  <data name="CardModulesBrowse" xml:space="preserve">
+    <value>Sfoglia…</value>
+  </data>
+  <data name="CardModulesNew" xml:space="preserve">
+    <value>Nuovo</value>
+  </data>
+  <data name="CardModulesDelete" xml:space="preserve">
+    <value>Elimina</value>
+  </data>
+  <data name="CardModulesCopyName" xml:space="preserve">
+    <value>{0} (copia)</value>
+  </data>
+  <data name="CardModulesPathMissing" xml:space="preserve">
+    <value>Indica un nome e un file di libreria PKCS#11 esistente.</value>
+  </data>
+  <data name="EnrolIssuerChainRead" xml:space="preserve">
+    <value>La catena dell'emittente della carta è stata letta e viene inviata con il certificato. Può essere ammessa come fidata tramite emittente, mai come attestata hardware.</value>
+  </data>
+  <data name="EnrolNoEvidenceRefused" xml:space="preserve">
+    <value>Questa carta non offre né attestazione della chiave né una catena dell'emittente, e questa organizzazione accetta solo chiavi attestate. Usa un token che attesta le sue chiavi oppure chiedi a un amministratore di consentire certificati senza attestazione.</value>
+  </data>
+  <data name="EnrolIssuerNotAllowed" xml:space="preserve">
+    <value>Questa carta contiene una catena dell'emittente ma nessuna attestazione della chiave. Questa organizzazione non ammette né certificati fidati tramite emittente né certificati senza attestazione: chiedi a un amministratore di consentire i certificati fidati tramite emittente (con la radice dell'emittente della carta aggiunta) oppure usa un token che attesta le sue chiavi.</value>
   </data>
 </root>

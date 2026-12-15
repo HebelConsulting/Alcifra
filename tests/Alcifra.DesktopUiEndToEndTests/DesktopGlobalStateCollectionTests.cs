@@ -50,6 +50,8 @@ public class DesktopGlobalStateCollectionTests
         "CardCertificates.Reader",
         "CardCertificates.ModulePathOverride",
         "CardSession.PinPrompt",
+        "Pkcs11ModuleStore.PathOverride",
+        "ApiClientSettings.Logger",
     ];
 
     [Fact]

@@ -7,8 +7,8 @@ using Alcifra.ApiClient.KeyTest;
 namespace Alcifra.DesktopClient.Services;
 
 /// <summary>
-/// The hardware-key test's way to the key: the one PKCS#11 module this process loads (<see cref="CardModule"/>),
-/// inside its gate (ADR 0955, ADR 0832).
+/// The hardware-key test's way to the key: the configured PKCS#11 modules this process loads (<see cref="CardModule"/>),
+/// inside its gate (ADR 0955, ADR 0832, #2818).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +28,7 @@ public sealed class Pkcs11KeyPort : IHardwareKeyPort
 {
     public async Task<KeyTestLibrary?> FindLibraryAsync()
     {
-        if (CardCertificates.FindModule() is not { } path)
+        if (CardModule.LoadConfigured().FirstOrDefault(e => e.Loaded) is not { } module)
         {
             return null;
         }
@@ -37,7 +37,7 @@ public sealed class Pkcs11KeyPort : IHardwareKeyPort
         {
             var info = library.GetInfo();
             return Task.FromResult<KeyTestLibrary?>(new KeyTestLibrary(
-                path,
+                module.Path,
                 info.LibraryVersion.ToString(),
                 info.ManufacturerId.AsPkcs11String().Trim(),
                 info.LibraryDescription.AsPkcs11String().Trim(),

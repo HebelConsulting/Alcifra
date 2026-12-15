@@ -28,6 +28,8 @@
     <!-- The shared client: ApiClientSettings.Logger is the ONE logging seam both hosts already set, and the
          envelope types (IEnvelopeOpener, SmimeEnvelope) are the shared content funnel's contract. -->
     <ProjectReference Include="../Alcifra.ApiClient/Alcifra.ApiClient.csproj" />
+    <!-- The brand's file stem names this machine's settings folder (as ApiClient's own user folders do). -->
+    <ProjectReference Include="../Alcifra.Theming/Alcifra.Theming.csproj" />
   </ItemGroup>
 
   <ItemGroup>

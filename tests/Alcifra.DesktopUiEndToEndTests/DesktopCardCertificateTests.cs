@@ -1,7 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Alcifra.ApiClient;
 using Alcifra.DesktopClient.Services;
+using Alcifra.HardwareKeys;
+using Microsoft.Extensions.Logging;
 
 namespace Alcifra.UiEndToEndTests;
 
@@ -25,11 +28,15 @@ public class DesktopCardCertificateTests : IDisposable
 {
     private readonly Func<string, IReadOnlyList<CardCertificates.Found>> _originalReader = CardCertificates.Reader;
     private readonly string? _originalOverride = CardCertificates.ModulePathOverride;
+    private readonly string? _originalModulesPath = Pkcs11ModuleStore.PathOverride;
+    private readonly ILogger _originalLogger = ApiClientSettings.Logger;
 
     public void Dispose()
     {
         CardCertificates.Reader = _originalReader;
         CardCertificates.ModulePathOverride = _originalOverride;
+        Pkcs11ModuleStore.PathOverride = _originalModulesPath;
+        ApiClientSettings.Logger = _originalLogger;
     }
 
     [Fact]
@@ -156,6 +163,144 @@ public class DesktopCardCertificateTests : IDisposable
 
         Assert.Equal(CardCertificates.Concerns.None,
             CardCertificates.Concern(certificate, DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void The_saved_module_list_round_trips_and_an_empty_saved_list_stays_empty()
+    {
+        var file = TempFile("pkcs11-modules.json");
+        Pkcs11ModuleStore.PathOverride = file;
+        try
+        {
+            var modules = new[]
+            {
+                new Pkcs11Module("D-TRUST", "/Library/cv cryptovision/libcvP11.dylib"),
+                new Pkcs11Module("YubiKey", "/opt/homebrew/lib/libykcs11.dylib"),
+            };
+            Pkcs11ModuleStore.Save(modules);
+            Assert.Equal(modules, Pkcs11ModuleStore.Load());
+
+            Pkcs11ModuleStore.Save([]);
+            Assert.Empty(Pkcs11ModuleStore.Load());
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void A_module_that_will_not_load_is_logged_as_an_ERROR_once_and_skipped()
+    {
+        var file = TempFile("pkcs11-modules.json");
+        var missing = Path.Combine(Path.GetTempPath(), $"gone-{Guid.NewGuid():N}.dylib");
+        var log = new CaptureLogger();
+        ApiClientSettings.Logger = log;
+        Pkcs11ModuleStore.PathOverride = file;
+        try
+        {
+            Pkcs11ModuleStore.Save([new Pkcs11Module("Broken driver", missing)]);
+
+            var first = Assert.Single(CardModule.LoadConfigured());
+            Assert.False(first.Loaded);
+            Assert.IsType<FileNotFoundException>(first.Error);
+            Assert.Contains("Broken driver", Assert.Single(log.Errors).Message, StringComparison.Ordinal);
+
+            // The failure is remembered: the next card read does not repeat the ERROR.
+            Assert.Single(CardModule.LoadConfigured());
+            Assert.Single(log.Errors);
+
+            // Editing the module list makes the next load try again.
+            Pkcs11ModuleStore.Save([new Pkcs11Module("Broken driver", missing)]);
+            CardModule.LoadConfigured();
+            Assert.Equal(2, log.Errors.Count);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void A_library_file_that_is_not_a_PKCS11_module_is_logged_as_an_ERROR()
+    {
+        var file = TempFile("pkcs11-modules.json");
+        var junk = TempFile("not-a-module.dylib");
+        var log = new CaptureLogger();
+        ApiClientSettings.Logger = log;
+        Pkcs11ModuleStore.PathOverride = file;
+        try
+        {
+            File.WriteAllText(junk, "this is not a PKCS#11 library");
+            Pkcs11ModuleStore.Save([new Pkcs11Module("Junk", junk)]);
+
+            var entry = Assert.Single(CardModule.LoadConfigured());
+
+            Assert.False(entry.Loaded);
+            Assert.NotNull(entry.Error);
+            Assert.Contains("Junk", Assert.Single(log.Errors).Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(junk);
+        }
+    }
+
+    [Fact]
+    public void A_card_dialog_read_uses_the_seam_when_the_reader_is_replaced()
+    {
+        var certificate = NewCertificate(X509KeyUsageFlags.KeyEncipherment);
+        CardCertificates.Reader = _ =>
+            [new CardCertificates.Found("Test token", "0001", "Certificate for Key Management", certificate)];
+
+        var read = CardCertificates.ReadConfigured();
+
+        Assert.True(read.Seam);
+        Assert.Equal("Test token", Assert.Single(read.Certificates).TokenLabel);
+    }
+
+    [Fact]
+    public void A_CA_certificate_on_the_card_is_chain_material_not_a_reader_certificate()
+    {
+        using var caKey = RSA.Create(2048);
+        var caRequest = new CertificateRequest("CN=Card Issuing CA", caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var ca = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        using var leafKey = RSA.Create(2048);
+        using var leaf = new CertificateRequest("CN=holder", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .Create(ca, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6), [7]);
+        var all = new List<CardCertificates.Found>
+        {
+            new("Card", "0002", "CA", ca),
+            new("Card", "0002", "Holder", leaf),
+        };
+
+        Assert.Equal("CN=holder", Assert.Single(CardCertificates.Choices(all)).Certificate.Subject);
+    }
+
+    private static string TempFile(string name)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"alcifra-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        return Path.Combine(directory, name);
+    }
+
+    private sealed class CaptureLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message)> Errors { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error)
+            {
+                Errors.Add((logLevel, formatter(state, exception)));
+            }
+        }
     }
 
     private static X509Certificate2 NewCertificate(

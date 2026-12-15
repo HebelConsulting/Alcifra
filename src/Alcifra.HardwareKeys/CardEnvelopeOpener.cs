@@ -90,7 +90,9 @@ public static class CardEnvelopeOpener
                 // learn to click through prompts.
                 var onCard = CardCertificates.ReadFromLibrary(library);
                 CardModule.Observed(onCard.Count > 0);
-                LastSeen = [.. onCard.Select(c => c.Certificate)];
+                // ACROSS modules: a card one driver cannot read may be read by the next, so what was seen accumulates
+                // and is de-duplicated by thumbprint rather than overwritten per module (#2818).
+                LastSeen = [.. LastSeen.Concat(onCard.Select(c => c.Certificate)).DistinctBy(c => c.Thumbprint)];
 
                 // EVERY certificate that matched, tried in turn (#1500, owner-decided 2026-09-30). Two cards
                 // may be in the reader and BOTH may be addressees — a reader's card and their laptop are one
@@ -363,7 +365,7 @@ public static class CardEnvelopeOpener
     /// administrator. Whichever is missing, the sentence has to name it.
     /// </remarks>
     public static string WhatIsMissing() =>
-        Missing(CardCertificates.FindModule() is not null, CardModule.LastSawToken ?? false);
+        Missing(CardCertificates.HasConfiguredModule(), CardModule.LastSawToken ?? false);
 
     /// <summary>The message itself, as a pure function of what was found — so every branch is testable.</summary>
     /// <remarks>

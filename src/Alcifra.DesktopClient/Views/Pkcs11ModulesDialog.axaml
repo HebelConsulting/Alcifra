@@ -1,0 +1,57 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:Alcifra.DesktopClient.Localization"
+        xmlns:hardware="using:Alcifra.HardwareKeys"
+        x:Class="Alcifra.DesktopClient.Views.Pkcs11ModulesDialog"
+        Title="{loc:Tr CardModulesTitle}" Width="620" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="18" Spacing="10">
+        <TextBlock TextWrapping="Wrap" Text="{loc:Tr CardModulesBody}" />
+
+        <!-- The configured modules, as the card dialog will load them: name and library file. A module that fails to
+             load is still listed — the card dialog logs it at ERROR and skips it. -->
+        <ListBox x:Name="ModuleList" MaxHeight="220" SelectionChanged="OnSelectionChanged">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="hardware:Pkcs11Module">
+                    <StackPanel Margin="2" Spacing="2">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding LibraryPath}" FontSize="12" Foreground="{DynamicResource WbMuted}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="EmptyText" IsVisible="False" Foreground="{DynamicResource WbMuted}" FontSize="12"
+                   TextWrapping="Wrap" Text="{loc:Tr CardModulesEmpty}" />
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="NewButton" Content="{loc:Tr CardModulesNew}" Click="OnNew" />
+            <Button x:Name="EditButton" Content="{loc:Tr Edit}" Click="OnEdit" IsEnabled="False" />
+            <Button x:Name="CopyButton" Content="{loc:Tr Copy}" Click="OnCopy" IsEnabled="False" />
+            <Button x:Name="DeleteButton" Content="{loc:Tr CardModulesDelete}" Click="OnDelete" IsEnabled="False" />
+        </StackPanel>
+
+        <!-- Create / edit one entry: the name the user recognises and the PKCS#11 library file (any extension). -->
+        <Border x:Name="EditPanel" IsVisible="False" BorderBrush="{DynamicResource WbBorder}" BorderThickness="1"
+                CornerRadius="4" Padding="10">
+            <StackPanel Spacing="6">
+                <TextBlock Text="{loc:Tr CardModulesName}" FontSize="12" FontWeight="SemiBold" />
+                <TextBox x:Name="NameBox" />
+                <TextBlock Text="{loc:Tr CardModulesLibrary}" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="PathBox" Grid.Column="0" />
+                    <Button x:Name="BrowseButton" Grid.Column="1" Content="{loc:Tr CardModulesBrowse}" Click="OnBrowse" />
+                </Grid>
+                <TextBlock x:Name="EditStatusText" Foreground="{DynamicResource WbMuted}" FontSize="12" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button x:Name="ApplyButton" Content="{loc:Tr Save}" Click="OnApply" />
+                    <Button Content="{loc:Tr Cancel}" Click="OnCancelEdit" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Content="{loc:Tr Close}" Click="OnClose" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

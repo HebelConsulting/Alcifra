@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using Alcifra.DesktopClient.Services;
 using Alcifra.Localization;
 
@@ -40,41 +39,49 @@ public partial class CardCertificateDialog : Window
         ChosenAttestation = null;
         RegisterButton.IsEnabled = false;
 
-        if (CardCertificates.FindModule() is not { } module)
+        // EVERY configured module is loaded, each in its own guarded attempt inside CardModule (#2818): a driver that
+        // will not load is logged at ERROR and skipped, and the others still show their cards.
+        var read = CardCertificates.ReadConfigured();
+        if (!read.Seam)
         {
-            // Naming WHICH of the three things is missing is the point (#1353): "no module" sends the user to
-            // install OpenSC, "no token" sends them to their pocket, and "no certificate" to their
+            // Naming WHICH of the things is missing is the point (#1353): no module configured sends the user to
+            // "Enrol a certificate → Modules…", a module that will not load to the log, no certificate to their
             // administrator. One generic failure message would send all three to the wrong place.
-            StatusText.Text = Strings.Get("CardNoModule");
-            CertificateList.ItemsSource = _rows;
-            return;
+            if (read.Modules.Count == 0)
+            {
+                StatusText.Text = Strings.Get("CardNoModule");
+                CertificateList.ItemsSource = _rows;
+                return;
+            }
+
+            if (!read.Modules.Any(m => m.Loaded))
+            {
+                StatusText.Text = Strings.Get("CardReadFailed");
+                CertificateList.ItemsSource = _rows;
+                return;
+            }
         }
 
-        try
-        {
-            _found = CardCertificates.Read(module);
-        }
-        catch (Exception e)
-        {
-            DesktopLog.Warn(e, "Reading the PKCS#11 module at {Module} failed", module);
-            StatusText.Text = Strings.Get("CardReadFailed");
-            CertificateList.ItemsSource = _rows;
-            return;
-        }
+        _found = read.Certificates;
 
-        // Only what may be registered is offered; the attestation evidence stays in _found for AttestationFor.
+        // Only what may be registered is offered; the attestation and chain evidence stay in _found for EvidenceFor.
         foreach (var one in CardCertificates.Choices(_found))
         {
             _rows.Add(new CardCertificateRow(
                 one.Certificate.Subject,
-                $"{Strings.Get("CardDevice")}: {one.TokenLabel} · {one.ObjectLabel}",
+                DeviceText(one),
                 ConcernText(CardCertificates.Concern(one.Certificate, DateTimeOffset.UtcNow)),
                 one.Pem,
-                CardCertificates.AttestationFor(_found, one)));
+                CardCertificates.EvidenceFor(_found, one)));
         }
 
         CertificateList.ItemsSource = _rows;
-        StatusText.Text = _rows.Count > 0 ? string.Empty : Strings.Get("CardNoCertificate");
+        var failed = read.Modules.Count(m => !m.Loaded);
+        StatusText.Text = _rows.Count > 0
+            ? failed > 0
+                ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Strings.Get("CardSomeModulesFailed"), failed)
+                : string.Empty
+            : Strings.Get("CardNoCertificate");
 
         // A device with exactly one certificate still has to be CONFIRMED rather than registered on sight: the
         // user is asked to check the subject, which is the same check the create-link dialog asks for before a
@@ -83,6 +90,12 @@ public partial class CardCertificateDialog : Window
         {
             CertificateList.SelectedIndex = 0;
         }
+    }
+
+    private static string DeviceText(CardCertificates.Found one)
+    {
+        var device = $"{Strings.Get("CardDevice")}: {one.TokenLabel} · {one.ObjectLabel}";
+        return one.ModuleName.Length > 0 ? $"{device} ({one.ModuleName})" : device;
     }
 
     private static string ConcernText(CardCertificates.Concerns concern) => concern switch
@@ -95,24 +108,6 @@ public partial class CardCertificateDialog : Window
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         RegisterButton.IsEnabled = CertificateList.SelectedItem is CardCertificateRow;
-
-    // The Browse fallback. Probing the usual OpenSC locations covers the common case; this covers the user who
-    // installed it somewhere else, which is otherwise a dead end with no way forward from the dialog.
-    private void OnChooseModule(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
-    {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = Strings.Get("CardChooseModule"),
-            AllowMultiple = false,
-        });
-        if (files.Count != 1 || files[0].TryGetLocalPath() is not { Length: > 0 } path)
-        {
-            return;
-        }
-
-        CardCertificates.ModulePathOverride = path;
-        Load();
-    });
 
     private void OnRegister(object? sender, RoutedEventArgs e)
     {

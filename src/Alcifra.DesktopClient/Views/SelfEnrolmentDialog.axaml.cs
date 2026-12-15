@@ -123,15 +123,26 @@ public partial class SelfEnrolmentDialog : Window
         {
             Accept(System.Text.Encoding.UTF8.GetBytes(pem), Strings.Get("SmimeAddCard").TrimEnd('…'));
 
-            // The key's attestation, read from the token with the certificate (ADR 0963): what makes the enrolment trusted,
-            // and what lets a key enrolled before attestation was required come back without a new key.
+            // The key's evidence, read from the token with the certificate: its hardware attestation (ADR 0963), or
+            // the issuer chain the card itself carries (rung 2, #2818, ADR 1172).
             _attestation = picker.ChosenAttestation;
             ExportButton.IsEnabled = _pem is not null && _attestation is not null;
             if (_pem is not null)
             {
-                StatusText.Text = Strings.Get(_attestation is null ? "EnrolAttestationMissing" : "EnrolAttestationRead");
+                StatusText.Text = Strings.Get(_attestation switch
+                {
+                    null => "EnrolAttestationMissing",
+                    { Format: HardwareKeys.CardCertificates.IssuerChainFormat } => "EnrolIssuerChainRead",
+                    _ => "EnrolAttestationRead",
+                });
             }
         }
+    });
+
+    // The saved PKCS#11 module list (#2818): the card dialog loads every entry on its next open.
+    private void OnModules(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
+    {
+        await new Pkcs11ModulesDialog().ShowDialog(this);
     });
 
     /// <summary>
@@ -298,6 +309,22 @@ public partial class SelfEnrolmentDialog : Window
     {
         if (_enrolment is not { Enabled: true, EnrolHref: { Length: > 0 } } || _pem is null)
         {
+            return;
+        }
+
+        // A card that carries neither key attestation nor an issuer chain is accepted only where the tenant admits
+        // certificates without attestation — said BEFORE anything is sent, like the post-quantum import's refusal
+        // (#2818, ADR 1158): the server would refuse it anyway, and the user needs the step, not the code.
+        if (_attestation is null && !_enrolment.UnattestedAllowed)
+        {
+            StatusText.Text = Strings.Get("EnrolNoEvidenceRefused");
+            return;
+        }
+
+        if (_attestation is { Format: HardwareKeys.CardCertificates.IssuerChainFormat }
+            && !_enrolment.UnattestedAllowed && !_enrolment.IssuerTrustedAllowed)
+        {
+            StatusText.Text = Strings.Get("EnrolIssuerNotAllowed");
             return;
         }
 

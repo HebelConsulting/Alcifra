@@ -5206,7 +5206,7 @@
     <value>The private key stays on the device. Only the certificate is registered.</value>
   </data>
   <data name="CardNoModule" xml:space="preserve">
-    <value>No PKCS#11 module was found on this computer. Install OpenSC, or choose the module file yourself.</value>
+    <value>No PKCS#11 module is configured on this computer. Open Enrol a certificate → Modules… to add one (for example OpenSC or your card's own library).</value>
   </data>
   <data name="CardChooseModule" xml:space="preserve">
     <value>Choose module…</value>
@@ -8102,5 +8102,50 @@
   </data>
   <data name="EnrolCompositeStored" xml:space="preserve">
     <value>The key is stored on this computer.</value>
+  </data>
+  <data name="CardSomeModulesFailed" xml:space="preserve">
+    <value>{0} configured PKCS#11 module(s) could not be loaded; the details are in the log.</value>
+  </data>
+  <data name="CardModules" xml:space="preserve">
+    <value>Modules…</value>
+  </data>
+  <data name="CardModulesTitle" xml:space="preserve">
+    <value>PKCS#11 modules</value>
+  </data>
+  <data name="CardModulesBody" xml:space="preserve">
+    <value>The PKCS#11 libraries this computer loads for cards and tokens. Each configured module is loaded in turn; a module that cannot be loaded is logged as an error and skipped.</value>
+  </data>
+  <data name="CardModulesEmpty" xml:space="preserve">
+    <value>No PKCS#11 module is configured. New adds one — a name and the library file.</value>
+  </data>
+  <data name="CardModulesName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="CardModulesLibrary" xml:space="preserve">
+    <value>Library file</value>
+  </data>
+  <data name="CardModulesBrowse" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="CardModulesNew" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="CardModulesDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="CardModulesCopyName" xml:space="preserve">
+    <value>{0} (copy)</value>
+  </data>
+  <data name="CardModulesPathMissing" xml:space="preserve">
+    <value>Enter a name and an existing PKCS#11 library file.</value>
+  </data>
+  <data name="EnrolIssuerChainRead" xml:space="preserve">
+    <value>The card's issuer chain was read and is sent with the certificate. It can be admitted as issuer-trusted, never as hardware-attested.</value>
+  </data>
+  <data name="EnrolNoEvidenceRefused" xml:space="preserve">
+    <value>This card offers neither key attestation nor an issuer chain, and this organisation accepts only attested keys. Use a token that attests its keys, or ask an administrator to allow certificates without attestation.</value>
+  </data>
+  <data name="EnrolIssuerNotAllowed" xml:space="preserve">
+    <value>This card carries an issuer chain but no key attestation. This organisation admits neither issuer-trusted certificates nor certificates without attestation — ask an administrator to allow issuer-trusted certificates (with the card's issuer root pinned), or use a token that attests its keys.</value>
   </data>
 </root>

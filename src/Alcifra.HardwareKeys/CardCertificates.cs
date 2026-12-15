@@ -49,13 +49,24 @@ public static class CardCertificates
     {
         /// <summary>The certificate in the PEM form the server registers.</summary>
         public string Pem => new(System.Security.Cryptography.PemEncoding.Write("CERTIFICATE", Certificate.RawData));
+
+        /// <summary>Which configured module read this token (#2818); empty when the caller named none.</summary>
+        public string ModuleName { get; init; } = string.Empty;
+
+        /// <summary>The library file of the module that read this token (#2818).</summary>
+        public string ModulePath { get; init; } = string.Empty;
     }
+
+    /// <summary>What one configured-module read found (#2818): the cards' certificates and each module's outcome.</summary>
+    public sealed record ConfiguredRead(IReadOnlyList<Found> Certificates, IReadOnlyList<CardModuleEntry> Modules, bool Seam = false);
 
     /// <summary>Set by the Browse fallback when the module is not where it is usually installed.</summary>
     public static string? ModulePathOverride { get; set; }
 
+    private static readonly Func<string, IReadOnlyList<Found>> DefaultReader = ReadFromToken;
+
     /// <summary>Replaced in tests; the real one walks the token.</summary>
-    public static Func<string, IReadOnlyList<Found>> Reader { get; set; } = ReadFromToken;
+    public static Func<string, IReadOnlyList<Found>> Reader { get; set; } = DefaultReader;
 
     /// <summary>
     /// Where a PKCS#11 module lives on each platform, in probe order — Yubico's own first, then OpenSC.
@@ -123,8 +134,42 @@ public static class CardCertificates
             ? chosen
             : ModuleCandidates().FirstOrDefault(File.Exists);
 
-    /// <summary>Every certificate on every token currently present.</summary>
+    /// <summary>Every certificate on every token currently present on the module at <paramref name="modulePath"/>.</summary>
     public static IReadOnlyList<Found> Read(string modulePath) => Reader(modulePath);
+
+    /// <summary>
+    /// Every certificate on every token across ALL configured modules (#2818), each module loaded in its own attempt:
+    /// a module that will not load is logged at ERROR and its failure is in <see cref="ConfiguredRead.Modules"/>,
+    /// and the modules that did load still report their cards. A token seen by two drivers is listed once.
+    /// </summary>
+    public static ConfiguredRead ReadConfigured()
+    {
+        if (Reader != DefaultReader)
+        {
+            return new ConfiguredRead([.. Reader(string.Empty)], [], Seam: true);
+        }
+
+        var modules = CardModule.LoadConfigured();
+        var certificates = new List<Found>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (module, found) in CardModule.AcrossLoaded((_, library) => ReadFromLibrary(library)))
+        {
+            foreach (var one in found)
+            {
+                var key = $"{one.TokenSerial}|{Convert.ToHexString(one.Certificate.RawData)}";
+                if (seen.Add(key))
+                {
+                    certificates.Add(one with { ModuleName = module.Name, ModulePath = module.Path });
+                }
+            }
+        }
+
+        return new ConfiguredRead(certificates, modules);
+    }
+
+    /// <summary>Whether any configured module's library file exists on this machine (#2818).</summary>
+    public static bool HasConfiguredModule() =>
+        Pkcs11ModuleStore.Load().Any(m => File.Exists(m.LibraryPath));
 
     /// <summary>What is worth telling the user about a certificate before they register it.</summary>
     public enum Concerns
@@ -219,7 +264,12 @@ public static class CardCertificates
     /// </para>
     /// </remarks>
     public static IReadOnlyList<Found> Choices(IReadOnlyList<Found> all) =>
-        [.. all.Where(f => !IsEvidence(all, f))];
+        [.. all.Where(f => !IsEvidence(all, f) && !IsCertificateAuthority(f.Certificate))];
+
+    // A CA certificate on the token (a card that carries its own issuer and root, as a qualified signature card does)
+    // is chain material, never a reader key to register (#2818).
+    private static bool IsCertificateAuthority(X509Certificate2 certificate) =>
+        certificate.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault()?.CertificateAuthority == true;
 
     /// <summary>The manufacturer's arc for PIV attestation extensions (firmware, serial, policies, form factor).</summary>
     private const string AttestationExtensionArc = "1.3.6.1.4.1.41482.3.";
@@ -275,13 +325,70 @@ public static class CardCertificates
     /// <summary>The attestation format a PIV token's evidence is sent as.</summary>
     public const string PivFormat = "piv";
 
+    /// <summary>The evidence format for a chain the card itself carries (rung 2, #2818, ADR 1172).</summary>
+    public const string IssuerChainFormat = "issuer-chain";
+
+    /// <summary>
+    /// The evidence to send for <paramref name="chosen"/>: the token's key attestation where it offers one (rung 1), else
+    /// the issuer chain the card itself carries (rung 2), else null — a card that offers neither goes unattested.
+    /// </summary>
+    public static EnrolledCertificatesClient.KeyAttestation? EvidenceFor(IReadOnlyList<Found> all, Found chosen) =>
+        AttestationFor(all, chosen) ?? IssuerChainFor(all, chosen);
+
+    /// <summary>
+    /// The issuer chain the token carries for <paramref name="chosen"/> (#2818, ADR 1172): the issuer and root
+    /// certificates found on the same token, walked by subject/issuer from the chosen certificate up to a self-signed
+    /// root. Null when the chain cannot be completed from certificates on the token — nothing is invented, and the
+    /// server verifies what is sent against the installation's pinned issuer roots.
+    /// </summary>
+    public static EnrolledCertificatesClient.KeyAttestation? IssuerChainFor(IReadOnlyList<Found> all, Found chosen)
+    {
+        var sameToken = all.Where(f => f.TokenSerial == chosen.TokenSerial && f.TokenLabel == chosen.TokenLabel).ToList();
+        var chain = new List<X509Certificate2>();
+        var current = chosen.Certificate;
+        while (!current.SubjectName.RawData.AsSpan().SequenceEqual(current.IssuerName.RawData))
+        {
+            if (chain.Count >= 6)
+            {
+                return null;   // a loop or an absurd depth is not a chain
+            }
+
+            var issuer = sameToken.FirstOrDefault(f =>
+                f.Certificate.SubjectName.RawData.AsSpan().SequenceEqual(current.IssuerName.RawData)
+                && !f.Certificate.RawData.AsSpan().SequenceEqual(current.RawData)
+                && !chain.Any(c => c.RawData.AsSpan().SequenceEqual(f.Certificate.RawData)));
+            if (issuer is null)
+            {
+                return null;   // the card does not carry the next issuer
+            }
+
+            chain.Add(issuer.Certificate);
+            current = issuer.Certificate;
+        }
+
+        if (chain.Count == 0)
+        {
+            return null;   // the chosen certificate is itself self-signed: there is no issuer chain to present
+        }
+
+        var root = chain[^1];
+        var intermediates = chain.Take(chain.Count - 1).Select(c => c.ExportCertificatePem());
+        return new EnrolledCertificatesClient.KeyAttestation(
+            IssuerChainFormat,
+            string.Join("\n", intermediates),
+            root.ExportCertificatePem(),
+            Slot: null);
+    }
+
     // "X.509 Certificate for PIV Attestation 9d" names its slot last; anything else names none we can tell.
     private static string? SlotOf(string label) =>
         label.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() is { Length: 2 } last
             && last.All(Uri.IsHexDigit) ? last.ToLowerInvariant() : null;
 
+    // THE module the caller named is the one loaded: ignoring the path and reading through whichever module the
+    // process had loaded first returned a YubiKey's certificates when the D-TRUST card's module was asked for (#2818).
     private static IReadOnlyList<Found> ReadFromToken(string modulePath) =>
-        CardModule.Use(ReadFromLibrary, (IReadOnlyList<Found>)[]);
+        CardModule.UseModule(modulePath, ReadFromLibrary, (IReadOnlyList<Found>)[]);
 
     /// <summary>
     /// The walk itself, over the module <see cref="CardModule"/> owns and inside its gate.

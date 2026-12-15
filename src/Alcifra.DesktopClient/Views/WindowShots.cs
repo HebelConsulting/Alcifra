@@ -245,6 +245,29 @@ public static class WindowShots
             return true;
         }
 
+        // Headless render of the PKCS#11 module list (#2818): `--modules-screenshot <out.png> [--rows]`. A Window
+        // reached from "Enrol a certificate" → "Modules…", so nothing else loads it headless; `--rows` shows two
+        // configured modules rather than whatever this machine has saved.
+        var modulesShotIndex = Array.IndexOf(args, "--modules-screenshot");
+        if (modulesShotIndex >= 0 && modulesShotIndex + 1 < args.Length)
+        {
+            AppBuilder.Configure<App>()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .UseSkia()
+                .WithBrandFont()
+                .SetupWithoutStarting();
+            var modulesDialog = new Views.Pkcs11ModulesDialog();
+            if (args.Contains("--rows"))
+            {
+                modulesDialog.FillForShot();
+            }
+
+            modulesDialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            modulesDialog.CaptureRenderedFrame()?.Save(args[modulesShotIndex + 1]);
+            return true;
+        }
+
         // Headless render of the notification preferences dialog with the client-diagnostics block (#2684 slice C):
         // `--notification-preferences-screenshot <out.png> [--forced]`. The block only shows for a signed-in session
         // with a live policy, which a headless render cannot have — so the prepared notice renders the same code path.

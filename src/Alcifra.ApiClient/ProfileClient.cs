@@ -111,9 +111,11 @@ public sealed class ProfileClient(ApiCore core)
     /// <param name="UnattestedAllowed">Whether the tenant admits certificates with NO attestation NOW (#2738 decision
     /// 2026-12-11, ADR 1158) — the unattested rung (an un-attestable token, or a post-quantum software certificate);
     /// it does not admit an attested software key, whose own answer is the flag above.</param>
+    /// <param name="IssuerTrustedAllowed">Whether the tenant admits issuer-trusted certificates NOW (rung 2, #2818,
+    /// ADR 1172) — a chain to a pinned issuer root, never called attested.</param>
     public sealed record SelfEnrolment(
         string ModuleId, string Title, bool Enabled, string? EnrolHref, string Field, string LabelField,
-        bool SoftwareKeysAllowed = false, bool UnattestedAllowed = false);
+        bool SoftwareKeysAllowed = false, bool UnattestedAllowed = false, bool IssuerTrustedAllowed = false);
 
     /// <summary>
     /// The enrolments this person may make, or an EMPTY list where the installation offers none.
@@ -161,7 +163,8 @@ public sealed class ProfileClient(ApiCore core)
                 Text("field"),
                 Text("labelField"),
                 item.TryGetProperty("softwareKeysAllowed", out var software) && software.ValueKind == JsonValueKind.True,
-                item.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True));
+                item.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True,
+                item.TryGetProperty("issuerTrustedAllowed", out var issuerTrusted) && issuerTrusted.ValueKind == JsonValueKind.True));
         }
 
         return enrolments;
