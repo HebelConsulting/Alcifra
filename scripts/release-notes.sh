@@ -131,14 +131,16 @@ if [ -n "$NEW_TAG" ]; then TO=$(private_sha_of "$NEW_TAG"); else TO=$(git rev-pa
 git cat-file -e "$FROM^{commit}" 2>/dev/null || die "private commit $FROM ($PREVIOUS_TAG) is not in this clone"
 git cat-file -e "$TO^{commit}" 2>/dev/null || die "private commit $TO is not in this clone"
 
-# The PR numbers, oldest first — from BOTH shapes a PR leaves on main, because this repository uses both:
-# a merge commit ("Merge pull request #N from …") and a SQUASH, whose single commit's subject ends "(#N)".
+# The PR numbers, oldest first — from EVERY shape a PR leaves on main, because this repository uses all three:
+# a GitHub merge commit ("Merge pull request #N from …"), a locally merged --no-ff commit ("Merge PR #N: …"),
+# and a SQUASH, whose single commit's subject ends "(#N)".
 # A merges-only walk silently dropped every squash-landed PR: caught cutting v0.68.0, where the list omitted
-# half the day's changes and still looked plausible. A read loop rather than `mapfile`, which macOS's stock
-# bash 3.2 does not have — and this runs on the releaser's machine.
+# half the day's changes and still looked plausible; the "Merge PR #N:" shape was added for v0.74.0, whose
+# first-parent walk saw only the one manual subject ending in an issue number. A read loop rather than `mapfile`,
+# which macOS's stock bash 3.2 does not have — and this runs on the releaser's machine.
 NUMBERS=()
 while IFS= read -r n; do NUMBERS+=("$n"); done < <(git log --first-parent --reverse --format='%s' "$FROM..$TO" \
-  | sed -n -e 's/^Merge pull request #\([0-9][0-9]*\) from .*/\1/p' -e 's/.*(#\([0-9][0-9]*\))$/\1/p')
+  | sed -n -e 's/^Merge pull request #\([0-9][0-9]*\) from .*/\1/p' -e 's/^Merge PR #\([0-9][0-9]*\)[: ].*/\1/p' -e 's/.*(#\([0-9][0-9]*\))$/\1/p')
 [ "${#NUMBERS[@]}" -gt 0 ] || { echo "release-notes: no PRs merged between $PREVIOUS_TAG and ${NEW_TAG:-origin/main}" >&2; exit 0; }
 
 # Titles in ONE call (the query #1589 names), then kept only for the exact set above.
@@ -169,7 +171,14 @@ for n in "${NUMBERS[@]}"; do
   esac
 done
 
-for t in "${LINES[@]}" ${DEPENDENCIES[@]+"${DEPENDENCIES[@]}"}; do check "$t"; done
+# Guard the empty arrays: bash 3.2 treats "${LINES[@]}" as unbound under `set -u` when the array is empty, so a
+# range whose only "(#N)" subject named an issue (not a PR) used to abort here instead of printing nothing.
+if [ -z "${LINES[@]+x}" ] && [ -z "${DEPENDENCIES[@]+x}" ]; then
+  echo "release-notes: no PR titles between $PREVIOUS_TAG and ${NEW_TAG:-origin/main}" >&2
+  exit 0
+fi
+
+for t in ${LINES[@]+"${LINES[@]}"} ${DEPENDENCIES[@]+"${DEPENDENCIES[@]}"}; do check "$t"; done
 report_refused
 
 # --- the output: markdown for the release body, under the curated section ---------------------------------------
@@ -180,12 +189,12 @@ bullet() { printf -- '- %s\n' "${1//#/\\#}"; }
 
 echo "## Every change in this release"
 echo
-for t in "${LINES[@]}"; do bullet "$t"; done
+for t in ${LINES[@]+"${LINES[@]}"}; do bullet "$t"; done
 if [ "${#DEPENDENCIES[@]}" -gt 0 ]; then
   echo
   echo "### Dependencies"
   echo
-  for t in "${DEPENDENCIES[@]}"; do bullet "$t"; done
+  for t in ${DEPENDENCIES[@]+"${DEPENDENCIES[@]}"}; do bullet "$t"; done
 fi
 echo
 echo "**Full Changelog**: https://github.com/$PUBLIC_REPO/compare/$PREVIOUS_TAG...${NEW_TAG:-main}"
