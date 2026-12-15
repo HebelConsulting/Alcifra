@@ -217,11 +217,17 @@ public sealed partial class MaskFieldEditViewModel : ObservableObject
 
     public bool OriginIsEdited => Origin == Alcifra.Presentation.IndexOrigins.Edited;
 
+    /// <summary>The extractor's reading the orange label badge names when the field is edited (ADR 1183); null
+    /// for the plain wording.</summary>
+    public string? OriginMachineValue { get; set; }
+
     /// <summary>The same tooltip the web client shows on the badge (ADR 0650/0651).</summary>
     public string OriginTooltip => Origin switch
     {
         Alcifra.Presentation.IndexOrigins.Extracted => Alcifra.Localization.Strings.Get("IdxOriginExtracted"),
-        Alcifra.Presentation.IndexOrigins.Edited => Alcifra.Localization.Strings.Get("IdxOriginEdited"),
+        Alcifra.Presentation.IndexOrigins.Edited => string.IsNullOrEmpty(OriginMachineValue)
+            ? Alcifra.Localization.Strings.Get("IdxOriginEdited")
+            : string.Format(Alcifra.Localization.Strings.Get("IdxOriginEditedWithValue"), OriginMachineValue),
         _ => string.Empty,
     };
 

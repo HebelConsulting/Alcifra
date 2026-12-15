@@ -4938,6 +4938,9 @@
   <data name="IdxOriginEdited" xml:space="preserve">
     <value>Edited by hand — a new version of the document will overwrite this value.</value>
   </data>
+  <data name="IdxOriginEditedWithValue" xml:space="preserve">
+    <value>Edited by hand — the document reads “{0}”; a new version of the document will overwrite this value.</value>
+  </data>
   <data name="IdxTargetUnavailable" xml:space="preserve">
     <value>Not available to you</value>
   </data>

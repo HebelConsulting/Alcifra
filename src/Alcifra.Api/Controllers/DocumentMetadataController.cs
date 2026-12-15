@@ -429,6 +429,12 @@ public class DocumentMetadataController : ControllerBase
         /// two known states as a check and an exclamation; null shows no badge rather than a guess.</summary>
         public List<string?> Origins { get; set; } = [];
 
+        /// <summary>The extractor's reading kept beside an edited value (ADR 1183), index-aligned with
+        /// <see cref="Values"/>: non-null only where the value was edited and the extractor read the field, so the
+        /// clients can name in the orange badge's tooltip what a new version will overwrite it with; null
+        /// otherwise (extracted values, unknown origins, other fields, older rows).</summary>
+        public List<string?> MachineValues { get; set; } = [];
+
         /// <summary>
         /// For a <c>DocumentReference</c> field only: the targets its <see cref="Values"/> name, resolved
         /// server-side and index-aligned with them. Empty for every other type.
@@ -612,7 +618,7 @@ public class DocumentMetadataController : ControllerBase
         // written before ordinals existed, which all share 0 — arbitrary, but no longer different each read.
         var rows = await _dbContext.FieldValues
             .Where(v => v.DocumentId == documentId)
-            .Join(_dbContext.FieldDefinitions, v => v.FieldDefinitionId, f => f.Id, (v, f) => new { f.Id, f.Name, f.DataType, f.SortOrder, v.Value, v.Ordinal, v.SetByMachine, ValueId = v.Id })
+            .Join(_dbContext.FieldDefinitions, v => v.FieldDefinitionId, f => f.Id, (v, f) => new { f.Id, f.Name, f.DataType, f.SortOrder, v.Value, v.Ordinal, v.SetByMachine, v.MachineValue, ValueId = v.Id })
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Ordinal).ThenBy(r => r.ValueId)
             .ToListAsync(cancellationToken);
 
@@ -625,6 +631,7 @@ public class DocumentMetadataController : ControllerBase
                 DataType = g.Key.DataType.ToString(),
                 Values = g.Select(r => r.Value).ToList(),
                 Origins = g.Select(r => r.SetByMachine switch { true => "extracted", false => "edited", null => (string?)null }).ToList(),
+                MachineValues = g.Select(r => r.MachineValue).ToList(),
             })
             .ToList();
 

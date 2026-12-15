@@ -44,4 +44,11 @@ public class FieldValue : ITenantScoped
     /// nothing can say — rows that predate the feature, imports, module and seed writes. The index-data surface
     /// shows the two known states as a check and an exclamation; null shows no badge rather than a guess.</summary>
     public bool? SetByMachine { get; set; }
+
+    /// <summary>The extractor's reading of the document's current version kept BESIDE an edited value (ADR 1183):
+    /// set only where <see cref="SetByMachine"/> is <c>false</c> on an e-invoice field and the reading exists, so
+    /// the orange badge's tooltip can name what a new version will overwrite the edit with. Null when the value
+    /// equals the reading (extracted), when nothing was read, for every other field, and for rows that predate
+    /// the column.</summary>
+    public string? MachineValue { get; set; }
 }

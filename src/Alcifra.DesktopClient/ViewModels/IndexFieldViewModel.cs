@@ -103,7 +103,10 @@ public sealed partial class IndexFieldViewModel
             Origins = field.Origins,
             ValueOrigins = field.Origins.Any(o => o is not null)
                 ? displays.Select((value, index) =>
-                    new IndexValueOriginViewModel(value, index < field.Origins.Count ? field.Origins[index] : null)).ToList()
+                    new IndexValueOriginViewModel(
+                        value,
+                        index < field.Origins.Count ? field.Origins[index] : null,
+                        Alcifra.Presentation.IndexOrigins.MachineValueAt(field.MachineValues, index))).ToList()
                 : [],
             IsToggle = field.DataType == "Toggle",
             ToggleOn = field.DataType == "Toggle" && field.Values.Contains("true"),
@@ -130,7 +133,7 @@ public sealed partial class IndexFieldViewModel
 /// the core read it from the document (a new version will REFRESH it), an orange exclamation where a person
 /// edited it (a new version will OVERWRITE it — the warning exists because the refresh replaces edits
 /// silently). A value nothing can say of shows its text alone.</summary>
-public sealed class IndexValueOriginViewModel(string display, string? origin)
+public sealed class IndexValueOriginViewModel(string display, string? origin, string? machineValue = null)
 {
     public string Display { get; } = display;
 
@@ -141,11 +144,14 @@ public sealed class IndexValueOriginViewModel(string display, string? origin)
     /// <summary>Whether any badge is drawn for this value.</summary>
     public bool HasOrigin => IsExtracted || IsEdited;
 
-    /// <summary>The badge's explanation — the same strings the web client shows.</summary>
+    /// <summary>The badge's explanation — the same strings the web client shows; an edited value names the
+    /// extractor's reading beside it (ADR 1183) as what a new version will overwrite the edit with.</summary>
     public string Tooltip { get; } = origin switch
     {
         Alcifra.Presentation.IndexOrigins.Extracted => Alcifra.Localization.Strings.Get("IdxOriginExtracted"),
-        Alcifra.Presentation.IndexOrigins.Edited => Alcifra.Localization.Strings.Get("IdxOriginEdited"),
+        Alcifra.Presentation.IndexOrigins.Edited => string.IsNullOrEmpty(machineValue)
+            ? Alcifra.Localization.Strings.Get("IdxOriginEdited")
+            : string.Format(Alcifra.Localization.Strings.Get("IdxOriginEditedWithValue"), machineValue),
         _ => string.Empty,
     };
 }

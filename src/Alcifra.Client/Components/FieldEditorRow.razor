@@ -3,7 +3,7 @@
    rather than two that come to disagree about a date or a toggle. The desktop's MaskFieldEditorRow is its twin. *@
 <div class="wb-mask-row">
     <span class="wb-mask-label">@Field.DisplayLabel@if (Origin is not null)
-        {<IndexValueOriginBadge Origin="@Origin" />}</span>
+        {<IndexValueOriginBadge Origin="@Origin" MachineValue="@MachineValue" />}</span>
     @if (Field.Locked)
     {
         @* Visible but not editable (#703): a Mailbox's address list for a caller without
@@ -139,6 +139,9 @@
 @code {
     /// <summary>This field's provenance summary for the label badge (ADR 1169): "extracted", "edited", or null.</summary>
     [Parameter] public string? Origin { get; set; }
+
+    /// <summary>The extractor's reading the label's orange badge names when the field is edited (ADR 1183); null for the plain wording.</summary>
+    [Parameter] public string? MachineValue { get; set; }
 
     // A vocabulary field's labels (core #2288): what each offered code names, and what the stored one does.
     private readonly Dictionary<string, string> _labels = new(StringComparer.OrdinalIgnoreCase);

@@ -144,6 +144,12 @@ public class IndexDataWriter(
                         ? null
                         : field.Values.Count == 1 && string.Equals(field.Values[0], embedded, StringComparison.Ordinal)
                     : unchanged ? stored[ordinal].SetByMachine : false;
+                // The edited value keeps the extractor's reading beside it (ADR 1183) so the orange badge's
+                // tooltip can say what a new version will overwrite the edit with. When extraction is
+                // unavailable, an unchanged row carries its stored reading over with its badge.
+                string? machineValue = hasMachineReference
+                    ? (embedded is not null && setByMachine == false ? embedded : null)
+                    : unchanged ? stored[ordinal].MachineValue : null;
                 dbContext.FieldValues.Add(new FieldValue
                 {
                     Id = Guid.NewGuid(),
@@ -153,6 +159,7 @@ public class IndexDataWriter(
                     Value = field.Values[ordinal],
                     Ordinal = ordinal,
                     SetByMachine = setByMachine,
+                    MachineValue = machineValue,
                 });
             }
         }

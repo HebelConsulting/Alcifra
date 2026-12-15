@@ -4938,6 +4938,9 @@
   <data name="IdxOriginEdited" xml:space="preserve">
     <value>Von Hand geändert – eine neue Version des Dokuments überschreibt diesen Wert.</value>
   </data>
+  <data name="IdxOriginEditedWithValue" xml:space="preserve">
+    <value>Von Hand geändert – das Dokument enthält „{0}“; eine neue Version des Dokuments überschreibt diesen Wert.</value>
+  </data>
   <data name="IdxTargetUnavailable" xml:space="preserve">
     <value>Für Sie nicht verfügbar</value>
   </data>

@@ -1888,6 +1888,9 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<Guid>("FieldDefinitionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("MachineValue")
+                        .HasColumnType("text");
+
                     b.Property<int>("Ordinal")
                         .HasColumnType("integer");
 

@@ -177,6 +177,8 @@ public sealed partial class MainWindowViewModel
             // The label's provenance badge (ADR 1169): what the SERVER said about the values this form was
             // filled from — "edited" wins, because the overwrite warning is the one a person must see.
             editor.Origin = current.FirstOrDefault(f => f.FieldName == field.Name)?.OriginSummary;
+            editor.OriginMachineValue = Alcifra.Presentation.IndexOrigins.FieldMachineValue(
+                current.FirstOrDefault(f => f.FieldName == field.Name)?.MachineValues ?? []);
 
             // What the field completes from — the values already filed under it (#1127), and a module's vocabulary
             // (core #2288). Assigned here rather than resolved by the field itself, which owns no api client; absent

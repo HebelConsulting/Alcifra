@@ -184,6 +184,63 @@ public class InvoiceClassificationTests
     }
 
     [Fact]
+    public async Task An_edited_value_keeps_the_embedded_reading_beside_it_for_the_tooltip()
+    {
+        // ADR 1183: the orange badge's tooltip names what a new version will overwrite the edit with. Only an EDITED
+        // e-invoice value carries the reading; an extracted one carries none (it IS the reading).
+        using var api = await AdminAsync();
+        var repoId = await RepoAsync(api);
+
+        var docId = await FileXmlAsync(api, repoId, parentId: null,
+            InvoiceXml("RE-EMBED", "Muster Handel GmbH", "1190.00", "2026-12-01"));
+        Assert.Equal(new List<string?> { null }, await MachineValuesAsync(api, docId, InvoiceFields.InvoiceNumber));
+
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.InvoiceNumber] = "KORRIGIERT-77" });
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(["RE-EMBED"], await MachineValuesAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(new List<string?> { null }, await MachineValuesAsync(api, docId, InvoiceFields.Seller));
+
+        // An unchanged edited field keeps its reading on the next save.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.Seller] = "Andere GmbH" });
+        Assert.Equal(["RE-EMBED"], await MachineValuesAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(["Muster Handel GmbH"], await MachineValuesAsync(api, docId, InvoiceFields.Seller));
+
+        // Back to the embedded text: extracted again, and nothing is left to overwrite.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?>
+        {
+            [InvoiceFields.InvoiceNumber] = "RE-EMBED",
+            [InvoiceFields.Seller] = "Muster Handel GmbH",
+        });
+        Assert.Equal(new List<string?> { null }, await MachineValuesAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(new List<string?> { null }, await MachineValuesAsync(api, docId, InvoiceFields.Seller));
+
+        // A re-formatted spelling keeps the reading it diverged from.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.GrossTotal] = "1190.0" });
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.GrossTotal));
+        Assert.Equal(["1190.00"], await MachineValuesAsync(api, docId, InvoiceFields.GrossTotal));
+
+        // A new version refreshes the field (extracted, no reading beside it).
+        await FileXmlAsync(api, repoId, parentId: docId,
+            InvoiceXml("RE-NEW", "Muster Handel GmbH", "2380.00", "2026-12-02"));
+        Assert.Equal(new List<string?> { null }, await MachineValuesAsync(api, docId, InvoiceFields.GrossTotal));
+        Assert.Equal(new List<string?> { null }, await MachineValuesAsync(api, docId, InvoiceFields.InvoiceNumber));
+    }
+
+    [Fact]
+    public async Task A_value_entered_where_the_invoice_reads_nothing_has_no_machine_reading()
+    {
+        // ADR 1176 + 1183: nothing was overwritten, so there is neither a badge nor a reading to name.
+        using var api = await AdminAsync();
+        var repoId = await RepoAsync(api);
+
+        var docId = await FileXmlAsync(api, repoId, parentId: null,
+            InvoiceXml("RE-NOREAD", "Muster Handel GmbH", "1190.00", issueDate: null));
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.IssueDate] = "2026-12-01" });
+
+        Assert.Equal(new List<string?> { null }, await MachineValuesAsync(api, docId, InvoiceFields.IssueDate));
+    }
+
+    [Fact]
     public async Task A_credit_note_records_its_type_and_preceding_invoice_and_a_new_version_replaces_them()
     {
         using var api = await AdminAsync();
@@ -318,10 +375,17 @@ public class InvoiceClassificationTests
 
     /// <summary>One field's per-value provenance, index-aligned with its values (ADR 1169).</summary>
     private static async Task<List<string?>> OriginsAsync(HttpClient api, Guid documentId, string field) =>
+        await IndexArrayAsync(api, documentId, field, "origins");
+
+    /// <summary>One field's extractor readings beside edited values (ADR 1183).</summary>
+    private static async Task<List<string?>> MachineValuesAsync(HttpClient api, Guid documentId, string field) =>
+        await IndexArrayAsync(api, documentId, field, "machineValues");
+
+    private static async Task<List<string?>> IndexArrayAsync(HttpClient api, Guid documentId, string field, string member) =>
         [.. (await TestJson.Get(api, $"/api/documents/{documentId}/index-data"))
             .GetProperty("fields").EnumerateArray()
             .Single(f => f.GetProperty("fieldName").GetString() == field)
-            .GetProperty("origins").EnumerateArray()
+            .GetProperty(member).EnumerateArray()
             .Select(o => o.ValueKind == System.Text.Json.JsonValueKind.String ? o.GetString() : null)];
 
     /// <summary>The well-known mask's field id, by its stored name.</summary>

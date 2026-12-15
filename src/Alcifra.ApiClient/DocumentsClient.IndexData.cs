@@ -15,6 +15,11 @@ public sealed partial class DocumentsClient
         /// (a person wrote it); null when nothing can say. The panes badge the two known states.</summary>
         public IReadOnlyList<string?> Origins { get; init; } = [];
 
+        /// <summary>The extractor's reading kept beside an edited value (ADR 1183), index-aligned with
+        /// <see cref="Values"/>; null for an extracted value, an unknown origin, another field, or a row that
+        /// predates the column. Shown in the orange badge's tooltip.</summary>
+        public IReadOnlyList<string?> MachineValues { get; init; } = [];
+
         /// <summary>The field-level badge for an editor's LABEL (ADR 1169): "edited" wins over "extracted",
         /// because the overwrite warning is the one a person must see; null when nothing can say. The rule
         /// lives in <see cref="Alcifra.Presentation.IndexOrigins"/> so both clients answer it identically.</summary>
@@ -55,6 +60,7 @@ public sealed partial class DocumentsClient
                 {
                     Targets = ParseTargets(field),
                     Origins = ParseOrigins(field),
+                    MachineValues = ParseMachineValues(field),
                 });
             }
         }
@@ -72,6 +78,18 @@ public sealed partial class DocumentsClient
         }
 
         return [.. origins.EnumerateArray().Select(o => o.ValueKind == JsonValueKind.String ? o.GetString() : null)];
+    }
+
+    /// <summary>The extractor's reading beside an edited value (ADR 1183), index-aligned with the values; an
+    /// absent member is all-null, which shows the plain orange tooltip.</summary>
+    private static List<string?> ParseMachineValues(JsonElement field)
+    {
+        if (!field.TryGetProperty("machineValues", out var values) || values.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return [.. values.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() : null)];
     }
 
     /// <summary>The resolved targets of a DocumentReference field (ADR 0773), in wire order so they stay

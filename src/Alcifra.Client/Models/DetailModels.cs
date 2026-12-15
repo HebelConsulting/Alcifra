@@ -23,8 +23,18 @@ public record FieldGroup
     /// check and the exclamation, each with its tooltip.</summary>
     public List<string?> Origins { get; set; } = [];
 
+    /// <summary>The extractor's reading kept beside an edited value (ADR 1183), index-aligned with
+    /// <see cref="Values"/>; null elsewhere.</summary>
+    public List<string?> MachineValues { get; set; } = [];
+
     /// <summary>The badge for value <paramref name="index"/>: "extracted", "edited", or null for none.</summary>
     public string? OriginAt(int index) => index < Origins.Count ? Origins[index] : null;
+
+    /// <summary>The extractor's reading beside value <paramref name="index"/> (ADR 1183), or null.</summary>
+    public string? MachineValueAt(int index) => Alcifra.Presentation.IndexOrigins.MachineValueAt(MachineValues, index);
+
+    /// <summary>The one reading the EDITOR's label badge names (ADR 1183), or null.</summary>
+    public string? MachineValue => Alcifra.Presentation.IndexOrigins.FieldMachineValue(MachineValues);
 
     /// <summary>The display of ONE value, type-aware exactly as <see cref="Display"/> is — what the pane renders
     /// per value when it shows a badge per value (ADR 1169).</summary>

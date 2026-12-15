@@ -233,7 +233,7 @@
                    shows for a kind with required fields (#2217), so a field edits here as it edits there. *@
                 @foreach (var f in Detail.EditFields)
                 {
-                    <FieldEditorRow Field="f" Proposal="@ProposalFor(f)" Suggest="Suggest" Origin="@OriginSummaryFor(f)" />
+                    <FieldEditorRow Field="f" Proposal="@ProposalFor(f)" Suggest="Suggest" Origin="@OriginSummaryFor(f)" MachineValue="@MachineValueFor(f)" />
                 }
                 @* Free-form tags (ADR "Document tags") — chips + an autocomplete add box over the tenant catalog. *@
                 <div class="wb-mask-row">
@@ -311,7 +311,7 @@
                                            list that is half extracted and half edited says exactly that. *@
                                         @for (var i = 0; i < field.Values.Count; i++)
                                         {
-                                            <span class="mr-2">@field.ValueDisplay(i)<IndexValueOriginBadge Origin="@field.OriginAt(i)" /></span>
+                                            <span class="mr-2">@field.ValueDisplay(i)<IndexValueOriginBadge Origin="@field.OriginAt(i)" MachineValue="@field.MachineValueAt(i)" /></span>
                                         }
                                     }
                                     else
@@ -395,6 +395,10 @@
     // field's name — the editor's rows are keyed by mask field, the origins by the stored values.
     private string? OriginSummaryFor(EditField field) =>
         Detail.IndexData?.FirstOrDefault(i => i.FieldName == field.Label)?.OriginSummary;
+
+    // The extractor's reading the EDITOR's orange badge names (ADR 1183), joined from the read model the same way.
+    private string? MachineValueFor(EditField field) =>
+        Detail.IndexData?.FirstOrDefault(i => i.FieldName == field.Label)?.MachineValue;
 
     private async Task<IEnumerable<string>> Suggest(string valuesHref, string? typed, CancellationToken token)
     {
