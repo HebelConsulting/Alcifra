@@ -425,8 +425,7 @@
                 @* Ribbon buttons (#305): icon-only on hover-capable computers with the label in a `title` tooltip +
                    `aria-label`; touch keeps the visible .wb-rib-label. Matches the desktop client + the #298 tabs
                    (ADR 0511). The icon + label are our own child content so hiding the label leaves a clean icon. *@
-                @if (_activeTab == Tab.Repositories)
-                {
+                    <WorkbenchHistoryButtons CanGoBack="CanGoBack" CanGoForward="CanGoForward" OnBack="GoBackAsync" OnForward="GoForwardAsync" />
                     @* Upload and New folder are the SAME create, so one rel gates both (ADR 0637). Disabled
                        rather than hidden: a ribbon whose buttons come and go reflows under the cursor (0550). *@
                     <MudButton Class="wb-rib-btn" Size="Size.Small" Disabled="@(_selectedFolder is not { CanCreateChildren: true })" OnClick="() => UploadAsync(_selectedFolder)" title="@Strings.Get("Upload")" aria-label="@Strings.Get("Upload")">
@@ -489,7 +488,6 @@
                     {
                         <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="ml-2" />
                     }
-                }
             </div>
             }
 
@@ -521,7 +519,7 @@
                        component — this whole tab is torn down on a tab switch. The menu items are the
                        SHELL's operations, so they are supplied here rather than owned by the pane. *@
                     @* The ring marks the OPEN folder — where you are — not what the list has selected (ADR 0703). *@
-                    <TreePane @ref="_treePane" SelectedFolder="_selectedFolder" SelectedId="_selectedFolder?.Id" FolderSelected="SelectFolderAsync">
+                    <TreePane @ref="_treePane" SelectedFolder="_selectedFolder" SelectedId="_selectedFolder?.Id" FolderSelected="SelectFolderFromUserAsync">
                         <NodeMenu Context="tn">
                             @* Gated on the rel like every other create here, which it was NOT until #634: it
                                showed everywhere, so it appeared on a notebook (which holds sections, not
@@ -1676,6 +1674,7 @@
         }
         if (_layoutModule is not null)
         {
+            try { await _layoutModule.InvokeVoidAsync("stopHistoryKeys"); } catch (JSException) { } catch (JSDisconnectedException) { }
             try { await _layoutModule.DisposeAsync(); } catch (JSDisconnectedException) { }
         }
         _selfRef?.Dispose();

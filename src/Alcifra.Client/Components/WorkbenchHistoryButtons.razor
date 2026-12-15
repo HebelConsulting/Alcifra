@@ -1,0 +1,13 @@
+<MudButton Class="wb-rib-btn" data-testid="ribbon-back" Size="Size.Small" Disabled="@(!CanGoBack)" OnClick="() => OnBack.InvokeAsync()" title="@Strings.Get("NavBackTip")" aria-label="@Strings.Get("NavBack")">
+    <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /><span class="wb-rib-label">@Strings.Get("NavBack")</span>
+</MudButton>
+<MudButton Class="wb-rib-btn" data-testid="ribbon-forward" Size="Size.Small" Disabled="@(!CanGoForward)" OnClick="() => OnForward.InvokeAsync()" title="@Strings.Get("NavForwardTip")" aria-label="@Strings.Get("NavForward")">
+    <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /><span class="wb-rib-label">@Strings.Get("NavForward")</span>
+</MudButton>
+
+@code {
+    [Parameter] public bool CanGoBack { get; set; }
+    [Parameter] public bool CanGoForward { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnForward { get; set; }
+}

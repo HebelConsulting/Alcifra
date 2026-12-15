@@ -8175,6 +8175,18 @@
   <data name="WkFieldKleinunternehmer" xml:space="preserve">
     <value>Kleinunternehmer</value>
   </data>
+  <data name="NavBack" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="NavForward" xml:space="preserve">
+    <value>Vorwärts</value>
+  </data>
+  <data name="NavBackTip" xml:space="preserve">
+    <value>Zurück (Alt+Links / ⌘[)</value>
+  </data>
+  <data name="NavForwardTip" xml:space="preserve">
+    <value>Vorwärts (Alt+Rechts / ⌘])</value>
+  </data>
   <data name="ReportGoTo" xml:space="preserve">
     <value>Gehe zu…</value>
   </data>

@@ -343,6 +343,14 @@ public partial class Home
     {
         _bulkIds.Clear();
         _bulkAnchorId = node.Id;
+        // Recorded BEFORE the load awaits: the detail reads take a while, and a Back pressed while they are in
+        // flight must already see this selection in the history (and the folder captured here, not whatever a
+        // concurrently arriving double-click has opened meanwhile).
+        if (_selectedFolder is { } folder)
+        {
+            RecordPlace(folder.Id, node.Id);
+        }
+
         // A document is selected as an item, its index data shown; only a FOLDER (by its mask, #1708) is opened as
         // the content folder. "Has no file" used to decide it, and a file-less record opened as an empty folder.
         if (!node.IsFolder)
@@ -369,7 +377,7 @@ public partial class Home
         }
         else if (node.IsFolder || node.HasChildren)
         {
-            await SelectFolderAsync(node);
+            await SelectFolderFromUserAsync(node);
         }
     }
 
@@ -847,36 +855,50 @@ public partial class Home
     // Slice simplification: the tree isn't re-synced/expanded to the folder, matching the desktop.
     private async Task NavigateToFolderAsync(Guid folderId, Guid? selectItemId = null)
     {
-        if (_activeTab != Tab.Repositories)
+        if (!_historyNavigating && !_historySuppressed)
         {
-            await SetTab(Tab.Repositories);
+            RecordPlace(folderId, selectItemId);
         }
 
-        // ONE read, whose rels the node then carries (ADR 0557). This used to keep only the NAME, so the node
-        // arrived address-less: LoadContentsAsync re-fetched the same resource for `children`, and every
-        // rel-gated affordance read as unavailable on a folder reached by Go to or a search hit.
-        var doc = await FetchFolderAsync(folderId);
-        // The capabilities come from that SAME read (#858). Leaving them at their defaults here would repeat,
-        // for the gates, exactly the bug the comment above describes for the links: a folder reached by Go to or
-        // a search hit would show Rename / Move to / Delete as unavailable while the identical folder reached
-        // through the tree offered them.
-        await SelectFolderAsync(new BrowseNode(folderId, doc?.Name ?? "(folder)", true, false, false,
-            CanDelete: doc?.CanDelete ?? false, CanCreateChildren: doc?.CanCreateChildren ?? false,
-            CanEditIndexData: doc?.CanEditIndexData ?? false,
-            CanMove: Links.Href(doc?.Links, "move") is not null,
-            CanManagePermissions: doc?.CanManagePermissions ?? false,
-            Links: Links.RelMap(doc?.Links)));
-
-        // Prefer the item's real row; fall back to its reference (shortcut) row when the folder holds only a
-        // shortcut (a referencing folder) — selecting a reference loads the target document for viewing.
-        if (selectItemId is { } id
-            && (_folderContents.FirstOrDefault(n => n.Id == id && !n.IsReference)
-                ?? _folderContents.FirstOrDefault(n => n.Id == id)) is { } target)
+        var suppressed = _historySuppressed;
+        _historySuppressed = true;
+        try
         {
-            await SelectRowAsync(target);
-        }
+            if (_activeTab != Tab.Repositories)
+            {
+                await SetTab(Tab.Repositories);
+            }
 
-        StateHasChanged();
+            // ONE read, whose rels the node then carries (ADR 0557). This used to keep only the NAME, so the node
+            // arrived address-less: LoadContentsAsync re-fetched the same resource for `children`, and every
+            // rel-gated affordance read as unavailable on a folder reached by Go to or a search hit.
+            var doc = await FetchFolderAsync(folderId);
+            // The capabilities come from that SAME read (#858). Leaving them at their defaults here would repeat,
+            // for the gates, exactly the bug the comment above describes for the links: a folder reached by Go to or
+            // a search hit would show Rename / Move to / Delete as unavailable while the identical folder reached
+            // through the tree offered them.
+            await SelectFolderAsync(new BrowseNode(folderId, doc?.Name ?? "(folder)", true, false, false,
+                CanDelete: doc?.CanDelete ?? false, CanCreateChildren: doc?.CanCreateChildren ?? false,
+                CanEditIndexData: doc?.CanEditIndexData ?? false,
+                CanMove: Links.Href(doc?.Links, "move") is not null,
+                CanManagePermissions: doc?.CanManagePermissions ?? false,
+                Links: Links.RelMap(doc?.Links)));
+
+            // Prefer the item's real row; fall back to its reference (shortcut) row when the folder holds only a
+            // shortcut (a referencing folder) — selecting a reference loads the target document for viewing.
+            if (selectItemId is { } id
+                && (_folderContents.FirstOrDefault(n => n.Id == id && !n.IsReference)
+                    ?? _folderContents.FirstOrDefault(n => n.Id == id)) is { } target)
+            {
+                await SelectRowAsync(target);
+            }
+
+            StateHasChanged();
+        }
+        finally
+        {
+            _historySuppressed = suppressed;
+        }
     }
 
     // The resource behind a folder id, links and all: its name, its children address and which creates it admits

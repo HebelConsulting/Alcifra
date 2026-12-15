@@ -380,3 +380,41 @@ export function attach(root) {
 
     return true;
 }
+
+// ---- Workbench back/forward keyboard chords (#2829) ------------------------------------------------
+//
+// Alt+Left/Right everywhere, and Cmd/Ctrl+[ / ] (the macOS browser chord). Installed on the window in the
+// capture phase so the browser's own history navigation does not leave the workbench; skipped while a text
+// field has focus (Alt+Left/Right are word movement there). The Blazor side owns the history itself.
+let historyKeysRef = null;
+let historyKeysInstalled = false;
+
+function isEditableTarget(target) {
+    const el = target instanceof Element ? target : null;
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
+}
+
+function onHistoryKeydown(e) {
+    if (!historyKeysRef) return;
+    if (isEditableTarget(e.target)) return;
+    const command = e.metaKey || e.ctrlKey;
+    const altOnly = e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
+    const goBack = (altOnly && e.key === 'ArrowLeft') || (command && !e.altKey && (e.key === '[' || e.code === 'BracketLeft'));
+    const goForward = (altOnly && e.key === 'ArrowRight') || (command && !e.altKey && (e.key === ']' || e.code === 'BracketRight'));
+    if (!goBack && !goForward) return;
+    e.preventDefault();
+    historyKeysRef.invokeMethodAsync(goBack ? 'OnHistoryBack' : 'OnHistoryForward').catch(() => { });
+}
+
+export function watchHistoryKeys(dotNetRef) {
+    historyKeysRef = dotNetRef;
+    if (historyKeysInstalled) return;
+    historyKeysInstalled = true;
+    window.addEventListener('keydown', onHistoryKeydown, true);
+}
+
+export function stopHistoryKeys() {
+    historyKeysRef = null;
+}

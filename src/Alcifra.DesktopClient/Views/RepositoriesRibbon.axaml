@@ -23,6 +23,12 @@
              concern-group is a cluster (a horizontal StackPanel) with a right/bottom margin; the margin
              replaces the old vertical separators and delineates the groups. -->
         <WrapPanel Orientation="Horizontal">
+            <!-- Navigation history (#2829): Back / Forward across visited folders and documents. -->
+            <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,12,4">
+                <Button Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" AutomationProperties.AutomationId="ribbon-back" ToolTip.Tip="{loc:Tr NavBackTip}"><i:Icon Value="mdi-arrow-left" FontSize="18" /></Button>
+                <Button Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" AutomationProperties.AutomationId="ribbon-forward" ToolTip.Tip="{loc:Tr NavForwardTip}"><i:Icon Value="mdi-arrow-right" FontSize="18" /></Button>
+            </StackPanel>
+
             <!-- Tree group: folder/structure + repository export/import (act on the selected folder/repository subtree). -->
             <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,12,4">
                 <Button AutomationProperties.AutomationId="tour:action-new-folder" IsEnabled="{Binding CanCreateFolder}" Click="OnNewFolder" ToolTip.Tip="{loc:Tr NewFolder}"><i:Icon Value="mdi-folder-plus" FontSize="18" /></Button>

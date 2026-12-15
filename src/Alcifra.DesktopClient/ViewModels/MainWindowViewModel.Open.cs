@@ -99,6 +99,7 @@ public sealed partial class MainWindowViewModel
             // contents.
             Breadcrumbs.Add(new BreadcrumbViewModel { Name = node.Name, FolderId = node.Id, ShowSeparator = Breadcrumbs.Count > 0, Links = node.Links });
             await LoadFolderContentsAsync(node.Id, node.Links);
+            RecordCurrentPlace();
             return;
         }
 

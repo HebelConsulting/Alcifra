@@ -90,6 +90,8 @@ public sealed partial class MainWindowViewModel
             SelectedItem = Items.FirstOrDefault(i => i.Id == targetId && !i.IsReference)
                 ?? Items.FirstOrDefault(i => i.Id == targetId);
         }
+
+        RecordCurrentPlace();
     }
 
     /// <summary>

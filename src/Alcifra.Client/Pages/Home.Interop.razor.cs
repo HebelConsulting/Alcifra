@@ -73,6 +73,21 @@ public partial class Home
                 // (issue #267). Leaving _layoutModule null makes the interop below no-op.
                 Logger.LogWarning("wbLayout.js failed to load: {Reason}", ex.Message);
             }
+
+            if (_layoutModule is not null)
+            {
+                try
+                {
+                    // Back/forward chords (#2829): Alt+Left/Right and Cmd/Ctrl+[ / ], window-level so the browser's
+                    // own history navigation does not leave the workbench. Wrapped like every call into this
+                    // module: a stale cached copy missing the export degrades to the ribbon buttons only (ADR 0500).
+                    await _layoutModule.InvokeVoidAsync("watchHistoryKeys", _selfRef);
+                }
+                catch (JSException ex)
+                {
+                    Logger.LogWarning("wbLayout.js watchHistoryKeys failed (stale cache?): {Reason}", ex.Message);
+                }
+            }
         }
 
         // Wire the drop root and the resizable/collapsible panes on whichever render first has the real

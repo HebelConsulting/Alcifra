@@ -216,6 +216,7 @@ public partial class MainWindowViewModel
             SetBreadcrumbFromTreeNode(value);
             // The selected node's own address — no re-fetch to rediscover where its children live.
             await LoadFolderContentsAsync(value.Id, value.Links);
+            RecordCurrentPlace();
         }
     }
 
@@ -270,6 +271,8 @@ public partial class MainWindowViewModel
         // The web has described a selected folder since #408; this is that behaviour promoted across (ADR 0511).
         if (value is { IsArchiveEntry: false, IsArchiveBack: false })
         {
+            // A row selection is a visited place too (#2829): Back returns to the previously selected row/folder.
+            RecordCurrentPlace();
             // The tree is NOT touched here any more. Selecting a row does not move you, so the tree has
             // nothing to say about it — the mark stays on the folder you are standing in. Marking the selected
             // row made the tree answer two questions at once, and gave the mark a meaning that changed with

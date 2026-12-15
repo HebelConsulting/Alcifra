@@ -41,6 +41,7 @@ public sealed partial class MainWindowViewModel
         Breadcrumbs.Clear();
         Breadcrumbs.Add(new BreadcrumbViewModel { Name = Strings.Get("TabRepositories"), FolderId = null, ShowSeparator = false });
         Status = string.Format(Strings.Get("StRepositories"), Tree.Count);
+        RecordCurrentPlace();
     }
 
     // Rebuilds the folders-only tree from the top (repository roots), collapsed. The tree lazy-loads and

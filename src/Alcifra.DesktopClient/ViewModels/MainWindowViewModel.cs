@@ -391,6 +391,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         SelectedItem = null;
         SelectedTreeNode = null;
         ClearDetail();
+        ResetHistory();
         _currentFolderId = null;
         _currentRepositoryId = null;
         _archiveDocumentId = null;
@@ -450,6 +451,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         _ = Services.ArchiveSigningKeysCache.RefreshAsync(api);
         try
         {
+            ResetHistory();
             await SetupUserContextAsync();
             await LoadRootAsync();
         }
@@ -732,6 +734,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         if (crumb.FolderId is not { } folderId)
         {
             await LoadRootAsync();
+            RecordCurrentPlace();
             return;
         }
 
@@ -742,6 +745,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         }
 
         await LoadFolderContentsAsync(folderId, crumb.Links);
+        RecordCurrentPlace();
     }
 
     // Creates a folder in the currently-open folder (the view collects the name via a dialog and calls this).

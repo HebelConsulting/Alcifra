@@ -729,11 +729,39 @@ public partial class MainWindow : Window
     }
 
     // Window-level chords. Tunnelling, so they fire regardless of which pane has focus — neither is a chord that
-    // produces text, so taking it out of a focused TextBox costs the user nothing.
+    // produces text, so taking it out of a focused TextBox costs the user nothing (except the navigation chords,
+    // which ARE Alt+Left/Right word movement in a text field — skipped there deliberately).
     //   Ctrl/Cmd+P → the server manager (ADR "Desktop server configuration")
     //   Ctrl/Cmd+O → open the selected document natively (#482, ADR "One shortcut for opening a document")
+    //   Alt+Left/Right, Ctrl/Cmd+[ / ] → Back / Forward in the workbench history (#2829)
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (DataContext is MainWindowViewModel navigationVm && !IsTextInputFocused())
+        {
+            var altOnly = e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+                && !e.KeyModifiers.HasFlag(KeyModifiers.Control)
+                && !e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+            if (altOnly && e.Key is Key.Left or Key.Right)
+            {
+                e.Handled = true;
+                Safe.Fire(() => e.Key == Key.Left
+                    ? navigationVm.GoBackCommand.ExecuteAsync(null)
+                    : navigationVm.GoForwardCommand.ExecuteAsync(null));
+                return;
+            }
+
+            var commandModifier = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+            if (commandModifier && !e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+                && e.Key is Key.OemOpenBrackets or Key.OemCloseBrackets)
+            {
+                e.Handled = true;
+                Safe.Fire(() => e.Key == Key.OemOpenBrackets
+                    ? navigationVm.GoBackCommand.ExecuteAsync(null)
+                    : navigationVm.GoForwardCommand.ExecuteAsync(null));
+                return;
+            }
+        }
+
         var command = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
         if (!command)
         {
@@ -767,6 +795,9 @@ public partial class MainWindow : Window
                 break;
         }
     }
+
+    private bool IsTextInputFocused() =>
+        FocusManager?.GetFocusedElement() is TextBox or NumericUpDown or ComboBox or CalendarDatePicker;
 
     internal void OnListKeyDown(object? sender, KeyEventArgs e) => Safe.Fire(async () =>
     {
