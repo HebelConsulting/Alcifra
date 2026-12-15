@@ -44,4 +44,12 @@ public sealed class TrustedAttestationRoot : IConcurrencyTracked
     public DateTimeOffset CreatedAt { get; set; }
 
     public Guid ConcurrencyToken { get; set; }
+
+    /// <summary>What kind of trust anchor this row is (#2818, ADR 1172): <see cref="AttestationKind"/> — a root an
+    /// attested chain verifies to (rung 1) — or <see cref="IssuerKind"/> — an issuer root a PLAIN certificate chain
+    /// is trusted to reach (rung 2, never attested). Existing rows are attestation roots.</summary>
+    public string Kind { get; set; } = AttestationKind;
+
+    public const string AttestationKind = "attestation";
+    public const string IssuerKind = "issuer";
 }

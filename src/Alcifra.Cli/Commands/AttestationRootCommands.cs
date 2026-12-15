@@ -19,7 +19,7 @@ public sealed class AttestationRootListCommand(ILogger<AttestationRootListComman
         using var http = await AttestationRootSurface.ClientAsync(settings, cancellationToken);
         var listing = await AttestationRootSurface.ListAsync(new AlcifraApi(http), cancellationToken);
         var table = new Table().Border(TableBorder.Rounded);
-        foreach (var column in new[] { "name", "trusted", "catalogue", "thumbprint", "id" })
+        foreach (var column in new[] { "name", "kind", "trusted", "catalogue", "thumbprint", "id" })
         {
             table.AddColumn(column);
         }
@@ -28,6 +28,7 @@ public sealed class AttestationRootListCommand(ILogger<AttestationRootListComman
         {
             table.AddRow(
                 Markup.Escape(root.GetProperty("name").GetString() ?? string.Empty),
+                Markup.Escape(root.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String ? kind.GetString()! : "attestation"),
                 root.GetProperty("enabled").GetBoolean() ? "[green]yes[/]" : "no",
                 Markup.Escape(root.TryGetProperty("catalogueKey", out var key) && key.ValueKind == JsonValueKind.String ? key.GetString()! : "uploaded"),
                 Markup.Escape(root.GetProperty("thumbprint").GetString()![..16]),
@@ -52,16 +53,28 @@ public sealed class AttestationRootAddSettings : PlatformAdminSettings
     [CommandOption("--enable")]
     [Description("Trust it at once. Without this it is added switched off.")]
     public bool Enable { get; init; }
+
+    [CommandOption("--kind <attestation|issuer>")]
+    [Description("What the root anchors (ADR 1172). attestation (the default): keys whose hardware attests to it — rung 1. issuer: a certificate authority whose certificates the installation trusts by ISSUER, never as attested — rung 2, a CA certificate required.")]
+    public string? Kind { get; init; }
 }
 
 public sealed class AttestationRootAddCommand(ILogger<AttestationRootAddCommand> logger) : AsyncCommand<AttestationRootAddSettings>
 {
     protected override async Task<int> ExecuteAsync(CommandContext context, AttestationRootAddSettings settings, CancellationToken cancellationToken)
     {
+        var kind = settings.Kind?.ToLowerInvariant();
+        if (kind is not (null or "attestation" or "issuer"))
+        {
+            throw new CliException("--kind takes attestation or issuer.");
+        }
+
         var pem = AttestationFiles.Pem(settings.File);   // PEM or DER, never a private key
         using var http = await AttestationRootSurface.ClientAsync(settings, cancellationToken);
-        var added = await AttestationRootSurface.AddAsync(new AlcifraApi(http), pem, settings.Name, settings.Enable, cancellationToken);
-        logger.LogInformation("Added attestation root {Name} ({State}), id {Id}.", added.GetProperty("name").GetString(),
+        var added = await AttestationRootSurface.AddAsync(new AlcifraApi(http), pem, settings.Name, settings.Enable, kind, cancellationToken);
+        logger.LogInformation("Added {Kind} root {Name} ({State}), id {Id}.",
+            added.TryGetProperty("kind", out var writtenKind) && writtenKind.ValueKind == JsonValueKind.String ? writtenKind.GetString() : "attestation",
+            added.GetProperty("name").GetString(),
             added.GetProperty("enabled").GetBoolean() ? "trusted" : "switched off", added.GetProperty("id").GetString());
         return 0;
     }
@@ -130,11 +143,12 @@ public static class AttestationRootSurface
 
     public static IEnumerable<JsonElement> Roots(JsonElement listing) => listing.GetProperty("roots").EnumerateArray();
 
-    public static async Task<JsonElement> AddAsync(AlcifraApi api, string pem, string? name, bool enabled, CancellationToken cancellationToken)
+    public static async Task<JsonElement> AddAsync(
+        AlcifraApi api, string pem, string? name, bool enabled, string? kind, CancellationToken cancellationToken)
     {
         var listing = await ListAsync(api, cancellationToken);
         return await api.PostAsync(Hypermedia.Href(Hypermedia.LinksOf(listing), "upload", "The attestation roots"),
-            new { certificatePem = pem, name, enabled }, cancellationToken);
+            new { certificatePem = pem, name, enabled, kind }, cancellationToken);
     }
 
     /// <summary>Reads the root for its tag, then writes its whole value back changed by <paramref name="change"/>.</summary>

@@ -76,7 +76,10 @@ public partial class CertificateRegistryTests
 
     // The tenant's certificate policy is a DOCUMENT (ADR 1128), and its software allowances are read live at every
     // reader answer (ADRs 1154, 1158): the tests write the same document the policy controller writes.
-    private static async Task SetSoftwareAllowedAsync(Seed seed, AlcifraDbContext db, bool allowed)
+    private static Task SetSoftwareAllowedAsync(Seed seed, AlcifraDbContext db, bool allowed) =>
+        SetPolicyAsync(seed, db, softwareAllowed: allowed);
+
+    private static async Task SetPolicyAsync(Seed seed, AlcifraDbContext db, bool softwareAllowed = false, bool issuerTrustedAllowed = false)
     {
         // A save is a NEW VERSION of the one policy document, as the controller writes it (#2738): a second document with
         // the same name would break sibling uniqueness, and the reader answer follows CurrentVersionId.
@@ -85,7 +88,7 @@ public partial class CertificateRegistryTests
         var documentId = document?.Id ?? Guid.NewGuid();
         var objectKey = $"k/policy-{Guid.NewGuid()}.json";
         seed.Storage.Objects[objectKey] = Encoding.UTF8.GetBytes(
-            new CertificatePolicy { PhoneKeySoftwareAllowed = allowed }.ToJson());
+            new CertificatePolicy { PhoneKeySoftwareAllowed = softwareAllowed, IssuerTrustedAllowed = issuerTrustedAllowed }.ToJson());
         if (document is null)
         {
             db.Documents.Add(new Document

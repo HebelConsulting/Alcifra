@@ -6297,6 +6297,9 @@
   <data name="EnrolAttestedBy" xml:space="preserve">
     <value>Attestato da {0}</value>
   </data>
+  <data name="EnrolIssuerTrustedBy" xml:space="preserve">
+    <value>Fiducia tramite emittente {0}: non attestato hardware, ma accettato da questa organizzazione</value>
+  </data>
   <data name="EnrolAttestedToken" xml:space="preserve">
     <value>token {0}</value>
   </data>

@@ -226,6 +226,13 @@ public sealed record CertificatePolicy
     public bool PhoneKeySoftwareAllowed { get; init; }
 
     /// <summary>
+    /// Whether a certificate chaining to a TRUSTED ISSUER root (rung 2, #2818, ADR 1172) is admitted for this tenant:
+    /// issuer trust, never key attestation. Off by default; a pinned issuer root alone does not admit anything while
+    /// this is off, and an issuer-trusted certificate NEVER satisfies a policy that demands attested keys.
+    /// </summary>
+    public bool IssuerTrustedAllowed { get; init; }
+
+    /// <summary>
     /// The trust anchors the certificate's chain must reach, the "only our own CAs" rule: one certificate, or several in
     /// one PEM bundle, any of which suffices (#1941, ADR 1017). An organisation with more than one authority lists them
     /// all here, rather than in a table of its own.

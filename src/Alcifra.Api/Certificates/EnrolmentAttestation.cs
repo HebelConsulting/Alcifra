@@ -56,7 +56,8 @@ public sealed class EnrolmentAttestation(AlcifraDbContext dbContext, ICurrentTen
             AttestationOutcome.Malformed or AttestationOutcome.SignatureInvalid => throw Refused(new CertificateAttestationInvalidException(verdict.Reason)),
             AttestationOutcome.KeyMismatch => throw Refused(new CertificateAttestationKeyMismatchException()),
             AttestationOutcome.RootUnknown => trust.UnattestedAllowed ? row : throw Refused(new CertificateAttestationRootNotTrustedException(verdict.Reason)),
-            _ when trust.StateOf(verdict.RootThumbprint) == AttestationState.Attested || trust.UnattestedAllowed => row,
+            _ when trust.StateOf(verdict.RootThumbprint, evidence.Format) is AttestationState.Attested or AttestationState.IssuerTrusted
+                || trust.UnattestedAllowed => row,
             _ => throw Refused(new CertificateAttestationRootNotTrustedException(
                 $"it chains to '{trust.RootNames.GetValueOrDefault(verdict.RootThumbprint!, verdict.RootThumbprint!)}', which is switched off "
                 + "for this installation or this tenant.")),

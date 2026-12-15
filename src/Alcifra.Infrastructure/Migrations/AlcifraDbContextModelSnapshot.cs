@@ -665,6 +665,13 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("attestation");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

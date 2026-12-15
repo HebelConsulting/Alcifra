@@ -74,6 +74,8 @@ public class CertificatePolicyController(
             // Off unless stated, and an older client naming nothing keeps the tenant's stored answer — the same rule the
             // regime follows above.
             PhoneKeySoftwareAllowed = request.PhoneKeySoftwareAllowed ?? current.PhoneKeySoftwareAllowed,
+            // Rung 2 (#2818, ADR 1172): issuer-trusted certificates admitted by this tenant. Off unless stated.
+            IssuerTrustedAllowed = request.IssuerTrustedAllowed ?? current.IssuerTrustedAllowed,
         };
         var tag = await enrolment.SavePolicyAsync(policy, Concurrency.ConcurrencyHeaders.RequireIfMatch(Request), cancellationToken);
         Response.Headers.ETag = $"\"{tag}\"";
@@ -164,6 +166,7 @@ public class CertificatePolicyController(
             EffectivePhoneKeyAuthentication = PhoneKeyAuthenticationWire(effective),
             EffectivePhoneKeyAuthenticationWindowSeconds = window,
             PhoneKeySoftwareAllowed = policy.PhoneKeySoftwareAllowed,
+            IssuerTrustedAllowed = policy.IssuerTrustedAllowed,
             // Served WITH the policy, so the form that edits a rule already holds what a rule may address (ADR 0557).
             AddressableElements = CertificateElement.Describe(),
         };
@@ -206,6 +209,8 @@ public class CertificatePolicyController(
         /// <summary>Whether SOFTWARE reader keys may be enrolled (#385, ADR 1128). Left out, the stored answer stands.</summary>
         public bool? PhoneKeySoftwareAllowed { get; set; }
 
+        /// <summary>Whether issuer-trusted certificates are admitted (#2818, ADR 1172). Left out, the stored answer stands.</summary>
+        public bool? IssuerTrustedAllowed { get; set; }
     }
 
     public class CertificateRuleResource

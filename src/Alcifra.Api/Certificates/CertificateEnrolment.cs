@@ -44,7 +44,7 @@ public sealed class CertificateEnrolment(
 {
     /// <summary>An enrolled certificate as the listing shows it.</summary>
     /// <param name="Usable">Whether it addresses its holder now: valid, not revoked, and accepted by the tenant's attestation rules.</param>
-    /// <param name="Attestation">"attested", "rootNotTrusted" or "notAttested" (ADR 0963).</param>
+    /// <param name="Attestation">"attested", "issuerTrusted", "rootNotTrusted" or "notAttested" (ADRs 0963, 1172).</param>
     /// <param name="AttestationRoot">What the key is attested by: the root's name, or "App Attest" for a software key (ADR 1154).</param>
     /// <param name="DeviceSerial">The token's serial number, as its attestation states it.</param>
     public sealed record Listed(
@@ -225,6 +225,7 @@ public sealed class CertificateEnrolment(
     public static string StateName(AttestationState state) => state switch
     {
         AttestationState.Attested => "attested",
+        AttestationState.IssuerTrusted => "issuerTrusted",
         AttestationState.RootNotTrusted => "rootNotTrusted",
         _ => "notAttested",
     };

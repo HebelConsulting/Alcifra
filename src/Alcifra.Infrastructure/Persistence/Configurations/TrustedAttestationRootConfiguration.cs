@@ -17,6 +17,8 @@ public class TrustedAttestationRootConfiguration : IEntityTypeConfiguration<Trus
         builder.Property(r => r.CertificatePem).IsRequired();
         builder.Property(r => r.Thumbprint).IsRequired().HasMaxLength(64).IsFixedLength();
         builder.Property(r => r.CatalogueKey).HasMaxLength(100);
+        // Additive (#2818): existing rows are attestation roots; an issuer root (rung 2) is never one.
+        builder.Property(r => r.Kind).IsRequired().HasMaxLength(20).HasDefaultValue(TrustedAttestationRoot.AttestationKind);
 
         builder.HasIndex(r => r.Thumbprint).IsUnique();
         builder.HasIndex(r => r.CatalogueKey).IsUnique().HasFilter("\"CatalogueKey\" IS NOT NULL");

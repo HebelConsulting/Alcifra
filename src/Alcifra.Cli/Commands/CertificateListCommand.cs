@@ -103,6 +103,7 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
     internal static string Attestation(Enrolment row) => row.Attestation switch
     {
         "attested" => $"[green]attested[/] by {Markup.Escape(row.AttestationRoot)}{(row.DeviceSerial.Length > 0 ? $", token {Markup.Escape(row.DeviceSerial)}" : string.Empty)}",
+        "issuerTrusted" => $"[yellow]issuer-trusted[/] via {Markup.Escape(row.AttestationRoot)} (not hardware-attested)",
         "rootNotTrusted" => $"[yellow]root switched off[/]: {Markup.Escape(row.AttestationRoot)}",
         _ => "[yellow]not attested[/] — enrol again from the token",
     };

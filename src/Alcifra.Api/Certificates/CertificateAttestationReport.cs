@@ -71,15 +71,18 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
         var verdict = await AttestationTrust.VerifyAsync(
             dbContext, new AttestationEvidence(stored.Format, stored.AttestationCertificatePem, stored.IntermediateCertificatePem, stored.Slot),
             leaf, cancellationToken);
-        var state = trust.StateOf(verdict.RootThumbprint);
+        var state = trust.StateOf(verdict.RootThumbprint, stored.Format);
         var attested = verdict.Verified && state == AttestationState.Attested;
+        var issuerTrusted = verdict.Verified && state == AttestationState.IssuerTrusted;
         var rootName = verdict.RootThumbprint is { } thumbprint ? trust.RootNames.GetValueOrDefault(thumbprint) : null;
         var verdictText = attested
             ? "A reader key: its attestation verifies to a root this tenant trusts."
-            : verdict.Verified
-                ? $"Not a reader key: its attestation verifies, but chains to '{rootName ?? verdict.RootThumbprint}', which is switched off for this installation or this tenant."
-                    + (trust.UnattestedAllowed ? " Admitted because this tenant admits certificates without attestation." : string.Empty)
-                : $"Not a reader key: its stored attestation does not verify ({verdict.Outcome}: {verdict.Reason}).";
+            : issuerTrusted
+                ? $"A reader key by ISSUER trust only: its certificate chains to '{rootName ?? verdict.RootThumbprint}', a trusted issuer root — not key attestation."
+                : verdict.Verified
+                    ? $"Not a reader key: its {(stored.Format == Alcifra.Infrastructure.Certificates.Attestation.IssuerChainVerifier.Format ? "chain" : "attestation")} verifies, but chains to '{rootName ?? verdict.RootThumbprint}', which is switched off for this installation or this tenant."
+                        + (trust.UnattestedAllowed ? " Admitted because this tenant admits certificates without attestation." : string.Empty)
+                    : $"Not a reader key: its stored attestation does not verify ({verdict.Outcome}: {verdict.Reason}).";
         return new AttestationReport(
             documentId, Declared: true, Format: stored.Format, Outcome: verdict.Outcome.ToString(), Reason: verdict.Reason,
             RootThumbprint: verdict.RootThumbprint, RootName: rootName, RootState: CertificateEnrolment.StateName(state),

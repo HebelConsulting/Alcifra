@@ -99,6 +99,9 @@ public class SelfEnrolmentsController(
         /// switch; it never admits an attested software key, whose own allowance is the flag above.
         /// </summary>
         public bool UnattestedAllowed { get; set; }
+
+        /// <summary>Whether a chain to a trusted ISSUER root is admitted for this tenant (#2818, ADR 1172).</summary>
+        public bool IssuerTrustedAllowed { get; set; }
     }
 
     [HttpGet]
@@ -143,6 +146,7 @@ public class SelfEnrolmentsController(
                 LabelField = declaration.LabelField,
                 SoftwareKeysAllowed = policy.PhoneKeySoftwareAllowed,
                 UnattestedAllowed = unattestedAllowed,
+                IssuerTrustedAllowed = policy.IssuerTrustedAllowed,
             };
 
             // THE ADDRESS IS ADVERTISED ONLY WHEN THE SURFACE IS OPEN. A rel that is present and refuses is
@@ -173,6 +177,7 @@ public class SelfEnrolmentsController(
                 LabelField = "label",
                 SoftwareKeysAllowed = policy.PhoneKeySoftwareAllowed,
                 UnattestedAllowed = unattestedAllowed,
+                IssuerTrustedAllowed = policy.IssuerTrustedAllowed,
                 Links = enabled ? [new Link("enrol", "/api/certificates", "POST")] : [],
             });
         }

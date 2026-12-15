@@ -52,6 +52,10 @@ public class AttestationRootsController(
         public string? CatalogueKey { get; set; }
 
         public bool Enabled { get; set; }
+
+        /// <summary>"attestation" (rung 1: an attestation chain's root) or "issuer" (rung 2: a plain certificate chain's
+        /// trusted issuer root, #2818, ADR 1172).</summary>
+        public string Kind { get; set; } = TrustedAttestationRoot.AttestationKind;
         public DateTimeOffset NotAfter { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
         public string CertificatePem { get; set; } = string.Empty;
@@ -66,6 +70,9 @@ public class AttestationRootsController(
 
         /// <summary>Whether to trust it at once. Default off, like a catalogue root.</summary>
         public bool Enabled { get; set; }
+
+        /// <summary>"attestation" (default) or "issuer" (#2818, ADR 1172). An issuer root must be a CA certificate.</summary>
+        public string? Kind { get; set; }
     }
 
     public class UpdateRequest
@@ -122,6 +129,18 @@ public class AttestationRootsController(
             throw new AttestationRootAlreadyPresentException(present.Name);
         }
 
+        var kind = string.IsNullOrWhiteSpace(request.Kind) ? TrustedAttestationRoot.AttestationKind : request.Kind.Trim().ToLowerInvariant();
+        if (kind is not (TrustedAttestationRoot.AttestationKind or TrustedAttestationRoot.IssuerKind))
+        {
+            return BadRequest(new { errorCode = "ATTESTATION_ROOT_KIND_INVALID", detail = "Kind must be 'attestation' or 'issuer'." });
+        }
+
+        if (kind == TrustedAttestationRoot.IssuerKind
+            && !(certificate.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault()?.CertificateAuthority ?? false))
+        {
+            return BadRequest(new { errorCode = "ATTESTATION_ROOT_KIND_INVALID", detail = "An issuer root must be a CA certificate (basicConstraints CA=true)." });
+        }
+
         var root = new TrustedAttestationRoot
         {
             Id = Guid.NewGuid(),
@@ -129,6 +148,7 @@ public class AttestationRootsController(
             CertificatePem = certificate.ExportCertificatePem(),
             Thumbprint = thumbprint,
             Enabled = request.Enabled,
+            Kind = kind,
             CreatedAt = DateTimeOffset.UtcNow,
         };
         dbContext.TrustedAttestationRoots.Add(root);
@@ -234,6 +254,7 @@ public class AttestationRootsController(
             Thumbprint = root.Thumbprint,
             CatalogueKey = root.CatalogueKey,
             Enabled = root.Enabled,
+            Kind = root.Kind,
             NotAfter = new DateTimeOffset(certificate.NotAfter.ToUniversalTime(), TimeSpan.Zero),
             CreatedAt = root.CreatedAt,
             CertificatePem = root.CertificatePem,
