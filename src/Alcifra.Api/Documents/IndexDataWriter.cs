@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Controllers;
 using Alcifra.Api.Errors.Exceptions.Documents;
+using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Persistence;
@@ -22,7 +23,11 @@ namespace Alcifra.Api.Documents;
 /// frozen/checked-out checks), owns the transaction, and fires the side effects after the commit, because the
 /// combined endpoint's whole purpose is to do each of those ONCE for a save that touches several aspects.
 /// </remarks>
-public class IndexDataWriter(AlcifraDbContext dbContext, MailboxAddressClaims mailboxAddressClaims)
+public class IndexDataWriter(
+    AlcifraDbContext dbContext,
+    MailboxAddressClaims mailboxAddressClaims,
+    IObjectStorageClient objectStorageClient,
+    ILogger<IndexDataWriter> logger)
 {
     /// <summary>
     /// Stages the replacement on the change tracker. Throws the same refusals the endpoint always threw —
@@ -95,15 +100,46 @@ public class IndexDataWriter(AlcifraDbContext dbContext, MailboxAddressClaims ma
             }
         }
 
+        // WHO WROTE EACH VALUE (ADR 1169, #2817): a save replaces the rows, so the badge must not simply reset.
+        //  - An UNCHANGED field carries each value's previous origin over (green stays green, orange stays orange).
+        //  - On an e-invoice, the extractor's reading of the CURRENT version is the reference: a value equal to it
+        //    VERBATIM is extracted (green) again — editing it back to the embedded text turns the badge green —
+        //    while a reformatted spelling stays edited (orange). When the content cannot be read, the carry-over
+        //    rule stands alone.
+        var extractedValues = documentMask is not null && documentMask.MaskId == WellKnownMaskIds.EInvoice
+            ? await ExtractedValuesAsync(document, cancellationToken)
+            : null;
+
         dbContext.FieldValues.RemoveRange(existingValues);
 
         foreach (var field in fields)
         {
+            var stored = existingValues
+                .Where(v => v.FieldDefinitionId == field.FieldDefinitionId)
+                .OrderBy(v => v.Ordinal).ThenBy(v => v.Id)
+                .ToList();
+            var unchanged = stored.Count == field.Values.Count && stored.Select(v => v.Value).SequenceEqual(field.Values);
+            fieldDefinitions.TryGetValue(field.FieldDefinitionId, out var definition);
+            var hasMachineReference = extractedValues is not null
+                && documentMask is { } mask
+                && definition is not null
+                && definition.MaskVersionId == mask.MaskVersionId
+                && extractedValues.ContainsKey(definition.Name);
+            string? embedded = null;
+            if (hasMachineReference)
+            {
+                extractedValues!.TryGetValue(definition!.Name, out embedded);
+            }
+
             // Stamped in the order the caller sent them (#703) — a list is what the user typed, so its order
             // is theirs. Without it the read came back in whatever order the database chose, and that order
             // changed between reads.
             for (var ordinal = 0; ordinal < field.Values.Count; ordinal++)
             {
+                var setByMachine = hasMachineReference
+                    ? field.Values.Count == 1 && embedded is not null
+                        && string.Equals(field.Values[0], embedded, StringComparison.Ordinal)
+                    : unchanged && stored[ordinal].SetByMachine == true;
                 dbContext.FieldValues.Add(new FieldValue
                 {
                     Id = Guid.NewGuid(),
@@ -112,9 +148,7 @@ public class IndexDataWriter(AlcifraDbContext dbContext, MailboxAddressClaims ma
                     FieldDefinitionId = field.FieldDefinitionId,
                     Value = field.Values[ordinal],
                     Ordinal = ordinal,
-                    // Every caller of this writer is a PERSON's edit endpoint (the metadata PUT, the combined
-                    // detail PUT, a create-with-values) — ADR 1169's "edited", shown as the exclamation.
-                    SetByMachine = false,
+                    SetByMachine = setByMachine,
                 });
             }
         }
@@ -135,6 +169,39 @@ public class IndexDataWriter(AlcifraDbContext dbContext, MailboxAddressClaims ma
         if (dbContext.Entry(document).State != EntityState.Added)
         {
             dbContext.Entry(document).Property(d => d.ConcurrencyToken).IsModified = true;
+        }
+    }
+
+    /// <summary>
+    /// The e-invoice fields as the extractor reads the document's CURRENT version, or null when the content cannot be
+    /// read (an unavailable reading falls back to the carry-over rule — it never fails a save).
+    /// </summary>
+    private async Task<Dictionary<string, string?>?> ExtractedValuesAsync(Document document, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await CurrentVersion.ResolveAsync(dbContext.DocumentVersions, document.Id, document.CurrentVersionId, cancellationToken) is not { } version)
+            {
+                return null;
+            }
+
+            var extension = Path.GetExtension(version.ObjectKey).ToLowerInvariant();
+            if (!InvoiceClassifier.Handles(extension))
+            {
+                return null;
+            }
+
+            await using var content = await objectStorageClient.GetObjectAsync(version.ObjectKey, cancellationToken);
+            return await EInvoiceExtractor.ExtractAsync(content, extension, cancellationToken) is { } extracted
+                ? InvoiceClassifier.ValuesOf(extracted)
+                : null;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception,
+                "E-invoice index data: reading {DocumentId}'s current version failed; each field keeps the origin it had",
+                document.Id);
+            return null;
         }
     }
 }

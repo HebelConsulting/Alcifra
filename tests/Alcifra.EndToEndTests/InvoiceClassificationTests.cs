@@ -107,6 +107,64 @@ public class InvoiceClassificationTests
     }
 
     [Fact]
+    public async Task Editing_one_extracted_field_marks_only_it_edited_and_the_embedded_text_turns_it_extracted_again()
+    {
+        // #2817: the metadata save replaces every FieldValue row, so the badge must be recomputed rather than reset.
+        // Unchanged fields keep their origin; an e-invoice field is "extracted" again exactly when its value equals
+        // the extractor's reading of the current version verbatim — a reformatted spelling stays "edited".
+        using var api = await AdminAsync();
+        var repoId = await RepoAsync(api);
+
+        var docId = await FileXmlAsync(api, repoId, parentId: null,
+            InvoiceXml("RE-A", "Muster Handel GmbH", "1190.00", "2026-12-01"));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.Seller));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.GrossTotal));
+
+        // ONE field edited: only it turns orange; every untouched field stays green.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.InvoiceNumber] = "KORRIGIERT-77" });
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.Seller));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.GrossTotal));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.IssueDate));
+
+        // A second field edited: the first edit is unchanged and KEEPS its orange badge.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.Seller] = "Andere GmbH" });
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.Seller));
+
+        // Back to the exact embedded text: green again — and the other edited field stays orange.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?>
+        {
+            [InvoiceFields.InvoiceNumber] = "RE-A",
+            [InvoiceFields.Seller] = "Andere GmbH",
+        });
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.InvoiceNumber));
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.Seller));
+
+        // A re-formatted decimal is NOT the embedded text: stays orange; the exact spelling turns it green again.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?>
+        {
+            [InvoiceFields.InvoiceNumber] = "RE-A",
+            [InvoiceFields.Seller] = "Muster Handel GmbH",
+        });
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.Seller));
+
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.GrossTotal] = "1190.0" });
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.GrossTotal));
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.InvoiceNumber));
+
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.GrossTotal] = "1190.00" });
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.GrossTotal));
+
+        // The same holds for a date: another spelling is a divergence; the ISO reading is the embedded one.
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.IssueDate] = "1.12.2026" });
+        Assert.Equal(["edited"], await OriginsAsync(api, docId, InvoiceFields.IssueDate));
+        await PutFieldsAsync(api, docId, new Dictionary<string, string?> { [InvoiceFields.IssueDate] = "2026-12-01" });
+        Assert.Equal(["extracted"], await OriginsAsync(api, docId, InvoiceFields.IssueDate));
+    }
+
+    [Fact]
     public async Task A_file_that_is_not_an_invoice_stays_unclassified()
     {
         using var api = await AdminAsync();
@@ -157,6 +215,26 @@ public class InvoiceClassificationTests
           </rsm:SupplyChainTradeTransaction>
         </rsm:CrossIndustryInvoice>
         """;
+
+    /// <summary>
+    /// Sends the document's WHOLE current index-data set (the endpoint is a replacement), with <paramref name="changes"/>
+    /// applied by field name — what the clients do when one field is edited.
+    /// </summary>
+    private static async Task PutFieldsAsync(HttpClient api, Guid documentId, IReadOnlyDictionary<string, string?> changes)
+    {
+        var data = await TestJson.Get(api, $"/api/documents/{documentId}/index-data");
+        var fields = data.GetProperty("fields").EnumerateArray()
+            .Select(field =>
+            {
+                var name = field.GetProperty("fieldName").GetString()!;
+                var values = changes.TryGetValue(name, out var changed)
+                    ? [changed!]
+                    : field.GetProperty("values").EnumerateArray().Select(v => v.GetString()!).ToArray();
+                return new { fieldDefinitionId = field.GetProperty("fieldDefinitionId").GetGuid(), values };
+            })
+            .ToArray();
+        await TestJson.Put(api, $"/api/documents/{documentId}/index-data", new { fields });
+    }
 
     /// <summary>The document's mask as the detail endpoint names it.</summary>
     private static async Task<string?> MaskNameAsync(HttpClient api, Guid documentId) =>

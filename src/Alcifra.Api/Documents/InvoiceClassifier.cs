@@ -167,8 +167,12 @@ public sealed class InvoiceClassifier(
         await dbContext.SaveTranslatingContainmentAsync(cancellationToken);
     }
 
-    /// <summary>The field values this invoice carries, by the mask's field names; null means "not in the XML".</summary>
-    private static Dictionary<string, string?> ValuesOf(ExtractedEInvoice invoice) => new(StringComparer.Ordinal)
+    /// <summary>
+    /// The field values this invoice carries, by the mask's field names; null means "not in the XML". The one mapping:
+    /// the refresh writes it and <see cref="IndexDataWriter"/> compares a saved value with it to tell "extracted"
+    /// from "edited" (ADR 1169, #2817).
+    /// </summary>
+    public static Dictionary<string, string?> ValuesOf(ExtractedEInvoice invoice) => new(StringComparer.Ordinal)
     {
         [WellKnownMaskIds.InvoiceFields.InvoiceNumber] = invoice.InvoiceNumber,
         [WellKnownMaskIds.InvoiceFields.IssueDate] = invoice.IssueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
