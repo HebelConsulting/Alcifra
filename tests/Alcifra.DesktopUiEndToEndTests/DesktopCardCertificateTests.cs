@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.ApiClient;
 using Alcifra.DesktopClient.Services;
+using Alcifra.DesktopClient.Views;
 using Alcifra.HardwareKeys;
 using Microsoft.Extensions.Logging;
 
@@ -277,6 +278,97 @@ public class DesktopCardCertificateTests : IDisposable
         };
 
         Assert.Equal("CN=holder", Assert.Single(CardCertificates.Choices(all)).Certificate.Subject);
+    }
+
+    [Fact]
+    public void A_certificate_reported_by_two_drivers_keeps_the_first_modules_row()
+    {
+        // The YubiKey shape: libykcs11 and OpenSC enumerate the same certificate, but spell the token serial and
+        // label differently, so matching on serial|certificate missed it and listed the key twice (#2843). The
+        // configured order decides which driver's row is shown.
+        using var certificate = NewCertificate(X509KeyUsageFlags.KeyEncipherment);
+        var yubiKey = new CardCertificates.Found("YubiKey PIV #36771502", "36771502", "Certificate for Key Management", certificate)
+        {
+            ModuleName = "YubiKey",
+            ModulePath = "/opt/homebrew/lib/libykcs11.dylib",
+        };
+        var openSc = yubiKey with
+        {
+            TokenLabel = "YubiKey PIV",
+            TokenSerial = "000036771502",
+            ModuleName = "OpenSC",
+            ModulePath = "/opt/homebrew/lib/opensc-pkcs11.so",
+        };
+
+        Assert.Equal("YubiKey", Assert.Single(CardCertificates.FirstPerCertificate([yubiKey, openSc])).ModuleName);
+        Assert.Equal("OpenSC", Assert.Single(CardCertificates.FirstPerCertificate([openSc, yubiKey])).ModuleName);
+
+        // Distinct certificates on the same token are both kept.
+        using var second = NewCertificate(X509KeyUsageFlags.DigitalSignature);
+        var otherObject = yubiKey with { ObjectLabel = "Certificate for Digital Signature", Certificate = second };
+        Assert.Equal(2, CardCertificates.FirstPerCertificate([yubiKey, otherObject]).Count);
+    }
+
+    [Fact]
+    public void A_token_row_matches_an_enroled_certificate_by_thumbprint_and_prefills_the_token_label()
+    {
+        using var certificate = NewCertificate(X509KeyUsageFlags.KeyEncipherment);
+        var found = new CardCertificates.Found("YubiKey PIV #36771502", "36771502", "Certificate for Key Management", certificate);
+        var mine = new List<EnrolledCertificatesClient.Enrolled>
+        {
+            new("My YubiKey", "01", null, true, "attested", null, "36771502")
+            {
+                Thumbprint = Convert.ToHexString(SHA256.HashData(certificate.RawData)),
+            },
+        };
+
+        var row = SelfEnrolmentDialog.BuildRow(found, [found], mine, DateTimeOffset.UtcNow);
+
+        Assert.True(row.IsEnrolled);
+        Assert.False(row.IsUnattestedEnrolment);
+        Assert.Equal("YubiKey PIV #36771502", row.KeyNamePrefill);
+        Assert.Equal("My YubiKey", row.ExistingLabel);
+    }
+
+    [Fact]
+    public void An_enroled_but_unattested_key_offers_re_enrol_and_keeps_its_existing_label()
+    {
+        using var certificate = NewCertificate(X509KeyUsageFlags.KeyEncipherment);
+        var found = new CardCertificates.Found("YubiKey PIV #36771502", "36771502", "Certificate for Key Management", certificate);
+        var mine = new List<EnrolledCertificatesClient.Enrolled>
+        {
+            new("Old YubiKey", "01", null, false, "notAttested", null, null)
+            {
+                Thumbprint = Convert.ToHexString(SHA256.HashData(certificate.RawData)),
+            },
+        };
+
+        var row = SelfEnrolmentDialog.BuildRow(found, [found], mine, DateTimeOffset.UtcNow);
+
+        Assert.False(row.IsEnrolled);
+        Assert.True(row.IsUnattestedEnrolment);
+        Assert.Equal("Old YubiKey", row.ExistingLabel);
+    }
+
+    [Fact]
+    public void A_revoked_enrolment_leaves_the_token_selectable_as_a_new_key()
+    {
+        using var certificate = NewCertificate(X509KeyUsageFlags.KeyEncipherment);
+        var found = new CardCertificates.Found("YubiKey PIV #36771502", "36771502", "Certificate for Key Management", certificate);
+        var mine = new List<EnrolledCertificatesClient.Enrolled>
+        {
+            new("Revoked key", "01", null, false, "attested", null, "36771502")
+            {
+                Thumbprint = Convert.ToHexString(SHA256.HashData(certificate.RawData)),
+                RevokedAt = DateTimeOffset.UtcNow.AddDays(-1),
+            },
+        };
+
+        var row = SelfEnrolmentDialog.BuildRow(found, [found], mine, DateTimeOffset.UtcNow);
+
+        Assert.False(row.IsEnrolled);
+        Assert.False(row.IsUnattestedEnrolment);
+        Assert.Equal("YubiKey PIV #36771502", row.KeyNamePrefill);
     }
 
     private static string TempFile(string name)

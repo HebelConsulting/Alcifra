@@ -448,7 +448,7 @@ E-Mail-Programm abruft, *nur mit Ihrem eigenen Schlüssel* lesbar sein sollen, s
 hinterlegten Leserzertifikate versiegelt an, und das E-Mail-Programm entschlüsselt sie, sobald es den Schlüssel verwenden
 kann. Zum Einschalten braucht es einen hinterlegten, *bestätigten Hardware-Schlüssel* — eine Smartcard oder einen
 Sicherheitsschlüssel —, den Sie mit *Zertifikat hinterlegen…* im Kontomenü hinterlegen (@selfenrolment); im Desktop-Client
-liest *Karte oder Token hinzufügen…*#idx("Smartcard") das Zertifikat und seine Bestätigung in einem Schritt vom Token.
+liest die Token-Liste#idx("Smartcard") das Zertifikat und seine Bestätigung in einem Schritt vom Token.
 Lesen Sie, bevor Sie sich für eine Karte entscheiden, @cardsetup darüber, was sie abdeckt: Sie ist die stärkste Option,
 und manche E-Mail-Programme können überhaupt keine Karte verwenden. Wo Ihre Organisation alle E-Mails versiegelt, ist der
 Schalter für jedes Gerät eingeschaltet und lässt sich nicht ausschalten.
@@ -1996,11 +1996,13 @@ Clients.
 
 == Im Archiv registrieren
 
-Öffnen Sie im Desktop-Client *Zertifikat hinterlegen…* im Kontomenü und wählen Sie *Karte oder Token
-hinzufügen…*. Der Dialog listet jedes Zertifikat auf jedem Gerät in einem Lesegerät auf — nicht nur das erste —,
-weil eine Karte mehrere tragen kann und ein Computer mehr als ein Lesegerät haben kann. Wählen Sie das aus dem
-Key-Management-Slot und hinterlegen Sie es. Es wird keine PIN verlangt: Ein Zertifikat ist öffentlich, und nur
-das Lesen eines *Dokuments* braucht den Schlüssel.
+Öffnen Sie im Desktop-Client *Zertifikat hinterlegen…* im Kontomenü. Die Token-Liste zeigt jedes Zertifikat
+auf jedem Gerät in einem Lesegerät auf — nicht nur das erste —, weil eine Karte mehrere tragen kann und ein
+Computer mehr als ein Lesegerät haben kann. Wählen Sie das aus dem Key-Management-Slot — der Schlüsselname ist
+mit dem Token-Namen vorbelegt — und drücken Sie *Hinterlegen*. Es wird keine PIN verlangt: Ein Zertifikat ist
+öffentlich, und nur das Lesen eines *Dokuments* braucht den Schlüssel. Ein bereits registriertes Zertifikat trägt
+ein grünes Häkchen. Stecken Sie das Token erst nach dem Öffnen des Dialogs ein, drücken Sie unter der Liste
+*Aktualisieren*.
 
 Von da an adressiert das Archiv die Inhalte dieser Person an dieses Zertifikat, und @encryptedreads beschreibt,
 was sie sieht.
@@ -2031,8 +2033,8 @@ ein fehlender Eintrag könnte die beiden nicht auseinanderhalten.
 sein Schlüssel *bestätigt* ist — das Token selbst weist nach, dass der Schlüssel auf ihm erzeugt wurde und es
 nicht verlassen kann (@attestedenrolment) —, und nur ein Programm, das mit dem Token spricht, kann diesen
 Nachweis lesen. Der Dialog des Web-Clients zeigt deshalb die für Sie hinterlegten Zertifikate, jedes mit seinem
-Bestätigungsstatus, und verweist Sie an den Desktop-Client (oder das Smartphone, oder `alcifra`); *Karte oder
-Token hinzufügen…* im Desktop-Client liest das Zertifikat *und* seine Bestätigung in einem Schritt vom Token.
+Bestätigungsstatus, und verweist Sie an den Desktop-Client (oder das Smartphone, oder `alcifra`); die Token-Liste
+in *Zertifikat hinterlegen…* im Desktop-Client liest das Zertifikat *und* seine Bestätigung in einem Schritt vom Token.
 
 *Verlangt wird das Zertifikat* — vom Token oder dessen öffentlicher Teil als Datei (`.pem`, `.crt`, `.cer` oder
 das binäre `.der`, das Kartenwerkzeuge exportieren). Eine Datei trägt keine Bestätigung, also wird sie nur
@@ -2187,10 +2189,11 @@ brauchen keinen neuen Schlüssel:
 
 + Stecken Sie das Token ein und öffnen Sie den *Desktop-Client*.
 + Öffnen Sie im Kontomenü *Zertifikat hinterlegen…*.
-+ Wählen Sie *Karte oder Token hinzufügen…*, wählen Sie das zuvor hinterlegte Zertifikat und bestätigen Sie. Der
-  Dialog meldet, dass die Bestätigung des Schlüssels vom Token gelesen wurde.
-+ *Hinterlegen*. Die Liste unter dem Formular zeigt das Zertifikat nun als *bestätigt durch* den Hersteller
-  Ihres Tokens, mit der Seriennummer des Tokens, und neue Dokumente werden wieder dafür versiegelt.
++ Wählen Sie das zuvor hinterlegte Zertifikat — es trägt noch kein grünes Häkchen, und das Formular zeigt
+  seinen Schlüsselnamen schreibgeschützt mit der Schaltfläche *Erneut registrieren*. Der Dialog meldet, dass die
+  Bestätigung des Schlüssels vom Token gelesen wurde.
++ *Erneut registrieren*. Der Dialog bestätigt das Hinterlegen; das Zertifikat trägt nun ein grünes Häkchen in
+  der Token-Liste, und neue Dokumente werden wieder dafür versiegelt.
 
 Dafür braucht es keine Administration, wo Ihre Organisation Sie Ihre eigenen Zertifikate hinterlegen lässt; wo
 nicht, erledigt eine Administratorin oder ein Administrator dasselbe für Sie mit

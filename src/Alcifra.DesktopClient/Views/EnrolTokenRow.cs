@@ -1,0 +1,29 @@
+using Alcifra.ApiClient;
+
+namespace Alcifra.DesktopClient.Views;
+
+/// <summary>
+/// One certificate on a card or token, as the inline token list of "Enrol a certificate" shows it.
+/// </summary>
+/// <remarks>
+/// The list is the former "Certificate on a card or token" dialog now living directly in the enrolment window
+/// (#2843): the row says what to register, whether it is already enrolled (green check) and, when an old
+/// enrolment still lacks its attestation, that re-enrolling it from the token is the way back.
+/// </remarks>
+public sealed record EnrolTokenRow(
+    string Subject,
+    string Device,
+    string Concern,
+    string Pem,
+    EnrolledCertificatesClient.KeyAttestation? Attestation,
+    string KeyNamePrefill,
+    string EnrolledLabel,
+    bool IsEnrolled,
+    bool IsUnattestedEnrolment)
+{
+    /// <summary>Whether there is anything to warn about — drives the amber line's visibility.</summary>
+    public bool HasConcern => Concern.Length > 0;
+
+    /// <summary>The name an existing enrolment is kept under; the token's label only when the server stored none.</summary>
+    public string ExistingLabel => EnrolledLabel.Length > 0 ? EnrolledLabel : KeyNamePrefill;
+}

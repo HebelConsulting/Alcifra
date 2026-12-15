@@ -10,7 +10,8 @@ public sealed record Pkcs11Module(string Name, string LibraryPath);
 /// <summary>
 /// The PKCS#11 modules this machine's desktop client knows, saved in its local configuration (#2818): edited through
 /// "Modules…" on "Enrol a certificate", loaded by <see cref="CardModule"/> — every one of them, each in its own
-/// guarded attempt, so a card read shows the tokens of all drivers that loaded.
+/// guarded attempt, so a card read shows the tokens of all drivers that loaded. The saved ORDER is the precedence:
+/// when two drivers report the same certificate, the first configured module's row is kept.
 /// </summary>
 public static class Pkcs11ModuleStore
 {

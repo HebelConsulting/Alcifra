@@ -6289,7 +6289,7 @@
     <value>Esta organización aún no tiene un certificado de recuperación para las exportaciones sin conexión, por lo que no se puede crear ninguna. Pida a un administrador del inquilino que establezca uno.</value>
   </data>
   <data name="EnrolWebPointer" xml:space="preserve">
-    <value>Los certificados de lector se registran desde el propio token, que demuestra que la clave se generó en él: con el cliente de escritorio (Registrar un certificado, luego Añadir una tarjeta o token…), el teléfono o alcifra. Aquí ve lo que está registrado para usted.</value>
+    <value>Los certificados de lector se registran desde el propio token, que demuestra que la clave se generó en él: con el cliente de escritorio (Registrar un certificado, luego elija el certificado en la lista de tokens), el teléfono o alcifra. Aquí ve lo que está registrado para usted.</value>
   </data>
   <data name="EnrolYourCertificates" xml:space="preserve">
     <value>Sus certificados registrados</value>
@@ -8116,7 +8116,7 @@
     <value>Módulos PKCS#11</value>
   </data>
   <data name="CardModulesBody" xml:space="preserve">
-    <value>Las bibliotecas PKCS#11 que este equipo carga para tarjetas y tokens. Cada módulo configurado se carga por turno; un módulo que no se pueda cargar se registra como error y se omite.</value>
+    <value>Las bibliotecas PKCS#11 que este equipo carga para tarjetas y tokens, en este orden. Si dos módulos informan del mismo certificado, se conserva la entrada del primer módulo. Un módulo que no se pueda cargar se registra como error y se omite.</value>
   </data>
   <data name="CardModulesEmpty" xml:space="preserve">
     <value>No hay ningún módulo PKCS#11 configurado. «Nuevo» añade uno: un nombre y el archivo de la biblioteca.</value>
@@ -8270,5 +8270,20 @@
   </data>
   <data name="PfCopyName" xml:space="preserve">
     <value>{0} (copia)</value>
+  </data>
+  <data name="EnrolAlreadyEnrolled" xml:space="preserve">
+    <value>Ya registrado como «{0}».</value>
+  </data>
+  <data name="EnrolAlreadyEnrolledTip" xml:space="preserve">
+    <value>Ya registrado</value>
+  </data>
+  <data name="EnrolReEnrol" xml:space="preserve">
+    <value>Registrar de nuevo</value>
+  </data>
+  <data name="CardModulesMoveUp" xml:space="preserve">
+    <value>Subir</value>
+  </data>
+  <data name="CardModulesMoveDown" xml:space="preserve">
+    <value>Bajar</value>
   </data>
 </root>

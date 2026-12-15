@@ -1,8 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:i="using:Projektanker.Icons.Avalonia"
         xmlns:loc="using:Alcifra.DesktopClient.Localization"
+        xmlns:views="using:Alcifra.DesktopClient.Views"
         x:Class="Alcifra.DesktopClient.Views.SelfEnrolmentDialog"
-        Title="{loc:Tr EnrolTitle}" Width="520" SizeToContent="Height" CanResize="False"
+        Title="{loc:Tr EnrolTitle}" Width="560" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
     <StackPanel Margin="18" Spacing="10">
         <TextBlock TextWrapping="Wrap" Text="{loc:Tr EnrolBody}" />
@@ -18,26 +20,57 @@
                    Foreground="{DynamicResource WbMuted}" FontSize="12" Text="{loc:Tr EnrolDisabled}" />
 
         <StackPanel x:Name="FormPanel" IsVisible="False" Spacing="8">
-            <TextBlock Text="{loc:Tr EnrolLabel}" FontWeight="SemiBold" FontSize="12" />
-            <TextBox x:Name="LabelBox" Watermark="{loc:Tr EnrolLabelHint}" />
+            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource WbMuted}"
+                       Text="{loc:Tr CardBody}" />
 
-            <!-- Straight from a card or token over PKCS#11 — the card's own certificate travels, its private key never
-                 leaves it, and the token's attestation comes with it. A certificate from a FILE is gone on purpose
-                 (owner, 2026-12-07): it carries no attestation, so the key it enrols never addresses a reader on a
-                 tenant that requires one (ADR 0963/1128), and the software identities retired with ADR 1021. -->
+            <!-- The token picker lives directly under the module's heading (#2843): every certificate on every
+                 configured PKCS#11 module, in the order the Modules… list names the drivers. A certificate
+                 already enrolled is marked with a green check; the row order is the driver precedence. Modules…
+                 and Refresh sit below the list so Refresh re-reads the readers when a token is plugged in after
+                 the dialog opened. -->
+            <ListBox x:Name="TokenList" MaxHeight="240" SelectionChanged="OnTokenSelected">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="views:EnrolTokenRow">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="2">
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="{Binding Subject}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Device}" FontSize="12" Foreground="{DynamicResource WbMuted}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Concern}" FontSize="12" TextWrapping="Wrap"
+                                           IsVisible="{Binding HasConcern}" Foreground="#b45309" />
+                            </StackPanel>
+                            <Panel Grid.Column="1" VerticalAlignment="Center" IsVisible="{Binding IsEnrolled}">
+                                <i:Icon Value="mdi-check-circle" FontSize="16" Foreground="#2E7D32"
+                                        ToolTip.Tip="{loc:Tr EnrolAlreadyEnrolledTip}" />
+                            </Panel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="CardButton" Content="{loc:Tr SmimeAddCard}" Click="OnFromCard" />
-                <!-- The PKCS#11 modules this computer loads for cards and tokens (#2818, ADR 1172): one entry is a
-                     name and a library file, maintained here rather than one-shot in the card dialog. -->
+                <!-- The PKCS#11 modules this computer loads for cards and tokens (#2818, ADR 1173): one entry is a
+                     name and a library file, maintained here; the list order decides which driver's row wins. -->
                 <Button x:Name="ModulesButton" Content="{loc:Tr CardModules}" Click="OnModules" />
-                <!-- The bundle somebody else needs to SEAL a document to this key (ADR 0976): the certificate, its
-                     attestation certificate and the token's, in that order. Offered only where a token supplied
-                     the chain — a certificate from a file carries none. -->
-                <Button x:Name="ExportButton" Content="{loc:Tr EnrolExportChain}" IsEnabled="False"
-                        ToolTip.Tip="{loc:Tr EnrolExportChainHint}" Click="OnExportChain" />
+                <Button x:Name="RefreshButton" Content="{loc:Tr RibbonRefresh}" Click="OnRefresh" />
             </StackPanel>
-            <TextBlock x:Name="ChosenText" IsVisible="False" FontSize="12"
-                       Foreground="{DynamicResource WbMuted}" TextWrapping="Wrap" />
+            <TextBlock x:Name="TokenStatusText" Foreground="{DynamicResource WbMuted}" FontSize="12" TextWrapping="Wrap" />
+
+            <StackPanel x:Name="TokenActionPanel" IsVisible="False" Spacing="6">
+                <TextBlock x:Name="TokenNoteText" IsVisible="False" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource WbMuted}" />
+                <StackPanel x:Name="TokenFormPanel" Spacing="6">
+                    <TextBlock x:Name="KeyNameLabel" Text="{loc:Tr EnrolLabel}" FontWeight="SemiBold" FontSize="12" />
+                    <TextBox x:Name="LabelBox" Watermark="{loc:Tr EnrolLabelHint}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="EnrolButton" Content="{loc:Tr EnrolSubmit}" IsEnabled="False" Click="OnEnrol" />
+                        <!-- The bundle somebody else needs to SEAL a document to this key (ADR 0976): the certificate, its
+                             attestation certificate and the token's, in that order. Offered only where a token supplied
+                             the chain. -->
+                        <Button x:Name="ExportButton" Content="{loc:Tr EnrolExportChain}" IsEnabled="False"
+                                ToolTip.Tip="{loc:Tr EnrolExportChainHint}" Click="OnExportChain" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
 
             <!-- The user's own post-quantum key (#2710, slice 4): GENERATED and ISSUED with the administrator's
                  alcifra certificates kem-keygen / enrol commands — the authority's secret never enters this app —
@@ -46,23 +79,18 @@
                 <TextBlock Text="{loc:Tr EnrolCompositeKey}" FontWeight="SemiBold" FontSize="12" Margin="0,6,0,0" />
                 <TextBlock Text="{loc:Tr EnrolCompositeHint}" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource WbMuted}" />
+                <TextBlock x:Name="CompositeLabelText" Text="{loc:Tr EnrolLabel}" FontSize="12" FontWeight="SemiBold"
+                           Margin="0,4,0,0" />
+                <TextBox x:Name="CompositeLabelBox" Watermark="{loc:Tr EnrolLabelHint}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="CompositeButton" Content="{loc:Tr EnrolCompositeImport}" Click="OnFromComposite" />
                 </StackPanel>
             </StackPanel>
         </StackPanel>
 
-        <!-- What is enrolled for this person, and what each key's attestation is worth here (ADR 0963): a key that is
-             "not attested" seals nothing new, and enrolling it again from the token is the way back. -->
-        <StackPanel x:Name="EnrolledPanel" IsVisible="False" Spacing="4">
-            <TextBlock Text="{loc:Tr EnrolYourCertificates}" FontWeight="SemiBold" FontSize="12" />
-            <TextBlock x:Name="EnrolledText" FontSize="12" TextWrapping="Wrap" />
-        </StackPanel>
-
         <TextBlock x:Name="StatusText" Foreground="{DynamicResource WbMuted}" FontSize="12" TextWrapping="Wrap" />
 
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-            <Button x:Name="EnrolButton" Content="{loc:Tr EnrolSubmit}" IsEnabled="False" Click="OnEnrol" />
             <Button Content="{loc:Tr Close}" Click="OnClose" IsCancel="True" />
         </StackPanel>
     </StackPanel>

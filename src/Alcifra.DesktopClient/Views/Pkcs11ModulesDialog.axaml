@@ -8,8 +8,8 @@
     <StackPanel Margin="18" Spacing="10">
         <TextBlock TextWrapping="Wrap" Text="{loc:Tr CardModulesBody}" />
 
-        <!-- The configured modules, as the card dialog will load them: name and library file. A module that fails to
-             load is still listed — the card dialog logs it at ERROR and skips it. -->
+        <!-- The configured modules, as the token list loads them, in precedence order: name and library file. A module
+             that fails to load is still listed — the card read logs it at ERROR and skips it. -->
         <ListBox x:Name="ModuleList" MaxHeight="220" SelectionChanged="OnSelectionChanged">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="hardware:Pkcs11Module">
@@ -29,6 +29,8 @@
             <Button x:Name="EditButton" Content="{loc:Tr Edit}" Click="OnEdit" IsEnabled="False" />
             <Button x:Name="CopyButton" Content="{loc:Tr Copy}" Click="OnCopy" IsEnabled="False" />
             <Button x:Name="DeleteButton" Content="{loc:Tr CardModulesDelete}" Click="OnDelete" IsEnabled="False" />
+            <Button x:Name="MoveUpButton" Content="{loc:Tr CardModulesMoveUp}" Click="OnMoveUp" IsEnabled="False" />
+            <Button x:Name="MoveDownButton" Content="{loc:Tr CardModulesMoveDown}" Click="OnMoveDown" IsEnabled="False" />
         </StackPanel>
 
         <!-- Create / edit one entry: the name the user recognises and the PKCS#11 library file (any extension). -->

@@ -445,8 +445,7 @@ fetches to be readable *only with your own key*, switch on *Encrypt mail content
 (see @devices): from its next connection on, every message arrives sealed to your enrolled reader certificates, and
 the mail program decrypts it once it can use the key. Switching it on needs an enrolled, *attested hardware key* —
 a smartcard or a security key — which you enrol with *Enrol a certificate…* in the account menu (@selfenrolment); in
-the desktop client, *Add a card or token…*#idx("Smartcard") reads the certificate and its attestation off the token in
-one step. Before choosing a card, read @cardsetup on what it covers: it is the strongest option, and some mail
+the desktop client, its token list#idx("Smartcard") reads the certificate and its attestation off the token in one step. Before choosing a card, read @cardsetup on what it covers: it is the strongest option, and some mail
 programs cannot use a card at all. Where your organisation seals all mail, the switch is on for every device and
 cannot be turned off.
 
@@ -1916,10 +1915,12 @@ works: the certificate, the key behind it, the PIN, the module, and the client's
 
 == Registering it with the archive
 
-In the desktop client, open *Enrol a certificate…* from the account menu and choose *Add a card or
-token…*. It lists every certificate on every device in a reader — not just the first — because a card can
-carry several and a computer can have more than one reader. Pick the one from the Key Management slot and
-enrol it. No PIN is asked: a certificate is public, and only reading a *document* needs the key.
+In the desktop client, open *Enrol a certificate…* from the account menu. Its token list shows every
+certificate on every device in a reader — not just the first — because a card can carry several and a
+computer can have more than one reader. Pick the one from the Key Management slot — the key name is
+prefilled with the token's label — and press *Enrol*. No PIN is asked: a certificate is public, and only
+reading a *document* needs the key. A certificate already enrolled carries a green check. If you plug the token
+in after opening the dialog, press *Refresh* below the list.
 
 From then on the archive addresses that person's content to that certificate, and @encryptedreads describes
 what they see.
@@ -1950,8 +1951,8 @@ apart.
 key is *attested* — the token itself proves the key was generated on it and cannot leave it (@attestedenrolment) —
 and only a program that talks to the token can read that proof. So the web client's dialog shows the
 certificates enrolled for you, each with its attestation state, and points you to the desktop client (or the
-phone, or `alcifra`); the desktop client's *Add a card or token…* reads the certificate *and* its attestation
-from the token in one step.
+phone, or `alcifra`); the desktop client's token list in *Enrol a certificate…* reads the certificate *and*
+its attestation from the token in one step.
 
 *What it asks for is the certificate* — from the token, or the public half as a file (`.pem`, `.crt`, `.cer` or
 the binary `.der` that card tools export). A file carries no attestation, so it is accepted only where the tenant
@@ -2089,10 +2090,10 @@ not need a new key:
 
 + Insert the token and open the *desktop client*.
 + Open the account menu, *Enrol a certificate…*.
-+ Choose *Add a card or token…*, pick the certificate you enrolled before, and confirm. The dialog says that
-  the key's attestation was read from the token.
-+ *Enrol*. The list below the form now shows the certificate as *attested by* your token's manufacturer, with
-  the token's serial number, and new documents are sealed to it again.
++ Pick the certificate you enrolled before — it has no green check yet, and the form shows its key name
+  read-only with a *Re-enrol* button. The dialog says that the key's attestation was read from the token.
++ *Re-enrol*. The dialog confirms it is enrolled; the certificate now carries a green check in the token list,
+  and new documents are sealed to it again.
 
 This needs no administrator where your organisation lets you enrol your own certificates; where it does not,
 an administrator does the same with `alcifra certificates enrol … --attestation …` for you.

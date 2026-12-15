@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Net.Http;
 using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -13,7 +13,6 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Alcifra.DesktopClient.Services;
 using Alcifra.Localization;
-using Alcifra.Presentation;
 
 namespace Alcifra.DesktopClient.Views;
 
@@ -29,15 +28,25 @@ namespace Alcifra.DesktopClient.Views;
 /// over a core dialog that learned one module's route.
 /// </para>
 /// <para>
+/// <b>The token list is inline</b> (#2843): the former "Certificate on a card or token" dialog's content now sits
+/// under the module's heading, each certificate showing a green check when it is already enrolled. Selecting a
+/// new certificate shows the key-name field prefilled with the token's own label and the Enrol button; an old
+/// enrolment without attestation offers Re-enrol with the key name read-only.
+/// </para>
+/// <para>
 /// <b>This is the canonical surface</b> (ADR 0511); the web dialog mirrors it.
 /// </para>
 /// </remarks>
 public partial class SelfEnrolmentDialog : Window
 {
-    private readonly AlcifraApiClient _api;
+    private readonly AlcifraApiClient? _api;
     private ProfileClient.SelfEnrolment? _enrolment;
+    private IReadOnlyList<EnrolledCertificatesClient.Enrolled> _mine = [];
+    private IReadOnlyList<CardCertificates.Found> _found = [];
+    private bool _hasLabelField;
     private string? _pem;
-    private Alcifra.ApiClient.EnrolledCertificatesClient.KeyAttestation? _attestation;
+    private EnrolledCertificatesClient.KeyAttestation? _attestation;
+    private bool _reEnrolling;
 
     // Parameterless ctor for the XAML designer/loader only.
     public SelfEnrolmentDialog() : this(null!)
@@ -53,6 +62,11 @@ public partial class SelfEnrolmentDialog : Window
 
     private async Task LoadAsync()
     {
+        if (_api is null)
+        {
+            return;
+        }
+
         try
         {
             var offered = await _api.Profile.GetSelfEnrolmentsAsync();
@@ -73,12 +87,20 @@ public partial class SelfEnrolmentDialog : Window
             SubjectText.Text = _enrolment.Title;
             DisabledText.IsVisible = !_enrolment.Enabled;
             FormPanel.IsVisible = _enrolment.Enabled;
-            LabelBox.IsVisible = !string.IsNullOrWhiteSpace(_enrolment.LabelField);
+            _hasLabelField = !string.IsNullOrWhiteSpace(_enrolment.LabelField);
+            KeyNameLabel.IsVisible = _hasLabelField;
+            LabelBox.IsVisible = _hasLabelField;
+            CompositeLabelText.IsVisible = _hasLabelField;
+            CompositeLabelBox.IsVisible = _hasLabelField;
             // The post-quantum software certificate is an UNATTESTED key: offered only where the tenant admits
             // certificates without attestation (#2738 decision 2026-12-11, ADR 1158). The server refuses it otherwise,
             // and an option that can only be refused is the lying affordance ADR 0543 forbids.
             CompositePanel.IsVisible = _enrolment.UnattestedAllowed;
-            await ShowEnrolledAsync();
+            await LoadMineAsync();
+            if (_enrolment.Enabled)
+            {
+                LoadTokens();
+            }
         }
         catch (Exception)
         {
@@ -90,9 +112,14 @@ public partial class SelfEnrolmentDialog : Window
     }
 
     /// <summary>The caller's enrolled certificates with their attestation state (ADR 0963), as the web shows them.</summary>
-    private async Task ShowEnrolledAsync()
+    private async Task<bool> LoadMineAsync()
     {
-        IReadOnlyList<Alcifra.ApiClient.EnrolledCertificatesClient.Enrolled> mine;
+        if (_api is null)
+        {
+            return false;
+        }
+
+        IReadOnlyList<EnrolledCertificatesClient.Enrolled> mine;
         try
         {
             mine = await _api.EnrolledCertificates.GetMineAsync();
@@ -101,49 +128,194 @@ public partial class SelfEnrolmentDialog : Window
         {
             // The list is a courtesy beside the form: an installation that cannot answer it still lets you enrol.
             DesktopLog.Warn(e, "Reading the caller's enrolled certificates failed");
+            return false;
+        }
+
+        _mine = mine;
+        return true;
+    }
+
+    // Every certificate on every configured module, as the former "Certificate on a card or token" dialog listed
+    // them (#2818, ADR 1173). Reading happens on open and again when Modules… closes so a newly configured driver
+    // shows its tokens without reopening this window.
+    private void LoadTokens()
+    {
+        TokenList.ItemsSource = null;
+        TokenList.SelectedItem = null;
+        SelectToken(null);
+        _found = [];
+
+        var read = CardCertificates.ReadConfigured();
+        if (!read.Seam)
+        {
+            if (read.Modules.Count == 0)
+            {
+                TokenStatusText.Text = Strings.Get("CardNoModule");
+                return;
+            }
+
+            if (!read.Modules.Any(m => m.Loaded))
+            {
+                TokenStatusText.Text = Strings.Get("CardReadFailed");
+                return;
+            }
+        }
+
+        _found = read.Certificates;
+        var count = PopulateTokens(autoSelect: true);
+        var failed = read.Modules.Count(m => !m.Loaded);
+        TokenStatusText.Text = count == 0
+            ? Strings.Get("CardNoCertificate")
+            : failed > 0
+                ? string.Format(CultureInfo.CurrentCulture, Strings.Get("CardSomeModulesFailed"), failed)
+                : string.Empty;
+    }
+
+    private int PopulateTokens(bool autoSelect)
+    {
+        var rows = CardCertificates.Choices(_found)
+            .Select(one => BuildRow(one, _found, _mine, DateTimeOffset.UtcNow))
+            .ToList();
+
+        TokenList.ItemsSource = null;
+        TokenList.ItemsSource = rows;
+        SelectToken(null);
+        if (autoSelect && rows.Count == 1)
+        {
+            TokenList.SelectedIndex = 0;
+        }
+
+        return rows.Count;
+    }
+
+    /// <summary>
+    /// One token certificate as a row, matched to the caller's enrolled certificates by thumbprint.
+    /// </summary>
+    /// <remarks>
+    /// A certificate enrolled but not attested is NOT marked as already enrolled: the server accepts it again with
+    /// its evidence to attach the attestation (ADR 0963), so the row offers Re-enrol instead. A revoked enrolment
+    /// stands in the way of nothing and is treated as not enrolled (#2317).
+    /// </remarks>
+    internal static EnrolTokenRow BuildRow(
+        CardCertificates.Found one,
+        IReadOnlyList<CardCertificates.Found> all,
+        IReadOnlyList<EnrolledCertificatesClient.Enrolled> mine,
+        DateTimeOffset now)
+    {
+        var thumbprint = Convert.ToHexString(SHA256.HashData(one.Certificate.RawData));
+        var enrolled = mine.FirstOrDefault(e => e.RevokedAt is null
+            && string.Equals(e.Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase));
+        var unattested = enrolled is not null
+            && string.Equals(enrolled.Attestation, "notAttested", StringComparison.OrdinalIgnoreCase);
+        var prefill = one.TokenLabel.Length > 0 ? one.TokenLabel : one.TokenSerial;
+        return new EnrolTokenRow(
+            one.Certificate.Subject,
+            DeviceText(one),
+            ConcernText(CardCertificates.Concern(one.Certificate, now)),
+            one.Pem,
+            CardCertificates.EvidenceFor(all, one),
+            prefill,
+            enrolled?.Label ?? string.Empty,
+            IsEnrolled: enrolled is not null && !unattested,
+            IsUnattestedEnrolment: unattested);
+    }
+
+    private static string DeviceText(CardCertificates.Found one)
+    {
+        var device = $"{Strings.Get("CardDevice")}: {one.TokenLabel} · {one.ObjectLabel}";
+        return one.ModuleName.Length > 0 ? $"{device} ({one.ModuleName})" : device;
+    }
+
+    private static string ConcernText(CardCertificates.Concerns concern) => concern switch
+    {
+        CardCertificates.Concerns.Expired => Strings.Get("CardConcernExpired"),
+        CardCertificates.Concerns.NotYetValid => Strings.Get("CardConcernNotYetValid"),
+        CardCertificates.Concerns.KeyUsage => Strings.Get("CardConcernKeyUsage"),
+        _ => string.Empty,
+    };
+
+    private void OnTokenSelected(object? sender, SelectionChangedEventArgs e) =>
+        SelectToken(TokenList.SelectedItem as EnrolTokenRow);
+
+    private void SelectToken(EnrolTokenRow? row)
+    {
+        _pem = null;
+        _attestation = null;
+        _reEnrolling = false;
+        TokenActionPanel.IsVisible = false;
+        TokenFormPanel.IsVisible = false;
+        TokenNoteText.IsVisible = false;
+        TokenNoteText.Text = string.Empty;
+        EnrolButton.IsEnabled = false;
+        ExportButton.IsEnabled = false;
+
+        if (row is null)
+        {
             return;
         }
 
-        EnrolledPanel.IsVisible = _enrolment?.ModuleId == "core";
-        EnrolledText.Text = mine.Count == 0
-            ? Strings.Get("EnrolNoCertificates")
-            : string.Join(Environment.NewLine, mine.Select(Describe));
+        if (row.IsEnrolled)
+        {
+            // Already enrolled: the green check is the state, and the note says under which name. No second
+            // enrolment can be submitted, so no form is shown.
+            TokenActionPanel.IsVisible = true;
+            TokenNoteText.Text = string.Format(CultureInfo.CurrentCulture, Strings.Get("EnrolAlreadyEnrolled"), row.ExistingLabel);
+            TokenNoteText.IsVisible = true;
+            StatusText.Text = string.Empty;
+            return;
+        }
+
+        _pem = row.Pem;
+        _attestation = row.Attestation;
+        _reEnrolling = row.IsUnattestedEnrolment;
+
+        TokenActionPanel.IsVisible = true;
+        TokenFormPanel.IsVisible = true;
+        LabelBox.IsReadOnly = _reEnrolling;
+        LabelBox.Text = _reEnrolling ? row.ExistingLabel : row.KeyNamePrefill;
+        if (_reEnrolling)
+        {
+            TokenNoteText.Text = Strings.Get("EnrolNotAttested");
+            TokenNoteText.IsVisible = true;
+        }
+
+        EnrolButton.Content = Strings.Get(_reEnrolling ? "EnrolReEnrol" : "EnrolSubmit");
+        EnrolButton.IsEnabled = true;
+        ExportButton.IsEnabled = row.Attestation is not null;
+
+        // The key's evidence, read from the token with the certificate: its hardware attestation (ADR 0963), or
+        // the issuer chain the card itself carries (rung 2, #2818, ADR 1172).
+        StatusText.Text = Strings.Get(row.Attestation switch
+        {
+            null => "EnrolAttestationMissing",
+            { Format: CardCertificates.IssuerChainFormat } => "EnrolIssuerChainRead",
+            _ => "EnrolAttestationRead",
+        });
     }
 
-    // One sentence per key, the same the key list says (#2278): its state, or when and why it was revoked.
-    internal static string Describe(Alcifra.ApiClient.EnrolledCertificatesClient.Enrolled row) => $"{row.Label}: {KeysDialog.Describe(row)}";
-
-    // From a card or token (PKCS#11): the picker lists the device's certificates, flagging one that cannot receive
-    // encrypted content, and hands back the chosen one's public certificate — which then takes the same path as a file.
-    private void OnFromCard(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
-    {
-        var picker = new CardCertificateDialog();
-        await picker.ShowDialog(this);
-        if (picker.ChosenPem is { Length: > 0 } pem)
-        {
-            Accept(System.Text.Encoding.UTF8.GetBytes(pem), Strings.Get("SmimeAddCard").TrimEnd('…'));
-
-            // The key's evidence, read from the token with the certificate: its hardware attestation (ADR 0963), or
-            // the issuer chain the card itself carries (rung 2, #2818, ADR 1172).
-            _attestation = picker.ChosenAttestation;
-            ExportButton.IsEnabled = _pem is not null && _attestation is not null;
-            if (_pem is not null)
-            {
-                StatusText.Text = Strings.Get(_attestation switch
-                {
-                    null => "EnrolAttestationMissing",
-                    { Format: HardwareKeys.CardCertificates.IssuerChainFormat } => "EnrolIssuerChainRead",
-                    _ => "EnrolAttestationRead",
-                });
-            }
-        }
-    });
-
-    // The saved PKCS#11 module list (#2818): the card dialog loads every entry on its next open.
+    // The saved PKCS#11 module list (#2818): the inline token list reloads after Modules… closes.
     private void OnModules(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
         await new Pkcs11ModulesDialog().ShowDialog(this);
+        await RefreshTokensAsync();
     });
+
+    // Re-reads the enrolled certificates and the readers' tokens while the dialog stays open, for a token plugged
+    // in after it opened (#2843).
+    private void OnRefresh(object? sender, RoutedEventArgs e) => Safe.Fire(RefreshTokensAsync);
+
+    private async Task RefreshTokensAsync()
+    {
+        if (_api is not null)
+        {
+            await LoadMineAsync();
+        }
+
+        if (_enrolment is { Enabled: true })
+        {
+            LoadTokens();
+        }
+    }
 
     /// <summary>
     /// Writes the certificate with its attestation chain — the file somebody else imports to seal a document to this key
@@ -180,69 +352,6 @@ public partial class SelfEnrolmentDialog : Window
 
         StatusText.Text = Strings.Get("EnrolExported");
     });
-
-    /// <summary>
-    /// Takes the chosen file if it is a certificate and nothing more.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>A private key is refused HERE, before anything is sent</b>, whatever the module's own policy says.
-    /// The server refuses key material too — but by then it has crossed the wire, which is the one thing this
-    /// is about. The rule itself lives in <see cref="EnrolledCertificate"/> so that this dialog, the web one
-    /// and <c>alcifra</c> cannot drift about what they refuse.
-    /// </para>
-    /// <para>
-    /// <b>DER is converted rather than refused</b>, because a certificate exported from a card tool is as
-    /// likely to be one as the other, and refusing it would be refusing the FORMAT rather than the content.
-    /// That conversion is deliberately not in the shared rule: a browser cannot parse a certificate at all.
-    /// </para>
-    /// </remarks>
-    internal void Accept(byte[] bytes, string fileName)
-    {
-        var text = Encoding.UTF8.GetString(bytes);
-
-        if (EnrolledCertificate.Refusal(text) is { } refusal)
-        {
-            if (refusal == CertificateRefusal.NotACertificate && TryDer(bytes) is { } converted)
-            {
-                text = converted;
-            }
-            else
-            {
-                StatusText.Text = Strings.Get(refusal switch
-                {
-                    CertificateRefusal.PrivateKey => "EnrolRefusedPrivateKey",
-                    CertificateRefusal.Empty => "EnrolRefusedEmpty",
-                    _ => "EnrolRefusedNotCertificate",
-                });
-
-                _pem = null;
-                ChosenText.IsVisible = false;
-                EnrolButton.IsEnabled = false;
-                ExportButton.IsEnabled = false;
-                return;
-            }
-        }
-
-        _pem = text;
-        ChosenText.Text = fileName;
-        ChosenText.IsVisible = true;
-        StatusText.Text = string.Empty;
-        EnrolButton.IsEnabled = true;
-    }
-
-    private static string? TryDer(byte[] bytes)
-    {
-        try
-        {
-            using var certificate = X509CertificateLoader.LoadCertificate(bytes);
-            return certificate.ExportCertificatePem();
-        }
-        catch (Exception exception) when (exception is CryptographicException or ArgumentException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>
     /// Imports a key the authority issued (#2710, slice 4): the file carries its certificate, so only a finished key is
@@ -282,11 +391,11 @@ public partial class SelfEnrolmentDialog : Window
 
             CompositeKeyStore.Save(key);
 
-            if (_enrolment is { Enabled: true, EnrolHref: { Length: > 0 } })
+            if (_api is not null && _enrolment is { Enabled: true, EnrolHref: { Length: > 0 } })
             {
                 StatusText.Text = Strings.Get("EnrolSending");
                 using var response = await _api.Profile.EnrolAsync(
-                    _enrolment, key.CertificatePem!, LabelBox.Text, attestation: null, proof: key);
+                    _enrolment, key.CertificatePem!, CompositeLabelBox.Text, attestation: null, proof: key);
                 if (!response.IsSuccessStatusCode)
                 {
                     var (code, _, _) = await Alcifra.ApiClient.ApiCore.ProblemAsync(response);
@@ -298,7 +407,10 @@ public partial class SelfEnrolmentDialog : Window
                     }
                 }
 
-                await ShowEnrolledAsync();
+                if (await LoadMineAsync())
+                {
+                    PopulateTokens(autoSelect: false);
+                }
             }
 
             StatusText.Text = Strings.Get("EnrolCompositeStored");
@@ -307,7 +419,7 @@ public partial class SelfEnrolmentDialog : Window
 
     private void OnEnrol(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
-        if (_enrolment is not { Enabled: true, EnrolHref: { Length: > 0 } } || _pem is null)
+        if (_api is null || _enrolment is not { Enabled: true, EnrolHref: { Length: > 0 } } || _pem is null)
         {
             return;
         }
@@ -321,7 +433,7 @@ public partial class SelfEnrolmentDialog : Window
             return;
         }
 
-        if (_attestation is { Format: HardwareKeys.CardCertificates.IssuerChainFormat }
+        if (_attestation is { Format: CardCertificates.IssuerChainFormat }
             && !_enrolment.UnattestedAllowed && !_enrolment.IssuerTrustedAllowed)
         {
             StatusText.Text = Strings.Get("EnrolIssuerNotAllowed");
@@ -350,8 +462,11 @@ public partial class SelfEnrolmentDialog : Window
         if (response.IsSuccessStatusCode)
         {
             StatusText.Text = Strings.Get("EnrolDone");
-            FormPanel.IsVisible = false;
-            await ShowEnrolledAsync();
+            if (await LoadMineAsync())
+            {
+                PopulateTokens(autoSelect: false);
+            }
+
             return;
         }
 
@@ -395,6 +510,49 @@ public partial class SelfEnrolmentDialog : Window
         return response.StatusCode == HttpStatusCode.Forbidden
             ? Strings.Get("EnrolDisabled")
             : Strings.Get("EnrolFailed");
+    }
+
+    /// <summary>Headless screenshot rows (#2843): rendering only, never hardware or the server.</summary>
+    internal void FillForShot()
+    {
+        SubjectText.Text = Strings.Get("CertReaderCertificate");
+        FormPanel.IsVisible = true;
+        CompositePanel.IsVisible = false;
+        var rows = new List<EnrolTokenRow>
+        {
+            new(
+                "Florian Hebel (PIV test)",
+                $"{Strings.Get("CardDevice")}: YubiKey PIV #36771502 · Certificate for Key Management (YubiKey)",
+                string.Empty,
+                string.Empty,
+                null,
+                "YubiKey PIV #36771502",
+                "YubiKey PIV #36771502",
+                IsEnrolled: true,
+                IsUnattestedEnrolment: false),
+            new(
+                "Florian Hebel (signing)",
+                $"{Strings.Get("CardDevice")}: YubiKey PIV #36771502 · Certificate for Digital Signature (YubiKey)",
+                Strings.Get("CardConcernKeyUsage"),
+                string.Empty,
+                null,
+                "YubiKey PIV #36771502",
+                string.Empty,
+                IsEnrolled: false,
+                IsUnattestedEnrolment: false),
+        };
+        TokenList.ItemsSource = rows;
+        TokenStatusText.Text = string.Empty;
+        TokenList.SelectedIndex = 1;
+    }
+
+    /// <summary>Headless screenshot of the real reader path (#2843): no server, real configured modules.</summary>
+    internal void FillForShotFromHardware()
+    {
+        SubjectText.Text = Strings.Get("CertReaderCertificate");
+        FormPanel.IsVisible = true;
+        CompositePanel.IsVisible = true;
+        LoadTokens();
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();

@@ -17,6 +17,9 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
     /// <param name="Usable">Whether it addresses its holder now.</param>
     public sealed record Enrolled(string Label, string Serial, DateTimeOffset? NotAfter, bool Usable, string Attestation, string? AttestationRoot, string? DeviceSerial)
     {
+        /// <summary>The certificate's SHA-256 thumbprint (uppercase hex) as the listing reports it.</summary>
+        public string Thumbprint { get; init; } = string.Empty;
+
         /// <summary>The certificate's issuer, which with the serial names it as an envelope recipient does (ADR 0969);
         /// null from an installation older than that.</summary>
         public string? Issuer { get; init; }
@@ -128,6 +131,7 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
             Text("attestationRoot"),
             Text("deviceSerial"))
         {
+            Thumbprint = Text("thumbprint") ?? string.Empty,
             Issuer = Text("issuer"),
             RevokedAt = DateTimeOffset.TryParse(Text("revokedAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var revoked) ? revoked : null,
             RevocationReason = Text("revocationReason"),

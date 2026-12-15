@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using CAManagement.Pkcs11;
 using CAManagement.Pkcs11.Configuration;
@@ -140,13 +141,15 @@ public static class CardCertificates
     /// <summary>
     /// Every certificate on every token across ALL configured modules (#2818), each module loaded in its own attempt:
     /// a module that will not load is logged at ERROR and its failure is in <see cref="ConfiguredRead.Modules"/>,
-    /// and the modules that did load still report their cards. A token seen by two drivers is listed once.
+    /// and the modules that did load still report their cards. A certificate seen by two drivers is listed once,
+    /// keeping the row of the module configured FIRST: the order in Modules… is the precedence, and a certificate's
+    /// token label or serial may differ between drivers (a YubiKey through its own driver and through OpenSC).
     /// </summary>
     public static ConfiguredRead ReadConfigured()
     {
         if (Reader != DefaultReader)
         {
-            return new ConfiguredRead([.. Reader(string.Empty)], [], Seam: true);
+            return new ConfiguredRead([.. FirstPerCertificate(Reader(string.Empty))], [], Seam: true);
         }
 
         var modules = CardModule.LoadConfigured();
@@ -156,8 +159,7 @@ public static class CardCertificates
         {
             foreach (var one in found)
             {
-                var key = $"{one.TokenSerial}|{Convert.ToHexString(one.Certificate.RawData)}";
-                if (seen.Add(key))
+                if (seen.Add(ThumbprintOf(one.Certificate)))
                 {
                     certificates.Add(one with { ModuleName = module.Name, ModulePath = module.Path });
                 }
@@ -166,6 +168,21 @@ public static class CardCertificates
 
         return new ConfiguredRead(certificates, modules);
     }
+
+    /// <summary>The certificates read in module order, without a second row for a certificate already seen.</summary>
+    /// <remarks>
+    /// Keyed by the certificate itself, never by token serial: a YubiKey reported through <c>libykcs11</c> and through
+    /// OpenSC carries the same certificate under different token labels and serial spellings (#2843). Keeping the
+    /// first occurrence makes the configured module order decide which driver's row survives.
+    /// </remarks>
+    internal static IReadOnlyList<Found> FirstPerCertificate(IEnumerable<Found> found)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return [.. found.Where(one => seen.Add(ThumbprintOf(one.Certificate)))];
+    }
+
+    private static string ThumbprintOf(X509Certificate2 certificate) =>
+        Convert.ToHexString(SHA256.HashData(certificate.RawData));
 
     /// <summary>Whether any configured module's library file exists on this machine (#2818).</summary>
     public static bool HasConfiguredModule() =>

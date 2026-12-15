@@ -14,9 +14,10 @@ namespace Alcifra.DesktopClient.Views;
 // The saved PKCS#11 module list (#2818, ADR 1172), opened from "Enrol a certificate" → "Modules…".
 //
 // One entry is a NAME the user recognises and the LIBRARY FILE of a PKCS#11 driver (OpenSC, YubiKey's own, a card
-// vendor's). The card dialog ("Certificate on a card or token") no longer probes a single module: it loads every
-// entry here, each in its own guarded attempt, and lists the cards and tokens of all that loaded. Copy duplicates an
-// entry under a new name; nothing else is stored — no token, no PIN.
+// vendor's). The inline token list in "Enrol a certificate" loads every entry here, each in its own guarded attempt,
+// and lists the cards and tokens of all that loaded. The list ORDER is the precedence: a certificate reported by two
+// drivers is listed once from the first module that reported it. Copy duplicates an entry under a new name; nothing
+// else is stored — no token, no PIN.
 public partial class Pkcs11ModulesDialog : Window
 {
     private readonly List<Pkcs11Module> _modules;
@@ -42,22 +43,50 @@ public partial class Pkcs11ModulesDialog : Window
         Refresh(_modules[0]);
     }
 
+    /// <summary>Opens the edit panel for the headless screenshot hook (#2843), to render the path field and picker.</summary>
+    internal void ShowEditForShot() => ShowEdit(_modules.FirstOrDefault() ?? new Pkcs11Module(string.Empty, string.Empty));
+
     private void Refresh(Pkcs11Module? selected)
     {
         ModuleList.ItemsSource = null;
         ModuleList.ItemsSource = _modules;
         ModuleList.SelectedItem = selected is null ? null : _modules.FirstOrDefault(m => ReferenceEquals(m, selected));
         EmptyText.IsVisible = _modules.Count == 0;
-        if (selected is null || ModuleList.SelectedItem is null)
-        {
-            EditButton.IsEnabled = CopyButton.IsEnabled = DeleteButton.IsEnabled = false;
-        }
+        UpdateButtons();
     }
 
-    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateButtons();
+
+    private void UpdateButtons()
     {
-        var has = ModuleList.SelectedItem is Pkcs11Module;
+        var index = ModuleList.SelectedItem is Pkcs11Module module ? _modules.IndexOf(module) : -1;
+        var has = index >= 0;
         EditButton.IsEnabled = CopyButton.IsEnabled = DeleteButton.IsEnabled = has;
+        MoveUpButton.IsEnabled = index > 0;
+        MoveDownButton.IsEnabled = index >= 0 && index < _modules.Count - 1;
+    }
+
+    private void OnMoveUp(object? sender, RoutedEventArgs e) => Move(-1);
+
+    private void OnMoveDown(object? sender, RoutedEventArgs e) => Move(+1);
+
+    private void Move(int delta)
+    {
+        if (ModuleList.SelectedItem is not Pkcs11Module module)
+        {
+            return;
+        }
+
+        var index = _modules.IndexOf(module);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= _modules.Count)
+        {
+            return;
+        }
+
+        (_modules[index], _modules[target]) = (_modules[target], _modules[index]);
+        HideEdit();
+        SaveAndRefresh(module);
     }
 
     private void OnNew(object? sender, RoutedEventArgs e)
@@ -105,6 +134,12 @@ public partial class Pkcs11ModulesDialog : Window
         {
             Title = Strings.Get("CardModulesLibrary"),
             AllowMultiple = false,
+            // Library files lead the picker; All files stays available for an unusual extension.
+            FileTypeFilter =
+            [
+                new FilePickerFileType(Strings.Get("CardModulesLibrary")) { Patterns = ["*.so", "*.so.*", "*.dylib", "*.dll"] },
+                FilePickerFileTypes.All,
+            ],
         });
         if (files.Count == 1 && files[0].TryGetLocalPath() is { Length: > 0 } path)
         {
