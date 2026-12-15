@@ -3625,7 +3625,7 @@
     <value>Server</value>
   </data>
   <data name="LogonManageServers" xml:space="preserve">
-    <value>Manage servers with Ctrl/Cmd + P</value>
+    <value>Manage profiles with Ctrl/Cmd + P</value>
   </data>
   <data name="SmTitle" xml:space="preserve">
     <value>Servers</value>
@@ -3658,7 +3658,7 @@
     <value>Add a server</value>
   </data>
   <data name="SmRemove" xml:space="preserve">
-    <value>Remove the selected server (the last one can't be removed)</value>
+    <value>Remove the selected server (the last one or one a profile uses can't be removed)</value>
   </data>
   <data name="SmEmpty" xml:space="preserve">
     <value>Select a server, or add one with +.</value>
@@ -8216,5 +8216,59 @@
   </data>
   <data name="SysOcrInvoiceNotApplicable" xml:space="preserve">
     <value>Electronic invoice — processed from its structured data; no OCR is applied.</value>
+  </data>
+  <data name="LogonProfile" xml:space="preserve">
+    <value>Profile</value>
+  </data>
+  <data name="LogonNoUsername" xml:space="preserve">
+    <value>No account yet — remembered after the first sign-in.</value>
+  </data>
+  <data name="SmErrInUse" xml:space="preserve">
+    <value>This server is used by a profile and cannot be removed.</value>
+  </data>
+  <data name="PmTitle" xml:space="preserve">
+    <value>Profiles</value>
+  </data>
+  <data name="PmEmpty" xml:space="preserve">
+    <value>No profiles yet — create one with New.</value>
+  </data>
+  <data name="PfNew" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="PfDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="PfTitleNew" xml:space="preserve">
+    <value>New profile</value>
+  </data>
+  <data name="PfTitleEdit" xml:space="preserve">
+    <value>Edit profile</value>
+  </data>
+  <data name="PfTitleCopy" xml:space="preserve">
+    <value>Copy profile</value>
+  </data>
+  <data name="PfNameLabel" xml:space="preserve">
+    <value>Profile name</value>
+  </data>
+  <data name="PfNameWatermark" xml:space="preserve">
+    <value>e.g. Work</value>
+  </data>
+  <data name="PfNewServer" xml:space="preserve">
+    <value>New server…</value>
+  </data>
+  <data name="PfManageServers" xml:space="preserve">
+    <value>Servers…</value>
+  </data>
+  <data name="PfErrNameRequired" xml:space="preserve">
+    <value>A profile name is required.</value>
+  </data>
+  <data name="PfErrDuplicateName" xml:space="preserve">
+    <value>A profile with that name already exists.</value>
+  </data>
+  <data name="PfErrServerRequired" xml:space="preserve">
+    <value>Choose a server for this profile.</value>
+  </data>
+  <data name="PfCopyName" xml:space="preserve">
+    <value>{0} (copy)</value>
   </data>
 </root>

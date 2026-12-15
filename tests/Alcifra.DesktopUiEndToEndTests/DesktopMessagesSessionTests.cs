@@ -96,10 +96,10 @@ public sealed class DesktopMessagesSessionTests : IDisposable
         ServerProfileStore.PathOverride = profiles;
         try
         {
+            var server = new ServerRecord { Name = "Fake", ApiRootUrl = _archive.BaseUrl };
+            var profile = new ProfileRecord { Name = "Fake", ServerId = server.Id };
+            ServerProfileStore.Save(new ServerConfig { Servers = [server], Profiles = [profile], LastProfile = profile.Id });
             var vm = new LogonViewModel();
-            var server = new ServerProfile { Name = "Fake", ApiRootUrl = _archive.BaseUrl };
-            vm.Servers.Add(server);
-            vm.SelectedServer = server;
             vm.ReachabilityCheck = (_, _) => Task.FromResult(true);
             vm.Authenticate = (_, _) => Task.FromResult<AuthResult?>(
                 new AuthResult("token-first", "anna@example.com", "refresh-first", DateTimeOffset.UtcNow.AddSeconds(30)));

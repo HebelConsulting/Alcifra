@@ -3625,7 +3625,7 @@
     <value>Server</value>
   </data>
   <data name="LogonManageServers" xml:space="preserve">
-    <value>Gestisci i server con Ctrl/Cmd + P</value>
+    <value>Gestisci i profili con Ctrl/Cmd + P</value>
   </data>
   <data name="SmTitle" xml:space="preserve">
     <value>Server</value>
@@ -3658,7 +3658,7 @@
     <value>Aggiungi un server</value>
   </data>
   <data name="SmRemove" xml:space="preserve">
-    <value>Rimuovi il server selezionato (l'ultimo non può essere rimosso)</value>
+    <value>Rimuovi il server selezionato (non si possono rimuovere l'ultimo o uno usato da un profilo)</value>
   </data>
   <data name="SmEmpty" xml:space="preserve">
     <value>Seleziona un server oppure aggiungine uno con +.</value>
@@ -8216,5 +8216,59 @@
   </data>
   <data name="SysOcrInvoiceNotApplicable" xml:space="preserve">
     <value>Fattura elettronica: elaborata dai suoi dati strutturati; non viene applicato l'OCR.</value>
+  </data>
+  <data name="LogonProfile" xml:space="preserve">
+    <value>Profilo</value>
+  </data>
+  <data name="LogonNoUsername" xml:space="preserve">
+    <value>Ancora nessun account — memorizzato dopo il primo accesso.</value>
+  </data>
+  <data name="SmErrInUse" xml:space="preserve">
+    <value>Questo server è usato da un profilo e non può essere rimosso.</value>
+  </data>
+  <data name="PmTitle" xml:space="preserve">
+    <value>Profili</value>
+  </data>
+  <data name="PmEmpty" xml:space="preserve">
+    <value>Nessun profilo — creane uno con Nuovo.</value>
+  </data>
+  <data name="PfNew" xml:space="preserve">
+    <value>Nuovo</value>
+  </data>
+  <data name="PfDelete" xml:space="preserve">
+    <value>Elimina</value>
+  </data>
+  <data name="PfTitleNew" xml:space="preserve">
+    <value>Nuovo profilo</value>
+  </data>
+  <data name="PfTitleEdit" xml:space="preserve">
+    <value>Modifica profilo</value>
+  </data>
+  <data name="PfTitleCopy" xml:space="preserve">
+    <value>Copia profilo</value>
+  </data>
+  <data name="PfNameLabel" xml:space="preserve">
+    <value>Nome del profilo</value>
+  </data>
+  <data name="PfNameWatermark" xml:space="preserve">
+    <value>es. Lavoro</value>
+  </data>
+  <data name="PfNewServer" xml:space="preserve">
+    <value>Nuovo server…</value>
+  </data>
+  <data name="PfManageServers" xml:space="preserve">
+    <value>Server…</value>
+  </data>
+  <data name="PfErrNameRequired" xml:space="preserve">
+    <value>È richiesto un nome per il profilo.</value>
+  </data>
+  <data name="PfErrDuplicateName" xml:space="preserve">
+    <value>Esiste già un profilo con questo nome.</value>
+  </data>
+  <data name="PfErrServerRequired" xml:space="preserve">
+    <value>Scegli un server per questo profilo.</value>
+  </data>
+  <data name="PfCopyName" xml:space="preserve">
+    <value>{0} (copia)</value>
   </data>
 </root>

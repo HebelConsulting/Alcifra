@@ -6,9 +6,11 @@ using Alcifra.Localization;
 
 namespace Alcifra.UiEndToEndTests;
 
-// The startup logon window VM (ADR "Desktop logon window", login redesign slice B) — pure logic, no server or
-// browser (the reachability + OAuth steps are injectable seams): auto-seed a default server, show the "no
-// connection" message when the server is unreachable, and fire LoginSucceeded + remember the choices on success.
+// The startup logon window VM (ADR "Desktop logon window", login redesign slice B; profiles rework owner
+// interview 2026-12-14/15) — pure logic, no server or browser (the reachability + OAuth steps are injectable
+// seams): auto-seed a default profile, show the "no connection" message when the server is unreachable, show
+// the selected profile's server + username as a read-only hint, and fire LoginSucceeded + remember the
+// profile/language on success.
 [Collection(UiCollection.Name)]
 public sealed class DesktopLogonTests : IDisposable
 {
@@ -30,14 +32,19 @@ public sealed class DesktopLogonTests : IDisposable
         {
             var vm = new LogonViewModel();
 
-            // Auto-seeded the public Demo deployment (the default) plus a Local one; English selected (issue #269).
-            Assert.Equal(2, vm.Servers.Count);
-            Assert.Equal(LogonViewModel.DemoServerName, vm.Servers[0].Name); // the brand's demo domain (ADR 0994)
-            Assert.Equal(LogonViewModel.DemoServerUrl, vm.Servers[0].ApiRootUrl);
-            Assert.Equal("Local", vm.Servers[1].Name);
-            Assert.NotNull(vm.SelectedServer);
-            Assert.Equal(LogonViewModel.DemoServerName, vm.SelectedServer!.Name); // Demo is the first-run default
+            // Auto-seeded the public Demo deployment (the default) plus a Local one — each with a profile of its
+            // own; English selected (issue #269). The old server + username fields are gone: the picker lists
+            // profiles and the selected profile's server + username are a read-only hint.
+            Assert.Equal(2, vm.Profiles.Count);
+            Assert.Equal(LogonViewModel.DemoServerName, vm.Profiles[0].Name); // the brand's demo domain (ADR 0994)
+            Assert.Equal("Local", vm.Profiles[1].Name);
+            Assert.NotNull(vm.SelectedProfile);
+            Assert.Equal(LogonViewModel.DemoServerName, vm.SelectedProfile!.Name); // Demo is the first-run default
+            Assert.Equal(LogonViewModel.DemoServerUrl, vm.SelectedServer!.ApiRootUrl);
+            Assert.Equal(LogonViewModel.DemoServerName, vm.SelectedProfileServerText);
+            Assert.Equal(Strings.Get("LogonNoUsername"), vm.SelectedProfileUsernameText);
             Assert.Equal("en", vm.SelectedLanguage!.Code);
+            Assert.True(vm.CanDeleteProfile); // two profiles exist, so Delete is offered; the last one is guarded
 
             // Server unreachable → the "No connection" message, and no login.
             var fired = false;
@@ -49,8 +56,9 @@ public sealed class DesktopLogonTests : IDisposable
             Assert.False(vm.Busy);
 
             // Reachable + a token → LoginSucceeded fires with the api client + email; the choices persist.
-            vm.SelectedServer = vm.Servers.First(t => t.Name == "Local");
-            vm.Username = "user@example.com";
+            vm.SelectedProfile = vm.Profiles.First(p => p.Name == "Local");
+            Assert.Equal("Local", vm.SelectedProfileServerText);
+            vm.SelectedProfile!.Username = "user@example.com";
             vm.SelectedLanguage = vm.Languages.First(l => l.Code == "de");
             vm.ReachabilityCheck = (_, _) => Task.FromResult(true);
             string? passedHint = null;
@@ -67,16 +75,17 @@ public sealed class DesktopLogonTests : IDisposable
 
             Assert.NotNull(gotApi);
             Assert.Equal("user@example.com", gotEmail);
-            Assert.Equal("user@example.com", passedHint); // the username flows through as the login_hint
+            Assert.Equal("user@example.com", passedHint); // the profile's username flows through as the login_hint
 
             var cfg = ServerProfileStore.Load();
-            Assert.Equal("Local", cfg.LastServer);
-            Assert.Equal("user@example.com", cfg.LastUsername);
+            Assert.Equal(vm.SelectedProfile!.Id, cfg.LastProfile);
+            Assert.Equal("user@example.com", cfg.Profiles.First(p => p.Name == "Local").Username);
             Assert.Equal("de", cfg.LastLanguage);
 
-            // A fresh VM restores the remembered choices.
+            // A fresh VM restores the remembered profile and language; its read-only hint shows the account.
             var reopened = new LogonViewModel();
-            Assert.Equal("user@example.com", reopened.Username);
+            Assert.Equal("Local", reopened.SelectedProfile!.Name);
+            Assert.Equal("user@example.com", reopened.SelectedProfileUsernameText);
             Assert.Equal("de", reopened.SelectedLanguage!.Code);
         }
         finally
@@ -89,41 +98,42 @@ public sealed class DesktopLogonTests : IDisposable
         }
     }
 
-    // The username belongs to the PROFILE (the phone's model, AlcifraMobile's profiles carry the same): choosing
-    // a profile presets its own account, and switching alone saves NOTHING — a value typed and then abandoned
-    // belongs to no profile.
+    // Choosing a profile shows ITS account in the read-only hint; switching alone saves NOTHING.
     [Fact]
-    public void Switching_a_server_presets_its_own_username_and_saves_nothing()
+    public void Switching_a_profile_shows_its_own_username_and_saves_nothing()
     {
         var tmp = Path.Combine(Path.GetTempPath(), $"logon-{Guid.NewGuid():N}.json");
         ServerProfileStore.PathOverride = tmp;
         DesktopClientOptions.ApiBaseUrl = "http://localhost:8080";
         try
         {
+            var annaServer = new ServerRecord { Name = "Anna", ApiRootUrl = "https://anna.example" };
+            var tomServer = new ServerRecord { Name = "Tom", ApiRootUrl = "https://tom.example" };
+            var anna = new ProfileRecord { Name = "Anna", Username = "anna@example.com", ServerId = annaServer.Id };
+            var tom = new ProfileRecord { Name = "Tom", Username = "tom@example.com", ServerId = tomServer.Id };
             ServerProfileStore.Save(new ServerConfig
             {
-                Servers =
-                [
-                    new ServerProfile { Name = "Anna", ApiRootUrl = "https://anna.example", Username = "anna@example.com" },
-                    new ServerProfile { Name = "Tom", ApiRootUrl = "https://tom.example", Username = "tom@example.com" },
-                ],
-                LastServer = "Anna",
+                Servers = [annaServer, tomServer],
+                Profiles = [anna, tom],
+                LastProfile = anna.Id,
             });
 
             var vm = new LogonViewModel();
-            Assert.Equal("anna@example.com", vm.Username); // the remembered profile presets its own account
+            Assert.Equal("anna@example.com", vm.SelectedProfileUsernameText);
+            Assert.Equal("Anna", vm.SelectedProfileServerText);
 
-            vm.SelectedServer = vm.Servers.First(t => t.Name == "Tom");
-            Assert.Equal("tom@example.com", vm.Username);
+            vm.SelectedProfile = vm.Profiles.First(p => p.Name == "Tom");
+            Assert.Equal("tom@example.com", vm.SelectedProfileUsernameText);
+            Assert.Equal("Tom", vm.SelectedProfileServerText);
 
-            // Switching presets only: an edited field that never signed in is not written anywhere.
-            vm.Username = "typed-but-abandoned@example.com";
-            vm.SelectedServer = vm.Servers.First(t => t.Name == "Anna");
-            Assert.Equal("anna@example.com", vm.Username);
+            vm.SelectedProfile = vm.Profiles.First(p => p.Name == "Anna");
+            Assert.Equal("anna@example.com", vm.SelectedProfileUsernameText);
 
+            // Switching saved nothing: the stored last profile and usernames are as before.
             var stored = ServerProfileStore.Load();
-            Assert.Equal("anna@example.com", stored.Servers.First(t => t.Name == "Anna").Username);
-            Assert.Equal("tom@example.com", stored.Servers.First(t => t.Name == "Tom").Username);
+            Assert.Equal(anna.Id, stored.LastProfile);
+            Assert.Equal("anna@example.com", stored.Profiles.First(p => p.Name == "Anna").Username);
+            Assert.Equal("tom@example.com", stored.Profiles.First(p => p.Name == "Tom").Username);
         }
         finally
         {
@@ -135,8 +145,8 @@ public sealed class DesktopLogonTests : IDisposable
         }
     }
 
-    // A successful sign-in stores the account that ACTUALLY signed in on that profile — the phone's rule: the id
-    // token's email is canonical where the field held an alias. A fresh VM then presets it.
+    // A successful sign-in stores the account that ACTUALLY signed in on its profile — the phone's rule: the id
+    // token's email is canonical where the profile held an alias. A fresh VM then shows it in the hint.
     [Fact]
     public async Task A_successful_sign_in_stores_the_resolved_email_on_its_profile()
     {
@@ -145,25 +155,34 @@ public sealed class DesktopLogonTests : IDisposable
         DesktopClientOptions.ApiBaseUrl = "http://localhost:8080";
         try
         {
+            var localServer = new ServerRecord { Name = "Local", ApiRootUrl = "http://localhost:8080" };
+            var local = new ProfileRecord { Name = "Local", ServerId = localServer.Id };
             ServerProfileStore.Save(new ServerConfig
             {
-                Servers = [new ServerProfile { Name = "Local", ApiRootUrl = "http://localhost:8080" }],
-                LastServer = "Local",
+                Servers = [localServer],
+                Profiles = [local],
+                LastProfile = local.Id,
             });
 
             var vm = new LogonViewModel();
-            Assert.Equal("", vm.Username); // no account on the profile yet: presets nothing
-            vm.Username = "alias";
+            Assert.Equal(Strings.Get("LogonNoUsername"), vm.SelectedProfileUsernameText);
+            string? passedHint = "not-called";
             vm.ReachabilityCheck = (_, _) => Task.FromResult(true);
-            vm.Authenticate = (_, _) => Task.FromResult<AuthResult?>(new AuthResult("token", "canonical@example.com"));
+            vm.Authenticate = (hint, _) =>
+            {
+                passedHint = hint;
+                return Task.FromResult<AuthResult?>(new AuthResult("token", "canonical@example.com"));
+            };
             await ((IAsyncRelayCommand)vm.LoginCommand).ExecuteAsync(null);
 
-            // The alias in the field resolves to the account, and THAT is what the profile keeps.
+            // No username on the profile yet → nothing sent as login_hint; the result's email becomes the profile's.
+            Assert.Null(passedHint);
             var stored = ServerProfileStore.Load();
-            Assert.Equal("canonical@example.com", stored.Servers.First(t => t.Name == "Local").Username);
+            Assert.Equal("canonical@example.com", stored.Profiles.First(p => p.Name == "Local").Username);
+            Assert.Equal("canonical@example.com", vm.SelectedProfileUsernameText);
 
             var reopened = new LogonViewModel();
-            Assert.Equal("canonical@example.com", reopened.Username);
+            Assert.Equal("canonical@example.com", reopened.SelectedProfileUsernameText);
         }
         finally
         {
@@ -175,8 +194,9 @@ public sealed class DesktopLogonTests : IDisposable
         }
     }
 
-    // Compatibility: before profiles carried an account there was one global LastUsername. It seeds the
-    // last-used profile ONCE (the first time this version runs), so an upgrade keeps the remembered account.
+    // Compatibility: a pre-profile servers.json (one old ServerProfile row per server) migrates SILENTLY — each
+    // row becomes a Server record + a Profile of the same name, and the legacy global LastUsername seeds the
+    // last-used profile ONCE when it carries no account.
     [Fact]
     public void The_legacy_global_username_seeds_the_last_used_profile()
     {
@@ -185,16 +205,26 @@ public sealed class DesktopLogonTests : IDisposable
         DesktopClientOptions.ApiBaseUrl = "http://localhost:8080";
         try
         {
-            ServerProfileStore.Save(new ServerConfig
-            {
-                Servers = [new ServerProfile { Name = "Local", ApiRootUrl = "http://localhost:8080" }],
-                LastServer = "Local",
-                LastUsername = "legacy@example.com",
-            });
+            File.WriteAllText(tmp, """
+                {
+                  "Servers": [
+                    { "Name": "Local", "Username": null, "ApiRootUrl": "http://localhost:8080", "Theme": null, "Environment": "", "ArchiveSigningKeysPem": [] }
+                  ],
+                  "LastServer": "Local",
+                  "LastUsername": "legacy@example.com",
+                  "LastLanguage": "de"
+                }
+                """);
 
             var vm = new LogonViewModel();
-            Assert.Equal("legacy@example.com", vm.Username);
-            Assert.Equal("legacy@example.com", ServerProfileStore.Load().Servers.First(t => t.Name == "Local").Username);
+            Assert.Equal("legacy@example.com", vm.SelectedProfileUsernameText);
+            Assert.Equal("Local", vm.SelectedProfileServerText);
+            Assert.Equal("de", vm.SelectedLanguage!.Code);
+
+            var stored = ServerProfileStore.Load();
+            Assert.Equal("legacy@example.com", stored.Profiles.First(p => p.Name == "Local").Username);
+            // Migrated on disk into the new shape.
+            Assert.Contains("\"Profiles\"", File.ReadAllText(tmp));
         }
         finally
         {

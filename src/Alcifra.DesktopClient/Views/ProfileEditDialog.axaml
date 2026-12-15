@@ -1,0 +1,59 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:Alcifra.DesktopClient.Localization"
+        xmlns:vm="using:Alcifra.DesktopClient.ViewModels"
+        xmlns:svc="using:Alcifra.DesktopClient.Services"
+        xmlns:i="using:Projektanker.Icons.Avalonia"
+        x:Class="Alcifra.DesktopClient.Views.ProfileEditDialog"
+        x:DataType="vm:ProfileEditViewModel"
+        Title="{Binding Title}" Width="440" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+    <!-- The shared New / Edit / Copy profile dialog (owner interview 2026-12-14/15): the logon window's profile
+         buttons and the in-app profile manager (Ctrl/Cmd+P) open this same dialog with the same wording and
+         buttons. A profile is a name, the username it signs in as, and a Server record picked here; a server may
+         back several profiles. -->
+    <StackPanel Margin="16" Spacing="12">
+        <StackPanel Spacing="4">
+            <TextBlock Text="{loc:Tr PfNameLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+            <TextBox Text="{Binding Name}" Watermark="{loc:Tr PfNameWatermark}" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="{loc:Tr LogonUsername}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+            <TextBox Text="{Binding Username}" Watermark="you@example.com" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="{loc:Tr LogonServer}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <ComboBox Grid.Column="0" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding Servers}" SelectedItem="{Binding SelectedServer}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="svc:ServerRecord"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="1" Click="OnNewServer" ToolTip.Tip="{loc:Tr PfNewServer}" Padding="8,4">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <i:Icon Value="mdi-plus" />
+                        <TextBlock Text="{loc:Tr PfNewServer}" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Click="OnManageServers" ToolTip.Tip="{loc:Tr PfManageServers}" Padding="8,4">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <i:Icon Value="mdi-server" />
+                        <TextBlock Text="{loc:Tr PfManageServers}" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </StackPanel>
+
+        <SelectableTextBlock Text="{Binding Error}" Foreground="{DynamicResource WbDanger}" FontSize="12"
+                             IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Content="{loc:Tr Cancel}" Click="OnCancel" IsCancel="True" />
+            <Button Content="{loc:Tr Save}" Click="OnSave" IsDefault="True" Classes="accent" />
+        </StackPanel>
+    </StackPanel>
+</Window>

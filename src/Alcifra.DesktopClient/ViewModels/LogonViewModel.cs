@@ -15,22 +15,44 @@ namespace Alcifra.DesktopClient.ViewModels;
 // A UI language the client can run in (ADR "Desktop logon window"). The chosen code is remembered and applied
 // as the UI culture at login (ADR "Desktop UI localization"), so the client runs in that language.
 
-// Backs the startup logon window (ADR "Desktop logon window", login redesign slice B): a username (email), a
-// server dropdown, a language dropdown, and Login. Login points the client at the chosen server's
-// API-root URL, checks the server is reachable within ~10 s (else "No connection to the server. Retry later."),
-// then runs the browser OAuth flow and raises LoginSucceeded with an authenticated api client.
+// Backs the startup logon window (ADR "Desktop logon window", login redesign slice B; profiles rework owner
+// interview 2026-12-14/15): a PROFILE picker (a profile names a server and the account it signs in as), a
+// language picker, a read-only hint of the selected profile's server + username, and Login. New / Edit / Copy /
+// Delete open the shared profile dialog (Views/ProfileDialogs) — the server and username fields are gone from
+// the logon window. Login points the client at the selected profile's server's API-root URL, checks the server
+// is reachable within ~10 s (else "No connection to the server. Retry later."), then runs the browser OAuth
+// flow (the profile's username as login_hint, ADR 0930/#1774) and raises LoginSucceeded with an authenticated
+// api client.
 public sealed partial class LogonViewModel : ObservableObject
 {
-    public ObservableCollection<ServerProfile> Servers { get; } = [];
+    // The Server/Profile records this view was built from; refreshed whenever a dialog changed the store.
+    private ServerConfig _config;
+
+    public ObservableCollection<ProfileRecord> Profiles { get; } = [];
     public IReadOnlyList<LanguageOption> Languages { get; } = Alcifra.Localization.Languages.Supported;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LoginCommand))]
-    private ServerProfile? _selectedServer;
+    private ProfileRecord? _selectedProfile;
+
+    // The server the selected profile signs in to — derived from the store on every selection change, kept as a
+    // property for the theme/palette/update paths and for the window's archive open (which names the server).
+    public ServerRecord? SelectedServer { get; private set; }
+
+    /// <summary>The read-only hint's server line: the selected profile's server name, or empty when none.</summary>
+    public string SelectedProfileServerText => SelectedServer?.Name ?? string.Empty;
+
+    /// <summary>The read-only hint's account line: the profile's username (the account it signs in as), or the
+    /// "no account yet" wording when the profile has not signed in yet.</summary>
+    public string SelectedProfileUsernameText => SelectedProfile?.Username is { Length: > 0 } username
+        ? username
+        : Strings.Get("LogonNoUsername");
+
+    /// <summary>The Delete button is offered only while a second profile exists (the last one is the way in).</summary>
+    public bool CanDeleteProfile => Profiles.Count > 1 && SelectedProfile is not null;
 
     [ObservableProperty]
     private LanguageOption? _selectedLanguage;
-    [ObservableProperty] private string _username = string.Empty;
     [ObservableProperty] private string _status = string.Empty;
 
     /// <summary>
@@ -88,7 +110,7 @@ public sealed partial class LogonViewModel : ObservableObject
     // The self-update check for the selected deployment (issue #271) — injectable so a test needn't hit a real
     // download area.
     public Func<string, CancellationToken, Task<UpdateInfo?>> UpdateCheck { get; set; } = ClientUpdate.CheckAsync;
-    // The first parameter is the login_hint (the entered username/email) so the browser login pre-fills it; the
+    // The first parameter is the login_hint (the profile's username/email) so the browser login pre-fills it; the
     // token lets a retry cancel a stuck browser flow.
     public Func<string?, CancellationToken, Task<AuthResult?>> Authenticate { get; set; } =
         (hint, ct) => new OidcLoopbackAuthenticator().AuthenticateAsync(forceLogin: true, loginHint: hint, cancellationToken: ct);
@@ -105,48 +127,48 @@ public sealed partial class LogonViewModel : ObservableObject
 
     public LogonViewModel()
     {
-        var cfg = ServerProfileStore.Load();
-        if (cfg.Servers.Count == 0)
+        _config = ServerProfileStore.Load();
+        if (_config.Servers.Count == 0 && _config.Profiles.Count == 0)
         {
-            // First run: seed the public Demo server (the default) plus a Local one for dev, so the app is
-            // usable out of the box (ADR "Desktop logon window", issue #269). Demo is first, so it's the default
-            // selection when no LastServer is remembered yet.
-            cfg.Servers.Add(new ServerProfile { Name = DemoServerName, ApiRootUrl = DemoServerUrl });
-            cfg.Servers.Add(new ServerProfile { Name = "Local", ApiRootUrl = DesktopClientOptions.ApiBaseUrl });
-            ServerProfileStore.Save(cfg);
+            // First run: seed the public Demo server (the default) plus a Local one for dev, each with a profile
+            // of its own so the picker is usable out of the box (ADR "Desktop logon window", issue #269).
+            var demo = new ServerRecord { Name = DemoServerName, ApiRootUrl = DemoServerUrl };
+            var local = new ServerRecord { Name = "Local", ApiRootUrl = DesktopClientOptions.ApiBaseUrl };
+            _config.Servers.AddRange([demo, local]);
+            var demoProfile = new ProfileRecord { Name = DemoServerName, ServerId = demo.Id };
+            _config.Profiles.AddRange([demoProfile, new ProfileRecord { Name = "Local", ServerId = local.Id }]);
+            _config.LastProfile = demoProfile.Id;
+            ServerProfileStore.Save(_config);
         }
 
-        foreach (var t in cfg.Servers)
+        foreach (var profile in _config.Profiles)
         {
-            Servers.Add(t);
+            Profiles.Add(profile);
         }
 
-        // The username is the PROFILE's (the phone's model: a profile is server + user). The legacy single
-        // LastUsername seeds the last-used profile ONCE, then never presets anything again.
-        if (cfg.Servers.FirstOrDefault(t => string.Equals(t.Name, cfg.LastServer, StringComparison.OrdinalIgnoreCase)) is { Username: null or "" } lastProfile
-            && cfg.LastUsername is { Length: > 0 } legacyUsername)
-        {
-            lastProfile.Username = legacyUsername;
-            ServerProfileStore.Save(cfg);
-        }
-
-        SelectedServer = Servers.FirstOrDefault(t => string.Equals(t.Name, cfg.LastServer, StringComparison.OrdinalIgnoreCase)) ?? Servers.FirstOrDefault();
-        SelectedLanguage = Languages.FirstOrDefault(l => l.Code == cfg.LastLanguage) ?? Languages[0];
+        SelectedProfile = ServerProfileStore.LastSelectedProfile(_config);
+        SelectedLanguage = Languages.FirstOrDefault(l => l.Code == _config.LastLanguage) ?? Languages[0];
     }
 
-    // Reloads the server dropdown from the config after the manager was opened (Ctrl/Cmd+P), keeping the selected
-    // one where possible — without replacing the VM (which would drop the LoginSucceeded subscription).
-    public void RefreshServers()
+    // Reloads the profile picker from the store after a profile dialog or the manager closed (the logon window's
+    // New/Edit/Copy/Delete buttons and Ctrl/Cmd+P) — without replacing the VM (which would drop the
+    // LoginSucceeded subscription). The selected profile is kept by its stable id where it still exists.
+    public void RefreshProfiles()
     {
-        var previous = SelectedServer?.Name;
-        var cfg = ServerProfileStore.Load();
-        Servers.Clear();
-        foreach (var t in cfg.Servers)
+        var previousId = SelectedProfile?.Id;
+        _config = ServerProfileStore.Load();
+        Profiles.Clear();
+        foreach (var profile in _config.Profiles)
         {
-            Servers.Add(t);
+            Profiles.Add(profile);
         }
 
-        SelectedServer = Servers.FirstOrDefault(t => string.Equals(t.Name, previous, StringComparison.OrdinalIgnoreCase)) ?? Servers.FirstOrDefault();
+        var selected = (previousId is { } id ? Profiles.FirstOrDefault(p => p.Id == id) : null)
+            ?? ServerProfileStore.LastSelectedProfile(_config);
+        // Assigning the same id but a new record instance must still refresh the hint/theme/update paths.
+        SelectedProfile = null;
+        SelectedProfile = selected;
+        OnPropertyChanged(nameof(CanDeleteProfile));
     }
 
     // Called by the window once it's shown: enables the network-backed update check and runs an initial one for
@@ -157,12 +179,13 @@ public sealed partial class LogonViewModel : ObservableObject
         _ = CheckForUpdatesAsync();
     }
 
-    partial void OnSelectedServerChanged(ServerProfile? value)
+    partial void OnSelectedProfileChanged(ProfileRecord? value)
     {
-        // The profile's own username presets the field (the phone's model: choosing a profile presets its user).
-        // Switching never SAVES the field — Persist() runs on a sign-in; a value typed and then abandoned belongs
-        // to no profile. A profile with none presets nothing, rather than keeping the previous one's.
-        Username = value?.Username ?? string.Empty;
+        SelectedServer = ServerProfileStore.ServerOf(_config, value);
+        OnPropertyChanged(nameof(SelectedServer));
+        OnPropertyChanged(nameof(SelectedProfileServerText));
+        OnPropertyChanged(nameof(SelectedProfileUsernameText));
+        OnPropertyChanged(nameof(CanDeleteProfile));
 
         // The style belongs to the SERVER (ADR 0578), so it changes here rather than after signing in: picking
         // a customer's deployment shows their colours from the logon window onward, which is also the only
@@ -173,7 +196,7 @@ public sealed partial class LogonViewModel : ObservableObject
         // (issue #499), so stderr is the whole of it for now, and it reaches nobody in a packaged build. What
         // IS answerable meanwhile is the server manager, whose Style field then reads the shipped design's
         // name rather than the missing one.
-        foreach (var note in ThemeApplier.Apply(value?.Theme))
+        foreach (var note in ThemeApplier.Apply(SelectedServer?.Theme))
         {
             // Warning, not Error: falling back to the shipped design is a degraded outcome, not a failure —
             // but it is exactly the kind of silent degradation somebody later asks about (ADR 0613).
@@ -181,9 +204,9 @@ public sealed partial class LogonViewModel : ObservableObject
         }
 
         // No style chosen: the SERVER's palette (#2319), as soon as the server answers; until then the shipped design.
-        if (value is not null && Services.ServerPalette.Follows(value.Theme))
+        if (SelectedServer is { } server && Services.ServerPalette.Follows(server.Theme))
         {
-            _ = FollowServerPaletteAsync(value);
+            _ = FollowServerPaletteAsync(server);
         }
 
         if (_activated)
@@ -203,15 +226,15 @@ public sealed partial class LogonViewModel : ObservableObject
         UpdateStatus = string.Empty;
         UpdateDownloadUrl = null;
 
-        var profile = SelectedServer;
-        if (profile is null || string.IsNullOrWhiteSpace(profile.ApiRootUrl))
+        var server = SelectedServer;
+        if (server is null || string.IsNullOrWhiteSpace(server.ApiRootUrl))
         {
             return;
         }
 
         try
         {
-            var info = await UpdateCheck(profile.ApiRootUrl.TrimEnd('/'), cts.Token);
+            var info = await UpdateCheck(server.ApiRootUrl.TrimEnd('/'), cts.Token);
             if (cts.IsCancellationRequested || info is null)
             {
                 return;
@@ -251,7 +274,7 @@ public sealed partial class LogonViewModel : ObservableObject
         }
     }
 
-    private bool CanLogin => SelectedServer is not null && !Busy;
+    private bool CanLogin => SelectedProfile is not null && SelectedServer is not null && !Busy;
 
     // AllowConcurrentExecutions so the re-enabled button can start a fresh attempt while a stuck one is still
     // (logically) in flight — otherwise the command disables itself for the whole run and Busy=false wouldn't
@@ -259,7 +282,7 @@ public sealed partial class LogonViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanLogin), AllowConcurrentExecutions = true)]
     private async Task Login()
     {
-        if (SelectedServer is null)
+        if (SelectedProfile is not { } profile || SelectedServer is not { } server)
         {
             return;
         }
@@ -272,8 +295,8 @@ public sealed partial class LogonViewModel : ObservableObject
 
         Busy = true;
         Status = Strings.Get("StConnecting");
-        DesktopClientOptions.ApiBaseUrl = SelectedServer.ApiRootUrl.TrimEnd('/');
-        Persist();
+        DesktopClientOptions.ApiBaseUrl = server.ApiRootUrl.TrimEnd('/');
+        Persist(profile);
 
         try
         {
@@ -305,7 +328,8 @@ public sealed partial class LogonViewModel : ObservableObject
             }
 
             Status = Strings.Get("StOpeningBrowser");
-            var authTask = Authenticate(string.IsNullOrWhiteSpace(Username) ? null : Username.Trim(), cts.Token);
+            var hint = profile.Username is { Length: > 0 } username ? username.Trim() : null;
+            var authTask = Authenticate(hint, cts.Token);
 
             // Re-enable the Log in button after ReenableDelay so a stuck browser sign-in (an error page, a closed
             // tab) can be retried without restarting the client. The sign-in keeps running until it completes or
@@ -330,14 +354,16 @@ public sealed partial class LogonViewModel : ObservableObject
             }
 
             // The profile keeps the account that ACTUALLY signed in — the phone's rule: the id token's email is
-            // canonical where the field held an alias, and a profile with no username yet gets one here.
-            if (SelectedServer is { } signedIn && (result.Email ?? Username).Trim() is { Length: > 0 } username)
+            // canonical where the profile held an alias, and a profile with no username yet gets one here.
+            var canonical = (result.Email ?? profile.Username)?.Trim() ?? string.Empty;
+            if (canonical.Length > 0)
             {
-                signedIn.Username = username;
-                RememberUsername(signedIn.Name, username);
+                profile.Username = canonical;
+                RememberUsername(profile.Id, canonical);
+                OnPropertyChanged(nameof(SelectedProfileUsernameText));
             }
 
-            LoginSucceeded?.Invoke(AlcifraApiClient.SignedIn(result), result.Email ?? Username);
+            LoginSucceeded?.Invoke(AlcifraApiClient.SignedIn(result), canonical);
         }
         catch (OperationCanceledException)
         {
@@ -362,32 +388,31 @@ public sealed partial class LogonViewModel : ObservableObject
     }
 
     // Writes the account onto its profile in the STORE — a fresh load, so whatever else changed the file
-    // meanwhile (the cached archive signing keys) survives; the legacy fields are Persist()'s business.
-    private static void RememberUsername(string profileName, string username)
+    // meanwhile (the cached archive signing keys) survives.
+    private static void RememberUsername(Guid profileId, string username)
     {
         var cfg = ServerProfileStore.Load();
-        if (cfg.Servers.FirstOrDefault(t => string.Equals(t.Name, profileName, StringComparison.OrdinalIgnoreCase)) is { } profile)
+        if (cfg.Profiles.FirstOrDefault(p => p.Id == profileId) is { } profile)
         {
             profile.Username = username;
             ServerProfileStore.Save(cfg);
         }
     }
 
-    private void Persist()
+    private void Persist(ProfileRecord profile)
     {
         var cfg = ServerProfileStore.Load();
-        cfg.LastServer = SelectedServer?.Name;
-        cfg.LastUsername = Username;
+        cfg.LastProfile = profile.Id;
         cfg.LastLanguage = SelectedLanguage?.Code;
         ServerProfileStore.Save(cfg);
     }
 
     // A quick reachability probe: the server's OIDC discovery document, bounded by the caller's timeout token.
 
-    private async Task FollowServerPaletteAsync(Services.ServerProfile profile)
+    private async Task FollowServerPaletteAsync(Services.ServerRecord server)
     {
-        if (await Services.ServerPalette.ReadAsync(profile.ApiRootUrl) is { } palette
-            && ReferenceEquals(SelectedServer, profile) && Services.ServerPalette.Follows(profile.Theme))
+        if (await Services.ServerPalette.ReadAsync(server.ApiRootUrl) is { } palette
+            && SelectedServer?.Id == server.Id && Services.ServerPalette.Follows(server.Theme))
         {
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Services.ThemeApplier.Apply(palette));
         }

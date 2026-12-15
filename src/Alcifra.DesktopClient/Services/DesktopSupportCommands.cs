@@ -55,9 +55,9 @@ public static class DesktopSupportCommands
         }
     }
 
-    /// <summary>The installation: <c>--url</c>, then <c>$ALCIFRA_URL</c>, then the profile last used — as the tools do.</summary>
+    /// <summary>The installation: <c>--url</c>, then <c>$ALCIFRA_URL</c>, then the server of the profile last used — as the tools do.</summary>
     private static string? ResolveUrl(string[] args) =>
-        new[] { DesktopCommandLine.ValueOf(args, "--url"), Environment.GetEnvironmentVariable(Alcifra.Presentation.WireNames.UrlVariable), ServerProfileStore.Load().LastServer }
+        new[] { DesktopCommandLine.ValueOf(args, "--url"), Environment.GetEnvironmentVariable(Alcifra.Presentation.WireNames.UrlVariable), ServerProfileStore.LastServerUrl() }
             .Select(url => url?.Trim().TrimEnd('/'))
             .FirstOrDefault(url => !string.IsNullOrEmpty(url));
 
@@ -79,23 +79,45 @@ public static class DesktopSupportCommands
         var session = await flow.PollForSessionAsync(authorization, _ => { }, cancellationToken);
 
         // The session the workbench will start with, in the desktop's own store (the OS secret store) — its client id
-        // carried on the session (#2789) — and the profile it belongs to, so the logon window lists it like any other.
-        // The profile also keeps the account (the id token's email), so the logon window presets it — the phone's rule.
+        // carried on the session (#2789) — and the Server + Profile it belongs to, so the logon window lists it like
+        // any other. The profile keeps the account (the id token's email) as its username — the phone's rule.
         TokenSessions.Current.Set(url, session);
         var config = ServerProfileStore.Load();
-        var profile = config.Servers.FirstOrDefault(s => string.Equals(s.ApiRootUrl.TrimEnd('/'), url, StringComparison.OrdinalIgnoreCase));
-        if (profile is null)
+        var server = config.Servers.FirstOrDefault(s => string.Equals(s.ApiRootUrl.TrimEnd('/'), url, StringComparison.OrdinalIgnoreCase));
+        if (server is null)
         {
-            profile = new ServerProfile { Name = new Uri(url).Host, ApiRootUrl = url };
-            config.Servers.Add(profile);
+            var host = new Uri(url).Host;
+            var serverName = host;
+            for (var n = 2; config.Servers.Any(s => string.Equals(s.Name, serverName, StringComparison.OrdinalIgnoreCase)); n++)
+            {
+                serverName = $"{host} ({n})";
+            }
+
+            server = new ServerRecord { Name = serverName, ApiRootUrl = url };
+            config.Servers.Add(server);
         }
 
-        if (session.Email is { Length: > 0 } email)
+        var email = session.Email is { Length: > 0 } value ? value.Trim() : null;
+        var profile = config.Profiles.FirstOrDefault(p => p.ServerId == server.Id
+            && (email is null ? string.IsNullOrEmpty(p.Username) : string.Equals(p.Username, email, StringComparison.OrdinalIgnoreCase)));
+        if (profile is null)
+        {
+            var baseName = email ?? server.Name;
+            var profileName = baseName;
+            for (var n = 2; config.Profiles.Any(p => string.Equals(p.Name, profileName, StringComparison.OrdinalIgnoreCase)); n++)
+            {
+                profileName = $"{baseName} ({n})";
+            }
+
+            profile = new ProfileRecord { Name = profileName, Username = email, ServerId = server.Id };
+            config.Profiles.Add(profile);
+        }
+        else if (email is not null)
         {
             profile.Username = email;
         }
 
-        config.LastServer = url;
+        config.LastProfile = profile.Id;
         ServerProfileStore.Save(config);
         DesktopLog.Info("Signed in. The workbench will start signed in to {Url}.", url);
         return ExitCodes.Success;

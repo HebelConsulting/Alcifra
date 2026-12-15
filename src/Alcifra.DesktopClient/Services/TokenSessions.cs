@@ -14,7 +14,7 @@ namespace Alcifra.DesktopClient.Services;
 /// server manager exists precisely so somebody administering production, integration and a local stack can move
 /// between them — and one token slot for all of them means whichever was signed into last silently decides who
 /// every other window is. Keyed by the API-root URL because that is what identifies an installation to this
-/// client (see <see cref="ServerProfile"/>: deliberately not a tenant, which is resolved after login).
+/// client (see <see cref="ServerRecord"/>: deliberately not a tenant, which is resolved after login).
 /// </para>
 /// <para>
 /// <b>Only the REFRESH token is persisted, and only to the OS secret store.</b> The access token is short-lived
@@ -51,9 +51,9 @@ public sealed class TokenSessions : ITokenSessionStore
 
         try
         {
-            foreach (var profile in ServerProfileStore.Load().Servers)
+            foreach (var server in ServerProfileStore.Load().Servers)
             {
-                if (profile.ApiRootUrl is { Length: > 0 } url)
+                if (server.ApiRootUrl is { Length: > 0 } url)
                 {
                     _ = SecretStores.Current.Read(Key(url));   // the migrating store moves a hit across, old entry deleted
                 }

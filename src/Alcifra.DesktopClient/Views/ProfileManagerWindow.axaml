@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:Alcifra.DesktopClient.Localization"
+        xmlns:vm="using:Alcifra.DesktopClient.ViewModels"
+        xmlns:svc="using:Alcifra.DesktopClient.Services"
+        xmlns:i="using:Projektanker.Icons.Avalonia"
+        x:Class="Alcifra.DesktopClient.Views.ProfileManagerWindow"
+        x:DataType="vm:ProfileManagerViewModel"
+        Title="{loc:Tr PmTitle}" Width="680" Height="420"
+        WindowStartupLocation="CenterOwner">
+    <!-- The in-app profile manager (Ctrl/Cmd+P; owner interview 2026-12-14/15): the same Profiles, the same New /
+         Edit / Copy / Delete buttons and the same shared dialog as the logon window's picker. Servers… opens the
+         Server records' own list dialog. -->
+    <Grid Margin="12" ColumnDefinitions="280,12,*" RowDefinitions="*,Auto">
+        <DockPanel Grid.Row="0" Grid.Column="0">
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
+                <Button Click="OnNew" Padding="8,2" Content="{loc:Tr PfNew}" />
+                <Button Click="OnEdit" Padding="8,2" Content="{loc:Tr Edit}" />
+                <Button Click="OnCopy" Padding="8,2" Content="{loc:Tr Copy}" />
+                <Button Click="OnDelete" IsEnabled="{Binding CanDelete}" Padding="8,2" Content="{loc:Tr PfDelete}" />
+            </StackPanel>
+            <Border BorderBrush="{DynamicResource WbBorder}" BorderThickness="1" CornerRadius="4">
+                <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Selected}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="svc:ProfileRecord">
+                            <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+        </DockPanel>
+
+        <Border Grid.Row="0" Grid.Column="2" BorderBrush="{DynamicResource WbBorder}" BorderThickness="1" CornerRadius="4" Padding="14">
+            <StackPanel Spacing="10">
+                <StackPanel IsVisible="{Binding HasSelection}" Spacing="10">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr PfNameLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                        <SelectableTextBlock Text="{Binding Selected.Name}" FontSize="14" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr LogonUsername}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                        <SelectableTextBlock Text="{Binding SelectedUsername}" FontSize="14"
+                                             IsVisible="{Binding SelectedUsername, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr LogonServer}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                        <SelectableTextBlock Text="{Binding SelectedServerName}" FontSize="14" />
+                        <SelectableTextBlock Text="{Binding SelectedServerUrl}" FontSize="12" Foreground="{DynamicResource WbMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock IsVisible="{Binding !HasSelection}" Text="{loc:Tr PmEmpty}" Foreground="{DynamicResource WbFaint}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Click="OnManageServers">
+                <StackPanel Orientation="Horizontal" Spacing="5"><i:Icon Value="mdi-server" /><TextBlock Text="{loc:Tr PfManageServers}" /></StackPanel>
+            </Button>
+            <Button Content="{loc:Tr Close}" Click="OnClose" />
+        </StackPanel>
+    </Grid>
+</Window>

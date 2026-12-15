@@ -5,8 +5,9 @@ using Avalonia.Platform.Storage;
 
 namespace Alcifra.DesktopClient.Views;
 
-// The startup logon window (ADR "Desktop logon window", login redesign slice B): username + server + language +
-// Login. Ctrl/Cmd+P opens the server manager (and the server list refreshes when it closes).
+// The startup logon window (ADR "Desktop logon window", login redesign slice B; profiles rework ADR 1184): a
+// profile picker + language + read-only hint + Login, with New / Edit / Copy / Delete on the profile. Ctrl/Cmd+P
+// opens the profile manager (the picker refreshes when it closes).
 public partial class LogonWindow : Window
 {
     public LogonWindow()
@@ -104,10 +105,47 @@ public partial class LogonWindow : Window
         if (e.Key == Key.P && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
         {
             e.Handled = true;
-            await new ServerManagerWindow().ShowDialog(this);
-            // Refresh the server dropdown so it reflects any add/edit/remove (without replacing the VM, which
+            await new ProfileManagerWindow().ShowDialog(this);
+            // Refresh the profile picker so it reflects any add/edit/copy/delete (without replacing the VM, which
             // would drop the LoginSucceeded subscription the app relies on).
-            (DataContext as ViewModels.LogonViewModel)?.RefreshServers();
+            RefreshProfiles();
         }
     }
+
+    private void OnNewProfile(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (await ProfileEditDialog.ShowAsync(this, ViewModels.ProfileDialogMode.New))
+        {
+            RefreshProfiles();
+        }
+    });
+
+    private void OnEditProfile(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (DataContext is ViewModels.LogonViewModel { SelectedProfile: { } profile }
+            && await ProfileEditDialog.ShowAsync(this, ViewModels.ProfileDialogMode.Edit, profile.Id))
+        {
+            RefreshProfiles();
+        }
+    });
+
+    private void OnCopyProfile(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (DataContext is ViewModels.LogonViewModel { SelectedProfile: { } profile }
+            && await ProfileEditDialog.ShowAsync(this, ViewModels.ProfileDialogMode.Copy, profile.Id))
+        {
+            RefreshProfiles();
+        }
+    });
+
+    private void OnDeleteProfile(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is ViewModels.LogonViewModel { SelectedProfile: { } profile }
+            && Services.ServerProfileStore.TryDeleteProfile(profile.Id))
+        {
+            RefreshProfiles();
+        }
+    }
+
+    private void RefreshProfiles() => (DataContext as ViewModels.LogonViewModel)?.RefreshProfiles();
 }

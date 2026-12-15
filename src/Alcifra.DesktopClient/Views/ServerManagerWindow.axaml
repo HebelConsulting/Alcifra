@@ -19,7 +19,7 @@
             <Border BorderBrush="{DynamicResource WbBorder}" BorderThickness="1" CornerRadius="4">
                 <ListBox ItemsSource="{Binding Servers}" SelectedItem="{Binding Selected}">
                     <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="svc:ServerProfile">
+                        <DataTemplate x:DataType="svc:ServerRecord">
                             <TextBlock Text="{Binding Name}" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -54,6 +54,8 @@
                             <TextBlock Text="{loc:Tr SmEnvLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
                             <SelectableTextBlock Text="{Binding SelectedEnvironmentName}" FontSize="14" />
                         </StackPanel>
+                        <SelectableTextBlock Text="{Binding Error}" Foreground="{DynamicResource WbDanger}" FontSize="12"
+                                             IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
                         <Button Command="{Binding EditCommand}" HorizontalAlignment="Left" Margin="0,4,0,0">
                             <StackPanel Orientation="Horizontal" Spacing="5"><i:Icon Value="mdi-pencil" /><TextBlock Text="{loc:Tr Edit}" /></StackPanel>
                         </Button>
@@ -66,10 +68,6 @@
                     <StackPanel>
                         <TextBlock Text="{loc:Tr SmNameLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
                         <TextBox Text="{Binding EditName}" Watermark="{loc:Tr SmNameWatermark}" />
-                    </StackPanel>
-                    <StackPanel>
-                        <TextBlock Text="{loc:Tr SmUserLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
-                        <TextBox Text="{Binding EditUsername}" Watermark="{loc:Tr SmUserWatermark}" />
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="{loc:Tr SmUrlEditLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />

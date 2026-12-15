@@ -47,7 +47,7 @@ public class DesktopEnvironmentBannerTests
         {
             ServerProfileStore.Save(new ServerConfig
             {
-                Servers = [new ServerProfile { Name = "Prod", ApiRootUrl = "https://prod.example", Environment = "production" }],
+                Servers = [new ServerRecord { Name = "Prod", ApiRootUrl = "https://prod.example", Environment = "production" }],
             });
 
             Assert.Equal("production", ServerProfileStore.Load().Servers.Single().Environment);
@@ -60,11 +60,11 @@ public class DesktopEnvironmentBannerTests
     }
 
     [Fact]
-    public void Saving_one_profile_does_not_wipe_the_others_theme_or_environment()
+    public void Saving_one_server_does_not_wipe_the_others_theme_or_environment()
     {
         // The regression this feature flushed out: the manager's ctor copied only Name and ApiRootUrl while
         // Persist() wrote Theme back from those copies — so saving ANY edit silently erased the theme of every
-        // profile not edited in that session. The ctor copy and Persist() must agree on the field list.
+        // server not edited in that session. The ctor copy and Persist() must agree on the field list.
         var tmp = Path.Combine(Path.GetTempPath(), $"envtest-{Guid.NewGuid():N}.json");
         ServerProfileStore.PathOverride = tmp;
         try
@@ -73,8 +73,8 @@ public class DesktopEnvironmentBannerTests
             {
                 Servers =
                 [
-                    new ServerProfile { Name = "Prod", ApiRootUrl = "https://prod.example", Theme = "production", Environment = "production" },
-                    new ServerProfile { Name = "Dev", ApiRootUrl = "https://dev.example", Theme = "development", Environment = "development" },
+                    new ServerRecord { Name = "Prod", ApiRootUrl = "https://prod.example", Theme = "production", Environment = "production" },
+                    new ServerRecord { Name = "Dev", ApiRootUrl = "https://dev.example", Theme = "development", Environment = "development" },
                 ],
             });
 

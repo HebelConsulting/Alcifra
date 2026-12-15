@@ -24,4 +24,18 @@ public static class ServerProfileRules
         // The name is the profile's identity.
         return otherNames.Any(n => string.Equals(n, name.Trim(), StringComparison.OrdinalIgnoreCase)) ? "SmErrDuplicateName" : null;
     }
+
+    /// <summary>Null when the sign-in profile may be saved, otherwise the key of the reason it may not: a
+    /// profile has only a name (its username and server are separate fields) and the name is its identity, as
+    /// for a server record.</summary>
+    /// <param name="otherNames">The names of the OTHER profiles: the one being edited is left out by the caller.</param>
+    public static string? ProfileProblem(string name, IEnumerable<string> otherNames)
+    {
+        if (name.Trim().Length == 0)
+        {
+            return "PfErrNameRequired";
+        }
+
+        return otherNames.Any(n => string.Equals(n, name.Trim(), StringComparison.OrdinalIgnoreCase)) ? "PfErrDuplicateName" : null;
+    }
 }

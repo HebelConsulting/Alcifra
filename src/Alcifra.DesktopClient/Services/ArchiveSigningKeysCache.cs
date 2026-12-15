@@ -53,9 +53,12 @@ public static class ArchiveSigningKeysCache
     /// <summary>The profile's cached keys as certificates, newest first; empty when none was ever seen.</summary>
     public static IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> For(string apiRootUrl)
     {
-        var profile = ServerProfileStore.Load().Servers.FirstOrDefault(s =>
+        // One installation may be named by several Server records: their cached keys describe the same server,
+        // so the set is the union (identical keys collapse to one).
+        var servers = ServerProfileStore.Load().Servers.Where(s =>
             string.Equals(s.ApiRootUrl.TrimEnd('/'), apiRootUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
-        return [.. (profile?.ArchiveSigningKeysPem ?? []).Select(pem => System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem))];
+        return [.. servers.SelectMany(s => s.ArchiveSigningKeysPem).Distinct()
+            .Select(pem => System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem))];
     }
 
     /// <summary>Every profile's cached keys, one set per profile that has any — what a file association's launch
@@ -69,14 +72,18 @@ public static class ArchiveSigningKeysCache
     private static void Remember(string apiRootUrl, IReadOnlyList<string> pems)
     {
         var config = ServerProfileStore.Load();
-        var profile = config.Servers.FirstOrDefault(s =>
-            string.Equals(s.ApiRootUrl.TrimEnd('/'), apiRootUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
-        if (profile is null)
+        var servers = config.Servers.Where(s =>
+            string.Equals(s.ApiRootUrl.TrimEnd('/'), apiRootUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (servers.Count == 0)
         {
             return;
         }
 
-        profile.ArchiveSigningKeysPem = [.. pems];
+        foreach (var server in servers)
+        {
+            server.ArchiveSigningKeysPem = [.. pems];
+        }
+
         ServerProfileStore.Save(config);
     }
 }

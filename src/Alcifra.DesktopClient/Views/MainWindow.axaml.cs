@@ -731,7 +731,7 @@ public partial class MainWindow : Window
     // Window-level chords. Tunnelling, so they fire regardless of which pane has focus — neither is a chord that
     // produces text, so taking it out of a focused TextBox costs the user nothing (except the navigation chords,
     // which ARE Alt+Left/Right word movement in a text field — skipped there deliberately).
-    //   Ctrl/Cmd+P → the server manager (ADR "Desktop server configuration")
+    //   Ctrl/Cmd+P → the profile manager (profiles rework, owner interview 2026-12-14/15)
     //   Ctrl/Cmd+O → open the selected document natively (#482, ADR "One shortcut for opening a document")
     //   Alt+Left/Right, Ctrl/Cmd+[ / ] → Back / Forward in the workbench history (#2829)
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -772,7 +772,7 @@ public partial class MainWindow : Window
         {
             case Key.P:
                 e.Handled = true;
-                _ = new ServerManagerWindow().ShowDialog(this);
+                _ = new ProfileManagerWindow().ShowDialog(this);
                 break;
 
             // The Open family: ⌘O opens the SELECTED DOCUMENT in its native application; ⌘⇧O opens an .alcifra from

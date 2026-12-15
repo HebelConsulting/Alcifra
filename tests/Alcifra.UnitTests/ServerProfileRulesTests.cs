@@ -19,6 +19,14 @@ public sealed class ServerProfileRulesTests
     public void A_profile_needs_a_name_an_absolute_http_address_and_a_name_of_its_own(string name, string url, string? problem) =>
         Assert.Equal(problem, ServerProfileRules.Problem(name, url, ["Kiosk", "Vendor"]));
 
+    [Theory]
+    [InlineData("", "PfErrNameRequired")]
+    [InlineData("   ", "PfErrNameRequired")]
+    [InlineData("work", "PfErrDuplicateName")]   // names compare ignoring case
+    [InlineData("Home", null)]
+    public void A_sign_in_profile_needs_a_name_of_its_own(string name, string? problem) =>
+        Assert.Equal(problem, ServerProfileRules.ProfileProblem(name, ["Work", "Office"]));
+
     [Fact]
     public void Every_client_offers_the_same_four_languages_and_falls_back_to_English()
     {

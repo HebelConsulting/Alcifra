@@ -11,12 +11,14 @@ using Alcifra.Theming;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
-// Backs the Ctrl/Cmd+P server manager (ADR "Desktop server configuration"): a list of configured servers on the
-// left + a read-only data pane (Name / URL) on the right that Edit makes editable (Save/Cancel), plus a + to add
-// a new one and a Remove. Changes persist to the server config file.
+// Backs the Servers dialog (ADR "Desktop server configuration"; profiles rework owner interview 2026-12-14/15):
+// a list of SERVER records on the left + a read-only data pane (Name / URL / Style / Environment) on the right
+// that Edit makes editable (Save/Cancel), plus a + to add a new one and a Remove. A server is the installation
+// (address, style, environment, cached archive signing keys); profiles point at it, so one server may back
+// several profiles and a server a profile still uses cannot be removed. Changes persist to the server config file.
 public sealed partial class ServerManagerViewModel : ObservableObject
 {
-    public ObservableCollection<ServerProfile> Servers { get; } = [];
+    public ObservableCollection<ServerRecord> Servers { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -24,7 +26,7 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedEnvironmentName))]
     [NotifyCanExecuteChangedFor(nameof(EditCommand))]
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
-    private ServerProfile? _selected;
+    private ServerRecord? _selected;
 
     // Edit/add state — while editing, the data pane shows the editable fields bound to EditName/EditUrl.
     [ObservableProperty]
@@ -36,7 +38,6 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     [ObservableProperty] private bool _isAdding;
     [ObservableProperty] private string _editName = string.Empty;
     [ObservableProperty] private string _editUrl = string.Empty;
-    [ObservableProperty] private string _editUsername = string.Empty;
     [ObservableProperty] private string _error = string.Empty;
 
     // The styles this installation can offer: the ones bundled with the client, plus anything dropped into a
@@ -74,24 +75,24 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         }
     }
 
-    /// <summary>What the selected profile's style is CALLED — the read-only pane shows a name, not an id.</summary>
+    /// <summary>What the selected server's style is CALLED — the read-only pane shows a name, not an id.</summary>
     public string SelectedThemeName => ThemeFor(Selected?.Theme).Name;
 
-    // The environments a profile can declare itself to be (#501) — a fixed set, "(none)" first. No live
+    // The environments a server can declare itself to be (#501) — a fixed set, "(none)" first. No live
     // preview, unlike the style picker: the banner appears on the MAIN window, which doesn't exist yet while
     // this window is the one being used.
     public ObservableCollection<EnvironmentLevels.Level> Environments { get; } = new(EnvironmentLevels.All);
 
     [ObservableProperty] private EnvironmentLevels.Level? _editEnvironment;
 
-    /// <summary>The selected profile's environment, by name — "(none)" when empty or unrecognised.</summary>
+    /// <summary>The selected server's environment, by name — "(none)" when empty or unrecognised.</summary>
     public string SelectedEnvironmentName => EnvironmentFor(Selected?.Environment).Name;
 
     // True while EditUrl is a well-formed absolute http(s) address that a live probe confirmed is a Alcifra
     // server — drives the light-green tint on the URL field while editing (issue #270).
     [ObservableProperty] private bool _editUrlIsOurServer;
 
-    // Same, for the read-only URL of the currently-selected profile — so a merely-selected (not edited) profile
+    // Same, for the read-only URL of the currently-selected server — so a merely-selected (not edited) server
     // shows the green "this is our server" cue too (issue #270).
     [ObservableProperty] private bool _selectedIsOurServer;
 
@@ -113,24 +114,26 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     private bool _activated;
 
     // Called by the window once shown: enables the network-backed URL probes and checks the initially-selected
-    // profile so its green "this is our server" cue shows on open (issue #270).
+    // server so its green "this is our server" cue shows on open (issue #270).
     public void Activate()
     {
         _activated = true;
         _ = ProbeSelectedAsync();
     }
 
-    partial void OnSelectedChanged(ServerProfile? value)
+    partial void OnSelectedChanged(ServerRecord? value)
     {
-        // A different profile invalidates the previous read-only tint until a fresh probe confirms it.
+        // A different server invalidates the previous read-only tint until a fresh probe confirms it, and clears
+        // the refusal an action on the previous one left (e.g. "used by a profile").
         SelectedIsOurServer = false;
+        Error = string.Empty;
         if (_activated)
         {
             _ = ProbeSelectedAsync();
         }
     }
 
-    // Probes the currently-selected profile's URL (not the edit field) so a merely-selected profile shows the
+    // Probes the currently-selected server's URL (not the edit field) so a merely-selected server shows the
     // green cue in the read-only pane. No debounce — selection is a deliberate act, not per-keystroke.
     internal async Task ProbeSelectedAsync()
     {
@@ -215,13 +218,12 @@ public sealed partial class ServerManagerViewModel : ObservableObject
 
     public ServerManagerViewModel()
     {
-        // Copy EVERY field. This copy used to carry only Name and ApiRootUrl while Persist() wrote Theme back
-        // from it — so merely opening this window and saving anything (an edit, a remove) silently erased the
-        // Theme of every profile not edited in that session. The copy and Persist() must agree on the field
-        // list; when adding a profile field, both change or the new field is quietly eaten the same way.
-        foreach (var t in ServerProfileStore.Load().Servers)
+        // Copy EVERY field — including the Id and the cached archive signing keys. The copy and Persist() must
+        // agree on the field list: a field copied incompletely is silently erased from every server not edited
+        // in this session (the theme wipe's lesson; the cached keys went the same way once).
+        foreach (var server in ServerProfileStore.Load().Servers)
         {
-            Servers.Add(new ServerProfile { Name = t.Name, ApiRootUrl = t.ApiRootUrl, Theme = t.Theme, Environment = t.Environment });
+            Servers.Add(ServerProfileStore.CopyOf(server));
         }
 
         Selected = Servers.FirstOrDefault();
@@ -240,7 +242,6 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         IsAdding = false;
         EditName = Selected.Name;
         EditUrl = Selected.ApiRootUrl;
-        EditUsername = Selected.Username ?? string.Empty;
         EditTheme = ThemeFor(Selected.Theme);
         EditEnvironment = EnvironmentFor(Selected.Environment);
         Error = string.Empty;
@@ -255,13 +256,14 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         IsAdding = true;
         EditName = string.Empty;
         EditUrl = string.Empty;
-        EditUsername = string.Empty;
+        EditTheme = ThemeFor(null);
         EditEnvironment = Environments.First(); // "(none)" — a new server declares nothing until told otherwise
         Error = string.Empty;
         IsEditing = true;
     }
 
-    // The last entry can't be removed — there must always be a server to log into (ADR "Desktop logon window").
+    // The last server can't be removed — there must always be a server to log into — and a server a profile
+    // still signs in to cannot be removed either (checked in Remove, which says why).
     private bool CanRemove => Selected is not null && !IsEditing && Servers.Count > 1;
 
     [RelayCommand(CanExecute = nameof(CanRemove))]
@@ -269,6 +271,12 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     {
         if (Selected is null || Servers.Count <= 1)
         {
+            return;
+        }
+
+        if (ServerProfileStore.ProfilesOf(ServerProfileStore.Load(), Selected.Id).Count > 0)
+        {
+            Error = Strings.Get("SmErrInUse");
             return;
         }
 
@@ -284,7 +292,7 @@ public sealed partial class ServerManagerViewModel : ObservableObject
         var name = EditName.Trim();
         var url = EditUrl.Trim();
         // The rules the mobile app's server list answers identically (Alcifra.Presentation, ADR 0917). A
-        // duplicate name other than the profile being edited is rejected: the name is the profile's identity.
+        // duplicate name other than the server being edited is rejected: the name is the server's identity.
         var others = Servers.Where(t => IsAdding || !ReferenceEquals(t, Selected)).Select(t => t.Name);
         if (Alcifra.Presentation.ServerProfileRules.Problem(name, url, others) is { } problem)
         {
@@ -294,33 +302,31 @@ public sealed partial class ServerManagerViewModel : ObservableObject
 
         if (IsAdding)
         {
-            var profile = new ServerProfile
+            var server = new ServerRecord
             {
+                Id = Guid.NewGuid(),
                 Name = name,
                 ApiRootUrl = url,
-                Username = TypedUsername(),
                 Theme = EditTheme?.Id,
                 Environment = EditEnvironment?.Id ?? string.Empty,
             };
-            Servers.Add(profile);
-            Selected = profile;
+            Servers.Add(server);
+            Selected = server;
             RemoveCommand.NotifyCanExecuteChanged();
         }
         else if (Selected is not null)
         {
             Selected.Name = name;
             Selected.ApiRootUrl = url;
-            Selected.Username = TypedUsername();
             Selected.Theme = EditTheme?.Id;
             Selected.Environment = EditEnvironment?.Id ?? string.Empty;
             // Re-select to refresh the read-only pane bindings.
-            var idx = Servers.IndexOf(Selected);
             var current = Selected;
             Selected = null;
             Selected = current;
-            _ = idx;
         }
 
+        Error = string.Empty;
         IsEditing = false;
         IsAdding = false;
         Persist();
@@ -339,13 +345,10 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     }
 
     // A stored id that no longer resolves lands on the shipped design rather than an empty picker — styles come
-    // and go, and a profile synced from another machine should still open.
+    // and go, and a server synced from another machine should still open.
     private ThemeCatalog.Entry ThemeFor(string? id) =>
         Themes.FirstOrDefault(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase))
         ?? Themes.First();
-
-    // An empty field is "no username" (the logon window then presets nothing), never an empty string on disk.
-    private string? TypedUsername() => EditUsername.Trim() is { Length: > 0 } username ? username : null;
 
     // Unknown lands on "(none)" for the same reason ThemeFor falls back: the picker must open, whatever is on disk.
     private EnvironmentLevels.Level EnvironmentFor(string? id) =>
@@ -355,25 +358,9 @@ public sealed partial class ServerManagerViewModel : ObservableObject
     private void Persist()
     {
         var config = ServerProfileStore.Load();
-        // The fields this window does not edit travel along: the profile's username (preset by the logon window)
-        // and its cached archive signing keys (written by the sign-in, ADR 0961).
-        config.Servers = Servers
-            .Select(t => new ServerProfile
-            {
-                Name = t.Name,
-                ApiRootUrl = t.ApiRootUrl,
-                Username = t.Username,
-                Theme = t.Theme,
-                Environment = t.Environment,
-                ArchiveSigningKeysPem = t.ArchiveSigningKeysPem,
-            })
-            .ToList();
-        // Keep the remembered last-chosen server only if it still exists.
-        if (config.LastServer is not null && Servers.All(t => !string.Equals(t.Name, config.LastServer, StringComparison.OrdinalIgnoreCase)))
-        {
-            config.LastServer = null;
-        }
-
+        // The records this dialog does not edit travel along: cached archive signing keys already live on the
+        // VM's copies (and profiles are the separate list, untouched here).
+        config.Servers = Servers.Select(ServerProfileStore.CopyOf).ToList();
         ServerProfileStore.Save(config);
     }
 }

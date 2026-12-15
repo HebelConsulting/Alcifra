@@ -108,8 +108,8 @@ public class DesktopServerManagerTests
 
             // The same cue applies to a merely-selected profile (read-only pane, no edit mode) — issue #270.
             vm.ServerIdentityCheck = (url, _) => Task.FromResult(url.Contains("good"));
-            vm.Servers.Add(new ServerProfile { Name = "Good", ApiRootUrl = "https://good.example.com" });
-            vm.Servers.Add(new ServerProfile { Name = "Other", ApiRootUrl = "https://other.example.com" });
+            vm.Servers.Add(new ServerRecord { Name = "Good", ApiRootUrl = "https://good.example.com" });
+            vm.Servers.Add(new ServerRecord { Name = "Other", ApiRootUrl = "https://other.example.com" });
 
             vm.Selected = vm.Servers.First(t => t.Name == "Good");
             await vm.ProbeSelectedAsync();

@@ -95,7 +95,7 @@ internal static class Program
             Path.Combine(Services.DesktopLog.Directory, $"alcifra-{DateTime.Now:yyyyMMdd}.log"),
             Alcifra.Localization.Strings.ProductName,
             typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown",
-            Services.ServerProfileStore.Load().LastServer ?? "none");
+            Services.ServerProfileStore.LastSelectedProfile(Services.ServerProfileStore.Load())?.Name ?? "none");
 
         // The headless hooks report through the log (ADR 0906) and leave by `return` or Environment.Exit; both
         // raise ProcessExit, so this one handler flushes the sinks on every way out.
