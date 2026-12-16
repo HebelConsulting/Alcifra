@@ -72,7 +72,7 @@ public sealed class TestModule : IIndustryModule
     /// module has its own statics.
     /// </summary>
     public bool LicensesCertificateEnrolment =>
-        Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_LICENSES_ENROLMENT") == "1";
+        Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_LICENSES_ENROLMENT") == "1";
 
     public string DisplayName => "Test Module";
 
@@ -90,7 +90,7 @@ public sealed class TestModule : IIndustryModule
     {
         get => _escalationRecipientEmail.Length > 0
             ? _escalationRecipientEmail
-            : Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_ESCALATION_RECIPIENT") ?? string.Empty;
+            : Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_ESCALATION_RECIPIENT") ?? string.Empty;
         set => _escalationRecipientEmail = value;
     }
 
@@ -121,10 +121,10 @@ public sealed class TestModule : IIndustryModule
 
     /// <summary>Licence-free on demand (ABI 1.23, ADR 0944), so the end-to-end suite can follow the activate and
     /// deactivate rels a licence-free module carries.</summary>
-    public bool RequiresLicence => Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_LICENCE_FREE") != "1";
+    public bool RequiresLicence => Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_LICENCE_FREE") != "1";
 
     public string LicenseVerifyKeyPem =>
-        Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY") ?? VerifyKeyPem;
+        Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY") ?? VerifyKeyPem;
 
     /// <summary>
     /// The booking-admission seam under test (ABI 0.15, ADR 0781). Driven by an ENVIRONMENT VARIABLE for the
@@ -157,10 +157,10 @@ public sealed class TestModule : IIndustryModule
             // sees exactly one action.
             // The web UI suite cannot know a document id when it starts the server, so it switches the reveal action
             // on for every Test Dossier instead (#1628). Nothing else creates dossiers there.
-            var onEveryDossier = Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_REVEAL_ON_DOSSIERS") == "1"
+            var onEveryDossier = Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_REVEAL_ON_DOSSIERS") == "1"
                 && context.MaskId == DossierMaskId;
             if (onEveryDossier
-                || (Guid.TryParse(Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_REVEAL_DOCUMENT"), out var revealOn)
+                || (Guid.TryParse(Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_REVEAL_DOCUMENT"), out var revealOn)
                     && revealOn == context.DocumentId))
             {
                 return Task.FromResult<IReadOnlyList<ModuleDocumentAction>>(
@@ -175,7 +175,7 @@ public sealed class TestModule : IIndustryModule
                 ]);
             }
 
-            var wanted = Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_ACTION_DOCUMENT");
+            var wanted = Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_ACTION_DOCUMENT");
             if (!Guid.TryParse(wanted, out var id) || id != context.DocumentId)
             {
                 return Task.FromResult<IReadOnlyList<ModuleDocumentAction>>([]);
@@ -198,7 +198,7 @@ public sealed class TestModule : IIndustryModule
 
     /// <summary>The revoked device ids, comma-separated, in an environment variable: the host loads this module in its own
     /// load context, so a static here is not the test's static; the process environment is shared.</summary>
-    public const string RevokedDevicesVariable = "SIMPLARCHIVE_TESTMODULE_REVOKED_DEVICES";
+    public const string RevokedDevicesVariable = "ALCIFRA_TESTMODULE_REVOKED_DEVICES";
 
     private sealed class E2EDeviceProfiles : IModuleDeviceProfiles
     {
@@ -219,7 +219,7 @@ public sealed class TestModule : IIndustryModule
 
     public Func<BookingAdmissionContext, Task>? ReviewBooking => async context =>
     {
-        switch (Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_BOOKING_REVIEW"))
+        switch (Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_BOOKING_REVIEW"))
         {
             case "refuse":
                 throw new ModuleApiException(
@@ -236,7 +236,7 @@ public sealed class TestModule : IIndustryModule
             // document only the module's principal is granted on, a refusal saying seen=True proves the
             // reads behind a vetting rule do not depend on who is writing the booking.
             case "probe":
-                var target = Guid.Parse(Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_PROBE_DOCUMENT")!);
+                var target = Guid.Parse(Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_PROBE_DOCUMENT")!);
                 var seen = await context.Archive.GetDocumentAsync(target) is not null;
                 throw new ModuleApiException("TEST_BOOKING_PROBE", 409, $"seen={seen}", [$"seen={seen}"]);
 
@@ -574,7 +574,7 @@ public sealed class TestModule : IIndustryModule
     /// loads this module into its own load context: a static set from the test's copy of this type would be a
     /// different static (the verify key's precedent).
     /// </summary>
-    public const string ManualEditionVariable = "SIMPLARCHIVE_TESTMODULE_MANUAL_EDITION";
+    public const string ManualEditionVariable = "ALCIFRA_TESTMODULE_MANUAL_EDITION";
 
     /// <summary>
     /// The manual this module ships (ABI 1.5, ADR 0891). Plain text rather than a PDF so filing it exercises the
@@ -606,13 +606,13 @@ public sealed class TestModule : IIndustryModule
     /// </para>
     /// </remarks>
     /// <summary>
-    /// The offline export policy (ABI 1.15, core ADR 0928), from SIMPLARCHIVE_TESTMODULE_OFFLINE: "allow", "seal"
+    /// The offline export policy (ABI 1.15, core ADR 0928), from ALCIFRA_TESTMODULE_OFFLINE: "allow", "seal"
     /// (allow, and seal index data and chat), "session" (seal, and the phone may hold the PIN for a session, ABI 1.16,
     /// ADR 0931),
     /// anything else refuses, as an unconfigured module would.
     /// </summary>
     public Func<OfflineExportPolicyContext, Task<OfflineExportPolicy>>? OfflineExportPolicy =>
-        _ => Task.FromResult(Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_OFFLINE") switch
+        _ => Task.FromResult(Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_OFFLINE") switch
         {
             "allow" => new OfflineExportPolicy(Allowed: true, SealIndexDataAndChat: false),
             "seal" => new OfflineExportPolicy(Allowed: true, SealIndexDataAndChat: true),

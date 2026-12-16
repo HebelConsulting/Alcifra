@@ -29,7 +29,7 @@ public class ModuleUploadCommandTests(E2EApiFactory factory)
 
         var rig = await TestModuleRig.CreateAsync(factory);
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await TestModuleRig.ActivateAsync(rig, vendorKey, grantPrincipal: true);
@@ -39,7 +39,7 @@ public class ModuleUploadCommandTests(E2EApiFactory factory)
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }
@@ -50,7 +50,7 @@ public class ModuleUploadCommandTests(E2EApiFactory factory)
     {
         var rig = await TestModuleRig.CreateAsync(factory);
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         Environment.SetEnvironmentVariable(TestUploadController.UploadFolderVariable, rig.RepoId.ToString());
         using var anonymous = factory.CreateClient();   // no login: the root is read without one
         try
@@ -73,7 +73,7 @@ public class ModuleUploadCommandTests(E2EApiFactory factory)
         finally
         {
             Environment.SetEnvironmentVariable(TestUploadController.UploadFolderVariable, null);
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }

@@ -31,7 +31,7 @@ public class FieldVocabularyTests
     {
         var rig = await TestModuleRig.CreateAsync(_factory);
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await TestModuleRig.ActivateAsync(rig, vendorKey);
@@ -64,7 +64,7 @@ public class FieldVocabularyTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }

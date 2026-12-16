@@ -11,7 +11,7 @@ namespace Alcifra.EndToEndTests;
 /// </summary>
 /// <remarks>
 /// Extracted from <see cref="ModuleControllerTests"/> when a second class needed it (#1634), so there is one copy
-/// to fix (ADR 0877). The caller sets <c>SIMPLARCHIVE_TESTMODULE_VERIFY_KEY</c> to the vendor key's public half:
+/// to fix (ADR 0877). The caller sets <c>ALCIFRA_TESTMODULE_VERIFY_KEY</c> to the vendor key's public half:
 /// the host loads the module in its own load context, so only the environment reaches it.
 /// </remarks>
 internal static class TestModuleRig

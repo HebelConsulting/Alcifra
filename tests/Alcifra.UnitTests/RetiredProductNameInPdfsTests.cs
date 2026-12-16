@@ -18,9 +18,6 @@ public sealed class RetiredProductNameInPdfsTests
     // it names retires the entry.
     private static readonly string[] AllowedIdentifiers =
     [
-        // docs/deploy/create-tenant.sh still reads this environment variable, and the installation manual
-        // documents that script verbatim.
-        "SIMPLARCHIVE_URL",
         // The vendor feed's package ids of the FIRST vendor setup (2026-10-07/08): the manual's commands are the
         // ones that were actually run, so they carry the ids of that day. Renaming the feed is its own project.
         "simplarchive.licensing",
@@ -81,8 +78,8 @@ public sealed class RetiredProductNameInPdfsTests
         using var document = PdfDocument.Open(pdfPath);
         foreach (var page in document.GetPages())
         {
-            // Line-wise, so an exempted identifier excuses only its own line — the manual documents a script
-            // that reads SIMPLARCHIVE_URL, which must not whitelist the rest of the page.
+            // Line-wise, so an exempted identifier excuses only its own line — a line carrying an allowed
+            // functional identifier must not whitelist the rest of the page.
             foreach (var line in page.Text.Split('\n'))
             {
                 if (!line.Contains(RetiredName, StringComparison.OrdinalIgnoreCase)

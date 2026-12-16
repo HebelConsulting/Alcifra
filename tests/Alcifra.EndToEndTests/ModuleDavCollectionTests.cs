@@ -47,7 +47,7 @@ public class ModuleDavCollectionTests
         var admin = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, password));
 
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await ActivateAsync(owner, admin, tenantId, repoId, vendorKey);
@@ -87,7 +87,7 @@ public class ModuleDavCollectionTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 
@@ -115,7 +115,7 @@ public class ModuleDavCollectionTests
         using var admin = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, password));
 
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await ActivateAsync(owner, admin, tenantId, repoId, vendorKey);
@@ -187,7 +187,7 @@ public class ModuleDavCollectionTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 

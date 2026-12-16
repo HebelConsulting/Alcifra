@@ -24,7 +24,7 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-3")]
 public class ManualFilingTests
 {
-    private const string VerifyKeyVariable = "SIMPLARCHIVE_TESTMODULE_VERIFY_KEY";
+    private const string VerifyKeyVariable = "ALCIFRA_TESTMODULE_VERIFY_KEY";
 
     private readonly E2EApiFactory _factory;
 

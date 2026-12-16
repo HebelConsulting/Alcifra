@@ -53,7 +53,7 @@ public class DocumentFileCommandTests(E2EApiFactory factory)
     {
         var rig = await TestModuleRig.CreateAsync(factory);
         using var vendorKey = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await TestModuleRig.ActivateAsync(rig, vendorKey);
@@ -73,7 +73,7 @@ public class DocumentFileCommandTests(E2EApiFactory factory)
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 

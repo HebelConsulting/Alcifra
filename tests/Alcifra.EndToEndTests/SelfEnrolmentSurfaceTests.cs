@@ -28,7 +28,7 @@ public class SelfEnrolmentSurfaceTests
     public async Task An_ORDINARY_user_can_read_what_they_may_enrol_and_the_gate_decides_the_address()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var rig = await RigAsync(vendorKey);
@@ -73,7 +73,7 @@ public class SelfEnrolmentSurfaceTests
         finally
         {
             // Process-global, on a fixture every E2E class shares — so it is withdrawn whatever happens.
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 
@@ -85,7 +85,7 @@ public class SelfEnrolmentSurfaceTests
         // appeared in one language on a surface that has four — and a round trip against a literal proves
         // only that a string survives.
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var rig = await RigAsync(vendorKey);
@@ -96,7 +96,7 @@ public class SelfEnrolmentSurfaceTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 

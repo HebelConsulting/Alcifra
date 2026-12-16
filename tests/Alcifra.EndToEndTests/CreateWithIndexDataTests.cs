@@ -26,7 +26,7 @@ public class CreateWithIndexDataTests(E2EApiFactory factory)
     public async Task A_case_with_a_required_field_is_created_with_its_value_and_refused_for_the_right_reason_without()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         var rig = await TestModuleRig.CreateAsync(factory);
         try
         {
@@ -65,7 +65,7 @@ public class CreateWithIndexDataTests(E2EApiFactory factory)
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }
@@ -75,7 +75,7 @@ public class CreateWithIndexDataTests(E2EApiFactory factory)
     public async Task The_admits_entry_names_where_the_masks_definition_is_and_a_refusal_names_the_field()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         var rig = await TestModuleRig.CreateAsync(factory);
         try
         {
@@ -110,7 +110,7 @@ public class CreateWithIndexDataTests(E2EApiFactory factory)
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }

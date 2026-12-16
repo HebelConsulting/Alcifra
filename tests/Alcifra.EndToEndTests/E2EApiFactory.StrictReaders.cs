@@ -42,8 +42,8 @@ public sealed partial class E2EApiFactory
                 ModuleAbiVersion.Major, string.Empty).Sign(vendorKey),
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
-        var previousKey = Environment.GetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY");
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        var previousKey = Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY");
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         Guid principalId;
         try
         {
@@ -61,7 +61,7 @@ public sealed partial class E2EApiFactory
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", previousKey);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", previousKey);
         }
 
         // The consent act: the module principal may see and file in its certificate folder, and nothing else.

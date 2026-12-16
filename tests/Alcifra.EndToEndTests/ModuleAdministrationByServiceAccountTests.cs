@@ -86,7 +86,7 @@ public class ModuleAdministrationByServiceAccountTests
             new { canSee = true, canReadContent = true, canEditContent = true, canCreateSubItems = true });
 
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var licenseId = await FileLicenseAsync(setup, rig.RepoId, rig.TenantId, vendorKey);
@@ -109,7 +109,7 @@ public class ModuleAdministrationByServiceAccountTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 

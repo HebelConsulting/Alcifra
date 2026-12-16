@@ -81,7 +81,7 @@ public sealed class ModuleAppFixture : SelfHostedAppFixture
         ExtraEnvironment = new Dictionary<string, string>
         {
             // The module offers its reveal-once action on every Test Dossier (the server cannot know a document id yet).
-            ["SIMPLARCHIVE_TESTMODULE_REVEAL_ON_DOSSIERS"] = "1",
+            ["ALCIFRA_TESTMODULE_REVEAL_ON_DOSSIERS"] = "1",
             // Everything the host and the app log, as JSON with EVERY property (the scope's RequestPath included), so
             // PathCredentialLogTests reads the real output at its most talkative (ADR 0909). Only the database layer
             // stays quiet: it never sees a request path, and at Verbose it would bury the rest.

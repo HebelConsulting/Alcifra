@@ -412,7 +412,7 @@ public sealed class SelfHostedApp : IAsyncDisposable
             // The holder of the private half signs the Strict tenant's licence; without it no licence verifies.
             if (!string.IsNullOrWhiteSpace(TestModuleVerifyKeyPem))
             {
-                env["SIMPLARCHIVE_TESTMODULE_VERIFY_KEY"] = TestModuleVerifyKeyPem;
+                env["ALCIFRA_TESTMODULE_VERIFY_KEY"] = TestModuleVerifyKeyPem;
             }
 
             var modulesRoot = Path.Combine(Path.GetTempPath(), $"alcifra-selfhosted-modules-{Guid.NewGuid():N}");

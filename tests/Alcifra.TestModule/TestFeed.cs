@@ -38,7 +38,7 @@ public sealed class TestUploadController(IModuleArchiveFacade archive) : Control
 {
     /// <summary>Where an upload offered without a folder files to (ABI 1.14's generic client passes none): set by a
     /// test, read from the environment because the host loads its own copy of this module (its statics are not ours).</summary>
-    public const string UploadFolderVariable = "SIMPLARCHIVE_TESTMODULE_UPLOAD_FOLDER";
+    public const string UploadFolderVariable = "ALCIFRA_TESTMODULE_UPLOAD_FOLDER";
 
     // The offer carries its commit as a link (ABI 1.14, ModuleUploadProtocol) when it knows where to file.
     [HttpPost]

@@ -19,7 +19,7 @@ public class AcceptedContentDoorTests(E2EApiFactory factory)
     {
         var rig = await TestModuleRig.CreateAsync(factory);
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await TestModuleRig.ActivateAsync(rig, vendorKey);
@@ -69,7 +69,7 @@ public class AcceptedContentDoorTests(E2EApiFactory factory)
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 }

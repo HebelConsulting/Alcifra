@@ -12,7 +12,7 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-2")]
 public class AnonymousRootPrefixTests
 {
-    private const string VerifyKeyVariable = "SIMPLARCHIVE_TESTMODULE_VERIFY_KEY";
+    private const string VerifyKeyVariable = "ALCIFRA_TESTMODULE_VERIFY_KEY";
     private readonly E2EApiFactory _factory;
 
     public AnonymousRootPrefixTests(E2EApiFactory factory) => _factory = factory;

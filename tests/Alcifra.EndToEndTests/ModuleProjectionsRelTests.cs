@@ -49,7 +49,7 @@ public class ModuleProjectionsRelTests
         using var admin = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, password));
 
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             // BEFORE activation: no projections rel, because the rebuild itself refuses for an inactive
@@ -85,7 +85,7 @@ public class ModuleProjectionsRelTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
         }
     }
 

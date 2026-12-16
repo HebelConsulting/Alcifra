@@ -21,7 +21,7 @@ public class ModuleDocumentWriteReviewTests
     {
         var rig = await TestModuleRig.CreateAsync(_factory);
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await TestModuleRig.ActivateAsync(rig, vendorKey);
@@ -91,7 +91,7 @@ public class ModuleDocumentWriteReviewTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }
@@ -104,7 +104,7 @@ public class ModuleDocumentWriteReviewTests
     {
         var rig = await TestModuleRig.CreateAsync(_factory);
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             await TestModuleRig.ActivateAsync(rig, vendorKey);
@@ -151,7 +151,7 @@ public class ModuleDocumentWriteReviewTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }

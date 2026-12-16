@@ -100,7 +100,7 @@ public class StrictOfflineExportTests
 
     private async Task<HttpResponseMessage> ExportAsync(Reader reader, string? policy)
     {
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_OFFLINE", policy);
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_OFFLINE", policy);
         try
         {
             var href = (await TestJson.Get(reader.Api, $"/api/documents/{reader.DocumentId}")).GetProperty("links").EnumerateArray()
@@ -111,7 +111,7 @@ public class StrictOfflineExportTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_OFFLINE", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_OFFLINE", null);
         }
     }
 

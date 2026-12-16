@@ -38,7 +38,7 @@ public class ExclusiveFolderTypingTests(E2EApiFactory factory)
     private async Task RunAsync(Func<TestModuleRig.Rig, Guid, Task> test)
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         var rig = await TestModuleRig.CreateAsync(factory);
         try
         {
@@ -49,7 +49,7 @@ public class ExclusiveFolderTypingTests(E2EApiFactory factory)
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             rig.Admin.Dispose();
             rig.Owner.Dispose();
         }

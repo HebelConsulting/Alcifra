@@ -12,7 +12,7 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-2")]
 public class LicenceFreeModuleTests(E2EApiFactory factory)
 {
-    private const string LicenceFree = "SIMPLARCHIVE_TESTMODULE_LICENCE_FREE";
+    private const string LicenceFree = "ALCIFRA_TESTMODULE_LICENCE_FREE";
 
     private static JsonElement TestModuleRow(JsonElement listing) =>
         listing.GetProperty("items").EnumerateArray().Single(m => m.GetProperty("moduleId").GetString() == "test-module");

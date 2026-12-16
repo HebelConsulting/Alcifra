@@ -18,7 +18,7 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-2")]
 public class ModuleLiveEventTests(E2EApiFactory factory)
 {
-    private const string VerifyKey = "SIMPLARCHIVE_TESTMODULE_VERIFY_KEY";
+    private const string VerifyKey = "ALCIFRA_TESTMODULE_VERIFY_KEY";
     private const string Send = "/api/test-module/live-events";
 
     private async Task<(Guid Id, string Token)> UserAsync(Guid tenantId, string name)

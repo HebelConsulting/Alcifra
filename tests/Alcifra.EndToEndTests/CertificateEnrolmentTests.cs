@@ -20,8 +20,8 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-3")]
 public partial class CertificateEnrolmentTests
 {
-    private const string LicensesVariable = "SIMPLARCHIVE_TESTMODULE_LICENSES_ENROLMENT";
-    private const string VerifyKeyVariable = "SIMPLARCHIVE_TESTMODULE_VERIFY_KEY";
+    private const string LicensesVariable = "ALCIFRA_TESTMODULE_LICENSES_ENROLMENT";
+    private const string VerifyKeyVariable = "ALCIFRA_TESTMODULE_VERIFY_KEY";
 
     private readonly E2EApiFactory _factory;
 

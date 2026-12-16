@@ -27,7 +27,7 @@ namespace Alcifra.EndToEndTests;
 [Trait("Area", "e2e-2")]
 public class BookingAdmissionTests
 {
-    private const string ReviewSwitch = "SIMPLARCHIVE_TESTMODULE_BOOKING_REVIEW";
+    private const string ReviewSwitch = "ALCIFRA_TESTMODULE_BOOKING_REVIEW";
 
     private readonly E2EApiFactory _factory;
 
@@ -89,7 +89,7 @@ public class BookingAdmissionTests
     public async Task A_module_that_admits_changes_nothing()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         Environment.SetEnvironmentVariable(ReviewSwitch, null);
         try
         {
@@ -111,7 +111,7 @@ public class BookingAdmissionTests
     public async Task A_module_refusal_answers_with_the_modules_own_code_and_the_booking_is_not_filed()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var rig = await RigAsync(vendorKey);
@@ -156,7 +156,7 @@ public class BookingAdmissionTests
     public async Task A_broken_handler_refuses_the_booking_rather_than_admitting_it()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var rig = await RigAsync(vendorKey);
@@ -186,7 +186,7 @@ public class BookingAdmissionTests
     public async Task The_review_reads_as_the_module_not_as_whoever_is_writing()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var rig = await RigAsync(vendorKey);
@@ -225,7 +225,7 @@ public class BookingAdmissionTests
                 $"The writer could read {secretId}, so seen=True below would prove nothing. "
                 + "This guard is what stops the test passing by accident.");
 
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_PROBE_DOCUMENT", secretId.ToString());
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_PROBE_DOCUMENT", secretId.ToString());
             Environment.SetEnvironmentVariable(ReviewSwitch, "probe");
 
             var response = await writer.PostAsJsonAsync($"/api/documents/{rig.RoomId}/bookings", Slot(18, 19));
@@ -244,7 +244,7 @@ public class BookingAdmissionTests
         finally
         {
             Environment.SetEnvironmentVariable(ReviewSwitch, null);
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_PROBE_DOCUMENT", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_PROBE_DOCUMENT", null);
         }
     }
 
@@ -275,7 +275,7 @@ public class BookingAdmissionTests
     public async Task Every_claim_is_shown_including_the_ones_an_attendee_added()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var rig = await RigAsync(vendorKey);
@@ -455,7 +455,7 @@ public class BookingAdmissionTests
     public async Task A_module_offers_its_action_on_the_documents_it_recognises_and_no_others()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         try
         {
             var rig = await RigAsync(vendorKey);
@@ -469,7 +469,7 @@ public class BookingAdmissionTests
 
             var offered = DocumentOf(first);
             var other = DocumentOf(second);
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_ACTION_DOCUMENT", offered.ToString());
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_ACTION_DOCUMENT", offered.ToString());
 
             // The module declared a CORE mask (Booking) as its action subject. What stops that meaning "this
             // module speaks for every booking in the product" is that it decides PER DOCUMENT — so the
@@ -491,7 +491,7 @@ public class BookingAdmissionTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_ACTION_DOCUMENT", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_ACTION_DOCUMENT", null);
         }
     }
 
@@ -505,7 +505,7 @@ public class BookingAdmissionTests
     public async Task Saconsole_module_action_keeps_a_revealed_value_in_a_file_and_never_overwrites_one()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
         var folder = Directory.CreateTempSubdirectory("alcifra-reveal-");
         try
         {
@@ -513,7 +513,7 @@ public class BookingAdmissionTests
             var booking = await TestJson.Post(rig.Owner, $"/api/documents/{rig.RoomId}/bookings", Slot(11, 12));
             var documentId = Guid.Parse(booking.GetProperty("links").EnumerateArray()
                 .First(l => l.GetProperty("rel").GetString() == "document").GetProperty("href").GetString()!.Split('/')[^1]);
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_REVEAL_DOCUMENT", documentId.ToString());
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_REVEAL_DOCUMENT", documentId.ToString());
 
             var api = new AlcifraApi(rig.Admin);
             var human = Alcifra.Cli.Infrastructure.CliLogging.Silent;
@@ -545,7 +545,7 @@ public class BookingAdmissionTests
             Assert.Equal("s3cret-shown-once", await File.ReadAllTextAsync(file));
 
             // Withdrawn (a re-run after it was done): an error by default, a no-op with --if-offered.
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_REVEAL_DOCUMENT", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_REVEAL_DOCUMENT", null);
             await Assert.ThrowsAsync<CliException>(() => ModuleActionCommand.InvokeAsync(
                 api, documentId, "test-module:issue", null, Path.Combine(folder.FullName, "again"), false, human, CancellationToken.None));
             Assert.Equal(ModuleActionCommand.Outcome.NotOffered, await ModuleActionCommand.InvokeAsync(
@@ -557,8 +557,8 @@ public class BookingAdmissionTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_REVEAL_DOCUMENT", null);
-            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_REVEAL_DOCUMENT", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", null);
             folder.Delete(recursive: true);
         }
     }
