@@ -8178,6 +8178,33 @@
   <data name="WkFieldKleinunternehmer" xml:space="preserve">
     <value>Pequeño empresario (Kleinunternehmer)</value>
   </data>
+  <data name="WkFieldDatevAdvisorNumber" xml:space="preserve">
+    <value>Número de asesor DATEV</value>
+  </data>
+  <data name="WkFieldDatevClientNumber" xml:space="preserve">
+    <value>Número de cliente DATEV</value>
+  </data>
+  <data name="WkFieldDatevChart" xml:space="preserve">
+    <value>Plan de cuentas DATEV (SKR)</value>
+  </data>
+  <data name="WkFieldDatevFiscalYearStartMonth" xml:space="preserve">
+    <value>Mes de inicio del ejercicio DATEV</value>
+  </data>
+  <data name="WkFieldDatevOwnAccount" xml:space="preserve">
+    <value>Cuenta propia DATEV</value>
+  </data>
+  <data name="WkFieldDatevOwnCounterAccount" xml:space="preserve">
+    <value>Cuenta de contrapartida propia DATEV</value>
+  </data>
+  <data name="WkFieldDatevForeignAccount" xml:space="preserve">
+    <value>Cuenta ajena DATEV</value>
+  </data>
+  <data name="WkFieldDatevForeignCounterAccount" xml:space="preserve">
+    <value>Cuenta de contrapartida ajena DATEV</value>
+  </data>
+  <data name="WkFieldDatevTaxKeys" xml:space="preserve">
+    <value>Claves fiscales DATEV</value>
+  </data>
   <data name="NavBack" xml:space="preserve">
     <value>Atrás</value>
   </data>

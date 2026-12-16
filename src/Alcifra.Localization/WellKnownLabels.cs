@@ -49,6 +49,16 @@ public static class WellKnownLabels
         ["Legal entity name"] = "WkFieldLegalEntityName",
         ["Tax number"] = "WkFieldTaxNumber",
         ["Kleinunternehmer"] = "WkFieldKleinunternehmer",
+        // The TaxGermany module's DATEV EXTF configuration (#2828, module ADR 0005).
+        ["DATEV advisor number"] = "WkFieldDatevAdvisorNumber",
+        ["DATEV client number"] = "WkFieldDatevClientNumber",
+        ["DATEV chart"] = "WkFieldDatevChart",
+        ["DATEV fiscal year start month"] = "WkFieldDatevFiscalYearStartMonth",
+        ["DATEV own account"] = "WkFieldDatevOwnAccount",
+        ["DATEV own counter account"] = "WkFieldDatevOwnCounterAccount",
+        ["DATEV foreign account"] = "WkFieldDatevForeignAccount",
+        ["DATEV foreign counter account"] = "WkFieldDatevForeignCounterAccount",
+        ["DATEV tax keys"] = "WkFieldDatevTaxKeys",
     };
 
     /// <summary>The text to show for a stored mask or field name — translated where it is a known one.</summary>

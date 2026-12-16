@@ -39,7 +39,26 @@ public class WellKnownLabelsTests
     [Fact]
     public void The_TaxGermany_masks_and_field_read_in_german_while_stored_names_stay_identities()
     {
-        var names = new[] { "LegalEntity-DE", "LegalEntity Folder", "Tax Report Combined", "Tax Report Own", "Tax Report Foreign", "Own VAT ids" };
+        var names = new[]
+        {
+            "LegalEntity-DE",
+            "LegalEntity Folder",
+            "Tax Report Combined",
+            "Tax Report Own",
+            "Tax Report Foreign",
+            "Own VAT ids",
+            "Legal entity name",
+            "Tax number",
+            "DATEV advisor number",
+            "DATEV client number",
+            "DATEV chart",
+            "DATEV fiscal year start month",
+            "DATEV own account",
+            "DATEV own counter account",
+            "DATEV foreign account",
+            "DATEV foreign counter account",
+            "DATEV tax keys",
+        };
         var previous = CultureInfo.CurrentUICulture;
         try
         {
