@@ -87,6 +87,14 @@ public sealed class ModuleRowViewModel(AdminClient.ModuleInfo module)
         }
     }
 
+    public bool HasBuild => BuildSha.Length > 0;
+
+    /// <summary>The build caption beside the state line, parenthesised so the two never read as one word (#2840).</summary>
+    public string BuildText => HasBuild ? $"(build {BuildSha})" : string.Empty;
+
+    /// <summary>The full build string on the caption's tooltip — the short SHA stays on the line (#2840).</summary>
+    public string BuildTooltip => Module.Build ?? string.Empty;
+
     /// <summary>The state line, one sentence per state (ADR 0740's escalate → grace → deactivate ladder).</summary>
     public string StatusText => Module switch
     {

@@ -131,6 +131,28 @@ public class DesktopModuleSettingsTests
         Assert.False(Row(settingsHref: null).CanConfigure);
     }
 
+    // Status and build are one metadata line, but the build is parenthesised so `Not activated` and the SHA
+    // never run together (#2840), and the tooltip still carries the FULL build string while the line shows
+    // only the short SHA.
+    [Fact]
+    public void The_build_reads_as_a_parenthesised_caption_with_the_full_build_tooltip()
+    {
+        var withBuild = new ModuleRowViewModel(new AdminClient.ModuleInfo(
+            "test-module", "Test Module", Installed: true, Activated: false, Active: false, InGrace: false,
+            SupportContractEndDate: null, DeactivatesAt: null, LicenseHref: "https://example.test/api/modules/x/license",
+            Build: "1.0.0+0123456789abcdef"));
+
+        Assert.True(withBuild.HasBuild);
+        Assert.Equal("01234567", withBuild.BuildSha);
+        Assert.Equal("(build 01234567)", withBuild.BuildText);
+        Assert.Equal("1.0.0+0123456789abcdef", withBuild.BuildTooltip);
+
+        var without = Row("https://example.test/api/modules/x/settings");
+        Assert.False(without.HasBuild);
+        Assert.Equal(string.Empty, without.BuildText);
+        Assert.Equal(string.Empty, without.BuildTooltip);
+    }
+
     private static ModuleSettingEntryViewModel Entry(AdminClient.ModuleSettingInfo setting) => new(setting);
 
     private static ModuleRowViewModel Row(string? settingsHref) =>

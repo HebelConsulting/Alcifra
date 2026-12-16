@@ -373,15 +373,20 @@
                 <div class="wb-setting-row mb-2" style="align-items:center; gap:8px;">
                     <div class="flex-grow-1">
                         <MudText Typo="Typo.body2">@m.DisplayName</MudText>
-                        <MudText Typo="Typo.caption" Color="@ModuleStatusColor(m)">@ModuleStatusText(m)</MudText>
-                        @* WHICH BUILD is running (#1247). A stale module is otherwise invisible: it loads,
-                           seeds and serves, and only features added after the deployed build are missing — the
-                           kiosk sat four releases behind and nothing could say so (#1242). Shown as the SHA
-                           alone: every module reports version 1.0.0, so rendering that would surface nothing. *@
-                        @if (ModuleBuildSha(m) is { } sha)
-                        {
-                            <MudText Typo="Typo.caption" Class="wb-muted" title="@m.Build">build @sha</MudText>
-                        }
+                        @* One metadata line: the state and the build must never read as one word (#2840). The
+                           build keeps its full-string tooltip, and the two captions wrap as a unit on a narrow
+                           screen without losing their colours or the separator. *@
+                        <div style="display:flex; align-items:baseline; gap:4px; flex-wrap:wrap;">
+                            <MudText Typo="Typo.caption" Color="@ModuleStatusColor(m)">@ModuleStatusText(m)</MudText>
+                            @* WHICH BUILD is running (#1247). A stale module is otherwise invisible: it loads,
+                               seeds and serves, and only features added after the deployed build are missing — the
+                               kiosk sat four releases behind and nothing could say so (#1242). Shown as the SHA
+                               alone: every module reports version 1.0.0, so rendering that would surface nothing. *@
+                            @if (ModuleBuildSha(m) is { } sha)
+                            {
+                                <MudText Typo="Typo.caption" Class="wb-muted" title="@m.Build">(build @sha)</MudText>
+                            }
+                        </div>
                         @* Whether the module's on-demand content is still arriving (ADR 0811). The same shape
                            as the audit-webhook delivery line above, for the same reason: a feed that has
                            stopped is invisible otherwise — the hook degrades to "serve what is filed", and the

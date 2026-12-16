@@ -385,16 +385,24 @@
                                 <Grid ColumnDefinitions="*,Auto" Margin="0,3">
                                     <StackPanel Grid.Column="0">
                                         <SelectableTextBlock Text="{Binding DisplayName}" />
-                                        <SelectableTextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{Binding StatusBrush}" />
-                                        <!-- WHICH BUILD is loaded (#1247). A stale module is otherwise
-                                             invisible: it loads, seeds and serves, and only features added
-                                             after the deployed build are missing — the kiosk sat four releases
-                                             behind and nothing could say so (#1242). The SHA only: every module
-                                             reports version 1.0.0, so the number would carry nothing. Hidden
-                                             when unstamped rather than showing a bare "1.0.0". -->
-                                        <SelectableTextBlock Text="{Binding BuildSha, StringFormat='build {0}'}"
-                                                             IsVisible="{Binding BuildSha, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                                             FontSize="10" Foreground="{DynamicResource WbFaint}" />
+                                        <!-- Status and build share ONE metadata line (#2840): two adjacent captions
+                                             ran together as "Not activatedbuild 2c2bb8ae". Parentheses plus a small
+                                             gap keep them visibly separate, and the build's tooltip still carries
+                                             the full build string. -->
+                                        <WrapPanel Orientation="Horizontal">
+                                            <SelectableTextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{Binding StatusBrush}" />
+                                            <!-- WHICH BUILD is loaded (#1247). A stale module is otherwise
+                                                 invisible: it loads, seeds and serves, and only features added
+                                                 after the deployed build are missing — the kiosk sat four releases
+                                                 behind and nothing could say so (#1242). The SHA only: every module
+                                                 reports version 1.0.0, so the number would carry nothing. Hidden
+                                                 when unstamped rather than showing a bare "1.0.0". -->
+                                            <SelectableTextBlock Text="{Binding BuildText}"
+                                                                 IsVisible="{Binding HasBuild}"
+                                                                 ToolTip.Tip="{Binding BuildTooltip}"
+                                                                 FontSize="11" Foreground="{DynamicResource WbFaint}"
+                                                                 Margin="4,0,0,0" />
+                                        </WrapPanel>
                                         <!-- Whether the module's on-demand content is still arriving (ADR 0811),
                                              the same shape as the audit-webhook delivery line in this pane and
                                              for the same reason: a populate hook degrades to "serve what is
