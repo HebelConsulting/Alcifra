@@ -158,4 +158,57 @@ public class ModuleReportViewModelTests
         Assert.True(subject.Failed);
         Assert.Null(subject.Report);
     }
+
+    [Fact]
+    public async Task A_refused_download_shows_the_refusals_sentence_and_leaves_busy()
+    {
+        const string sentence = "DATEV export is not configured for 'Acme': DATEV advisor number.";
+        var subject = new ModuleReportViewModel("/api/documents/x/report",
+            (_, _) => Task.FromResult<ModuleReportInfo?>(Sample()),
+            _ => Task.FromException<ModuleReportDownload?>(new ApiActionException(sentence)),
+            (_, _) => Task.CompletedTask);
+
+        await subject.LoadAsync();
+        var opened = await subject.OpenDownloadAsync("/api/documents/x/report/download?format=datev-extf");
+
+        Assert.Null(opened);
+        Assert.Equal(sentence, subject.DownloadError);
+        Assert.False(subject.IsBusy);
+    }
+
+    [Fact]
+    public async Task A_download_without_a_file_or_a_refusal_shows_the_generic_failure()
+    {
+        var subject = new ModuleReportViewModel("/api/documents/x/report",
+            (_, _) => Task.FromResult<ModuleReportInfo?>(Sample()),
+            _ => Task.FromResult<ModuleReportDownload?>(null),
+            (_, _) => Task.CompletedTask);
+
+        await subject.LoadAsync();
+        var opened = await subject.OpenDownloadAsync("/api/documents/x/report/download?format=csv-iso");
+
+        Assert.Null(opened);
+        Assert.Equal(Alcifra.Localization.Strings.Get("ReportDownloadFailed"), subject.DownloadError);
+    }
+
+    [Fact]
+    public async Task Reloading_the_report_clears_a_previous_download_error()
+    {
+        var refused = true;
+        var subject = new ModuleReportViewModel("/api/documents/x/report",
+            (_, _) => Task.FromResult<ModuleReportInfo?>(Sample()),
+            _ => refused
+                ? Task.FromException<ModuleReportDownload?>(new ApiActionException("DATEV export is not configured."))
+                : Task.FromResult<ModuleReportDownload?>(null),
+            (_, _) => Task.CompletedTask);
+
+        await subject.LoadAsync();
+        await subject.OpenDownloadAsync("/api/documents/x/report/download?format=datev-extf");
+        Assert.NotNull(subject.DownloadError);
+
+        refused = false;
+        await subject.LoadAsync();
+
+        Assert.Null(subject.DownloadError);
+    }
 }

@@ -1,5 +1,6 @@
 using System.Net.Http;
 using System.Text.Json;
+using Alcifra.Localization;
 
 namespace Alcifra.ApiClient;
 
@@ -139,13 +140,21 @@ public sealed partial class DocumentsClient
     }
 
     /// <summary>Opens one of the report's downloads, streaming the module's file (the caller disposes).</summary>
+    /// <exception cref="ApiActionException">The server refused the download; its message is the localized
+    /// refusal (the module's own catalog sentence, ADR 0767, or the core catalog's, ADR 1131).</exception>
     public async Task<ModuleReportDownload?> OpenModuleReportDownloadAsync(string href, CancellationToken cancellationToken = default)
     {
         var response = await _core.Http.GetAsync(href, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
+            // A module's refusal arrives as the same RFC 7807 problem a core refusal does, with a detail its own
+            // catalog composed for the request culture (ADR 0767) — licensed server text (ApiCore.ProblemAsync).
+            // Returning null swallowed the sentence that tells the user what to configure or fix.
+            var (code, module, detail) = await ApiCore.ProblemAsync(response, cancellationToken);
             response.Dispose();
-            return null;
+            throw new ApiActionException(code is null && string.IsNullOrWhiteSpace(detail)
+                ? Strings.Get("ReportDownloadFailed")
+                : ApiErrorText.For(code, module, detail));
         }
 
         var stream = await response.Content.ReadAsStreamAsync(cancellationToken);

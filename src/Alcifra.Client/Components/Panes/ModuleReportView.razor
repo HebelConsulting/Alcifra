@@ -44,7 +44,7 @@ else if (_report is { } report)
                     </div>
                 </div>
             }
-            <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap;">
+            <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; user-select:none;" data-report-downloads>
                 @foreach (var download in report.Downloads ?? [])
                 {
                     var d = download;
@@ -338,7 +338,13 @@ else if (_report is { } report)
             using var response = await Http.GetAsync(download.Href.TrimStart('/'));
             if (!response.IsSuccessStatusCode)
             {
-                Snackbar.Add(Strings.Get("ReportDownloadFailed"), Severity.Warning);
+                // A module's refusal (e.g. DATEV EXTF missing its configuration or tax-rate groups) is an RFC 7807
+                // problem whose detail its own catalog composed for the request culture (ADR 0767) — show that
+                // sentence instead of a generic failure that says nothing about what to fix (#2866).
+                var (code, module, detail) = await Alcifra.ApiClient.ApiCore.ProblemAsync(response);
+                Snackbar.Add(code is null && string.IsNullOrWhiteSpace(detail)
+                    ? Strings.Get("ReportDownloadFailed")
+                    : Alcifra.Localization.ApiErrorText.For(code, module, detail), Severity.Warning);
                 return;
             }
 

@@ -2,6 +2,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Alcifra.DesktopClient.Views.ModuleReportView">
     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="Root" Margin="14" Spacing="10" />
+        <StackPanel>
+            <!-- A refused download (e.g. DATEV EXTF not configured): the module's localized sentence (#2866). -->
+            <TextBlock x:Name="DownloadErrorText" IsVisible="False" Foreground="{DynamicResource WbDanger}"
+                       TextWrapping="Wrap" Margin="14,10,14,0" />
+            <StackPanel x:Name="Root" Margin="14" Spacing="10" />
+        </StackPanel>
     </ScrollViewer>
 </UserControl>

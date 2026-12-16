@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Alcifra.ApiClient;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
@@ -30,6 +32,9 @@ public sealed partial class ModuleReportViewModel : ObservableObject
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _failed;
 
+    /// <summary>The refusal shown after a failed download (the module's localized sentence), or null.</summary>
+    [ObservableProperty] private string? _downloadError;
+
     public ModuleReportViewModel(
         string href,
         Func<string, IReadOnlyDictionary<string, string>, Task<ModuleReportInfo?>> load,
@@ -44,6 +49,7 @@ public sealed partial class ModuleReportViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
+        DownloadError = null;
         IsLoading = true;
         Failed = false;
         try
@@ -187,10 +193,29 @@ public sealed partial class ModuleReportViewModel : ObservableObject
 
     public async Task<ModuleReportDownload?> OpenDownloadAsync(string href)
     {
+        DownloadError = null;
         IsBusy = true;
         try
         {
-            return await _download(href);
+            if (await _download(href) is { } download)
+            {
+                return download;
+            }
+
+            DownloadError = Strings.Get("ReportDownloadFailed");
+            return null;
+        }
+        catch (ApiActionException exception)
+        {
+            // A refused download — e.g. DATEV EXTF missing its configuration or tax-rate groups — carries the
+            // module's localized sentence; show it instead of doing nothing (the file dialog never opens on a refusal).
+            DownloadError = exception.Message;
+            return null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            DownloadError = Strings.Get("ReportDownloadFailed");
+            return null;
         }
         finally
         {

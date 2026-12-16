@@ -27,6 +27,9 @@ public partial class ModuleReportView : UserControl
 {
     private ModuleReportViewModel? _viewModel;
     private bool _building;
+    // The built controls whose enabled state follows IsBusy: toggled in place, NEVER by rebuilding the tree — a
+    // rebuild happens inside the clicked button's Click handler and destroys that button mid-gesture (#2866).
+    private readonly List<Action<bool>> _busyStates = [];
 
     public ModuleReportView()
     {
@@ -48,14 +51,47 @@ public partial class ModuleReportView : UserControl
         }
 
         Build();
+        UpdateDownloadError();
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ModuleReportViewModel.Report) or nameof(ModuleReportViewModel.IsLoading) or nameof(ModuleReportViewModel.Failed) or nameof(ModuleReportViewModel.IsBusy))
+        if (e.PropertyName == nameof(ModuleReportViewModel.IsBusy))
+        {
+            UpdateBusyState();
+        }
+        else if (e.PropertyName == nameof(ModuleReportViewModel.DownloadError))
+        {
+            UpdateDownloadError();
+        }
+        else if (e.PropertyName is nameof(ModuleReportViewModel.Report) or nameof(ModuleReportViewModel.IsLoading) or nameof(ModuleReportViewModel.Failed))
         {
             Build();
         }
+    }
+
+    private void UpdateBusyState()
+    {
+        var busy = _viewModel?.IsBusy ?? false;
+        foreach (var apply in _busyStates)
+        {
+            apply(busy);
+        }
+    }
+
+    private void UpdateDownloadError()
+    {
+        var error = _viewModel?.DownloadError;
+        DownloadErrorText.Text = error ?? string.Empty;
+        DownloadErrorText.IsVisible = !string.IsNullOrEmpty(error);
+    }
+
+    // Registers a button whose enabled state is false while a download is in flight and, when idle, is
+    // idleEnabled() — so busy changes only touch IsEnabled and never rebuild the control tree.
+    private void BusyAware(Button button, Func<bool> idleEnabled)
+    {
+        _busyStates.Add(busy => button.IsEnabled = !busy && idleEnabled());
+        button.IsEnabled = !(_viewModel?.IsBusy ?? false) && idleEnabled();
     }
 
     private void Build()
@@ -68,6 +104,7 @@ public partial class ModuleReportView : UserControl
         _building = true;
         try
         {
+            _busyStates.Clear();
             Root.Children.Clear();
             if (_viewModel is null)
             {
@@ -109,9 +146,9 @@ public partial class ModuleReportView : UserControl
                     var button = new Button
                     {
                         Content = download.Label,
-                        IsEnabled = !_viewModel.IsBusy,
                         Padding = new Thickness(8, 3),
                     };
+                    BusyAware(button, () => true);
                     var chosen = download;
                     button.Click += (_, _) => Safe.Fire(() => DownloadAsync(chosen));
                     downloads.Children.Add(button);
@@ -171,18 +208,18 @@ public partial class ModuleReportView : UserControl
         var previous = new Button
         {
             Content = "‹",
-            IsEnabled = page > 1 && _viewModel is { IsBusy: false },
             Padding = new Thickness(8, 2),
         };
+        BusyAware(previous, () => page > 1);
         ToolTip.SetTip(previous, Strings.Get("ReportPreviousPage"));
         previous.Click += (_, _) => Safe.Fire(() => _viewModel!.GoToPageAsync(page - 1));
 
         var next = new Button
         {
             Content = "›",
-            IsEnabled = page < pages && _viewModel is { IsBusy: false },
             Padding = new Thickness(8, 2),
         };
+        BusyAware(next, () => page < pages);
         ToolTip.SetTip(next, Strings.Get("ReportNextPage"));
         next.Click += (_, _) => Safe.Fire(() => _viewModel!.GoToPageAsync(page + 1));
 
@@ -316,10 +353,10 @@ public partial class ModuleReportView : UserControl
                         Padding = new Thickness(8, 4, 8, 6),
                         Background = Brushes.Transparent,
                         BorderThickness = new Thickness(0),
-                        IsEnabled = !_viewModel!.IsBusy,
                         HorizontalAlignment = isNumeric ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                         HorizontalContentAlignment = isNumeric ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                     };
+                    BusyAware(button, () => true);
                     var sortColumn = column;
                     button.Click += (_, _) => Safe.Fire(() => _viewModel!.ToggleSortAsync(sortColumn));
                     cell = button;
@@ -346,13 +383,13 @@ public partial class ModuleReportView : UserControl
                     var button = new Button
                     {
                         Content = text,
-                        IsEnabled = targetRow.CanOpenTarget && !_viewModel!.IsBusy,
                         Padding = new Thickness(6, 2),
                         Margin = new Thickness(4, 2),
                         Background = Brushes.Transparent,
                         BorderThickness = new Thickness(0),
                         HorizontalAlignment = HorizontalAlignment.Left,
                     };
+                    BusyAware(button, () => targetRow.CanOpenTarget);
                     ToolTip.SetTip(button, targetRow.CanOpenTarget ? Strings.Get("ReportGoTo") : Strings.Get("ReportGoToDenied"));
                     button.Click += (_, _) => Safe.Fire(() => _viewModel!.GoToAsync(targetRow));
                     cell = button;
