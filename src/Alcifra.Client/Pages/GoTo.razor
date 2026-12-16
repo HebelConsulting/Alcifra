@@ -3,6 +3,7 @@
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.WebAssembly.Authentication
+@using Alcifra.ApiClient
 @using Alcifra.Client.Services
 @inject HttpClient Http
 @inject ApiRoot ApiRoot
@@ -19,6 +20,13 @@
    The failure text deliberately does not distinguish "does not exist", "deleted" and "another tenant": the
    tenant filter already folds foreign tenants into 404, and a sharper message would tell the recipient more
    about somebody else's archive than they are entitled to learn. Actionable either way: ask the sender. *@
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="pa-8">
+    @* #1711: a browser cannot hand an https link to an installed desktop client by itself; this opens the scheme
+       the desktop already registers (DeepLinks). The web view stays fully usable without it. *@
+    <MudButton Class="mb-4" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.OpenInNew"
+               Href="@($"{DeepLinks.Scheme}://go/{Id}")">@Strings.Get("DeepLinkOpenInDesktop")</MudButton>
+</MudContainer>
 
 <AuthorizeView>
     <Authorized>

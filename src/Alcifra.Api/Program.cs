@@ -317,6 +317,8 @@ builder.Services.AddScoped<Alcifra.Api.Certificates.ReaderCertificateSet>();
 // Offline archives (.simplarchive, ADRs 0960/0961): the installation's signing key, the tenant's recovery certificate,
 // and the writer the export job (#1696) calls.
 builder.Services.Configure<Alcifra.Api.OfflineArchives.ArchiveSigningOptions>(builder.Configuration.GetSection(Alcifra.Api.OfflineArchives.ArchiveSigningOptions.SectionName));
+// Android App Links (#1711): the package and release signing fingerprints this installation claims /go/* for.
+builder.Services.Configure<Alcifra.Api.Android.AndroidAppLinksOptions>(builder.Configuration.GetSection(Alcifra.Api.Android.AndroidAppLinksOptions.SectionName));
 builder.Services.AddSingleton<Alcifra.Api.OfflineArchives.ArchiveSigningKey>();
 builder.Services.AddScoped<Alcifra.Api.OfflineArchives.IRecoveryCertificateSource, Alcifra.Api.OfflineArchives.TenantRecoveryCertificateSource>();
 builder.Services.AddScoped<Alcifra.Api.OfflineArchives.SealedArchiveExporter>();

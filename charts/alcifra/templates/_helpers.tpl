@@ -136,6 +136,16 @@ rolls the Deployment automatically (the pod template changes). Secrets come from
 {{- end }}
 - name: App__ApplyMigrationsAtStartup
   value: {{ .Values.config.app.applyMigrationsAtStartup | quote }}
+{{- with .Values.config.androidAppLinks }}
+{{- with .packageName }}
+- name: AndroidAppLinks__PackageName
+  value: {{ . | quote }}
+{{- end }}
+{{- range $index, $fingerprint := (.certificateFingerprints | default list) }}
+- name: AndroidAppLinks__CertificateFingerprints__{{ $index }}
+  value: {{ $fingerprint | quote }}
+{{- end }}
+{{- end }}
 {{- /* poolOverride lets the migration Job ask for a smaller pool than the serving pods (#750). */}}
 {{- $pool := .poolOverride | default .Values.config.database.maxPoolSize }}
 {{- if $pool }}

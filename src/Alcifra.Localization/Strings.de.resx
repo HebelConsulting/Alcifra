@@ -8331,4 +8331,7 @@
   <data name="CardModulesMoveDown" xml:space="preserve">
     <value>Nach unten</value>
   </data>
+  <data name="DeepLinkOpenInDesktop" xml:space="preserve">
+    <value>In der Desktop-App öffnen</value>
+  </data>
 </root>

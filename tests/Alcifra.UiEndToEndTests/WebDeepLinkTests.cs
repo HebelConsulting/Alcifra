@@ -119,7 +119,11 @@ public class WebDeepLinkTests
     public async Task A_link_to_something_unreachable_says_so_instead_of_a_blank_workbench()
     {
         var page = await Ui.LoginAsync(_app);
-        await page.GotoAsync($"{_app.BaseUrl}/go/{Guid.NewGuid()}");
+        var missing = Guid.NewGuid();
+        await page.GotoAsync($"{_app.BaseUrl}/go/{missing}");
+        // #1711: the page also hands the link to the installed desktop client through its scheme, while the web
+        // view stays usable on its own.
+        await Expect(page.Locator($"a[href='alcifra://go/{missing}']")).ToBeVisibleAsync();
         await Expect(page.Locator(".mud-alert")).ToBeVisibleAsync();
         await page.GetByText("Back to the workbench").ClickAsync();
         await page.Locator(".wb-appbar").WaitForAsync();

@@ -35,6 +35,12 @@ config:
     # Leave false in production and run migrations as a one-off step; with multiple replicas, startup migration
     # would race. See docs/deploy/README.md.
     applyMigrationsAtStartup: false
+  # Android App Links (#1711): claim this installation's /go/{id} links for the Android app. Both the package name
+  # and at least one release signing certificate SHA-256 fingerprint must be set; empty publishes an empty
+  # /.well-known/assetlinks.json, so nothing is claimed by default.
+  androidAppLinks:
+    packageName: ""
+    certificateFingerprints: []
   database:
     # Maximum PostgreSQL connections THIS POD may open. Empty = the application's own conservative default (40),
     # which is deliberately far below Npgsql's built-in 100.
