@@ -6789,6 +6789,24 @@
   <data name="PvEnrolledKeysUnknownHint" xml:space="preserve">
     <value>Öffnen Sie das Archiv einmal online, und versuchen Sie es dann erneut.</value>
   </data>
+  <data name="PvKeyPinLengthRejected" xml:space="preserve">
+    <value>Die Karte hat die Länge der PIN abgelehnt.</value>
+  </data>
+  <data name="PvKeyPinLengthRejectedHint" xml:space="preserve">
+    <value>Die Karte hat sie nicht als falsche PIN geprüft. Geben Sie eine PIN mit der von der Karte erwarteten Länge ein.</value>
+  </data>
+  <data name="PvKeyPinIncorrect" xml:space="preserve">
+    <value>Die Karte hat die PIN nicht akzeptiert.</value>
+  </data>
+  <data name="PvKeyPinIncorrectHint" xml:space="preserve">
+    <value>Prüfen Sie die PIN und versuchen Sie es erneut — wiederholte Fehleingaben sperren die Karte.</value>
+  </data>
+  <data name="PvKeyPinBlocked" xml:space="preserve">
+    <value>Die PIN der Karte ist gesperrt.</value>
+  </data>
+  <data name="PvKeyPinBlockedHint" xml:space="preserve">
+    <value>Entsperren Sie sie mit der PUK oder wenden Sie sich an die Stelle, die die Karte ausgegeben hat, und versuchen Sie es dann erneut.</value>
+  </data>
   <data name="PwSelectEntry" xml:space="preserve">
     <value>Wählen Sie einen Eintrag, um ihn mit Ihrem Schlüssel zu öffnen.</value>
   </data>

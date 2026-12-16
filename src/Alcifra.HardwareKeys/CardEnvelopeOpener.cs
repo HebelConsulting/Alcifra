@@ -110,24 +110,45 @@ public static class CardEnvelopeOpener
                     return null;
                 }
 
+                SealedOutcome? pinRefusal = null;
+                string? pinReason = null;
                 foreach (var card in addressed)
                 {
                     // A HELD session whose login another program reset is treated as no session (#2041): dropped,
-                    // the PIN asked for again, the unwrap run once more. Declined, blocked or gone from the reader
-                    // answers null, and another card may still hold the key.
-                    if (await CardLoginRecovery.RunAsync(
-                            CardSession.Holds(card.TokenSerial),
-                            () => CardSession.OpenAsync(library, card.TokenSerial, card.TokenLabel, card.ObjectLabel),
-                            session => Unwrap(session, raw, card.KeyId, card.Certificate),
-                            () => CardSession.DropHeld(card.TokenSerial),
-                            card.TokenSerial) is { } opened)
+                    // the PIN asked for again, the unwrap run once more. Declined or gone from the reader answers
+                    // null, and another card may still hold the key.
+                    try
                     {
-                        return opened;
+                        if (await CardLoginRecovery.RunAsync(
+                                CardSession.Holds(card.TokenSerial),
+                                () => CardSession.OpenAsync(library, card.TokenSerial, card.TokenLabel, card.ObjectLabel),
+                                session => Unwrap(session, raw, card.KeyId, card.Certificate),
+                                () => CardSession.DropHeld(card.TokenSerial),
+                                card.TokenSerial) is { } opened)
+                        {
+                            return opened;
+                        }
+                    }
+                    catch (CardPinRejectedException rejected)
+                    {
+                        // The card refused the PIN typed for it (#2864): remember why so the caller shows that
+                        // rather than "declined, gone, or not its key"; another addressee card may still open it.
+                        pinRefusal = PinOutcome(rejected.Failure);
+                        pinReason = PinReason(rejected.Failure);
+                        ApiClientSettings.Logger.LogDebug(
+                            "Card {Serial} refused the PIN ({Failure}), not a key decline; trying the next of {Count}.",
+                            card.TokenSerial, rejected.Failure, addressed.Count);
+                        continue;
                     }
 
                     ApiClientSettings.Logger.LogDebug(
                         "Card {Serial} is an addressee but did not open the envelope (declined, gone, or not its key); trying the next of {Count}.",
                         card.TokenSerial, addressed.Count);
+                }
+
+                if (pinRefusal is not null)
+                {
+                    throw new EnvelopeStaysSealedException(pinReason!, pinRefusal);
                 }
 
                 return null;
@@ -340,6 +361,24 @@ public static class CardEnvelopeOpener
 
         return -1;
     }
+
+    /// <summary>The user-visible state a card's PIN refusal maps to (#2864) — each PIN reason is its own, never the generic decline.</summary>
+    internal static SealedOutcome PinOutcome(CardPinFailure failure) => failure switch
+    {
+        CardPinFailure.WrongLength => new SealedOutcome(SealedContentState.KeyPinLengthRejected),
+        CardPinFailure.Incorrect => new SealedOutcome(SealedContentState.KeyPinIncorrect),
+        CardPinFailure.Blocked => new SealedOutcome(SealedContentState.KeyPinBlocked),
+        _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Unknown PIN refusal."),
+    };
+
+    // The English log/status reason; user-facing surfaces use the outcome's localized title and subline.
+    private static string PinReason(CardPinFailure failure) => failure switch
+    {
+        CardPinFailure.WrongLength => "the card rejected the entered PIN's length (it was not verified as a wrong PIN)",
+        CardPinFailure.Incorrect => "the card did not accept the PIN",
+        CardPinFailure.Blocked => "the card's PIN is blocked",
+        _ => "the card refused the PIN",
+    };
 
     /// <summary>
     /// Whether a card's certificate is one to open a logged-in session for — which is what asks for the PIN: an addressee

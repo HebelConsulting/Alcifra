@@ -6789,6 +6789,24 @@
   <data name="PvEnrolledKeysUnknownHint" xml:space="preserve">
     <value>Open the archive online once, then try again.</value>
   </data>
+  <data name="PvKeyPinLengthRejected" xml:space="preserve">
+    <value>The card rejected the PIN's length.</value>
+  </data>
+  <data name="PvKeyPinLengthRejectedHint" xml:space="preserve">
+    <value>The card did not verify it as a wrong PIN. Enter a PIN of the length the card expects.</value>
+  </data>
+  <data name="PvKeyPinIncorrect" xml:space="preserve">
+    <value>The card did not accept the PIN.</value>
+  </data>
+  <data name="PvKeyPinIncorrectHint" xml:space="preserve">
+    <value>Check the PIN and try again — repeated wrong entries block the card.</value>
+  </data>
+  <data name="PvKeyPinBlocked" xml:space="preserve">
+    <value>The card's PIN is blocked.</value>
+  </data>
+  <data name="PvKeyPinBlockedHint" xml:space="preserve">
+    <value>Unblock it with the PUK or ask whoever issued the card, then try again.</value>
+  </data>
   <data name="PwSelectEntry" xml:space="preserve">
     <value>Select an entry to open it with your key.</value>
   </data>

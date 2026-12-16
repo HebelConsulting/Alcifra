@@ -87,6 +87,13 @@ public static class CardSession
             {
                 serial = library.GetTokenInfo(slot).SerialNumber.AsPkcs11String().Trim();
             }
+            catch (Exception e) when (CardModule.IsUnrecognisedVirtualSlot(e))
+            {
+                // libcvP11's virtual SoftSlot answers CKR_TOKEN_NOT_RECOGNIZED; it is not a card, and the
+                // card being looked for is still found in its own slot (#2864).
+                ApiClientSettings.Logger.LogDebug(e, "Skipping a virtual slot the module does not recognise");
+                continue;
+            }
             catch (Exception e)
             {
                 // One unreadable token is not a reason to abandon the others — the same reasoning as the
@@ -108,21 +115,33 @@ public static class CardSession
                 return null;
             }
 
+            Pkcs11Session? session = null;
             try
             {
                 // Read-write is NOT needed: this session only decrypts. A read-only session is the smaller
                 // request, and a token that refuses to be written to still serves it.
-                var session = library.OpenSession(slot, readWrite: false);
+                session = library.OpenSession(slot, readWrite: false);
                 var login = session.Login(pin);
                 Sessions[tokenSerial] = (session, login);
 
                 return session;
             }
+            catch (Exception e) when (PinFailureOf(e) is { } failure)
+            {
+                // The PIN itself was refused (#2864): the card checked its length or value, or reports it
+                // blocked. This is distinct from "no session" — the opener shows which problem it was rather
+                // than the generic declined/gone/not-its-key outcome. Never log the PIN.
+                DisposeFailedSession(session);
+                ApiClientSettings.Logger.LogWarning(e, "The card {Serial} rejected the PIN ({Failure})", tokenSerial, failure);
+                DropHeld();
+                throw new CardPinRejectedException(failure, tokenSerial, e);
+            }
             catch (Exception e)
             {
-                // A wrong PIN lands here, and so does a token that vanished between the slot list and the
-                // login. Both mean "no card session"; which of card / reader / certificate is missing is said
-                // by the opener, which has the fuller picture.
+                // A token that vanished between the slot list and the login lands here: "no card session";
+                // which of card / reader / certificate is missing is said by the opener, which has the fuller
+                // picture.
+                DisposeFailedSession(session);
                 ApiClientSettings.Logger.LogWarning(e, "Opening a logged-in card session failed");
                 DropHeld();
                 return null;
@@ -134,6 +153,39 @@ public static class CardSession
         ApiClientSettings.Logger.LogDebug("No token with serial {Serial} is present, so no session was opened.", tokenSerial);
         return null;
     }
+
+    // A session whose login was refused was never stored; closing it keeps a failed attempt from leaking a handle.
+    private static void DisposeFailedSession(Pkcs11Session? session)
+    {
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            session.Dispose();
+        }
+        catch (Exception e)
+        {
+            ApiClientSettings.Logger.LogDebug(e, "Closing the card session after a refused login did not complete cleanly");
+        }
+    }
+
+    /// <summary>The PIN refusal a PKCS#11 error names, or null when it is not about the PIN (#2864).</summary>
+    /// <remarks>
+    /// Pure over the exception so the three return values are tested apart from a real card, and so
+    /// <c>CKR_PIN_INCORRECT</c>/<c>CKR_PIN_LOCKED</c> can never be mistaken for <c>CKR_PIN_LEN_RANGE</c>.
+    /// </remarks>
+    internal static CardPinFailure? PinFailureOf(Exception error) => error is Pkcs11Exception pkcs11
+        ? pkcs11.ReturnValue switch
+        {
+            CK_RV.CKR_PIN_LEN_RANGE => CardPinFailure.WrongLength,
+            CK_RV.CKR_PIN_INCORRECT => CardPinFailure.Incorrect,
+            CK_RV.CKR_PIN_LOCKED => CardPinFailure.Blocked,
+            _ => null,
+        }
+        : null;
 
     /// <summary>Whether a token is still present — skipped rather than queued while the card is in use.</summary>
     /// <remarks>

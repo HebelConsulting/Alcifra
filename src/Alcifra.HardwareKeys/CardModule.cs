@@ -1,5 +1,6 @@
 using CAManagement.Pkcs11;
 using CAManagement.Pkcs11.Configuration;
+using CAManagement.Pkcs11.DataStructures;
 using Microsoft.Extensions.Logging;
 using Alcifra.ApiClient;
 
@@ -66,6 +67,14 @@ public static class CardModule
 
     /// <summary>Records what a slot query saw, for <see cref="LastSawToken"/>.</summary>
     public static void Observed(bool tokenPresent) => LastSawToken = tokenPresent;
+
+    /// <summary>
+    /// Whether a slot failure is library-noise rather than the card (#2864): libcvP11 exposes a virtual SoftSlot
+    /// whose token answers <c>CKR_TOKEN_NOT_RECOGNIZED</c> on <c>C_OpenSession</c>; it is not a token to report
+    /// as a failed slot and reading the real slots continues.
+    /// </summary>
+    internal static bool IsUnrecognisedVirtualSlot(Exception error) =>
+        error is Pkcs11Exception { ReturnValue: CK_RV.CKR_TOKEN_NOT_RECOGNIZED };
 
     /// <summary>
     /// Loads every configured module (<see cref="Pkcs11ModuleStore.Load"/>) that is not loaded yet, each in its own

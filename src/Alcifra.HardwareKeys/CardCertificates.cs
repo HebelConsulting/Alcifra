@@ -484,6 +484,12 @@ public static class CardCertificates
                         keyId));
                 }
             }
+            catch (Exception e) when (CardModule.IsUnrecognisedVirtualSlot(e))
+            {
+                // libcvP11's virtual SoftSlot is not a card (#2864): skip it quietly instead of warning about a
+                // slot that cannot hold a certificate, so the log points at the real failure.
+                ApiClientSettings.Logger.LogDebug(e, "Skipping a virtual slot the module does not recognise");
+            }
             catch (Exception e)
             {
                 ApiClientSettings.Logger.LogWarning(e, "Reading a slot of the PKCS#11 module failed");

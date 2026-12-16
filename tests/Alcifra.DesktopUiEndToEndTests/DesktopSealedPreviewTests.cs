@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using MimeKit;
 using MimeKit.Cryptography;
+using Alcifra.HardwareKeys;
 using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;
@@ -220,6 +221,28 @@ public class DesktopSealedPreviewTests : IDisposable
         await preview.RecheckSealedAsync();
 
         Assert.Equal("Now readable.", preview.PreviewText);
+    }
+
+    [Fact]
+    public async Task A_card_pin_length_refusal_shows_its_own_sealed_state_in_the_preview()
+    {
+        var (preview, status) = Serving(Envelope(NewCertificate()));
+        NoKeys();
+        Enrolled(("Office key", NewCertificate()));
+        EnvelopeOpener.Openers =
+        [
+            (_, _, _) => throw new EnvelopeStaysSealedException(
+                "the card rejected the entered PIN's length (it was not verified as a wrong PIN)",
+                CardEnvelopeOpener.PinOutcome(CardPinFailure.WrongLength)),
+        ];
+
+        await preview.RenderAsync(APreview());
+
+        Assert.Equal(Strings.Get("PvKeyPinLengthRejected"), preview.PreviewPlaceholder);
+        Assert.Equal(Strings.Get("PvKeyPinLengthRejectedHint"), preview.SealedSubline);
+        Assert.Equal(SealedContentState.KeyPinLengthRejected, preview.SealedState);
+        Assert.True(preview.CanOpenSealed);
+        Assert.Empty(status.Reports);
     }
 
     private static readonly System.Globalization.CultureInfo English = System.Globalization.CultureInfo.InvariantCulture;

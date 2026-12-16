@@ -84,6 +84,10 @@ public sealed partial class MainWindowViewModel
                 await NativeFileOpener.OpenBytesAsync(bytes, Path.GetFileName(node.Name.Replace('\\', '/')));
                 Status = string.Format(Strings.Get("StOpenedNative"), node.Name);
             }
+            catch (Exception e) when (e is Alcifra.ApiClient.ISealedRefusal refusal)
+            {
+                ReportError(refusal.Outcome.Text);
+            }
             catch (Exception e)
             {
                 ReportError(string.Format(Strings.Get("StErrOpen2"), node.Name, e.Message));
@@ -125,6 +129,10 @@ public sealed partial class MainWindowViewModel
             // The temp file needs the extension so the OS picks the right application.
             await NativeFileOpener.OpenAsync(preview.DownloadUrl, WithExtension(node.Name, preview.FileExtension), preview.DoorHref);
             Status = string.Format(Strings.Get("StOpenedNative"), node.Name);
+        }
+        catch (Exception e) when (e is Alcifra.ApiClient.ISealedRefusal refusal)
+        {
+            ReportError(refusal.Outcome.Text);
         }
         catch (Exception e)
         {

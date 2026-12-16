@@ -141,7 +141,9 @@ public sealed class SealedContentTests
     {
         var data = new TheoryData<string, string>();
         string[] keys = ["PvSealedNoKey", "PvSealedInsertKey", "PvSealedForOtherKeys", "PvNoneEnrolledAmongThem", "PvKeyNotEnrolledForYou",
-            "PvKeyNotEnrolledForYouHint", "PvEnrolledKeysUnknown", "PvEnrolledKeysUnknownHint", "PvOpenWithKey"];
+            "PvKeyNotEnrolledForYouHint", "PvEnrolledKeysUnknown", "PvEnrolledKeysUnknownHint", "PvKeyPinLengthRejected",
+            "PvKeyPinLengthRejectedHint", "PvKeyPinIncorrect", "PvKeyPinIncorrectHint", "PvKeyPinBlocked", "PvKeyPinBlockedHint",
+            "PvOpenWithKey"];
         foreach (var language in new[] { "de", "it", "es" })
         {
             foreach (var key in keys)

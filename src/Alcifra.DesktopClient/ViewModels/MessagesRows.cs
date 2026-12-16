@@ -158,6 +158,9 @@ internal static class MessengerRefusal
     // (AlcifraMessenger#34), and this copy goes then.
     public static string Wording(Exception exception) => exception switch
     {
+        // A sealed refusal carries its localized state text (PIN length/PIN/blocked, missing key, …), not the
+        // English invariant refusal sentence (#2864).
+        Alcifra.ApiClient.ISealedRefusal refusal => refusal.Outcome.Text,
         MessengerApiException { Code: "ETAG_MISMATCH" } => ViewText.Get("ChangedElsewhere"),
         MessengerApiException { Code: "MESSENGER_LAST_ADMIN" } => ViewText.Get("LastAdmin"),
         _ => exception.Message,

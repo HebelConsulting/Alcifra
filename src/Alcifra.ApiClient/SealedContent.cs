@@ -18,6 +18,15 @@ public enum SealedContentState
 
     /// <summary>Which keys are enrolled for the user is not known (never seen online), so no key is used.</summary>
     EnrolledKeysUnknown,
+
+    /// <summary>The card rejected the PIN's LENGTH (<c>CKR_PIN_LEN_RANGE</c>); it was not verified as a wrong PIN (#2864).</summary>
+    KeyPinLengthRejected,
+
+    /// <summary>The card checked the PIN and did not accept it (<c>CKR_PIN_INCORRECT</c>) (#2864).</summary>
+    KeyPinIncorrect,
+
+    /// <summary>The card's PIN is blocked until unblocked with the PUK (<c>CKR_PIN_LOCKED</c>) (#2864).</summary>
+    KeyPinBlocked,
 }
 
 /// <summary>
@@ -42,6 +51,9 @@ public sealed record SealedOutcome(SealedContentState State, string? KeyLabel = 
         (SealedContentState.SealedForOtherKeys, _) => "PvSealedForOtherKeys",
         (SealedContentState.KeyNotEnrolledForYou, _) => "PvKeyNotEnrolledForYou",
         (SealedContentState.EnrolledKeysUnknown, _) => "PvEnrolledKeysUnknown",
+        (SealedContentState.KeyPinLengthRejected, _) => "PvKeyPinLengthRejected",
+        (SealedContentState.KeyPinIncorrect, _) => "PvKeyPinIncorrect",
+        (SealedContentState.KeyPinBlocked, _) => "PvKeyPinBlocked",
         (_, { Length: > 0 }) => "PvSealedInsertKey",
         _ => "PvSealedNoKey",
     };
@@ -52,6 +64,9 @@ public sealed record SealedOutcome(SealedContentState State, string? KeyLabel = 
         SealedContentState.SealedForOtherKeys => "PvNoneEnrolledAmongThem",
         SealedContentState.KeyNotEnrolledForYou => "PvKeyNotEnrolledForYouHint",
         SealedContentState.EnrolledKeysUnknown => "PvEnrolledKeysUnknownHint",
+        SealedContentState.KeyPinLengthRejected => "PvKeyPinLengthRejectedHint",
+        SealedContentState.KeyPinIncorrect => "PvKeyPinIncorrectHint",
+        SealedContentState.KeyPinBlocked => "PvKeyPinBlockedHint",
         _ => null,
     };
 

@@ -191,8 +191,10 @@ public sealed partial class MessengerThreadViewModel : ObservableObject
                 catch (EnvelopeNotOpenedException missing) when (ask)
                 {
                     // No key here that opens it: shown sealed, with why in the status line, never an empty thread.
+                    // A sealed refusal carries the localized state text (PIN length/PIN/blocked, missing key, …).
                     (cancelled, ask) = (true, false);
-                    _status.Report(string.Format(CultureInfo.CurrentCulture, Strings.Get("MsgKeyMissing"), missing.Message));
+                    var reason = missing is ISealedRefusal refusal ? refusal.Outcome.Text : missing.Message;
+                    _status.Report(string.Format(CultureInfo.CurrentCulture, Strings.Get("MsgKeyMissing"), reason));
                 }
 
                 return await _session.OpenAsync(conversation, message, askForKey: false);
