@@ -7,7 +7,7 @@ using Spectre.Console.Cli;
 
 namespace Alcifra.Pass.Commands;
 
-public sealed class CiCdApplySettings : SessionSettings
+public sealed class CiCdApplySettings : CiCdSettings
 {
     [CommandArgument(0, "<store>")]
     [Description("The CI/CD store, by its name (Apple), or by 'Parent / Name' where names repeat.")]
@@ -85,7 +85,7 @@ public sealed class CiCdApplyCommand(ILogger<CiCdApplyCommand> logger) : AsyncCo
         // Entries are addressed by PATH (#2663): the store's tree is read once, and each entry's resource is followed
         // for its plain index (targets and key names need no key, ADR 1084) — one request per entry, where the
         // descendant listing carries no index data.
-        var rows = await new StoreCatalog(session).RowsAsync(store, refresh: false, cancellationToken);
+        var rows = await new StoreCatalog(session).RowsAsync(store, settings.Refresh, cancellationToken);
         var byPath = new Dictionary<string, PasswordEntryInfo>(StringComparer.Ordinal);
         foreach (var row in rows.Where(r => !r.IsFolder))
         {

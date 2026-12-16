@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 
 namespace Alcifra.Pass.Commands;
 
-public sealed class CiCdShowSettings : SessionSettings
+public sealed class CiCdShowSettings : CiCdSettings
 {
     [CommandArgument(0, "<store>")]
     [Description("The CI/CD store, by name.")]
@@ -36,7 +36,7 @@ public sealed class CiCdShowCommand(ILogger<CiCdShowCommand> logger) : AsyncComm
         using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
         // A PATH, like the set command's (#2663): the store's tree names the entry wherever it lives.
-        var rows = await new StoreCatalog(session).RowsAsync(store, refresh: false, cancellationToken);
+        var rows = await new StoreCatalog(session).RowsAsync(store, settings.Refresh, cancellationToken);
         var row = StoreCatalog.Find(rows, settings.Path);
         if (row.IsFolder)
         {

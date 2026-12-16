@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 
 namespace Alcifra.Pass.Commands;
 
-public sealed class CiCdLsSettings : SessionSettings
+public sealed class CiCdLsSettings : CiCdSettings
 {
     [CommandArgument(0, "[store]")]
     [Description("The CI/CD store to list; without it, the stores you can read are named.")]
@@ -46,7 +46,7 @@ public sealed class CiCdLsCommand(ILogger<CiCdLsCommand> logger) : AsyncCommand<
         }
 
         var opened = await CiCdStores.StoreAsync(session, settings.Store, cancellationToken);
-        var rows = await new StoreCatalog(session).RowsAsync(opened, refresh: false, cancellationToken);
+        var rows = await new StoreCatalog(session).RowsAsync(opened, settings.Refresh, cancellationToken);
         if (rows.Count == 0)
         {
             logger.LogInformation("'{Store}' holds no secrets.", opened.Label);

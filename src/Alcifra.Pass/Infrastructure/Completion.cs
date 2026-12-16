@@ -65,12 +65,12 @@ internal static class Completion
 
                 switch (words.Count)
                 {
-                    case 2 when words[1] is "ls" or "set" or "show" or "apply":
+                    case 2 when words[1] is "ls" or "set" or "show" or "apply" or "audience":
                         return 0;
                     case 2:
-                        Print(new[] { "ls", "set", "show", "apply" }.Where(v => v.StartsWith(last, StringComparison.Ordinal)));
+                        Print(new[] { "ls", "set", "show", "apply", "audience" }.Where(v => v.StartsWith(last, StringComparison.Ordinal)));
                         return 0;
-                    case 3 when words[1] is "set" or "show" or "apply":
+                    case 3 when words[1] is "set" or "show" or "apply" or "audience":
                         await NamesAsync(CiCdStoreNamesAsync(timeout.Token), last);
                         return 0;
                     case 4 when words[1] is "set" or "show" or "apply":
@@ -171,7 +171,8 @@ internal static class Completion
 
     private static string[] OptionsFor(string command) => command switch
     {
-        "login" or "cicd" => ["--url", "--verbose", "--help"],
+        "login" => ["--url", "--verbose", "--help"],
+        "cicd" => ["--url", "--refresh", "--verbose", "--help"],
         "insert" => ["--store", "--refresh", "--user", "--entry-url", "--verbose", "--help"],
         "generate" => ["--store", "--refresh", "--length", "--user", "--entry-url", "--verbose", "--help"],
         _ => ["--store", "--refresh", "--verbose", "--help"],

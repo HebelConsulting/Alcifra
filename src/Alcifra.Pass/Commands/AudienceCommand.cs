@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.PasswordStore;
 using Alcifra.Pass.Infrastructure;
 using Spectre.Console.Cli;
 
@@ -47,44 +48,7 @@ public sealed class AudienceCommand(ILogger<AudienceCommand> logger) : AsyncComm
     {
         using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var store = await new StoreCatalog(session).StoreAsync(settings.Store, cancellationToken);
-        var audience = await new ContentAudienceClient(session.Core).GetAsync(store.Links, cancellationToken);
-
-        if (!settings.Changes)
-        {
-            foreach (var line in Lines(audience))
-            {
-                // Data output (ADR 0906): the audience alone on stdout, for a script.
-                Console.Out.WriteLine(line);
-            }
-
-            return 0;
-        }
-
-        if (audience.IsPersonal)
-        {
-            throw new PassException($"'{store.Label}' is in your personal space: only you can decrypt it, and that cannot be changed.");
-        }
-
-        if (!audience.CanManage)
-        {
-            throw new PassException($"Only an audience manager of '{store.Label}' can change who it is encrypted for.");
-        }
-
-        var members = Apply(audience, settings);
-        var (saved, resealed) = await session.Passwords.ChangeAudienceAsync(store, audience, members, cancellationToken);
-        logger.LogInformation("{Store} is now encrypted for {Count} member(s); {Resealed} entr(ies) sealed again.",
-            store.Label, saved.Recipients.Count, resealed?.Resealed.Count ?? 0);
-        foreach (var missing in saved.WithoutCertificate)
-        {
-            logger.LogWarning("{Name} has no enrolled hardware key yet: nothing is sealed to them until they enrol one.", missing.DisplayName);
-        }
-
-        foreach (var (name, reason) in resealed?.Failed ?? [])
-        {
-            logger.LogWarning("{Entry} was not reopened: {Reason}", name, reason);
-        }
-
-        return 0;
+        return await AudienceWorkflow.RunAsync(session, store, settings.Add, settings.Remove, settings.Manager, settings.Unmanage, logger, cancellationToken);
     }
 
     internal static IEnumerable<string> Lines(ContentAudienceInfo audience) =>
@@ -94,7 +58,12 @@ public sealed class AudienceCommand(ILogger<AudienceCommand> logger) : AsyncComm
                 $"{m.DisplayName}\t{(m.IsGroup ? "group" : m.IsManager ? "manager" : "member")}{(m.InEffect ? string.Empty : "\tnot-in-effect")}");
 
     /// <summary>The audience after the options, applied in order: remove, add, manager, unmanage.</summary>
-    internal static List<AudienceChange> Apply(ContentAudienceInfo audience, AudienceSettings settings)
+    internal static List<AudienceChange> Apply(ContentAudienceInfo audience, AudienceSettings settings) =>
+        Apply(audience, settings.Add, settings.Remove, settings.Manager, settings.Unmanage);
+
+    internal static List<AudienceChange> Apply(
+        ContentAudienceInfo audience, IReadOnlyList<string> add, IReadOnlyList<string> remove,
+        IReadOnlyList<string> manager, IReadOnlyList<string> unmanage)
     {
         var rows = audience.Members.Select(AudienceChange.Of).ToList();
         var names = audience.Members.Select(m => (m.DisplayName, Change: AudienceChange.Of(m)))
@@ -114,13 +83,13 @@ public sealed class AudienceCommand(ILogger<AudienceCommand> logger) : AsyncComm
 
         static bool Same(AudienceChange a, AudienceChange b) => a.UserId == b.UserId && a.GroupId == b.GroupId;
 
-        foreach (var name in settings.Remove)
+        foreach (var name in remove)
         {
             var found = Find(name);
             rows.RemoveAll(r => Same(r, found));
         }
 
-        foreach (var name in settings.Add)
+        foreach (var name in add)
         {
             var found = Find(name);
             if (!rows.Any(r => Same(r, found)))
@@ -129,7 +98,7 @@ public sealed class AudienceCommand(ILogger<AudienceCommand> logger) : AsyncComm
             }
         }
 
-        foreach (var name in settings.Manager)
+        foreach (var name in manager)
         {
             var found = Find(name);
             if (found.GroupId is not null)
@@ -141,7 +110,7 @@ public sealed class AudienceCommand(ILogger<AudienceCommand> logger) : AsyncComm
             rows.Add(found with { IsManager = true });
         }
 
-        foreach (var name in settings.Unmanage)
+        foreach (var name in unmanage)
         {
             var found = Find(name);
             var index = rows.FindIndex(r => Same(r, found));
@@ -152,5 +121,55 @@ public sealed class AudienceCommand(ILogger<AudienceCommand> logger) : AsyncComm
         }
 
         return rows;
+    }
+}
+
+/// <summary>
+/// The shared body of <c>apass audience</c> and <c>apass cicd audience</c> (#2799): both kinds of sealed store expose
+/// the same audience resource and the same re-seal client, so the only per-command part is resolving the store.
+/// </summary>
+internal static class AudienceWorkflow
+{
+    public static async Task<int> RunAsync(
+        Session session, PasswordFolderInfo store, IReadOnlyList<string> add, IReadOnlyList<string> remove,
+        IReadOnlyList<string> manager, IReadOnlyList<string> unmanage, ILogger logger, CancellationToken cancellationToken)
+    {
+        var audience = await new ContentAudienceClient(session.Core).GetAsync(store.Links, cancellationToken);
+        if (add.Count + remove.Count + manager.Count + unmanage.Count == 0)
+        {
+            foreach (var line in AudienceCommand.Lines(audience))
+            {
+                // Data output (ADR 0906): the audience alone on stdout, for a script.
+                Console.Out.WriteLine(line);
+            }
+
+            return 0;
+        }
+
+        if (audience.IsPersonal)
+        {
+            throw new PassException($"'{store.Label}' is in your personal space: only you can decrypt it, and that cannot be changed.");
+        }
+
+        if (!audience.CanManage)
+        {
+            throw new PassException($"Only an audience manager of '{store.Label}' can change who it is encrypted for.");
+        }
+
+        var members = AudienceCommand.Apply(audience, add, remove, manager, unmanage);
+        var (saved, resealed) = await session.Passwords.ChangeAudienceAsync(store, audience, members, cancellationToken);
+        logger.LogInformation("{Store} is now encrypted for {Count} member(s); {Resealed} entr(ies) sealed again.",
+            store.Label, saved.Recipients.Count, resealed?.Resealed.Count ?? 0);
+        foreach (var missing in saved.WithoutCertificate)
+        {
+            logger.LogWarning("{Name} has no enrolled hardware key yet: nothing is sealed to them until they enrol one.", missing.DisplayName);
+        }
+
+        foreach (var (name, reason) in resealed?.Failed ?? [])
+        {
+            logger.LogWarning("{Entry} was not reopened: {Reason}", name, reason);
+        }
+
+        return 0;
     }
 }

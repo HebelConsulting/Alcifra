@@ -42,3 +42,21 @@ command line from an unreachable installation can. The numbers are defined and d
 | 4 | The operation failed and the reason is written above: a refusal, a refused PIN, an unopenable signature. |
 | 5 | An unexpected error — a bug; the message names the exception type. |
 | 128+N | Interrupted by signal N (`130` SIGINT, `143` SIGTERM) — the POSIX convention, outside the table. |
+
+## CI/CD stores
+
+CI/CD secrets live sealed in a CI/CD store, written by `apass cicd set`, and set on their repositories with
+`apass cicd apply` (through `gh`):
+
+```sh
+apass cicd ls                                                  # the stores you can read
+apass cicd ls GitHub                                           # one store's secrets, keys and targets
+apass cicd show GitHub Alcifra/GpgPackages --key GPG_PRIVATE_KEY
+apass cicd set GitHub Alcifra/GpgPackages --target github:owner/name --secret KEY=VALUE
+apass cicd apply GitHub Alcifra/GpgPackages --all-entries --all-targets --dry-run
+apass cicd audience GitHub                                     # who the store is encrypted for
+apass cicd audience GitHub --add "Anna Berger" --manager "Anna Berger"
+```
+
+- `--refresh` re-reads the store's tree from the installation instead of the five-minute local cache; `cicd set` drops
+  the cache for the next command, so a newly written secret appears in `ls`/`show`/`apply` on this machine at once.

@@ -198,6 +198,26 @@ internal sealed class StoreCatalog(Session session)
         }
     }
 
+    /// <summary>
+    /// Drops the cached tree of one store, so the next command on this machine reads it fresh — after this tool itself
+    /// wrote an entry or changed a store (#2799: a write followed by a listing must not show a five-minute-old tree).
+    /// </summary>
+    public void Forget(Guid storeId)
+    {
+        var path = CachePath(session.Url, storeId);
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            PassLog.For<StoreCatalog>().LogDebug("Could not drop the store cache at {Path}: {Reason}", path, e.Message);
+        }
+    }
+
     private static async Task WriteAsync(string path, List<PasswordTreeEntry> rows)
     {
         try

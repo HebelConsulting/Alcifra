@@ -9,7 +9,7 @@ using Spectre.Console.Cli;
 
 namespace Alcifra.Pass.Commands;
 
-public sealed class CiCdSetSettings : SessionSettings
+public sealed class CiCdSetSettings : CiCdSettings
 {
     [CommandArgument(0, "<store>")]
     [Description("The CI/CD store, by name.")]
@@ -83,7 +83,8 @@ public sealed class CiCdSetCommand(ILogger<CiCdSetCommand> logger) : AsyncComman
             throw new PassException($"'{settings.Path}' does not name a secret; give a path like Deploy/Prod token.");
         }
 
-        var rows = await new StoreCatalog(session).RowsAsync(store, refresh: false, cancellationToken);
+        var catalog = new StoreCatalog(session);
+        var rows = await catalog.RowsAsync(store, settings.Refresh, cancellationToken);
         var existing = rows.FirstOrDefault(r => string.Equals(r.Path, PasswordTree.Normalise(settings.Path), StringComparison.Ordinal));
         if (existing is { IsFolder: true })
         {
@@ -105,6 +106,9 @@ public sealed class CiCdSetCommand(ILogger<CiCdSetCommand> logger) : AsyncComman
                 settings.Path, store.Label, secrets.Count, settings.Variables.Length, settings.Targets.Length);
         }
 
+        // The new or replaced secret must show in the next ls/show/apply on this machine at once: the tree cache
+        // written before the write would otherwise hide it for up to five minutes (#2799).
+        catalog.Forget(store.Id);
         return 0;
     }
 }
