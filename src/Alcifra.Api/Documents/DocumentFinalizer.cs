@@ -185,6 +185,8 @@ public partial class DocumentFinalizer
                 + "of work, or open a conditionally-owned transaction first (ADR 0781).");
         }
 
+        var timings = new FinalizeStageTimings(_logger, version.Id, version.DocumentId);
+
         // Re-fetch and re-hash the object server-side rather than trusting a client-supplied hash.
         //
         // A PDF is buffered rather than streamed, because the same read answers a second question: whether the
@@ -253,15 +255,22 @@ public partial class DocumentFinalizer
         }
 
         version.IsSigned = isSigned;
+        timings.Mark("hash");
 
         // The number is allocated under the document's advisory lock (ADR 1113): two concurrent finalizes of one
         // document would otherwise both read the same highest number, and the unique index would fail one of them.
         var nextVersionNumber = await DocumentVersionNumbers.NextAsync(_dbContext, version.DocumentId, cancellationToken);
+        timings.Mark("version-number");
 
         // Storage-quota accounting (ADR "Per-tenant storage quota"): stamp the blob's size and add it to the
-        // tenant's maintained counter. The early-return above makes this a no-op on a re-finalize, so the counter
-        // isn't double-added. Enforcement (the pre-check) happens at the upload entry point before the blob lands.
+        // tenant's maintained counter at the END of finalization (below), once every slow stage has finished —
+        // adjusting the tenant row early held its lock for the rest of the transaction and serialised every
+        // same-tenant upload behind classification and attachments (#2851). The early-return above makes this a
+        // no-op on a re-finalize, so the counter isn't double-added. Enforcement (the pre-check) happens at the
+        // upload entry point before the blob lands.
         var sizeBytes = await _objectStorageClient.GetObjectSizeAsync(version.ObjectKey, cancellationToken);
+        var additionalBytes = sizeBytes;
+        timings.Mark("object-size");
 
         // Duplicate enforcement (core #2476; owner 2026-12-01, ADR 1118): ENFORCED BY DEFAULT. The arriving content is
         // hashed against the archive and refused with the candidates unless the caller brought the user's explicit
@@ -276,6 +285,8 @@ public partial class DocumentFinalizer
                 version.Id, version.DocumentId, candidates.Count);
             throw new Alcifra.Api.Errors.Exceptions.Documents.DuplicateContentException(candidates);
         }
+
+        timings.Mark("duplicate-check");
 
         version.Sha256Hash = sha256Hash;
         version.VersionNumber = nextVersionNumber;
@@ -292,12 +303,13 @@ public partial class DocumentFinalizer
         }
 
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
-        await _storageQuota.AdjustUsageAsync(version.TenantId, sizeBytes, cancellationToken);
+        timings.Mark("confirm-save");
 
         // The document's chat thread records that this was filed (ADR 0545). This method is the single point
         // every interactive upload reaches — the versions endpoint, check-in, intray filing and WebDAV all funnel
         // through it — and the early return above makes it idempotent, so a re-finalize can't post twice.
         await _chatEntries.RecordVersionFiledAsync(version, cancellationToken);
+        timings.Mark("chat-entry");
 
         // Classification: a staged intray draft (ADR "Consume the staged mask sidecar at filing") takes over
         // when present — the user classified the item in the intray, so its Name/Document date/mask/index-data
@@ -309,10 +321,18 @@ public partial class DocumentFinalizer
         if (staged is not null)
         {
             await ApplyStagedClassificationAsync(version, staged, cancellationToken);
+            timings.Mark("classification");
         }
-        else if (await AutoClassifyAsync(version, cancellationToken))
+        else
         {
-            await FileEmailAttachmentsAsync(version, cancellationToken);
+            var classifiedAsEmail = await AutoClassifyAsync(version, cancellationToken);
+            timings.Mark("classification");
+
+            if (classifiedAsEmail)
+            {
+                additionalBytes += await FileEmailAttachmentsAsync(version, cancellationToken);
+                timings.Mark("email-attachments");
+            }
         }
 
         // ONE content-key rule (#2304, ADR 0937): the mask CLASSIFICATION assigns may declare a content segment, and
@@ -320,12 +340,15 @@ public partial class DocumentFinalizer
         // is the single point every upload passes, so the guarantee is enforced HERE — before WORM locks the object
         // and before the searchable-PDF step reads it — instead of being chased through every writer.
         await EnsureSegmentKeyAsync(version, cancellationToken);
+        timings.Mark("segment-key");
 
         // Upload-time default sensitivity label (ADR "Configurable sensitivity labels + upload defaults"): a
         // just-classified, still-unlabelled document inherits its mask's default label, if the mask defines one.
         await ApplyDefaultSensitivityLabelAsync(version.DocumentId, cancellationToken);
+        timings.Mark("sensitivity-label");
 
         await _queue.EnqueueAsync(version.DocumentId, cancellationToken);
+        timings.Mark("index-queue");
 
         // A confirmed TIFF (always) or PDF (if the worker finds it's a scan) gets an auto-generated
         // searchable-PDF successor version (ADRs "Searchable PDF successor for TIFFs" and "Scanned image-only
@@ -347,10 +370,13 @@ public partial class DocumentFinalizer
             await _searchablePdfQueue.EnqueueAsync(version.DocumentId, version.Id, cancellationToken: cancellationToken);
         }
 
+        timings.Mark("searchable-pdf");
+
         // Apply WORM Object Lock to the now-confirmed blob per the document's retention/legal-hold state (ADR
         // "WORM / immutable document versions") — after classification, so a just-assigned mask's retention is
         // seen. Best-effort inside the service.
         await _wormLock.ReconcileAsync(version.DocumentId, cancellationToken);
+        timings.Mark("worm-lock");
 
         // Notify everyone following the document — or any ancestor folder (ADR "Folder / subtree subscriptions")
         // — that a version landed. The uploader (the actor) is skipped by the service. Uses the document's
@@ -365,6 +391,13 @@ public partial class DocumentFinalizer
             isNewDocument ? "New document filed" : "Document updated",
             isNewDocument ? $"'{documentName}' was filed." : $"A new version of '{documentName}' was added.",
             cancellationToken: cancellationToken);
+        timings.Mark("notifications");
+
+        // LAST, so the tenant row lock taken by AdjustUsageAsync is held only until this transaction commits,
+        // never through the slow stages above (#2851). It includes bytes filed with email attachments below.
+        await _storageQuota.AdjustUsageAsync(version.TenantId, additionalBytes, cancellationToken);
+        timings.Mark("storage-quota");
+        timings.Log();
     }
 
     // Applies an intray item's staged classification draft to the just-confirmed document (ADR "Consume the
@@ -522,10 +555,15 @@ public partial class DocumentFinalizer
             return false;
         }
 
-        await FileEmailAttachmentsAsync(version, cancellationToken);
+        var attachmentBytes = await FileEmailAttachmentsAsync(version, cancellationToken);
         // The heal reaches the same state a fresh filing does, the content key included (#2304).
         await EnsureSegmentKeyAsync(version, cancellationToken);
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
+        if (attachmentBytes > 0)
+        {
+            await _storageQuota.AdjustUsageAsync(version.TenantId, attachmentBytes, cancellationToken);
+        }
+
         return true;
     }
 
@@ -636,8 +674,9 @@ public partial class DocumentFinalizer
     }
 
     // One level only (a nested email's own attachments aren't extracted); best-effort per attachment. The
-    // attachment children inherit the email version's creator.
-    private async Task FileEmailAttachmentsAsync(DocumentVersion emailVersion, CancellationToken cancellationToken)
+    // attachment children inherit the email version's creator. Returns the bytes of the attachments it filed, so
+    // the quota is adjusted once at the end of the transaction rather than per attachment (#2851).
+    private async Task<long> FileEmailAttachmentsAsync(DocumentVersion emailVersion, CancellationToken cancellationToken)
     {
         var extension = Path.GetExtension(emailVersion.ObjectKey).ToLowerInvariant();
 
@@ -649,16 +688,17 @@ public partial class DocumentFinalizer
         }
         catch (Exception)
         {
-            return;
+            return 0;
         }
 
         if (attachments.Count == 0)
         {
-            return;
+            return 0;
         }
 
         var email = await _dbContext.Documents.SingleAsync(d => d.Id == emailVersion.DocumentId, cancellationToken);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var filedBytes = 0L;
 
         foreach (var attachment in attachments)
         {
@@ -687,16 +727,27 @@ public partial class DocumentFinalizer
 
             try
             {
-                await FileAttachmentAsync(email, emailVersion.CreatedByUserId, emailVersion.CreatedByServiceAccountId, attachment, usedNames, cancellationToken);
+                var (version, bytes) = await FileAttachmentAsync(
+                    email, emailVersion.CreatedByUserId, emailVersion.CreatedByServiceAccountId, attachment, usedNames, cancellationToken);
+                filedBytes += bytes;
+
+                await AutoClassifyAsync(version, cancellationToken); // one level — don't recurse into its attachments
+                // The attachment is a document of its own and its mask may declare a content segment (a module's
+                // accepted extension reaches AutoClassify too), so it takes the same one enforcement point as any
+                // other upload (#2304).
+                await EnsureSegmentKeyAsync(version, cancellationToken);
+                await _queue.EnqueueAsync(version.DocumentId, cancellationToken);
             }
             catch (Exception)
             {
                 // Best-effort: skip an attachment that can't be stored, keep filing the rest.
             }
         }
+
+        return filedBytes;
     }
 
-    private async Task FileAttachmentAsync(
+    private async Task<(DocumentVersion Version, long Bytes)> FileAttachmentAsync(
         Document email, Guid? createdByUserId, Guid? createdByServiceAccountId,
         EmailAttachment attachment, HashSet<string> usedNames, CancellationToken cancellationToken)
     {
@@ -750,13 +801,7 @@ public partial class DocumentFinalizer
         _dbContext.Documents.Add(child);
         _dbContext.DocumentVersions.Add(version);
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
-        await _storageQuota.AdjustUsageAsync(email.TenantId, attachment.Content.Length, cancellationToken);
-
-        await AutoClassifyAsync(version, cancellationToken); // one level — don't recurse into its attachments
-        // The attachment is a document of its own and its mask may declare a content segment (a module's accepted
-        // extension reaches AutoClassify too), so it takes the same one enforcement point as any other upload (#2304).
-        await EnsureSegmentKeyAsync(version, cancellationToken);
-        await _queue.EnqueueAsync(childId, cancellationToken);
+        return (version, attachment.Content.Length);
     }
 
     private async Task<Guid> ResolveCurrentMaskVersionIdAsync(Guid maskId, CancellationToken cancellationToken)
