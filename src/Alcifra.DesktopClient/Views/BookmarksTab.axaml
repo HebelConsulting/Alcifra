@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="using:Projektanker.Icons.Avalonia"
+             xmlns:loc="using:Alcifra.DesktopClient.Localization"
+             xmlns:vm="using:Alcifra.DesktopClient.ViewModels"
+             x:Class="Alcifra.DesktopClient.Views.BookmarksTab"
+             x:DataType="vm:BookmarksTabViewModel">
+
+  <!-- The Bookmarks tab (#2080, ADR 1062): the files the caller can read │ the selected file's bookmarks, in the
+       browser's own order and nesting. Read-only — order and nesting are the browser's to change. -->
+  <DockPanel LastChildFill="True" Margin="8">
+    <Border DockPanel.Dock="Top" Classes="ribbon">
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <Button Command="{Binding LoadCommand}" ToolTip.Tip="{loc:Tr RibbonRefresh}"
+                AutomationProperties.Name="{loc:Tr RibbonRefresh}">
+          <i:Icon Value="mdi-refresh" FontSize="18" />
+        </Button>
+        <Button Command="{Binding OpenSelectedCommand}" IsEnabled="{Binding CanOpen}"
+                ToolTip.Tip="{loc:Tr RibbonOpen}" AutomationProperties.Name="{loc:Tr RibbonOpen}">
+          <i:Icon Value="mdi-open-in-new" FontSize="18" />
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="260,4,*">
+      <DockPanel Grid.Column="0" LastChildFill="True">
+        <TextBlock DockPanel.Dock="Top" Text="{loc:Tr MobBookmarks}" FontWeight="SemiBold" Margin="2,0,0,6" />
+        <ListBox ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}"
+                 Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:BookmarkFileRowViewModel">
+              <DockPanel LastChildFill="True">
+                <i:Icon DockPanel.Dock="Right" Value="mdi-lock-outline" FontSize="13"
+                        Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" Margin="6,0,0,0"
+                        IsVisible="{Binding ReadOnly}" ToolTip.Tip="{loc:Tr DavReadOnly}" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding FolderName}" Foreground="{DynamicResource WbMuted}" FontSize="11"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource WbBorder}" />
+
+      <DockPanel Grid.Column="2" LastChildFill="True">
+        <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding EmptyMessage}"
+                             Foreground="{DynamicResource WbMuted}" Margin="2,4,0,0" TextWrapping="Wrap"
+                             IsVisible="{Binding HasMessage}" />
+        <TreeView ItemsSource="{Binding Bookmarks}" SelectedItem="{Binding SelectedBookmark}"
+                  DoubleTapped="OnTreeDoubleTapped" Background="Transparent" BorderThickness="0">
+          <TreeView.Styles>
+            <Style Selector="TreeViewItem">
+              <Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay}" />
+            </Style>
+          </TreeView.Styles>
+          <TreeView.DataTemplates>
+            <TreeDataTemplate DataType="vm:BookmarkNodeViewModel" ItemsSource="{Binding Children}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <i:Icon Value="mdi-folder-outline" FontSize="16" Foreground="{DynamicResource WbMuted}"
+                        VerticalAlignment="Center" IsVisible="{Binding IsFolder}" />
+                <i:Icon Value="mdi-web" FontSize="16" Foreground="{DynamicResource WbMuted}"
+                        VerticalAlignment="Center" IsVisible="{Binding !IsFolder}" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+              </StackPanel>
+            </TreeDataTemplate>
+          </TreeView.DataTemplates>
+        </TreeView>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

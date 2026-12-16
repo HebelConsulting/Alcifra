@@ -46,6 +46,7 @@ public partial class MainWindowViewModel
             MessagesTab.Reset();
             PasswordsTab.Reset();
             TubeTab.Reset();
+            ResetBookmarksTab();
         }
     }
 
@@ -89,6 +90,7 @@ public partial class MainWindowViewModel
         MessagesTabIndex => MessagesTab.LoadAsync(),
         PasswordsTabIndex => PasswordsTab.LoadAsync(),
         TubeTabIndex => TubeTab.LoadAsync(),
+        BookmarksTabIndex => BookmarksTab.LoadAsync(),
         _ => Task.CompletedTask,
     };
 }

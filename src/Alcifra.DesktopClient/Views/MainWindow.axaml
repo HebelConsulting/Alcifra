@@ -612,6 +612,13 @@
                 <v:TubeTab DataContext="{Binding TubeTab}" />
             </TabItem>
 
+            <!-- Bookmarks (#2080, ADR 1062): the caller's bookmark files and their bookmarks — appended last so no
+                 other tab is re-indexed; not in an archive, whose offline responder does not serve them. -->
+            <TabItem ToolTip.Tip="{loc:Tr MobBookmarks}" IsVisible="{Binding !IsArchive}">
+                <TabItem.Header><i:Icon Value="mdi-bookmark-multiple-outline" FontSize="20" /></TabItem.Header>
+                <v:BookmarksTab DataContext="{Binding BookmarksTab}" />
+            </TabItem>
+
         </TabControl>
     </DockPanel>
 </Window>
