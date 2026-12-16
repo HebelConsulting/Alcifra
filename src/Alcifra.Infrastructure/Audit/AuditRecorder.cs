@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Audit;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Infrastructure.Persistence.Configurations;
 
 namespace Alcifra.Infrastructure.Audit;
 
@@ -121,60 +124,154 @@ public class AuditRecorder : IAuditRecorder
         }, tenantId, cancellationToken);
     }
 
-    // Appends the event as the next link in its tenant's hash chain (ADR "Audit trail hash chain"): reads the
-    // chain tip (its Sequence + Hash) for that tenant — ignoring the tenant query filter, since a record may
-    // target a tenant other than the current request context (a platform-admin tenant-create, a login) — then
-    // sets Sequence = tip+1 and Hash = SHA-256(tip.Hash + canonical). A concurrent same-tenant append that
-    // races to the same Sequence loses the unique (TenantId, Sequence) index and is retried.
+    // Appends the event as the next link in its tenant's hash chain (ADR 0318, 1190): reads the chain tip (its
+    // Sequence + Hash) for that tenant — ignoring the tenant query filter, since a record may target a tenant other
+    // than the current request context (a platform-admin tenant-create, a login) — then sets Sequence = tip+1 and
+    // Hash = SHA-256(tip.Hash + canonical). On PostgreSQL a transaction-scoped advisory lock keyed by the tenant
+    // serialises the tip read, hash and insert, so concurrent same-tenant appends queue instead of colliding on the
+    // unique (TenantId, Sequence) index. That index stays as the last-resort integrity guard, and the retry loop
+    // remains a fallback for providers without the lock (SQLite in tests) or an unexpected race.
     private async Task AppendAsync(AuditEvent auditEvent, Guid tenantId, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        var isPostgres = _dbContext.Database.IsNpgsql();
+
+        // On PostgreSQL an owned transaction is needed for the transaction-scoped advisory lock: without one
+        // SaveChanges' implicit transaction would release the lock before the row commits. Inside a caller's unit
+        // of work the lock joins that transaction and is released with it, keeping chain order consistent with
+        // what actually commits. A collision inside an ambient transaction must roll back only this attempt's
+        // insert, so each attempt runs inside a savepoint there. SQLite has no such lock: its single-writer
+        // serialisation plus the unique index and retry loop stay the backstop.
+        var ambient = _dbContext.Database.CurrentTransaction;
+        var owned = isPostgres && ambient is null
+            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        try
         {
-            var tip = await _dbContext.AuditEvents
-                .IgnoreQueryFilters(TenantFilterOnly)
-                .Where(e => e.TenantId == tenantId)
-                .OrderByDescending(e => e.Sequence)
-                .Select(e => new { e.Sequence, e.Hash })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            auditEvent.Sequence = tip is null ? 0 : tip.Sequence + 1;
-            auditEvent.Hash = AuditEventHasher.ComputeHash(tip?.Hash ?? AuditEventHasher.Genesis, auditEvent);
-
-            _dbContext.AuditEvents.Add(auditEvent);
-            try
+            for (var attempt = 1; ; attempt++)
             {
-                await _dbContext.SaveChangesAsync(cancellationToken);
-                return;
-            }
-            catch (DbUpdateException) when (attempt < MaxAppendAttempts)
-            {
-                // Lost the race for this Sequence — detach and recompute against the new tip.
-                //
-                // DEBUG, not Warning, though CLAUDE.md lists "a transient failure that will retry" under
-                // Warning: this is not a failure retried, it is the arbitration mechanism working. Two
-                // same-tenant appends reached the same Sequence and the loser recomputes; nothing degraded and
-                // no admin has anything to act on. Logging it at Warning would recreate one level down exactly
-                // the problem issue #759 is about — a level an operator learns to ignore on this service.
-                _logger.LogDebug(
-                    "Audit append for tenant {TenantId} lost sequence {Sequence} to a concurrent append; retrying ({Attempt} of {MaxAttempts})",
-                    tenantId, auditEvent.Sequence, attempt, MaxAppendAttempts);
+                var savepoint = string.Empty;
+                if (isPostgres)
+                {
+                    var active = owned ?? ambient!;
+                    if (owned is null)
+                    {
+                        savepoint = $"alcifra_audit_append_{attempt}";
+                        await active.CreateSavepointAsync(savepoint, cancellationToken);
+                    }
 
-                _dbContext.Entry(auditEvent).State = EntityState.Detached;
-            }
-            catch (DbUpdateException ex)
-            {
-                // Attempts exhausted. THIS is the one an admin must investigate, and it is the reason the
-                // EF-generated Error lines for the ordinary contention can be filtered out at all (see
-                // SerilogConfiguration.IsAuditChainContention): the case that matters keeps a line of its own,
-                // which names the audit chain rather than reporting an anonymous duplicate key.
-                _logger.LogError(
-                    ex,
-                    "Audit append for tenant {TenantId} failed after {MaxAttempts} attempts at sequence {Sequence}; the {Action} event on {TargetType} {TargetId} was NOT recorded",
-                    tenantId, MaxAppendAttempts, auditEvent.Sequence, auditEvent.Action, auditEvent.TargetType, auditEvent.TargetId);
+                    await _dbContext.Database.ExecuteSqlRawAsync(
+                        "SELECT pg_advisory_xact_lock({0})", [TenantAuditLockKey(tenantId)], cancellationToken);
+                }
 
-                throw;
+                var tip = await _dbContext.AuditEvents
+                    .IgnoreQueryFilters(TenantFilterOnly)
+                    .Where(e => e.TenantId == tenantId)
+                    .OrderByDescending(e => e.Sequence)
+                    .Select(e => new { e.Sequence, e.Hash })
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                auditEvent.Sequence = tip is null ? 0 : tip.Sequence + 1;
+                auditEvent.Hash = AuditEventHasher.ComputeHash(tip?.Hash ?? AuditEventHasher.Genesis, auditEvent);
+
+                _dbContext.AuditEvents.Add(auditEvent);
+                try
+                {
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                    if (owned is not null)
+                    {
+                        await owned.CommitAsync(cancellationToken);
+                        await owned.DisposeAsync();
+                        owned = null;
+                    }
+                    else if (savepoint.Length > 0)
+                    {
+                        await ambient!.ReleaseSavepointAsync(savepoint, cancellationToken);
+                    }
+
+                    return;
+                }
+                catch (DbUpdateException ex) when (IsSequenceCollision(ex) && attempt < MaxAppendAttempts)
+                {
+                    // Fallback path — on PostgreSQL the advisory lock should make this unreachable; SQLite (and
+                    // any provider without the lock) still arbitrates through the unique index. Detach, clear
+                    // the failed attempt's transaction state, and recompute against the new tip; count it so a
+                    // regression of the serialisation is visible.
+                    AuditChainMetrics.SequenceCollisions.Add(1);
+                    _logger.LogWarning(
+                        "Audit append for tenant {TenantId} lost sequence {Sequence} to a concurrent append; retrying ({Attempt} of {MaxAttempts})",
+                        tenantId, auditEvent.Sequence, attempt, MaxAppendAttempts);
+
+                    _dbContext.Entry(auditEvent).State = EntityState.Detached;
+                    if (savepoint.Length > 0)
+                    {
+                        await ambient!.RollbackToSavepointAsync(savepoint, cancellationToken);
+                        await ambient.ReleaseSavepointAsync(savepoint, cancellationToken);
+                    }
+                    else if (owned is not null)
+                    {
+                        await owned.RollbackAsync(cancellationToken);
+                        await owned.DisposeAsync();
+                        owned = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+                    }
+                }
+                catch (DbUpdateException ex) when (IsSequenceCollision(ex))
+                {
+                    AuditChainMetrics.ExhaustedRetries.Add(1);
+                    _logger.LogError(
+                        ex,
+                        "Audit append for tenant {TenantId} failed after {MaxAttempts} attempts at sequence {Sequence}; the {Action} event on {TargetType} {TargetId} was NOT recorded",
+                        tenantId, MaxAppendAttempts, auditEvent.Sequence, auditEvent.Action, auditEvent.TargetType, auditEvent.TargetId);
+
+                    throw;
+                }
+                catch (DbUpdateException ex)
+                {
+                    // A genuine failure, not a lost sequence race: one Error line naming the audit event, then rethrow.
+                    _logger.LogError(
+                        ex,
+                        "Audit append for tenant {TenantId} failed at sequence {Sequence}; the {Action} event on {TargetType} {TargetId} was NOT recorded",
+                        tenantId, auditEvent.Sequence, auditEvent.Action, auditEvent.TargetType, auditEvent.TargetId);
+
+                    throw;
+                }
             }
         }
+        finally
+        {
+            if (owned is not null)
+            {
+                await owned.DisposeAsync();
+            }
+        }
+    }
+
+    // A stable key in PostgreSQL's advisory-lock space for one tenant's chain. Collisions across tenants would only
+    // over-serialise two unrelated chains, never corrupt one — and are practically impossible with 64 bits.
+    private static long TenantAuditLockKey(Guid tenantId)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        tenantId.TryWriteBytes(bytes);
+        return BitConverter.ToInt64(bytes[..8]) ^ BitConverter.ToInt64(bytes[8..]);
+    }
+
+    private static bool IsSequenceCollision(DbUpdateException exception)
+    {
+        for (var ex = exception.InnerException; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException { SqlState: "23505", ConstraintName: AuditEventConfiguration.SequenceIndexName })
+            {
+                return true;
+            }
+
+            if (ex is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } sqlite
+                && sqlite.Message.Contains("AuditEvents.TenantId, AuditEvents.Sequence", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Name lookups IgnoreQueryFilters — a PlatformAdministrator has no tenant, and even a User/ServiceAccount

@@ -9,6 +9,9 @@ namespace Alcifra.Infrastructure.Persistence.Configurations;
 // Id) index backs the newest-first paginated list. Tenant FK Restrict, like every other entity.
 public class AuditEventConfiguration : IEntityTypeConfiguration<AuditEvent>
 {
+    /// <summary>The unique index that guards one fork-free <c>(TenantId, Sequence)</c> chain per tenant (ADR 0318, 1190).</summary>
+    public const string SequenceIndexName = "IX_AuditEvents_TenantId_Sequence";
+
     public void Configure(EntityTypeBuilder<AuditEvent> builder)
     {
         builder.HasKey(e => e.Id);
@@ -26,8 +29,8 @@ public class AuditEventConfiguration : IEntityTypeConfiguration<AuditEvent>
 
         builder.HasIndex(e => new { e.TenantId, e.Timestamp, e.Id });
 
-        // Unique per-tenant chain position — one fork-free chain per tenant + the concurrent-append backstop
-        // (a race to the same Sequence fails the insert, and the recorder retries). ADR "Audit trail hash chain".
-        builder.HasIndex(e => new { e.TenantId, e.Sequence }).IsUnique();
+        // Unique per-tenant chain position — one fork-free chain per tenant, and the last-resort backstop behind
+        // AuditRecorder's per-tenant advisory lock (ADR 0318, 1190).
+        builder.HasIndex(e => new { e.TenantId, e.Sequence }).IsUnique().HasDatabaseName(SequenceIndexName);
     }
 }
