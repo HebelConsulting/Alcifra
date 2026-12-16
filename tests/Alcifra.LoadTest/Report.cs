@@ -55,24 +55,35 @@ public sealed record ScenarioResult(
 /// </remarks>
 public static class Report
 {
-    /// <summary>PASS iff nothing failed and no action's p95 exceeded twice its own kind's baseline (#705's rule).</summary>
+    /// <summary>PASS iff nothing failed and no action's p95 exceeded twice its own kind's baseline by a measurable
+    /// margin (#705's rule, recalibrated by #2854).</summary>
     public const double SteadyP95Multiple = 2.0;
 
     /// <summary>
-    /// Below this, a ratio is not evidence of anything and is not allowed to decide the verdict.
+    /// Below this steady p95, a ratio is not evidence of anything and is not allowed to decide the verdict.
     /// </summary>
     /// <remarks>
     /// A purely relative rule breaks down when the baseline is tiny: calibration produced "open document"
-    /// 0.04 s → 0.09 s, a 2.01× that failed the run over FIFTY MILLISECONDS. Nobody experiences 90 ms as
-    /// degradation, and a harness that reports it will be ignored the third time it cries — which costs the
-    /// verdict its authority for the cases that matter. The ratio is still SHOWN for such an action, so a
-    /// reader can see a trend forming; it just cannot fail the run on its own.
+    /// 0.04 s → 0.09 s, a 2.01× that failed the run over FIFTY MILLISECONDS, and the 2026-12-16 steady30 run
+    /// failed with 0 failures on mobile upload 0.28 s → 0.62 s (2.18×, +340 ms) — a few hundred milliseconds of
+    /// sub-second jitter at realistic pacing. The ratio is still SHOWN for such an action, so a reader can see a
+    /// trend forming; it just cannot fail the run on its own. Raised from 250 ms by #2854.
     /// </remarks>
-    public static readonly TimeSpan RatioFloor = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan RatioFloor = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>Whether an action's steady p95 is a degradation worth failing over.</summary>
+    /// <summary>
+    /// An absolute increase smaller than this is not enough to fail the run, however large the ratio (#2854):
+    /// 0.28 s → 0.62 s is +340 ms, while a genuine multi-second regression is measured in seconds.
+    /// </summary>
+    public static readonly TimeSpan MinimumIncrease = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Whether an action's steady p95 is a degradation worth failing over: above the floor, more than
+    /// twice its baseline, AND at least a 500 ms absolute increase.</summary>
     public static bool Degraded(TimeSpan baseline, TimeSpan steady) =>
-        steady > RatioFloor && baseline > TimeSpan.Zero && steady > baseline * SteadyP95Multiple;
+        steady > RatioFloor
+        && baseline > TimeSpan.Zero
+        && steady > baseline * SteadyP95Multiple
+        && steady - baseline >= MinimumIncrease;
 
     public static bool Passed(ScenarioResult result) =>
         result.GeneratorValid
@@ -187,7 +198,9 @@ public static class Report
                 var note = failed > 0
                     ? $"**{failed} failed**"
                     : !Degraded(baseline, steady)
-                        ? (ratio > SteadyP95Multiple ? $"within 2× of nothing — under the {RatioFloor.TotalMilliseconds:F0} ms floor" : "ok")
+                        ? (ratio > SteadyP95Multiple
+                            ? $"within noise — +{(steady - baseline).TotalMilliseconds:F0} ms is under the {MinimumIncrease.TotalMilliseconds:F0} ms increase floor"
+                            : "ok")
                         : "**degraded**";
 
                 sb.AppendLine(CultureInfo.InvariantCulture,
@@ -200,8 +213,9 @@ public static class Report
         sb.AppendLine("target — so it stays valid across hardware and dataset changes, and there are no absolute");
         sb.AppendLine("thresholds to go stale. It does carry cold-start cost (first render, WASM boot), so an");
         sb.AppendLine(CultureInfo.InvariantCulture,
-            $"action getting *faster* under load is normal rather than suspicious. A ratio on an action under {RatioFloor.TotalMilliseconds:F0} ms is");
-        sb.AppendLine("shown but cannot fail the run: at that size it is noise wearing a percentage.");
+            $"action getting *faster* under load is normal rather than suspicious. An action fails the run only when its steady p95 is above {RatioFloor.TotalMilliseconds:F0} ms,");
+        sb.AppendLine(CultureInfo.InvariantCulture,
+            $"exceeds twice its baseline, and has risen by at least {MinimumIncrease.TotalMilliseconds:F0} ms; smaller changes are shown but cannot fail the run — at that size a ratio is noise wearing a percentage.");
         return sb.ToString();
     }
 

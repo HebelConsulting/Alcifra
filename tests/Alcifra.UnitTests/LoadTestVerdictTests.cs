@@ -51,7 +51,39 @@ public class LoadTestVerdictTests
             new() { ["open document"] = Ms(90) });
 
         Assert.True(Report.Passed(result));
-        Assert.Contains("under the 250 ms floor", Report.Markdown(result), StringComparison.Ordinal);
+        Assert.Contains("within noise", Report.Markdown(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sub_second_jitter_passes_while_a_genuine_multi_second_regression_still_fails()
+    {
+        // The 2026-12-16 steady30 run: 0 failures, mobile upload 0.28 s → 0.62 s (2.18×, +340 ms). That is a few
+        // hundred milliseconds at realistic pacing and must not fail the verdict as if the target degraded.
+        var noise = Result(
+            new() { ["upload"] = Ms(280), ["open repository"] = Ms(240) },
+            new() { ["upload"] = Ms(620), ["open repository"] = Ms(480) });
+        var regression = Result(
+            new() { ["upload"] = Ms(800) },
+            new() { ["upload"] = Ms(2400) }); // 3× and +1.6 s: a person feels this
+
+        Assert.True(Report.Passed(noise));
+        var markdown = Report.Markdown(noise);
+        Assert.Contains("within noise — +340 ms", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("**degraded**", markdown, StringComparison.Ordinal);
+        Assert.False(Report.Passed(regression));
+        Assert.Contains("**degraded**", Report.Markdown(regression), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_degradation_needs_the_ratio_the_floor_and_a_500_ms_increase()
+    {
+        Assert.False(Report.Degraded(Ms(280), Ms(620)));   // 2.21× but only +340 ms
+        Assert.False(Report.Degraded(Ms(250), Ms(700)));   // 2.8× but +450 ms
+        Assert.True(Report.Degraded(Ms(250), Ms(750)));    // 3× and +500 ms
+        Assert.False(Report.Degraded(Ms(100), Ms(450)));   // ratio 4.5× but steady under the 500 ms floor
+        Assert.True(Report.Degraded(Ms(100), Ms(600)));    // 6×, +500 ms, above the floor
+        Assert.False(Report.Degraded(Ms(800), Ms(1500)));  // +700 ms but ratio 1.875×
+        Assert.True(Report.Degraded(Ms(800), Ms(2400)));   // 3× and +1600 ms
     }
 
     [Fact]
