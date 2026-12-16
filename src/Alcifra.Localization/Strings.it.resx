@@ -8334,4 +8334,94 @@
   <data name="DeepLinkOpenInDesktop" xml:space="preserve">
     <value>Apri nell'app desktop</value>
   </data>
+  <data name="StErrTagAdd" xml:space="preserve">
+    <value>Impossibile aggiungere il tag.</value>
+  </data>
+  <data name="StErrTagUpdate" xml:space="preserve">
+    <value>Impossibile aggiornare il tag.</value>
+  </data>
+  <data name="StErrTagRetire" xml:space="preserve">
+    <value>Impossibile ritirare il tag.</value>
+  </data>
+  <data name="StErrTagMerge" xml:space="preserve">
+    <value>Impossibile unire i tag.</value>
+  </data>
+  <data name="StErrChangeLabel" xml:space="preserve">
+    <value>Impossibile modificare l'etichetta.</value>
+  </data>
+  <data name="StErrUpdateNote" xml:space="preserve">
+    <value>Impossibile aggiornare la nota.</value>
+  </data>
+  <data name="StErrFileDrawing" xml:space="preserve">
+    <value>Impossibile archiviare il disegno.</value>
+  </data>
+  <data name="StErrOpenNamed" xml:space="preserve">
+    <value>Impossibile aprire '{0}'.</value>
+  </data>
+  <data name="StErrOpenForEditing2" xml:space="preserve">
+    <value>Impossibile aprire '{0}' per la modifica: {1}</value>
+  </data>
+  <data name="StErrCheckIn2" xml:space="preserve">
+    <value>Impossibile reintegrare '{0}': {1}</value>
+  </data>
+  <data name="StErrExtend2" xml:space="preserve">
+    <value>Impossibile prolungare '{0}': {1}</value>
+  </data>
+  <data name="StErrRelease2" xml:space="preserve">
+    <value>Impossibile rilasciare '{0}': {1}</value>
+  </data>
+  <data name="StErrRestoreNamed2" xml:space="preserve">
+    <value>Non è stato possibile ripristinare '{0}': {1}</value>
+  </data>
+  <data name="StErrRestoreSelected2" xml:space="preserve">
+    <value>Non è stato possibile ripristinare gli elementi selezionati: {0}</value>
+  </data>
+  <data name="StErrPurgeSelected2" xml:space="preserve">
+    <value>Non è stato possibile eliminare definitivamente gli elementi selezionati: {0}</value>
+  </data>
+  <data name="StErrDeleteNamed2" xml:space="preserve">
+    <value>Non è stato possibile eliminare '{0}': {1}</value>
+  </data>
+  <data name="StErrEmptyRecycleBin2" xml:space="preserve">
+    <value>Non è stato possibile svuotare il cestino: {0}</value>
+  </data>
+  <data name="StErrCheckConversions2" xml:space="preserve">
+    <value>Non è stato possibile verificare i documenti da convertire: {0}</value>
+  </data>
+  <data name="StErrImport2" xml:space="preserve">
+    <value>Importazione non riuscita: {0}</value>
+  </data>
+  <data name="StErrSave2" xml:space="preserve">
+    <value>Impossibile salvare: {0}</value>
+  </data>
+  <data name="StErrSaveNamed2" xml:space="preserve">
+    <value>Impossibile salvare '{0}': {1}</value>
+  </data>
+  <data name="StErrSaveAnnotations2" xml:space="preserve">
+    <value>Impossibile salvare '{0}' con le sue annotazioni: {1}</value>
+  </data>
+  <data name="NotifPrefsLoadError" xml:space="preserve">
+    <value>Impossibile caricare le tue preferenze di notifica.</value>
+  </data>
+  <data name="NotifPrefsSaveError" xml:space="preserve">
+    <value>Impossibile salvare le tue preferenze di notifica.</value>
+  </data>
+  <data name="PasskeysLoadError" xml:space="preserve">
+    <value>Impossibile caricare le tue passkey.</value>
+  </data>
+  <data name="PasskeyAddError" xml:space="preserve">
+    <value>Impossibile aggiungere una passkey.</value>
+  </data>
+  <data name="PasskeyRemoveError" xml:space="preserve">
+    <value>Impossibile rimuovere la passkey.</value>
+  </data>
+  <data name="StErrSetTags" xml:space="preserve">
+    <value>Impossibile impostare i tag ({0}).</value>
+  </data>
+  <data name="StErrStartFile" xml:space="preserve">
+    <value>Impossibile avviare {0}.</value>
+  </data>
+  <data name="StErrLoadIntrayPlain" xml:space="preserve">
+    <value>Impossibile caricare il vassoio d'ingresso.</value>
+  </data>
 </root>

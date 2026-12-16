@@ -8334,4 +8334,94 @@
   <data name="DeepLinkOpenInDesktop" xml:space="preserve">
     <value>Abrir en la aplicación de escritorio</value>
   </data>
+  <data name="StErrTagAdd" xml:space="preserve">
+    <value>No se pudo añadir la etiqueta.</value>
+  </data>
+  <data name="StErrTagUpdate" xml:space="preserve">
+    <value>No se pudo actualizar la etiqueta.</value>
+  </data>
+  <data name="StErrTagRetire" xml:space="preserve">
+    <value>No se pudo retirar la etiqueta.</value>
+  </data>
+  <data name="StErrTagMerge" xml:space="preserve">
+    <value>No se pudieron fusionar las etiquetas.</value>
+  </data>
+  <data name="StErrChangeLabel" xml:space="preserve">
+    <value>No se pudo cambiar la etiqueta.</value>
+  </data>
+  <data name="StErrUpdateNote" xml:space="preserve">
+    <value>No se pudo actualizar la nota.</value>
+  </data>
+  <data name="StErrFileDrawing" xml:space="preserve">
+    <value>No se pudo archivar el dibujo.</value>
+  </data>
+  <data name="StErrOpenNamed" xml:space="preserve">
+    <value>No se pudo abrir '{0}'.</value>
+  </data>
+  <data name="StErrOpenForEditing2" xml:space="preserve">
+    <value>No se pudo abrir '{0}' para editarlo: {1}</value>
+  </data>
+  <data name="StErrCheckIn2" xml:space="preserve">
+    <value>No se pudo proteger '{0}': {1}</value>
+  </data>
+  <data name="StErrExtend2" xml:space="preserve">
+    <value>No se pudo prolongar '{0}': {1}</value>
+  </data>
+  <data name="StErrRelease2" xml:space="preserve">
+    <value>No se pudo liberar '{0}': {1}</value>
+  </data>
+  <data name="StErrRestoreNamed2" xml:space="preserve">
+    <value>No se pudo restaurar '{0}': {1}</value>
+  </data>
+  <data name="StErrRestoreSelected2" xml:space="preserve">
+    <value>No se pudieron restaurar los elementos seleccionados: {0}</value>
+  </data>
+  <data name="StErrPurgeSelected2" xml:space="preserve">
+    <value>No se pudieron purgar los elementos seleccionados: {0}</value>
+  </data>
+  <data name="StErrDeleteNamed2" xml:space="preserve">
+    <value>No se pudo eliminar '{0}': {1}</value>
+  </data>
+  <data name="StErrEmptyRecycleBin2" xml:space="preserve">
+    <value>No se pudo vaciar la papelera: {0}</value>
+  </data>
+  <data name="StErrCheckConversions2" xml:space="preserve">
+    <value>No se pudo comprobar qué documentos hay que convertir: {0}</value>
+  </data>
+  <data name="StErrImport2" xml:space="preserve">
+    <value>No se pudo importar: {0}</value>
+  </data>
+  <data name="StErrSave2" xml:space="preserve">
+    <value>No se pudo guardar: {0}</value>
+  </data>
+  <data name="StErrSaveNamed2" xml:space="preserve">
+    <value>No se pudo guardar '{0}': {1}</value>
+  </data>
+  <data name="StErrSaveAnnotations2" xml:space="preserve">
+    <value>No se pudo guardar '{0}' con sus anotaciones: {1}</value>
+  </data>
+  <data name="NotifPrefsLoadError" xml:space="preserve">
+    <value>No se pudieron cargar tus preferencias de notificación.</value>
+  </data>
+  <data name="NotifPrefsSaveError" xml:space="preserve">
+    <value>No se pudieron guardar tus preferencias de notificación.</value>
+  </data>
+  <data name="PasskeysLoadError" xml:space="preserve">
+    <value>No se pudieron cargar tus claves de acceso.</value>
+  </data>
+  <data name="PasskeyAddError" xml:space="preserve">
+    <value>No se pudo añadir una clave de acceso.</value>
+  </data>
+  <data name="PasskeyRemoveError" xml:space="preserve">
+    <value>No se pudo eliminar la clave de acceso.</value>
+  </data>
+  <data name="StErrSetTags" xml:space="preserve">
+    <value>No se pudieron establecer las etiquetas ({0}).</value>
+  </data>
+  <data name="StErrStartFile" xml:space="preserve">
+    <value>No se pudo iniciar {0}.</value>
+  </data>
+  <data name="StErrLoadIntrayPlain" xml:space="preserve">
+    <value>No se pudo cargar la bandeja de documentos.</value>
+  </data>
 </root>

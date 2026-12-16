@@ -159,7 +159,7 @@ public sealed partial class CompareVersionsViewModel : ObservableObject
         {
             var f1 = await StageAsync(FromVersion);
             var f2 = await StageAsync(ToVersion);
-            Status = BeyondCompare.Launch(f1, f2) ? "" : "Could not launch Beyond Compare.";
+            Status = BeyondCompare.Launch(f1, f2) ? string.Empty : Strings.Get("StErrBeyondCompareLaunch");
         }
         catch (Exception e)
         {

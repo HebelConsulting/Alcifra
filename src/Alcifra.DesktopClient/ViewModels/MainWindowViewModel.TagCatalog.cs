@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
@@ -66,7 +67,7 @@ public partial class MainWindowViewModel
             NewTagColor = string.Empty;
             await LoadTagCatalogAsync();
         }
-        catch (Exception e) { Status = e is ApiActionException a ? a.Message : "Could not add the tag."; }
+        catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagAdd"); }
     }
 
     [RelayCommand]
@@ -82,7 +83,7 @@ public partial class MainWindowViewModel
             await _api.Documents.UpdateTagAsync(row.Source, row.Name.Trim(), string.IsNullOrWhiteSpace(row.Color) ? "" : row.Color!.Trim());
             await LoadTagCatalogAsync();
         }
-        catch (Exception e) { Status = e is ApiActionException a ? a.Message : "Could not update the tag."; }
+        catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagUpdate"); }
     }
 
     [RelayCommand]
@@ -94,7 +95,7 @@ public partial class MainWindowViewModel
         }
 
         try { await _api.Documents.RetireTagAsync(row.Source); await LoadTagCatalogAsync(); }
-        catch (Exception e) { Status = e is ApiActionException a ? a.Message : "Could not retire the tag."; }
+        catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagRetire"); }
     }
 
     [RelayCommand]
@@ -106,7 +107,7 @@ public partial class MainWindowViewModel
         }
 
         try { await _api.Documents.MergeTagAsync(row.Source, target.Id); await LoadTagCatalogAsync(); }
-        catch (Exception e) { Status = e is ApiActionException a ? a.Message : "Could not merge the tags."; }
+        catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagMerge"); }
     }
 
 }

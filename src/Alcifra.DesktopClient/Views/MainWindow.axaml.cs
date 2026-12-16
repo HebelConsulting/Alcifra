@@ -490,7 +490,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            vm.Status = $"Could not check for documents to convert: {ex.Message}";
+            vm.Status = string.Format(Strings.Get("StErrCheckConversions2"), ex.Message);
             return;
         }
 
@@ -539,7 +539,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            vm.Status = $"Could not export: {ex.Message}";
+            vm.Status = string.Format(Strings.Get("StErrExport"), ex.Message);
         }
     });
 
@@ -580,7 +580,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            vm.Status = $"Could not import: {ex.Message}";
+            vm.Status = string.Format(Strings.Get("StErrImport2"), ex.Message);
         }
     });
 
@@ -871,7 +871,7 @@ public partial class MainWindow : Window
             var bytes = await vm.DownloadArchiveEntryAsync(entry);
             if (bytes is null)
             {
-                vm.Status = $"Could not download '{entry.Name}'.";
+                vm.Status = string.Format(Strings.Get("StErrDownloadEntry"), entry.Name);
                 return;
             }
 
@@ -881,7 +881,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            vm.Status = $"Could not save: {ex.Message}";
+            vm.Status = string.Format(Strings.Get("StErrSave2"), ex.Message);
         }
     }
 

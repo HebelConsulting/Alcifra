@@ -8334,4 +8334,94 @@
   <data name="DeepLinkOpenInDesktop" xml:space="preserve">
     <value>In der Desktop-App öffnen</value>
   </data>
+  <data name="StErrTagAdd" xml:space="preserve">
+    <value>Das Schlagwort konnte nicht hinzugefügt werden.</value>
+  </data>
+  <data name="StErrTagUpdate" xml:space="preserve">
+    <value>Das Schlagwort konnte nicht aktualisiert werden.</value>
+  </data>
+  <data name="StErrTagRetire" xml:space="preserve">
+    <value>Das Schlagwort konnte nicht zurückgezogen werden.</value>
+  </data>
+  <data name="StErrTagMerge" xml:space="preserve">
+    <value>Die Schlagwörter konnten nicht zusammengeführt werden.</value>
+  </data>
+  <data name="StErrChangeLabel" xml:space="preserve">
+    <value>Das Label konnte nicht geändert werden.</value>
+  </data>
+  <data name="StErrUpdateNote" xml:space="preserve">
+    <value>Die Notiz konnte nicht aktualisiert werden.</value>
+  </data>
+  <data name="StErrFileDrawing" xml:space="preserve">
+    <value>Die Zeichnung konnte nicht abgelegt werden.</value>
+  </data>
+  <data name="StErrOpenNamed" xml:space="preserve">
+    <value>„{0}“ konnte nicht geöffnet werden.</value>
+  </data>
+  <data name="StErrOpenForEditing2" xml:space="preserve">
+    <value>„{0}“ konnte nicht zum Bearbeiten geöffnet werden: {1}</value>
+  </data>
+  <data name="StErrCheckIn2" xml:space="preserve">
+    <value>„{0}“ konnte nicht eingecheckt werden: {1}</value>
+  </data>
+  <data name="StErrExtend2" xml:space="preserve">
+    <value>„{0}“ konnte nicht verlängert werden: {1}</value>
+  </data>
+  <data name="StErrRelease2" xml:space="preserve">
+    <value>„{0}“ konnte nicht freigegeben werden: {1}</value>
+  </data>
+  <data name="StErrRestoreNamed2" xml:space="preserve">
+    <value>„{0}“ konnte nicht wiederhergestellt werden: {1}</value>
+  </data>
+  <data name="StErrRestoreSelected2" xml:space="preserve">
+    <value>Die ausgewählten Elemente konnten nicht wiederhergestellt werden: {0}</value>
+  </data>
+  <data name="StErrPurgeSelected2" xml:space="preserve">
+    <value>Die ausgewählten Elemente konnten nicht endgültig entfernt werden: {0}</value>
+  </data>
+  <data name="StErrDeleteNamed2" xml:space="preserve">
+    <value>„{0}“ konnte nicht gelöscht werden: {1}</value>
+  </data>
+  <data name="StErrEmptyRecycleBin2" xml:space="preserve">
+    <value>Der Papierkorb konnte nicht geleert werden: {0}</value>
+  </data>
+  <data name="StErrCheckConversions2" xml:space="preserve">
+    <value>Es konnte nicht geprüft werden, welche Dokumente zu konvertieren sind: {0}</value>
+  </data>
+  <data name="StErrImport2" xml:space="preserve">
+    <value>Import nicht möglich: {0}</value>
+  </data>
+  <data name="StErrSave2" xml:space="preserve">
+    <value>Speichern fehlgeschlagen: {0}</value>
+  </data>
+  <data name="StErrSaveNamed2" xml:space="preserve">
+    <value>„{0}“ konnte nicht gespeichert werden: {1}</value>
+  </data>
+  <data name="StErrSaveAnnotations2" xml:space="preserve">
+    <value>„{0}“ konnte nicht mit seinen Anmerkungen gespeichert werden: {1}</value>
+  </data>
+  <data name="NotifPrefsLoadError" xml:space="preserve">
+    <value>Ihre Benachrichtigungseinstellungen konnten nicht geladen werden.</value>
+  </data>
+  <data name="NotifPrefsSaveError" xml:space="preserve">
+    <value>Ihre Benachrichtigungseinstellungen konnten nicht gespeichert werden.</value>
+  </data>
+  <data name="PasskeysLoadError" xml:space="preserve">
+    <value>Ihre Passkeys konnten nicht geladen werden.</value>
+  </data>
+  <data name="PasskeyAddError" xml:space="preserve">
+    <value>Der Passkey konnte nicht hinzugefügt werden.</value>
+  </data>
+  <data name="PasskeyRemoveError" xml:space="preserve">
+    <value>Der Passkey konnte nicht entfernt werden.</value>
+  </data>
+  <data name="StErrSetTags" xml:space="preserve">
+    <value>Schlagwörter konnten nicht gesetzt werden ({0}).</value>
+  </data>
+  <data name="StErrStartFile" xml:space="preserve">
+    <value>{0} konnte nicht gestartet werden.</value>
+  </data>
+  <data name="StErrLoadIntrayPlain" xml:space="preserve">
+    <value>Der Eingang konnte nicht geladen werden.</value>
+  </data>
 </root>

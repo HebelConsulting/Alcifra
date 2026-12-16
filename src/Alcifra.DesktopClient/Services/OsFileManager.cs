@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.Services;
 
@@ -185,7 +186,7 @@ public static class OsFileManager
                 using var process = Process.Start(psi);
                 if (process is null)
                 {
-                    return new OpenResult(false, $"Could not start {fileName}.");
+                    return new OpenResult(false, string.Format(Strings.Get("StErrStartFile"), fileName));
                 }
 
                 var stderr = process.StandardError.ReadToEnd();

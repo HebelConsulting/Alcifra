@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
@@ -66,7 +67,7 @@ public sealed partial class SensitivityLabelsViewModel : ObservableObject
             NewName = string.Empty; NewColor = string.Empty; NewWatermark = false;
             await LoadAsync();
         }
-        catch (Exception e) { Status = e is ApiActionException a ? a.Message : "Could not add the label."; }
+        catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrAddLabel"); }
     }
 
     [RelayCommand]
@@ -84,7 +85,7 @@ public sealed partial class SensitivityLabelsViewModel : ObservableObject
             await _api.Admin.UpdateSensitivityLabelAsync(selfHref, row.Name.Trim(), row.Rank, string.IsNullOrWhiteSpace(row.Color) ? null : row.Color!.Trim(), row.Watermark);
             await LoadAsync();
         }
-        catch (Exception e) { Status = e is ApiActionException a ? a.Message : "Could not update the label."; }
+        catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrUpdateLabel"); }
     }
 
     [RelayCommand]
@@ -103,7 +104,7 @@ public sealed partial class SensitivityLabelsViewModel : ObservableObject
             else { return; }
             await LoadAsync();
         }
-        catch (Exception e) { Status = e is ApiActionException a ? a.Message : "Could not change the label."; }
+        catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrChangeLabel"); }
     }
 }
 

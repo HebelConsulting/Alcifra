@@ -215,7 +215,7 @@ public sealed partial class RecycleBinTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not restore '{item.Name}': {e.Message}");
+            Report(string.Format(Strings.Get("StErrRestoreNamed2"), item.Name, e.Message));
         }
     }
 
@@ -271,7 +271,7 @@ public sealed partial class RecycleBinTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not restore the selected items: {e.Message}");
+            Report(string.Format(Strings.Get("StErrRestoreSelected2"), e.Message));
         }
     }
 
@@ -298,7 +298,7 @@ public sealed partial class RecycleBinTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not purge the selected items: {e.Message}");
+            Report(string.Format(Strings.Get("StErrPurgeSelected2"), e.Message));
         }
     }
 
@@ -323,7 +323,7 @@ public sealed partial class RecycleBinTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not delete '{item.Name}': {e.Message}");
+            Report(string.Format(Strings.Get("StErrDeleteNamed2"), item.Name, e.Message));
         }
     }
 
@@ -348,7 +348,7 @@ public sealed partial class RecycleBinTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not empty the recycle bin: {e.Message}");
+            Report(string.Format(Strings.Get("StErrEmptyRecycleBin2"), e.Message));
         }
     }
 }

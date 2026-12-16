@@ -3,6 +3,7 @@ using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.Views;
 
@@ -41,7 +42,7 @@ public partial class MfaSetupDialog : Window
         }
         catch (Exception)
         {
-            Error.Text = "Could not start two-factor setup.";
+            Error.Text = Strings.Get("MfaStartError");
             Error.IsVisible = true;
             EnableButton.IsEnabled = false;
         }
@@ -72,7 +73,7 @@ public partial class MfaSetupDialog : Window
         }
         catch (Exception)
         {
-            Error.Text = "Could not enable two-factor authentication.";
+            Error.Text = Strings.Get("MfaEnableError");
             Error.IsVisible = true;
             EnableButton.IsEnabled = true;
         }

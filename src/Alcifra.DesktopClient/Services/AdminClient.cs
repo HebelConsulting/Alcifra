@@ -186,14 +186,14 @@ public sealed class AdminClient(ApiCore core)
     public async Task CreateSensitivityLabelAsync(string name, int rank, string? color, bool watermark, CancellationToken cancellationToken = default)
     {
         var resp = await _core.Http.PostAsJsonAsync(await _core.RootHrefAsync("sensitivityLabels", cancellationToken), new { name, rank, color, watermark }, cancellationToken);
-        if (!resp.IsSuccessStatusCode) throw new ApiActionException(await AlcifraApiClient.ErrorMessageAsync(resp, "Could not add the label."));
+        if (!resp.IsSuccessStatusCode) throw new ApiActionException(await AlcifraApiClient.ErrorMessageAsync(resp, Strings.Get("StErrAddLabel")));
     }
 
     /// <summary>Updates a label at the address its own catalog row advertised (`self`).</summary>
     public async Task UpdateSensitivityLabelAsync(string selfHref, string name, int rank, string? color, bool watermark, CancellationToken cancellationToken = default)
     {
         var resp = await _core.Http.PutAsJsonAsync(selfHref, new { name, rank, color, watermark }, cancellationToken);
-        if (!resp.IsSuccessStatusCode) throw new ApiActionException(await AlcifraApiClient.ErrorMessageAsync(resp, "Could not update the label."));
+        if (!resp.IsSuccessStatusCode) throw new ApiActionException(await AlcifraApiClient.ErrorMessageAsync(resp, Strings.Get("StErrUpdateLabel")));
     }
 
     public async Task RetireSensitivityLabelAsync(string retireHref, CancellationToken cancellationToken = default) =>

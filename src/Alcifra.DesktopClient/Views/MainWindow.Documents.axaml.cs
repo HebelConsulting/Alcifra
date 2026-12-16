@@ -202,7 +202,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            vm.Status = $"Could not save '{node.Name}': {ex.Message}";
+            vm.Status = string.Format(Strings.Get("StErrSaveNamed2"), node.Name, ex.Message);
             return;
         }
 
@@ -225,7 +225,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            vm.Status = $"Could not save '{node.Name}': {ex.Message}";
+            vm.Status = string.Format(Strings.Get("StErrSaveNamed2"), node.Name, ex.Message);
         }
     });
 
@@ -265,7 +265,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            vm.Status = $"Could not save '{node.Name}' with its annotations: {ex.Message}";
+            vm.Status = string.Format(Strings.Get("StErrSaveAnnotations2"), node.Name, ex.Message);
         }
     });
 

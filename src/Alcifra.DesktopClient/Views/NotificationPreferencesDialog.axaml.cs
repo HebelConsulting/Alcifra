@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.Views;
 
@@ -69,7 +70,7 @@ public partial class NotificationPreferencesDialog : Window
         }
         catch (Exception)
         {
-            Error.Text = "Could not load your notification preferences.";
+            Error.Text = Strings.Get("NotifPrefsLoadError");
             Error.IsVisible = true;
         }
     }
@@ -85,7 +86,7 @@ public partial class NotificationPreferencesDialog : Window
         }
         catch (Exception)
         {
-            Error.Text = "Could not save your notification preferences.";
+            Error.Text = Strings.Get("NotifPrefsSaveError");
             Error.IsVisible = true;
             SaveButton.IsEnabled = true;
         }

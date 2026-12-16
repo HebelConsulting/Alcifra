@@ -92,7 +92,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not add the note.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrAddNote"));
         }
     }
 
@@ -130,7 +130,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not update the note.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrUpdateNote"));
         }
     }
 
@@ -157,7 +157,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not move the note.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrMoveNote"));
         }
 
         await LoadAnnotationsAsync();
@@ -185,7 +185,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not resize the note.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrResizeNote"));
         }
 
         await LoadAnnotationsAsync();
@@ -268,7 +268,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not recolour the selection.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrRecolour"));
         }
 
         await LoadAnnotationsAsync();
@@ -323,7 +323,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not add the markup.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrAddMarkup"));
         }
     }
 
@@ -465,7 +465,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not file the drawing.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrFileDrawing"));
             return;
         }
 
@@ -522,7 +522,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not complete the signatures.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrCompleteSignatures"));
         }
     }
 
@@ -664,7 +664,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not move the selection.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrMoveSelection"));
         }
 
         await LoadAnnotationsAsync();
@@ -689,7 +689,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not delete the selection.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrDeleteSelection"));
         }
 
         _selectedAnnotationIds.Clear();
@@ -734,7 +734,7 @@ public sealed partial class PreviewViewModel
         }
         catch (Exception e)
         {
-            _status.Report(e is ApiActionException ae ? ae.Message : "Could not paste the annotations.");
+            _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrPasteAnnotations"));
         }
 
         await LoadAnnotationsAsync();

@@ -405,11 +405,11 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
             var result = await OsFileManager.OpenWebDavFileAsync(devices.Servers.WebDavUrl, $"{folder}/{fileName}");
             Report(result.Success
                 ? string.Format(Strings.Get("CoEditing"), row.Name)
-                : result.Error ?? $"Could not open '{row.Name}'.");
+                : result.Error ?? string.Format(Strings.Get("StErrOpenNamed"), row.Name));
         }
         catch (Exception e)
         {
-            Report($"Could not open '{row.Name}' for editing: {e.Message}");
+            Report(string.Format(Strings.Get("StErrOpenForEditing2"), row.Name, e.Message));
         }
     }
 
@@ -443,7 +443,7 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not check in '{row.Name}': {e.Message}");
+            Report(string.Format(Strings.Get("StErrCheckIn2"), row.Name, e.Message));
         }
     }
 
@@ -469,7 +469,7 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not extend '{row.Name}': {e.Message}");
+            Report(string.Format(Strings.Get("StErrExtend2"), row.Name, e.Message));
         }
     }
 
@@ -624,7 +624,7 @@ public sealed partial class CheckoutTabViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            Report($"Could not release '{row.Name}': {e.Message}");
+            Report(string.Format(Strings.Get("StErrRelease2"), row.Name, e.Message));
         }
     }
 

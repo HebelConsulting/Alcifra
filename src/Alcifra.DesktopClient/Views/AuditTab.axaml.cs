@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.Views;
 
@@ -43,7 +44,7 @@ public partial class AuditTab : UserControl
         }
         catch (Exception ex)
         {
-            vm.Report($"Could not export the audit log: {ex.Message}");
+            vm.Report(string.Format(Strings.Get("StErrExportAudit"), ex.Message));
         }
     });
 

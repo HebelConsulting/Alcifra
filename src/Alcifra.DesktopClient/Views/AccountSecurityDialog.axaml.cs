@@ -72,7 +72,7 @@ public partial class AccountSecurityDialog : Window
         }
         catch (Exception)
         {
-            Error.Text = "Could not load your passkeys.";
+            Error.Text = Strings.Get("PasskeysLoadError");
             Error.IsVisible = true;
         }
     }
@@ -125,7 +125,7 @@ public partial class AccountSecurityDialog : Window
         }
         catch (Exception)
         {
-            Error.Text = "Could not add a passkey.";
+            Error.Text = Strings.Get("PasskeyAddError");
             Error.IsVisible = true;
         }
         finally
@@ -155,7 +155,7 @@ public partial class AccountSecurityDialog : Window
         }
         catch (Exception)
         {
-            Error.Text = "Could not remove the passkey.";
+            Error.Text = Strings.Get("PasskeyRemoveError");
             Error.IsVisible = true;
         }
     }

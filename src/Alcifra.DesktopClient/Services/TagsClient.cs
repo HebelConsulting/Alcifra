@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Alcifra.Localization;
 
 namespace Alcifra.DesktopClient.Services;
 
@@ -43,7 +44,7 @@ public sealed class TagsClient(ApiCore core)
         var response = await _core.Http.PutAsJsonAsync(tagsHref, new { tags = tags.ToArray() }, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            throw new ApiActionException($"Could not set tags ({(int)response.StatusCode}).");
+            throw new ApiActionException(string.Format(Strings.Get("StErrSetTags"), (int)response.StatusCode));
         }
 
         return ReadTags(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken));
