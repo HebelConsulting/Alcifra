@@ -617,13 +617,17 @@ services:
         # OpenIddict signing + encryption certificates via the PKI engine (ADR "OpenIddict certificates from
         # OpenBao"). Issue two certs and store each full issue-JSON in KV (the Api extracts certificate +
         # private_key — no jq needed here). Dev-only self-signed CA; production would use a persistent CA.
+        # Issued ONCE and kept: re-issuing on a re-provision would invalidate every live token and make the
+        # two api instances disagree about the signing/encryption keys (#2574, ADR 0339).
         bao secrets enable pki || true
         bao secrets tune -max-lease-ttl=87600h pki
-        bao write -field=certificate pki/root/generate/internal common_name='Alcifra Dev CA' ttl=87600h >/dev/null
-        bao write pki/roles/openiddict allow_any_name=true max_ttl=8760h key_type=rsa key_bits=2048
-        bao write -format=json pki/issue/openiddict common_name=alcifra-signing ttl=8760h > /tmp/signing.json
-        bao write -format=json pki/issue/openiddict common_name=alcifra-encryption ttl=8760h > /tmp/encryption.json
-        bao kv put secret/alcifra/openiddict signing=@/tmp/signing.json encryption=@/tmp/encryption.json
+        if ! bao kv get secret/alcifra/openiddict >/dev/null 2>&1; then
+          bao write -field=certificate pki/root/generate/internal common_name='Alcifra Dev CA' ttl=87600h >/dev/null
+          bao write pki/roles/openiddict allow_any_name=true max_ttl=8760h key_type=rsa key_bits=2048
+          bao write -format=json pki/issue/openiddict common_name=alcifra-signing ttl=8760h > /tmp/signing.json
+          bao write -format=json pki/issue/openiddict common_name=alcifra-encryption ttl=8760h > /tmp/encryption.json
+          bao kv put secret/alcifra/openiddict signing=@/tmp/signing.json encryption=@/tmp/encryption.json
+        fi
         # The offline-archive signing key (ADR 0961): issued ONCE and kept. Rotating it moves the old certificate into
         # `previous`, which stays published so archives it signed keep verifying; re-issuing in place would orphan them.
         bao kv get secret/alcifra/archive-signing >/dev/null 2>&1 || {

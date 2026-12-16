@@ -190,6 +190,39 @@ public class DbInitCopyLockstepTests
             + "cannot swap; CLAUDE.md, ADR 0721). The kiosk ran that way unnoticed until #1868.");
     }
 
+    // The OpenIddict signing/encryption certificates are issued ONCE, never on every provision (#2574). The
+    // dev compose stack re-provisions its persistent OpenBao; issuing fresh keys on a re-run invalidated every
+    // live token and gave the two api instances different signing/encryption keys, so tokens alternated 401
+    // (ID2004) across the proxy and the device grant answered invalid_grant. Every provisioner must therefore
+    // test for the secret before issuing it, as the chart and the vendor script already do.
+    [Fact]
+    public void Every_OpenBao_provisioner_issues_the_OpenIddict_certificates_once()
+    {
+        if (PrivateRepositoryGate.RepoRoot() is not { } root)
+        {
+            return;
+        }
+
+        var provisioners = DeploymentFiles(root)
+            .Where(f => File.ReadAllText(f).Contains("pki/issue/openiddict common_name=alcifra-signing", StringComparison.Ordinal))
+            .ToList();
+        Assert.Contains(provisioners, f => f.EndsWith(Path.Combine("charts", "alcifra", "files", "openbao-entrypoint.sh"), StringComparison.Ordinal));
+        if (PrivateRepositoryGate.IsPrivateRepository(root))
+        {
+            Assert.Contains(provisioners, f => f.EndsWith(Path.Combine("tools", "kiosk", "docker-compose.yml"), StringComparison.Ordinal));
+        }
+
+        var missing = provisioners
+            .Where(f => !File.ReadAllText(f).Contains("if ! bao kv get secret/alcifra/openiddict", StringComparison.Ordinal))
+            .Select(f => "  " + Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/'))
+            .ToList();
+
+        Assert.True(missing.Count == 0,
+            "OpenIddict certificates are re-issued on every provision in:\n" + string.Join("\n", missing)
+            + "\n\nRe-issuing invalidates every live token and leaves two instances with different keys (#2574). "
+            + "Guard issuance with `if ! bao kv get secret/alcifra/openiddict >/dev/null 2>&1; then ... fi`.");
+    }
+
     // Deployment configuration only: tracked compose files, shell provisioners and Helm templates, outside docs and
     // tests (which quote these strings to explain them). Tracked, because a gitignored backup of an old compose file
     // failed this on one machine only (#2024).
