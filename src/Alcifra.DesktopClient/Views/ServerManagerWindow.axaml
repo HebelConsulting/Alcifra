@@ -9,6 +9,20 @@
         x:DataType="vm:ServerManagerViewModel"
         Title="{loc:Tr SmTitle}" Width="640" Height="470"
         WindowStartupLocation="CenterOwner">
+    <!-- The green "confirmed our server" cue is a style class rather than a foreground converter: a converter
+         returning UnsetValue left the read-only URL black-on-dark in the dark theme, while a class leaves the
+         normal theme foreground untouched when the probe failed or confirmed nothing (owner interview 2026-12-15). -->
+    <Window.Styles>
+        <Style Selector="Border.oursrv">
+            <Setter Property="Background" Value="#C8E6C9" />
+        </Style>
+        <Style Selector="Border.oursrv SelectableTextBlock">
+            <Setter Property="Foreground" Value="#1B5E20" />
+        </Style>
+        <Style Selector="TextBox.oursrv">
+            <Setter Property="Foreground" Value="#1B5E20" />
+        </Style>
+    </Window.Styles>
     <Grid Margin="12" ColumnDefinitions="220,12,*" RowDefinitions="*,Auto">
         <!-- Server list (left) -->
         <DockPanel Grid.Row="0" Grid.Column="0">
@@ -39,11 +53,12 @@
                         </StackPanel>
                         <StackPanel>
                             <TextBlock Text="{loc:Tr SmUrlLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
-                            <!-- Tints light green when a live probe confirms the selected profile is our server (issue #270). -->
-                            <Border Background="{Binding SelectedIsOurServer, Converter={x:Static vm:GreenTintConverter.Instance}, ConverterParameter=bg}"
+                            <!-- Tints light green when a live probe confirms the selected profile is our server (issue #270).
+                                 Unreachable / unconfirmed uses the normal theme text colour (the old converter returned
+                                 UnsetValue, which fell back to black-on-dark in the dark theme). -->
+                            <Border Classes.oursrv="{Binding SelectedIsOurServer}"
                                     CornerRadius="3" Padding="4,2" HorizontalAlignment="Left">
-                                <SelectableTextBlock Text="{Binding Selected.ApiRootUrl}" FontSize="14" TextWrapping="Wrap"
-                                           Foreground="{Binding SelectedIsOurServer, Converter={x:Static vm:GreenTintConverter.Instance}, ConverterParameter=fg}" />
+                                <SelectableTextBlock Text="{Binding Selected.ApiRootUrl}" FontSize="14" TextWrapping="Wrap" />
                             </Border>
                         </StackPanel>
                         <StackPanel>
@@ -76,8 +91,7 @@
                              editing), so the local Background is overridden — style the template's border part across
                              the normal / pointerover / focus states instead. -->
                         <TextBox x:Name="EditUrlBox" Text="{Binding EditUrl}" Watermark="https://host/…"
-                                 Classes.oursrv="{Binding EditUrlIsOurServer}"
-                                 Foreground="{Binding EditUrlIsOurServer, Converter={x:Static vm:GreenTintConverter.Instance}, ConverterParameter=fg}">
+                                 Classes.oursrv="{Binding EditUrlIsOurServer}">
                             <TextBox.Styles>
                                 <Style Selector="TextBox.oursrv /template/ Border#PART_BorderElement">
                                     <Setter Property="Background" Value="#C8E6C9" />

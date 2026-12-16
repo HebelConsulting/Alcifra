@@ -8,9 +8,9 @@
         x:DataType="vm:ProfileManagerViewModel"
         Title="{loc:Tr PmTitle}" Width="680" Height="420"
         WindowStartupLocation="CenterOwner">
-    <!-- The in-app profile manager (Ctrl/Cmd+P; owner interview 2026-12-14/15): the same Profiles, the same New /
-         Edit / Copy / Delete buttons and the same shared dialog as the logon window's picker. Servers… opens the
-         Server records' own list dialog. -->
+    <!-- The profile manager (Ctrl/Cmd+P; owner interviews 2026-12-14/15 and 2026-12-15): the only place Profiles
+         are added, edited, copied or deleted — the logon window is a picker only. New / Edit / Copy / Delete open
+         the shared profile dialog; Servers… opens the Server records' own list dialog. -->
     <Grid Margin="12" ColumnDefinitions="280,12,*" RowDefinitions="*,Auto">
         <DockPanel Grid.Row="0" Grid.Column="0">
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">

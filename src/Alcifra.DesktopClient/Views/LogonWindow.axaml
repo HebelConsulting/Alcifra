@@ -26,9 +26,9 @@
             </Button>
         </Grid>
 
-        <!-- Profiles rework (owner interview 2026-12-14/15): a PROFILE names a server and the account it signs in
-             as. The server and username fields are gone; the selected profile's server and username are a
-             read-only hint below, and New / Edit / Copy / Delete open the shared profile dialog. -->
+        <!-- Simplified logon window (owner interview 2026-12-15): a PROFILE names a server and the account it signs
+             in as. No profile action buttons here — Ctrl/Cmd+P opens the profile manager. Order: Profile, then
+             Username (email), then ServerName · ServerUrl. -->
         <StackPanel Spacing="4">
             <TextBlock Text="{loc:Tr LogonProfile}" FontSize="12" Foreground="{DynamicResource WbMuted}" />
             <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" HorizontalAlignment="Stretch">
@@ -36,19 +36,13 @@
                     <DataTemplate x:DataType="svc:ProfileRecord"><TextBlock Text="{Binding Name}" /></DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
-                <Button Click="OnNewProfile" Padding="8,2" Content="{loc:Tr PfNew}" />
-                <Button Click="OnEditProfile" Padding="8,2" Content="{loc:Tr Edit}" />
-                <Button Click="OnCopyProfile" Padding="8,2" Content="{loc:Tr Copy}" />
-                <Button Click="OnDeleteProfile" Padding="8,2" Content="{loc:Tr PfDelete}" IsEnabled="{Binding CanDeleteProfile}" />
-            </StackPanel>
         </StackPanel>
 
         <StackPanel Spacing="2">
-            <TextBlock Text="{loc:Tr LogonServer}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
-            <SelectableTextBlock Text="{Binding SelectedProfileServerText}" FontSize="13" />
-            <TextBlock Text="{loc:Tr LogonUsername}" FontSize="11" Foreground="{DynamicResource WbMuted}" Margin="0,4,0,0" />
+            <TextBlock Text="{loc:Tr LogonUsername}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
             <SelectableTextBlock Text="{Binding SelectedProfileUsernameText}" FontSize="13" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr LogonServer}" FontSize="11" Foreground="{DynamicResource WbMuted}" Margin="0,4,0,0" />
+            <SelectableTextBlock Text="{Binding SelectedProfileServerText}" FontSize="13" TextWrapping="Wrap" />
         </StackPanel>
 
         <StackPanel Spacing="4">

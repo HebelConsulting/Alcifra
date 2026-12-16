@@ -225,7 +225,6 @@ public class DesktopProfilesTests : IDisposable
 
         var vm = new LogonViewModel();
         Assert.Single(vm.Profiles);
-        Assert.False(vm.CanDeleteProfile);
 
         var dialog = ProfileEditViewModel.Create(ProfileDialogMode.New);
         dialog.Name = "Second";
@@ -235,10 +234,9 @@ public class DesktopProfilesTests : IDisposable
         vm.RefreshProfiles();
         Assert.Equal(2, vm.Profiles.Count);
         Assert.Equal("First", vm.SelectedProfile!.Name); // the selection stays on the profile the user had
-        Assert.True(vm.CanDeleteProfile);
 
         vm.SelectedProfile = vm.Profiles.Single(p => p.Name == "Second");
         Assert.Equal("second@example.com", vm.SelectedProfileUsernameText);
-        Assert.Equal("Office", vm.SelectedProfileServerText);
+        Assert.Equal("Office · https://office.example", vm.SelectedProfileServerText);
     }
 }

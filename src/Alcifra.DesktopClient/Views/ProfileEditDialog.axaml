@@ -8,10 +8,10 @@
         x:DataType="vm:ProfileEditViewModel"
         Title="{Binding Title}" Width="440" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
-    <!-- The shared New / Edit / Copy profile dialog (owner interview 2026-12-14/15): the logon window's profile
-         buttons and the in-app profile manager (Ctrl/Cmd+P) open this same dialog with the same wording and
-         buttons. A profile is a name, the username it signs in as, and a Server record picked here; a server may
-         back several profiles. -->
+    <!-- The shared New / Edit / Copy profile dialog (owner interview 2026-12-14/15): opened from the profile
+         manager (Ctrl/Cmd+P) only since the logon window became a picker (owner interview 2026-12-15). A profile
+         is a name, the username it signs in as, and a Server record picked here; a server may back several
+         profiles. -->
     <StackPanel Margin="16" Spacing="12">
         <StackPanel Spacing="4">
             <TextBlock Text="{loc:Tr PfNameLabel}" FontSize="11" Foreground="{DynamicResource WbMuted}" />

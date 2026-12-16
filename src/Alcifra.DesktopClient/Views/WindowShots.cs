@@ -371,53 +371,100 @@ public static class WindowShots
                 .UseSkia()
                 .WithBrandFont()
                 .SetupWithoutStarting();
+            if (args.Contains("--dark"))
+            {
+                Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            }
+
             Services.ServerPalette.PinUnlessPinned();
-            var win = new Views.ServerManagerWindow();
             var green = args.Contains("--green");
             var editShot = args.Contains("--edit");
-            ViewModels.ServerManagerViewModel? gvm = null;
-            // `--green` shows the light-green "confirmed our server" tint (issue #270): on the read-only pane of a
-            // merely-selected profile, or — with `--edit` — on the focused edit field. The real tint needs a
-            // reachable server to probe.
-            if (green)
+            // A throwaway config: the default shot shows the shipped first-run server (Demo); `--green` adds its own
+            // sample. Never read or write the developer's servers.json from a manual capture.
+            var shotConfig = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"servers-shot-{Guid.NewGuid():N}.json");
+            Services.ServerProfileStore.PathOverride = shotConfig;
+            try
             {
-                gvm = new ViewModels.ServerManagerViewModel();
-                gvm.Servers.Add(new Services.ServerRecord { Name = "Demo", ApiRootUrl = "https://demo.alcifra.dev" });
-                gvm.Selected = gvm.Servers[^1];
-                win.DataContext = gvm;
-                if (editShot)
+                if (!green)
                 {
-                    gvm.EditCommand.Execute(null); // show the editable pane
-                }
-            }
-
-            win.Show();
-            Dispatcher.UIThread.RunJobs();
-            // Set the tint after the ListBox selection binding has settled (attaching the DataContext momentarily
-            // resets Selected, which clears the flag), then pump another layout pass so it renders.
-            if (gvm is not null)
-            {
-                if (editShot)
-                {
-                    gvm.EditUrlIsOurServer = true;
-                    Dispatcher.UIThread.RunJobs();
-                    // `--focus` also exercises the focused visual state (the "while editing" case).
-                    if (args.Contains("--focus"))
+                    var demo = new Services.ServerRecord
                     {
-                        win.GetVisualDescendants().OfType<Avalonia.Controls.TextBox>()
-                            .FirstOrDefault(t => t.Name == "EditUrlBox")?.Focus();
-                        Dispatcher.UIThread.RunJobs();
+                        Name = ViewModels.LogonViewModel.DemoServerName,
+                        ApiRootUrl = ViewModels.LogonViewModel.DemoServerUrl,
+                    };
+                    Services.ServerProfileStore.Save(new Services.ServerConfig
+                    {
+                        Servers = [demo],
+                        Profiles =
+                        [
+                            new Services.ProfileRecord
+                            {
+                                Name = ViewModels.LogonViewModel.DemoAccount,
+                                Username = ViewModels.LogonViewModel.DemoAccount,
+                                ServerId = demo.Id,
+                            },
+                        ],
+                    });
+                }
+
+                var win = new Views.ServerManagerWindow();
+                ViewModels.ServerManagerViewModel? gvm = null;
+                // `--green` shows the light-green "confirmed our server" tint (issue #270): on the read-only pane of a
+                // merely-selected profile, or — with `--edit` — on the focused edit field. The real tint needs a
+                // reachable server to probe.
+                if (green)
+                {
+                    gvm = new ViewModels.ServerManagerViewModel();
+                    gvm.Servers.Add(new Services.ServerRecord { Name = "Demo", ApiRootUrl = "https://demo.alcifra.dev" });
+                    gvm.Selected = gvm.Servers[^1];
+                    win.DataContext = gvm;
+                    if (editShot)
+                    {
+                        gvm.EditCommand.Execute(null); // show the editable pane
                     }
                 }
-                else
+
+                win.Show();
+                Dispatcher.UIThread.RunJobs();
+                // Set the tint after the ListBox selection binding has settled (attaching the DataContext momentarily
+                // resets Selected, which clears the flag), then pump another layout pass so it renders.
+                if (gvm is not null)
                 {
-                    gvm.SelectedIsOurServer = true;
+                    if (editShot)
+                    {
+                        gvm.EditUrlIsOurServer = true;
+                        Dispatcher.UIThread.RunJobs();
+                        // `--focus` also exercises the focused visual state (the "while editing" case).
+                        if (args.Contains("--focus"))
+                        {
+                            win.GetVisualDescendants().OfType<Avalonia.Controls.TextBox>()
+                                .FirstOrDefault(t => t.Name == "EditUrlBox")?.Focus();
+                            Dispatcher.UIThread.RunJobs();
+                        }
+                    }
+                    else
+                    {
+                        gvm.SelectedIsOurServer = true;
+                    }
+
+                    Dispatcher.UIThread.RunJobs();
                 }
 
-                Dispatcher.UIThread.RunJobs();
+                win.CaptureRenderedFrame()?.Save(args[serversShotIndex + 1]);
+            }
+            finally
+            {
+                Services.ServerProfileStore.PathOverride = null;
+                try
+                {
+                    System.IO.File.Delete(shotConfig);
+                }
+                catch (System.IO.IOException)
+                {
+                    // Best-effort cleanup of the throwaway config.
+                }
             }
 
-            win.CaptureRenderedFrame()?.Save(args[serversShotIndex + 1]);
             return true;
         }
 
@@ -467,21 +514,46 @@ public static class WindowShots
                 .UseSkia()
                 .WithBrandFont()
                 .SetupWithoutStarting();
-            Services.ServerPalette.PinUnlessPinned();
-            var logonVm = new ViewModels.LogonViewModel();
-            // `--update` injects a sample self-update result (issue #271) so the shot shows that layout, since the
-            // real check needs a reachable download area (the window's Activate() runs this seam on open).
-            if (args.Contains("--update"))
+            if (args.Contains("--dark"))
             {
-                logonVm.UpdateCheck = (_, _) => System.Threading.Tasks.Task.FromResult<Services.UpdateInfo?>(
-                    new Services.UpdateInfo("2.0.0", $"https://{Alcifra.Theming.Brand.Shipped.Distribution.Domains.Demo}/download/clients/macos/{Alcifra.Theming.Brand.Shipped.FileStem}-2.0.0-x64.dmg", Services.ClientUpdateKind.UpdateAvailable));
+                Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
             }
 
-            var win = new Views.LogonWindow { DataContext = logonVm };
-            win.Show();
-            Dispatcher.UIThread.RunJobs();
-            Dispatcher.UIThread.RunJobs();
-            win.CaptureRenderedFrame()?.Save(args[logonShotIndex + 1]);
+            Services.ServerPalette.PinUnlessPinned();
+            // A throwaway config: the shot renders the shipped first-run state, never the developer's own profiles
+            // (and must not write the demo-account backfill into their real servers.json).
+            var shotConfig = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"logon-shot-{Guid.NewGuid():N}.json");
+            Services.ServerProfileStore.PathOverride = shotConfig;
+            try
+            {
+                var logonVm = new ViewModels.LogonViewModel();
+                // `--update` injects a sample self-update result (issue #271) so the shot shows that layout, since the
+                // real check needs a reachable download area (the window's Activate() runs this seam on open).
+                if (args.Contains("--update"))
+                {
+                    logonVm.UpdateCheck = (_, _) => System.Threading.Tasks.Task.FromResult<Services.UpdateInfo?>(
+                        new Services.UpdateInfo("2.0.0", $"https://{Alcifra.Theming.Brand.Shipped.Distribution.Domains.Demo}/download/clients/macos/{Alcifra.Theming.Brand.Shipped.FileStem}-2.0.0-x64.dmg", Services.ClientUpdateKind.UpdateAvailable));
+                }
+
+                var win = new Views.LogonWindow { DataContext = logonVm };
+                win.Show();
+                Dispatcher.UIThread.RunJobs();
+                Dispatcher.UIThread.RunJobs();
+                win.CaptureRenderedFrame()?.Save(args[logonShotIndex + 1]);
+            }
+            finally
+            {
+                Services.ServerProfileStore.PathOverride = null;
+                try
+                {
+                    System.IO.File.Delete(shotConfig);
+                }
+                catch (System.IO.IOException)
+                {
+                    // Best-effort cleanup of the throwaway config.
+                }
+            }
+
             return true;
         }
 

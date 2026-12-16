@@ -6,10 +6,10 @@ using Alcifra.DesktopClient.Services;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
-// Backs the Ctrl/Cmd+P profile manager (owner interview 2026-12-14/15): the in-app counterpart of the logon
-// window's profile picker. It lists the Profiles with the same New / Edit / Copy / Delete buttons and the same
-// shared dialog, and a Servers… button opens the Servers dialog (the Server records' own list). Selecting a
-// profile shows which server it signs in to and under which username.
+// Backs the Ctrl/Cmd+P profile manager (owner interview 2026-12-14/15; the only profile surface since the
+// simplified logon window, owner interview 2026-12-15). It lists the Profiles with New / Edit / Copy / Delete
+// and the shared profile dialog, and a Servers… button opens the Servers dialog (the Server records' own
+// list). Selecting a profile shows which server it signs in to and under which username.
 public sealed partial class ProfileManagerViewModel : ObservableObject
 {
     private ServerConfig _config = new();

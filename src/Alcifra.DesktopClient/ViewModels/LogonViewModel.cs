@@ -16,13 +16,13 @@ namespace Alcifra.DesktopClient.ViewModels;
 // as the UI culture at login (ADR "Desktop UI localization"), so the client runs in that language.
 
 // Backs the startup logon window (ADR "Desktop logon window", login redesign slice B; profiles rework owner
-// interview 2026-12-14/15): a PROFILE picker (a profile names a server and the account it signs in as), a
-// language picker, a read-only hint of the selected profile's server + username, and Login. New / Edit / Copy /
-// Delete open the shared profile dialog (Views/ProfileDialogs) — the server and username fields are gone from
-// the logon window. Login points the client at the selected profile's server's API-root URL, checks the server
-// is reachable within ~10 s (else "No connection to the server. Retry later."), then runs the browser OAuth
-// flow (the profile's username as login_hint, ADR 0930/#1774) and raises LoginSucceeded with an authenticated
-// api client.
+// interview 2026-12-14/15; simplified logon window owner interview 2026-12-15): a PROFILE picker (a profile
+// names a server and the account it signs in as), the selected profile's username (email) and server
+// (name · URL) as read-only hints, a language picker, and Login. Profiles are maintained with Ctrl/Cmd+P
+// (ProfileManagerWindow) — the logon window itself carries no New / Edit / Copy / Delete buttons. Login points
+// the client at the selected profile's server's API-root URL, checks the server is reachable within ~10 s
+// (else "No connection to the server. Retry later."), then runs the browser OAuth flow (the profile's username
+// as login_hint, ADR 0930/#1774) and raises LoginSucceeded with an authenticated api client.
 public sealed partial class LogonViewModel : ObservableObject
 {
     // The Server/Profile records this view was built from; refreshed whenever a dialog changed the store.
@@ -39,17 +39,17 @@ public sealed partial class LogonViewModel : ObservableObject
     // property for the theme/palette/update paths and for the window's archive open (which names the server).
     public ServerRecord? SelectedServer { get; private set; }
 
-    /// <summary>The read-only hint's server line: the selected profile's server name, or empty when none.</summary>
-    public string SelectedProfileServerText => SelectedServer?.Name ?? string.Empty;
+    /// <summary>The read-only hint's server line: "ServerName · ServerUrl" for the selected profile, or empty
+    /// when none.</summary>
+    public string SelectedProfileServerText => SelectedServer is { } server
+        ? $"{server.Name} · {server.ApiRootUrl}"
+        : string.Empty;
 
     /// <summary>The read-only hint's account line: the profile's username (the account it signs in as), or the
     /// "no account yet" wording when the profile has not signed in yet.</summary>
     public string SelectedProfileUsernameText => SelectedProfile?.Username is { Length: > 0 } username
         ? username
         : Strings.Get("LogonNoUsername");
-
-    /// <summary>The Delete button is offered only while a second profile exists (the last one is the way in).</summary>
-    public bool CanDeleteProfile => Profiles.Count > 1 && SelectedProfile is not null;
 
     [ObservableProperty]
     private LanguageOption? _selectedLanguage;
@@ -121,24 +121,60 @@ public sealed partial class LogonViewModel : ObservableObject
 
     // The pre-seeded public demo server (issue #269) — offered as the first-run default so a fresh client
     // points at the live demo out of the box. Only ever seeded on an empty config; never overrides an existing
-    // saved preference. The host is the brand's (ADR 0994), so a white-label build offers its own demo.
+    // saved preference. The host is the brand's (ADR 0994), so a white-label build offers its own demo. The
+    // shipped Demo profile is named after and signs in as the demo administrator (owner interview 2026-12-15);
+    // no Local profile is seeded, and an existing Demo profile with no username yet is backfilled with this account.
     public static string DemoServerName => Alcifra.Theming.Brand.Shipped.Distribution.Domains.Demo;
     public static string DemoServerUrl => $"https://{DemoServerName}";
+    public static string DemoAccount => $"admin@{DemoServerName}";
 
     public LogonViewModel()
     {
         _config = ServerProfileStore.Load();
         if (_config.Servers.Count == 0 && _config.Profiles.Count == 0)
         {
-            // First run: seed the public Demo server (the default) plus a Local one for dev, each with a profile
-            // of its own so the picker is usable out of the box (ADR "Desktop logon window", issue #269).
+            // First run: seed the public Demo server and its profile with the demo administrator account
+            // (ADR "Desktop logon window", issue #269; simplified logon window, 2026-12-15). No Local profile
+            // is seeded — a local server is added through Ctrl/Cmd+P when needed.
             var demo = new ServerRecord { Name = DemoServerName, ApiRootUrl = DemoServerUrl };
-            var local = new ServerRecord { Name = "Local", ApiRootUrl = DesktopClientOptions.ApiBaseUrl };
-            _config.Servers.AddRange([demo, local]);
-            var demoProfile = new ProfileRecord { Name = DemoServerName, ServerId = demo.Id };
-            _config.Profiles.AddRange([demoProfile, new ProfileRecord { Name = "Local", ServerId = local.Id }]);
+            _config.Servers.Add(demo);
+            // Named after its account: the profile picker shows the username the profile signs in as.
+            var demoProfile = new ProfileRecord { Name = DemoAccount, Username = DemoAccount, ServerId = demo.Id };
+            _config.Profiles.Add(demoProfile);
             _config.LastProfile = demoProfile.Id;
             ServerProfileStore.Save(_config);
+        }
+        else
+        {
+            // Backfill: an existing Demo profile that has never signed in gets the shipped demo account. Other
+            // profiles (including a previously seeded Local one) are left alone. A profile still carrying the old
+            // shipped server name follows the account once it has it (owner refinement 2026-12-15).
+            var changed = false;
+            foreach (var profile in _config.Profiles)
+            {
+                if (ServerProfileStore.ServerOf(_config, profile) is { } server
+                    && string.Equals(server.ApiRootUrl.TrimEnd('/'), DemoServerUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrWhiteSpace(profile.Username))
+                    {
+                        profile.Username = DemoAccount;
+                        changed = true;
+                    }
+
+                    if (string.Equals(profile.Name, DemoServerName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(profile.Username, DemoAccount, StringComparison.Ordinal)
+                        && _config.Profiles.All(p => p.Id == profile.Id || !string.Equals(p.Name, DemoAccount, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        profile.Name = DemoAccount;
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                ServerProfileStore.Save(_config);
+            }
         }
 
         foreach (var profile in _config.Profiles)
@@ -168,7 +204,6 @@ public sealed partial class LogonViewModel : ObservableObject
         // Assigning the same id but a new record instance must still refresh the hint/theme/update paths.
         SelectedProfile = null;
         SelectedProfile = selected;
-        OnPropertyChanged(nameof(CanDeleteProfile));
     }
 
     // Called by the window once it's shown: enables the network-backed update check and runs an initial one for
@@ -185,7 +220,6 @@ public sealed partial class LogonViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedServer));
         OnPropertyChanged(nameof(SelectedProfileServerText));
         OnPropertyChanged(nameof(SelectedProfileUsernameText));
-        OnPropertyChanged(nameof(CanDeleteProfile));
 
         // The style belongs to the SERVER (ADR 0578), so it changes here rather than after signing in: picking
         // a customer's deployment shows their colours from the logon window onward, which is also the only
