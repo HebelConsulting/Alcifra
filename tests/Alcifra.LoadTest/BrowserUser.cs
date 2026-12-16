@@ -213,6 +213,13 @@ public sealed class BrowserUser(
             {
                 await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
                 await page.GetByText("Demo Repository").First.ClickAsync();
+                await page.Locator("[data-pane='list'] .wb-list-row").First.WaitForAsync();
+
+                // Upload into the dedicated load folder (#2815), not the root `open repository` opens, so the
+                // measured root stays the seed's fixed size rather than growing with every upload of the run.
+                await page.Locator("[data-pane='list'] .wb-list-row")
+                    .Filter(new() { HasText = LoadFolder.Name }).First.ClickAsync();
+                await page.Locator("[data-pane='list'] .wb-list-row").First.WaitForAsync();
 
                 var chooser = await page.RunAndWaitForFileChooserAsync(async () =>
                     await page.Locator(".wb-ribbon [aria-label='Upload']").First.ClickAsync());

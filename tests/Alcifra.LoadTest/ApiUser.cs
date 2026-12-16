@@ -21,7 +21,7 @@ namespace Alcifra.LoadTest;
 /// </remarks>
 public sealed class ApiUser(
     string baseUrl, string clientId, string redirectUri, ActionLog log, string kind, int user, string email,
-    string password, Pacing pacing)
+    string password, Pacing pacing, string uploadFolderHref)
 {
     private readonly Random _think = new(user * 7919);
     private DocumentsClient? _documents;
@@ -119,14 +119,9 @@ public sealed class ApiUser(
 
             await log.TimeAsync("upload", kind, user, async () =>
             {
-                if (childrenHref is null)
-                {
-                    throw new InvalidOperationException("upload had no folder address: the repository pass failed");
-                }
-
-                // Small on purpose, as the browser user's upload is: this measures the round trip (create, presign,
-                // PUT, finalize, classify), not throughput.
-                await documents.UploadFileAsync(childrenHref, $"load-{Guid.NewGuid():N}.txt",
+                // Uploads go to the dedicated load folder, never the repository root (#2815): opening the root
+                // measures a fixed folder instead of one the load itself grows page by page.
+                await documents.UploadFileAsync(uploadFolderHref, $"load-{Guid.NewGuid():N}.txt",
                     System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken);
             });
         }

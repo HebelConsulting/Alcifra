@@ -167,6 +167,10 @@ if (benchAccounts > 0)
     await BenchAccounts.EnsureAsync(app.BaseUrl, email, password, emailTemplate!, benchAccounts, Console.WriteLine);
 }
 
+// One dedicated upload folder per run (#2815): the repository root `open repository` measures stays fixed,
+// instead of growing by ~477 rows during the run and making every later page walk progressively slower.
+var uploadFolderHref = await LoadFolder.EnsureAsync(app.BaseUrl, email, password, Console.WriteLine);
+
 Console.WriteLine("Measuring the single-user baseline, one user per kind…");
 var baselineLog = new ActionLog();
 var baseline = new Dictionary<string, IReadOnlyDictionary<string, TimeSpan>>();
@@ -348,9 +352,9 @@ async Task IterateUntilStoppedAsync(Func<int, Task> iterate)
 ApiUser ApiUserFor(string kind, ActionLog actionLog, int user, string mail) => kind switch
 {
     "desktop" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri,
-        actionLog, kind, user, mail, password, pacing),
+        actionLog, kind, user, mail, password, pacing, uploadFolderHref),
     "mobile" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.MobileClientId, Alcifra.Presentation.WireNames.MobileRedirectUri,
-        actionLog, kind, user, mail, password, pacing),
+        actionLog, kind, user, mail, password, pacing, uploadFolderHref),
     _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
 };
 

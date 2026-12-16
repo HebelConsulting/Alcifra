@@ -9,21 +9,22 @@
 # takes Maintenance sleep with no user activity — the release workflows carry the same guard).
 #
 # A night whose Mac slept through the dispatch is a GAP in the history, never a run at office hours:
-# benchmark-kiosk.sh --require-night-window refuses to start outside 01:00–03:30 local, and that refusal FAILS this
-# job — a skipped night is a finding, not a silence. A degraded (1) or invalid (3) run is committed too (its
-# evidence is the point) and then fails the job, so a red nightly run means "the demo degraded or the measurement
-# was not valid", while the numbers are already recorded.
+# benchmark-kiosk.sh --require-night-window refuses to start outside 04:15–06:30 UTC (after the 04:00 UTC reset),
+# and that refusal FAILS this job — a skipped night is a finding, not a silence. A degraded (1) or invalid (3) run
+# is committed too (its evidence is the point) and then fails the job, so a red nightly run means "the demo
+# degraded or the measurement was not valid", while the numbers are already recorded.
 name: Benchmark nightly
 
 on:
   schedule:
-    # 00:17 UTC sits inside the 01:00–03:30 LOCAL window both in CET (01:17) and in CEST (02:17) — the one UTC
-    # slot that is never outside it year-round. Off the hour on purpose: GitHub's scheduler queues on the hour.
-    - cron: '17 0 * * *'
-  # A REHEARSAL: run by hand against the live kiosk outside the night window (the guard exists so a scheduled job
-  # that woke late does not load the public demo in office hours — an explicit dispatch IS the decision to do so).
-  # An explicit label keeps the entry from masquerading as a night; without one the dispatch behaves exactly like
-  # the schedule.
+    # 04:30 UTC is AFTER the kiosk's 04:00 UTC reset (#2815, ADR 1187): the run must start on the freshly seeded
+    # data, not on yesterday's visitor uploads and a previous rehearsal's leftovers. Off the hour on purpose:
+    # GitHub's scheduler queues on the hour.
+    - cron: '30 4 * * *'
+  # A REHEARSAL: run by hand against the live kiosk outside the post-reset window (the guard exists so a scheduled
+  # job that woke late does not load the public demo in office hours — an explicit dispatch IS the decision to do
+  # so). An explicit label keeps the entry from masquerading as a night; without one the dispatch behaves exactly
+  # like the schedule.
   workflow_dispatch:
     inputs:
       label:
@@ -31,7 +32,7 @@ on:
         required: false
         default: ""
       rehearsal:
-        description: "Skip the 01:00-03:30 night-window guard (a manual run in office hours)"
+        description: "Skip the 04:15-06:30 UTC post-reset window guard (a manual run in office hours)"
         type: boolean
         required: false
         default: false
@@ -48,9 +49,9 @@ jobs:
     # Private repository only, like every scheduled job here (the public mirror has no kiosk to load).
     if: ${{ vars.REPO_ROLE == 'private' }}
     runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macos"]') }}
-    # INSIDE the 01:00–03:30 LOCAL window (#2672): 110 minutes from the 00:17Z schedule ends by ~03:07 CET, so the
-    # harness is never killed — or still loading the demo — while the window the schedule exists for has closed.
-    # The previous 150 outlived the window and was the only thing that ended the silent 2026-12-08 night.
+    # INSIDE the 04:15–06:30 UTC post-reset window (#2815): 110 minutes from the 04:30Z schedule ends by ~06:20
+    # UTC, after the 04:00 reset has finished and before the working day. The previous 150 outlived the old night
+    # window and was the only thing that ended the silent 2026-12-08 night.
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

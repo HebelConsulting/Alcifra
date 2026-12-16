@@ -7,10 +7,10 @@
 # benchmark on the owner's Mac measures the published 30/60 populations (ADR 1141, scripts/benchmark-kiosk.sh) —
 # but it records a measurement, it does not gate a change.
 #
-# NIGHT-WINDOW DISCIPLINE. Run against the kiosk at roughly 01:00-03:30. Degradation then reaches few visitors,
-# and everything the run creates — uploads, sessions — is erased by the 04:00 reset (`reset.sh`, `down -v`), so
-# the cleanup is free and already guaranteed. Running at noon means loading a public demo in front of whoever
-# happens to be looking at it.
+# POST-RESET WINDOW DISCIPLINE. Run against the kiosk after the 04:00 UTC reset, roughly 04:15-06:30 UTC (#2815):
+# degradation then reaches few visitors, the run starts on clean seed data, and everything it creates — uploads,
+# sessions — is erased by the next 04:00 reset (`reset.sh`, `down -v`), so the cleanup is free and already
+# guaranteed. Running at noon means loading a public demo in front of whoever happens to be looking at it.
 #
 # THE TARGET GUARD. This script refuses any target but the kiosk unless --i-know-what-im-doing is passed. A
 # mistyped host must not load-test somebody else's server: a wrong URL here is not a failed command, it is
@@ -107,12 +107,12 @@ fi
 EMAIL=${CREDS%% *}
 PASSWORD=${CREDS#* }
 
-HOUR=$(date +%H)
-if [ "$HOUR" -lt 1 ] || [ "$HOUR" -gt 3 ]; then
+NOW_UTC=$((10#$(date -u +%H%M)))
+if [ "$NOW_UTC" -lt 415 ] || [ "$NOW_UTC" -gt 630 ]; then
   # A warning, not a refusal: the discipline is a judgement about who is watching, and only the person running
   # it knows. Silence here would let the habit erode without anyone deciding to erode it.
-  echo "NOTE: it is ${HOUR}:xx — outside the 01:00-03:30 window this run is meant for." >&2
-  echo "      Visitors will feel this, and the 04:00 reset is further away than usual." >&2
+  echo "NOTE: it is $(date -u +%H:%M) UTC — outside the 04:15-06:30 post-reset window this run is meant for." >&2
+  echo "      Visitors will feel this, and the seed may carry yesterday's data." >&2
 fi
 
 if [ "$AGGRESSIVE" = 1 ]; then

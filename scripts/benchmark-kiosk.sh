@@ -8,10 +8,10 @@
 # (browser / desktop / mobile); the harness signs the native users in through the real desktop and mobile OIDC
 # registrations, so their sessions renew like the apps' do.
 #
-# THE NIGHT WINDOW (01:00–03:30 local) is load-test.sh's own rule. For the NIGHTLY run outside it, pass
-# --require-night-window: a scheduled job whose Mac woke up late must SKIP the night (a visible gap in the
-# history) rather than load a public demo in office hours. The 04:00 reset (`reset.sh`, `down -v`) erases what
-# the run creates.
+# THE POST-RESET WINDOW (04:15–06:30 UTC, after the kiosk's 04:00 UTC reset) is the nightly's rule (#2815, ADR
+# 1187). For the NIGHTLY run outside it, pass --require-night-window: a scheduled job whose Mac woke up late must
+# SKIP the night (a visible gap in the history) rather than start on yesterday's data or load a public demo in
+# office hours. The 04:00 reset (`reset.sh`, `down -v`) erases what the run creates and leaves a clean seed.
 #
 # Usage:
 #   scripts/benchmark-kiosk.sh [--label <name>] [--require-night-window]
@@ -35,11 +35,13 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$require_window" = 1 ]; then
-  hour=$(date +%H)
-  if [ "$hour" -lt 1 ] || [ "$hour" -gt 3 ]; then
+  # UTC, because the kiosk's reset cron and its host timezone are UTC (#2815): 04:15–06:30 UTC sits after the
+  # reset has finished and before the working day.
+  now_utc=$((10#$(date -u +%H%M)))
+  if [ "$now_utc" -lt 415 ] || [ "$now_utc" -gt 630 ]; then
     # A skipped night is a gap the trend shows honestly; loading the demo at office hours is the failure this
     # guard exists to prevent (the scheduled job can start late when its Mac was asleep).
-    echo "SKIPPED: it is $(date +%H:%M) local — outside the 01:00–03:30 night window; not loading the demo." >&2
+    echo "SKIPPED: it is $(date -u +%H:%M) UTC — outside the 04:15–06:30 post-reset window; not loading the demo." >&2
     exit 2
   fi
 fi
