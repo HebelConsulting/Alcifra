@@ -225,5 +225,11 @@ public static class ModuleAbiVersion
     /// <see cref="CoreMaskIds.Repository"/>/<see cref="CoreMaskIds.EInvoice"/> constants (core ADR 1179/1181). Default
     /// members and new constants only, so a 2.7 module is unaffected.
     /// </para>
-    public const int Minor = 8;
+    /// <para>
+    /// 2.9 adds <see cref="ModuleDocumentWriteContext.IsInPersonalSpace"/> and <see cref="ModuleDocument.IsInPersonalSpace"/>
+    /// (core ADR 1189): whether the outgoing document lies inside somebody's personal space, so a module's placement
+    /// rule can allow a shared repository at any depth while refusing a personal space. Init-only properties only,
+    /// so a 2.8 module is unaffected.
+    /// </para>
+    public const int Minor = 9;
 }

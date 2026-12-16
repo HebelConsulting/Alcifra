@@ -16,7 +16,7 @@ public sealed partial class ModuleArchiveFacade
                 join d in _dbContext.Documents on r.TargetDocumentId equals d.Id
                 join v in _dbContext.MaskVersions on d.MaskVersionId equals v.Id
                 where v.MaskId == maskId
-                select new { d.Id, d.ParentId, d.Name, r.CreatedAt, ReferenceId = r.Id })
+                select new { d.Id, d.ParentId, d.Name, d.PersonalRootOwnerId, r.CreatedAt, ReferenceId = r.Id })
             .ToListAsync(cancellationToken))
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.ReferenceId)
             .ToList();
@@ -38,6 +38,7 @@ public sealed partial class ModuleArchiveFacade
                 FieldLists = fields.Lists,
                 RepresentsUserId = principals.TryGetValue(row.Id, out var principal) ? principal : null,
                 ReferencedAt = row.CreatedAt,
+                IsInPersonalSpace = row.PersonalRootOwnerId is not null,
             });
         }
 

@@ -97,6 +97,66 @@ public class ModuleDocumentWriteReviewTests
         }
     }
 
+    // ABI 2.9 (ADR 1189): the write review sees whether the outgoing placement lies in somebody's personal space, so a
+    // module can allow any depth inside a shared repository while refusing a personal space (including on a move).
+    [Fact]
+    public async Task The_core_answers_whether_the_outgoing_placement_lands_in_a_personal_space()
+    {
+        var rig = await TestModuleRig.CreateAsync(_factory);
+        using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+        try
+        {
+            await TestModuleRig.ActivateAsync(rig, vendorKey);
+            var fieldId = await FieldIdAsync(rig);
+            var folderId = (await TestJson.Post(rig.Owner, $"/api/documents/{rig.RepoId}/children",
+                new { name = $"Group {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+
+            // Any depth inside a shared repository is admitted.
+            var admitted = await TestJson.Post(rig.Owner, $"/api/documents/{folderId}/children", new
+            {
+                name = $"SharedDoc {Guid.NewGuid():N}",
+                maskId = Alcifra.TestModule.TestModule.WriteReviewMaskId,
+                fields = new[] { new { fieldDefinitionId = fieldId, values = new[] { "require-shared-repository" } } },
+            });
+            var admittedId = admitted.GetProperty("id").GetGuid();
+
+            // The admin's own personal space is not a shared repository: creation there is refused.
+            var personalId = (await TestJson.Post(rig.Admin, "/api/me/personal-repository", new { })).GetProperty("id").GetGuid();
+            var myDocuments = (await TestJson.Get(rig.Admin, $"/api/documents/{personalId}/children"))
+                .GetProperty("children").EnumerateArray()
+                .Single(c => c.GetProperty("name").GetString() == "My Documents")
+                .GetProperty("id").GetGuid();
+            var refused = await rig.Admin.PostAsJsonAsync($"/api/documents/{myDocuments}/children", new
+            {
+                name = $"PersonalDoc {Guid.NewGuid():N}",
+                maskId = Alcifra.TestModule.TestModule.WriteReviewMaskId,
+                fields = new[] { new { fieldDefinitionId = fieldId, values = new[] { "require-shared-repository" } } },
+            });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.Equal("TEST_WRITE_NOT_SHARED_REPOSITORY",
+                (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+
+            // Moving an admitted document into the personal space is refused by the same outgoing fact.
+            var etag = (await rig.Admin.GetAsync($"/api/documents/{admittedId}")).Headers.ETag!.Tag;
+            using var move = new HttpRequestMessage(HttpMethod.Put, $"/api/documents/{admittedId}/parent")
+            {
+                Content = JsonContent.Create(new { parentId = myDocuments }),
+            };
+            move.Headers.TryAddWithoutValidation("If-Match", etag);
+            var moved = await rig.Admin.SendAsync(move);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, moved.StatusCode);
+            Assert.Equal("TEST_WRITE_NOT_SHARED_REPOSITORY",
+                (await moved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SIMPLARCHIVE_TESTMODULE_VERIFY_KEY", null);
+            rig.Admin.Dispose();
+            rig.Owner.Dispose();
+        }
+    }
+
     private static async Task<Guid> FieldIdAsync(TestModuleRig.Rig rig)
     {
         var mask = await TestJson.Get(rig.Owner, $"/api/masks/{Alcifra.TestModule.TestModule.WriteReviewMaskId}");

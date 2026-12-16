@@ -8161,10 +8161,10 @@
     <value>Tax report — combined</value>
   </data>
   <data name="WkMaskTaxReportOwn" xml:space="preserve">
-    <value>Tax report — own</value>
+    <value>Tax report — outgoing invoices</value>
   </data>
   <data name="WkMaskTaxReportForeign" xml:space="preserve">
-    <value>Tax report — foreign</value>
+    <value>Tax report — incoming invoices</value>
   </data>
   <data name="WkFieldOwnVatIds" xml:space="preserve">
     <value>Own VAT ids</value>
@@ -8191,16 +8191,16 @@
     <value>DATEV fiscal year start month</value>
   </data>
   <data name="WkFieldDatevOwnAccount" xml:space="preserve">
-    <value>DATEV own account</value>
+    <value>DATEV outgoing account</value>
   </data>
   <data name="WkFieldDatevOwnCounterAccount" xml:space="preserve">
-    <value>DATEV own counter account</value>
+    <value>DATEV outgoing counter account</value>
   </data>
   <data name="WkFieldDatevForeignAccount" xml:space="preserve">
-    <value>DATEV foreign account</value>
+    <value>DATEV incoming account</value>
   </data>
   <data name="WkFieldDatevForeignCounterAccount" xml:space="preserve">
-    <value>DATEV foreign counter account</value>
+    <value>DATEV incoming counter account</value>
   </data>
   <data name="WkFieldDatevTaxKeys" xml:space="preserve">
     <value>DATEV tax keys</value>

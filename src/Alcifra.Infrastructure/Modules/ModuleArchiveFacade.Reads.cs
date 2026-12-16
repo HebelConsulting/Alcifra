@@ -68,7 +68,7 @@ public sealed partial class ModuleArchiveFacade
     {
         var document = await _dbContext.Documents
             .Where(d => d.Id == documentId)
-            .Select(d => new { d.Id, d.ParentId, d.Name, d.MaskVersionId, d.CreatedAt })
+            .Select(d => new { d.Id, d.ParentId, d.Name, d.MaskVersionId, d.CreatedAt, d.PersonalRootOwnerId })
             .SingleOrDefaultAsync(cancellationToken);
         if (document is null || !await ModuleMaySeeAsync(documentId, cancellationToken))
         {
@@ -87,6 +87,7 @@ public sealed partial class ModuleArchiveFacade
             FieldLists = fields.Lists,
             RepresentsUserId = await RepresentsUserIdAsync(document.Id, cancellationToken),
             CreatedAt = document.CreatedAt,
+            IsInPersonalSpace = document.PersonalRootOwnerId is not null,
         };
     }
 
@@ -191,7 +192,7 @@ public sealed partial class ModuleArchiveFacade
             .Where(d => d.ParentId == parentDocumentId)
             .Join(_dbContext.MaskVersions, d => d.MaskVersionId, v => v.Id, (d, v) => new { d, v.MaskId })
             .Where(x => x.MaskId == maskId)
-            .Select(x => new { x.d.Id, x.d.ParentId, x.d.Name, x.d.CreatedAt })
+            .Select(x => new { x.d.Id, x.d.ParentId, x.d.Name, x.d.CreatedAt, x.d.PersonalRootOwnerId })
             .ToListAsync(cancellationToken))
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
             .ToList();
@@ -212,6 +213,7 @@ public sealed partial class ModuleArchiveFacade
                 FieldLists = childFields.Lists,
                 RepresentsUserId = principals.TryGetValue(row.Id, out var childPrincipal) ? childPrincipal : null,
                 CreatedAt = row.CreatedAt,
+                IsInPersonalSpace = row.PersonalRootOwnerId is not null,
             });
         }
 
@@ -225,7 +227,7 @@ public sealed partial class ModuleArchiveFacade
         var rows = (await _dbContext.Documents
             .Join(_dbContext.MaskVersions, d => d.MaskVersionId, v => v.Id, (d, v) => new { d, v.MaskId })
             .Where(x => x.MaskId == maskId)
-            .Select(x => new { x.d.Id, x.d.ParentId, x.d.Name, x.d.CreatedAt })
+            .Select(x => new { x.d.Id, x.d.ParentId, x.d.Name, x.d.CreatedAt, x.d.PersonalRootOwnerId })
             .ToListAsync(cancellationToken))
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
             .ToList();
@@ -246,6 +248,7 @@ public sealed partial class ModuleArchiveFacade
                 FieldLists = documentFields.Lists,
                 RepresentsUserId = principals.TryGetValue(row.Id, out var principal) ? principal : null,
                 CreatedAt = row.CreatedAt,
+                IsInPersonalSpace = row.PersonalRootOwnerId is not null,
             });
         }
 

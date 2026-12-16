@@ -22,6 +22,7 @@ public interface IModuleDocumentWriteReviewer
 /// <param name="ParentId">The outgoing parent, or null for a root document.</param>
 /// <param name="IsNew">True when this save creates it.</param>
 /// <param name="IsTopLevel">True when its outgoing parent is itself a root document (parent has no parent).</param>
+/// <param name="IsInPersonalSpace">True when the outgoing position lies inside somebody's personal space (ABI 2.9, ADR 1189).</param>
 /// <param name="Values">Outgoing index values by field name, in stored order; every outgoing mask field is present.</param>
 public sealed record ModuleDocumentWrite(
     Guid DocumentId,
@@ -30,4 +31,5 @@ public sealed record ModuleDocumentWrite(
     Guid? ParentId,
     bool IsNew,
     bool IsTopLevel,
+    bool IsInPersonalSpace,
     IReadOnlyDictionary<string, IReadOnlyList<string>> Values);

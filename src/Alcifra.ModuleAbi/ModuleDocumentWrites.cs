@@ -46,4 +46,13 @@ public sealed record ModuleDocumentWriteContext(
     bool IsTopLevel,
     IReadOnlyDictionary<string, IReadOnlyList<string>> Values,
     IModuleArchiveFacade Archive,
-    IServiceProvider Services);
+    IServiceProvider Services)
+{
+    /// <summary>
+    /// Whether the document will lie inside somebody's personal space after this save (ABI 2.9, core ADR 1189).
+    /// True for a document placed in a personal repository or anywhere below it; false inside a shared repository,
+    /// and false for a root document. Answered by the core so a module needs no read on a folder its principal may
+    /// not see. Init-only, so a 2.8 module is unaffected.
+    /// </summary>
+    public bool IsInPersonalSpace { get; init; }
+}

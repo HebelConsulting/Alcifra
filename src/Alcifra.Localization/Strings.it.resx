@@ -8161,10 +8161,10 @@
     <value>Report fiscale — combinato</value>
   </data>
   <data name="WkMaskTaxReportOwn" xml:space="preserve">
-    <value>Report fiscale — proprie</value>
+    <value>Report fiscale — fatture emesse</value>
   </data>
   <data name="WkMaskTaxReportForeign" xml:space="preserve">
-    <value>Report fiscale — estere</value>
+    <value>Report fiscale — fatture ricevute</value>
   </data>
   <data name="WkFieldOwnVatIds" xml:space="preserve">
     <value>Partite IVA proprie</value>
@@ -8191,16 +8191,16 @@
     <value>Mese di inizio esercizio DATEV</value>
   </data>
   <data name="WkFieldDatevOwnAccount" xml:space="preserve">
-    <value>Conto proprio DATEV</value>
+    <value>Conto uscite DATEV</value>
   </data>
   <data name="WkFieldDatevOwnCounterAccount" xml:space="preserve">
-    <value>Conto di contropartita proprio DATEV</value>
+    <value>Conto di contropartita uscite DATEV</value>
   </data>
   <data name="WkFieldDatevForeignAccount" xml:space="preserve">
-    <value>Conto estero DATEV</value>
+    <value>Conto entrate DATEV</value>
   </data>
   <data name="WkFieldDatevForeignCounterAccount" xml:space="preserve">
-    <value>Conto di contropartita estero DATEV</value>
+    <value>Conto di contropartita entrate DATEV</value>
   </data>
   <data name="WkFieldDatevTaxKeys" xml:space="preserve">
     <value>Chiavi fiscali DATEV</value>

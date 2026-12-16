@@ -450,4 +450,11 @@ public sealed record ModuleDocument(
     /// </para>
     /// </remarks>
     public Guid? RepresentsUserId { get; init; }
+
+    /// <summary>
+    /// Whether this document lies inside somebody's personal space (ABI 2.9, core ADR 1189): true for a personal
+    /// repository root and every document below it, false inside a shared repository. Populated by the facade's
+    /// reads; false on a read that predates 2.9. Init-only, so an older module is unaffected.
+    /// </summary>
+    public bool IsInPersonalSpace { get; init; }
 }

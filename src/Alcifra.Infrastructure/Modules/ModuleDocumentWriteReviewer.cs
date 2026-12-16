@@ -102,7 +102,10 @@ public sealed class ModuleDocumentWriteReviewer : IModuleDocumentWriteReviewer
                         write.IsTopLevel,
                         write.Values,
                         facade,
-                        scope.ServiceProvider));
+                        scope.ServiceProvider)
+                    {
+                        IsInPersonalSpace = write.IsInPersonalSpace,
+                    });
                 }
                 catch (ModuleApiException)
                 {

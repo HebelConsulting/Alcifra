@@ -8161,10 +8161,10 @@
     <value>Steuerbericht — zusammen</value>
   </data>
   <data name="WkMaskTaxReportOwn" xml:space="preserve">
-    <value>Steuerbericht — eigene</value>
+    <value>Steuerbericht — Ausgangsrechnungen</value>
   </data>
   <data name="WkMaskTaxReportForeign" xml:space="preserve">
-    <value>Steuerbericht — fremde</value>
+    <value>Steuerbericht — Eingangsrechnungen</value>
   </data>
   <data name="WkFieldOwnVatIds" xml:space="preserve">
     <value>Eigene USt-Ids</value>
@@ -8191,16 +8191,16 @@
     <value>DATEV-Wirtschaftsjahr-Beginnmonat</value>
   </data>
   <data name="WkFieldDatevOwnAccount" xml:space="preserve">
-    <value>DATEV eigenes Konto</value>
+    <value>DATEV Ausgangskonto</value>
   </data>
   <data name="WkFieldDatevOwnCounterAccount" xml:space="preserve">
-    <value>DATEV eigenes Gegenkonto</value>
+    <value>DATEV Ausgangs-Gegenkonto</value>
   </data>
   <data name="WkFieldDatevForeignAccount" xml:space="preserve">
-    <value>DATEV fremdes Konto</value>
+    <value>DATEV Eingangskonto</value>
   </data>
   <data name="WkFieldDatevForeignCounterAccount" xml:space="preserve">
-    <value>DATEV fremdes Gegenkonto</value>
+    <value>DATEV Eingangs-Gegenkonto</value>
   </data>
   <data name="WkFieldDatevTaxKeys" xml:space="preserve">
     <value>DATEV-Steuerschlüssel</value>

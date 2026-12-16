@@ -201,6 +201,7 @@ internal static class ModuleDocumentWriteCollector
                 document.ParentId,
                 newDocumentIds.Contains(document.Id),
                 await IsTopLevelAsync(db, document, cancellationToken),
+                document.PersonalRootOwnerId is not null,
                 values));
         }
 

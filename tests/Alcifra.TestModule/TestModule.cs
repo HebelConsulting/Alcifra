@@ -375,7 +375,8 @@ public sealed class TestModule : IIndustryModule
     public IReadOnlyList<Guid> ReportMasks { get; } = [ReportMaskId];
 
     /// <summary>Vets writes to the Test Write Review mask before the save (ABI 2.8, ADR 1179): the Verdict field drives
-    /// the fixture — "refuse" and "throw" refuse, "require-top-level" refuses outside a top level.</summary>
+    /// the fixture — "refuse" and "throw" refuse, "require-top-level" refuses outside a top level,
+    /// "require-shared-repository" refuses a root or personal-space placement (ABI 2.9, ADR 1189).</summary>
     public Func<ModuleDocumentWriteContext, Task>? ReviewDocumentWrite => context =>
     {
         var verdict = context.Values.TryGetValue(WriteReviewVerdictField, out var values) && values.Count > 0
@@ -394,6 +395,11 @@ public sealed class TestModule : IIndustryModule
         if (verdict == "require-top-level" && !context.IsTopLevel)
         {
             throw new ModuleApiException("TEST_WRITE_NOT_TOP_LEVEL", 422, "Only directly under a repository root.");
+        }
+
+        if (verdict == "require-shared-repository" && (context.ParentId is null || context.IsInPersonalSpace))
+        {
+            throw new ModuleApiException("TEST_WRITE_NOT_SHARED_REPOSITORY", 422, "Only inside a shared repository.");
         }
 
         return Task.CompletedTask;

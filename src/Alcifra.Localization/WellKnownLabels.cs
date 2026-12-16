@@ -43,6 +43,7 @@ public static class WellKnownLabels
         ["LegalEntity-DE"] = "WkMaskLegalEntityDe",
         ["LegalEntity Folder"] = "WkMaskLegalEntityFolder",
         ["Tax Report Combined"] = "WkMaskTaxReportCombined",
+        // The stored mask names stay identities; their display names use the invoice-flow terminology (#2828).
         ["Tax Report Own"] = "WkMaskTaxReportOwn",
         ["Tax Report Foreign"] = "WkMaskTaxReportForeign",
         ["Own VAT ids"] = "WkFieldOwnVatIds",
