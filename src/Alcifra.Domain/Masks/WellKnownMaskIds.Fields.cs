@@ -50,6 +50,9 @@ public static partial class WellKnownMaskIds
         public const string PrecedingInvoice = "Preceding invoice";
         public const string SellerTaxNumber = "Seller tax number";
         public const string BuyerTaxNumber = "Buyer tax number";
+        /// <summary>The header tax breakdown as JSON — serialized by the extractor from its typed list: one group
+        /// per rate with category, rate, basis and tax (#2828).</summary>
+        public const string TaxGroups = "Tax groups";
     }
 
     /// <summary>The Sealed Document mask's one field (owner decision 2026-10-24).</summary>

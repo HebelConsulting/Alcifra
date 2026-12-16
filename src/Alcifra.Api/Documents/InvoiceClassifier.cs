@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Api.Controllers;
@@ -167,6 +168,9 @@ public sealed class InvoiceClassifier(
         await dbContext.SaveTranslatingContainmentAsync(cancellationToken);
     }
 
+    // Generated from the typed ExtractedTaxGroup list by System.Text.Json (ADR 1114) — never built as text.
+    private static readonly JsonSerializerOptions TaxGroupJson = new(JsonSerializerDefaults.Web);
+
     /// <summary>
     /// The field values this invoice carries, by the mask's field names; null means "not in the XML". The one mapping:
     /// the refresh writes it and <see cref="IndexDataWriter"/> compares a saved value with it to tell "extracted"
@@ -190,5 +194,8 @@ public sealed class InvoiceClassifier(
         [WellKnownMaskIds.InvoiceFields.PrecedingInvoice] = invoice.PrecedingInvoice,
         [WellKnownMaskIds.InvoiceFields.SellerTaxNumber] = invoice.SellerTaxNumber,
         [WellKnownMaskIds.InvoiceFields.BuyerTaxNumber] = invoice.BuyerTaxNumber,
+        [WellKnownMaskIds.InvoiceFields.TaxGroups] = invoice.TaxGroups is { Count: > 0 } groups
+            ? JsonSerializer.Serialize(groups, TaxGroupJson)
+            : null,
     };
 }

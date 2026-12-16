@@ -50,6 +50,13 @@ public class EInvoiceExtractorTests
             <ram:ApplicableHeaderTradeSettlement>
               <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
               <ram:PaymentReference>RF18539007547034</ram:PaymentReference>
+              <ram:ApplicableTradeTax>
+                <ram:CalculatedAmount>190.00</ram:CalculatedAmount>
+                <ram:TypeCode>VAT</ram:TypeCode>
+                <ram:BasisAmount>1000.00</ram:BasisAmount>
+                <ram:CategoryCode>S</ram:CategoryCode>
+                <ram:RateApplicablePercent>19.00</ram:RateApplicablePercent>
+              </ram:ApplicableTradeTax>
               <ram:SpecifiedTradePaymentTerms>
                 <ram:DueDateDateTime>
                   <udt:DateTimeString format="102">20261231</udt:DateTimeString>
@@ -100,7 +107,14 @@ public class EInvoiceExtractorTests
             </cac:Party>
           </cac:AccountingCustomerParty>
           <cac:PaymentMeans><cbc:PaymentID>RF11800000000000001</cbc:PaymentID></cac:PaymentMeans>
-          <cac:TaxTotal><cbc:TaxAmount currencyID="EUR">19.00</cbc:TaxAmount></cac:TaxTotal>
+          <cac:TaxTotal>
+            <cbc:TaxAmount currencyID="EUR">19.00</cbc:TaxAmount>
+            <cac:TaxSubtotal>
+              <cbc:TaxableAmount currencyID="EUR">100.00</cbc:TaxableAmount>
+              <cbc:TaxAmount currencyID="EUR">19.00</cbc:TaxAmount>
+              <cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent></cac:TaxCategory>
+            </cac:TaxSubtotal>
+          </cac:TaxTotal>
           <cac:LegalMonetaryTotal>
             <cbc:TaxExclusiveAmount>100.00</cbc:TaxExclusiveAmount>
             <cbc:TaxInclusiveAmount>119.00</cbc:TaxInclusiveAmount>
@@ -131,6 +145,8 @@ public class EInvoiceExtractorTests
         Assert.Equal("RF18539007547034", invoice.PaymentReference);
         Assert.Equal("380", invoice.DocumentTypeCode);
         Assert.Null(invoice.PrecedingInvoice);
+        var taxGroup = Assert.Single(invoice.TaxGroups!);
+        Assert.Equal(new ExtractedTaxGroup("S", 19.00m, 1000.00m, 190.00m), taxGroup);
     }
 
     [Fact]
@@ -154,6 +170,8 @@ public class EInvoiceExtractorTests
         Assert.Equal("RF11800000000000001", invoice.PaymentReference);
         Assert.Equal("380", invoice.DocumentTypeCode);
         Assert.Null(invoice.PrecedingInvoice);
+        var taxGroup = Assert.Single(invoice.TaxGroups!);
+        Assert.Equal(new ExtractedTaxGroup("S", 19m, 100.00m, 19.00m), taxGroup);
     }
 
     [Fact]
@@ -267,6 +285,24 @@ public class EInvoiceExtractorTests
         Assert.Null(invoice.Currency);
         Assert.Null(invoice.GrossTotal);
         Assert.Null(invoice.PaymentReference);
+        Assert.Null(invoice.TaxGroups);
+    }
+
+    [Fact]
+    public void Tax_groups_are_serialized_from_the_typed_list_into_the_invoice_field()
+    {
+        var invoice = EInvoiceExtractor.ParseXml(Encoding.UTF8.GetBytes(CiiInvoice));
+        Assert.NotNull(invoice);
+
+        var values = InvoiceClassifier.ValuesOf(invoice);
+        var json = values[Alcifra.Domain.Masks.WellKnownMaskIds.InvoiceFields.TaxGroups];
+        Assert.NotNull(json);
+        using var parsed = System.Text.Json.JsonDocument.Parse(json);
+        var group = Assert.Single(parsed.RootElement.EnumerateArray());
+        Assert.Equal("S", group.GetProperty("categoryCode").GetString());
+        Assert.Equal(19.00m, group.GetProperty("rate").GetDecimal());
+        Assert.Equal(1000.00m, group.GetProperty("basisAmount").GetDecimal());
+        Assert.Equal(190.00m, group.GetProperty("taxAmount").GetDecimal());
     }
 
     [Fact]

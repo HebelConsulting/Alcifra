@@ -4,6 +4,14 @@ using UglyToad.PdfPig;
 
 namespace Alcifra.Api.Documents;
 
+/// <summary>One tax-rate group of an e-invoice's header tax breakdown (EN 16931 BG-23): category, rate, basis and
+/// tax amount. The DATEV export books one row per group (#2828).</summary>
+public sealed record ExtractedTaxGroup(
+    string? CategoryCode,
+    decimal? Rate,
+    decimal? BasisAmount,
+    decimal? TaxAmount);
+
 /// <summary>The invoice values the core reads from an e-invoice's own content (#2810, ADR 1168). Every member is
 /// nullable: the MINIMUM profile carries far less than COMFORT, and a missing value means "leave the field".</summary>
 public sealed record ExtractedEInvoice(
@@ -22,7 +30,8 @@ public sealed record ExtractedEInvoice(
     string? DocumentTypeCode = null,
     string? PrecedingInvoice = null,
     string? SellerTaxNumber = null,
-    string? BuyerTaxNumber = null);
+    string? BuyerTaxNumber = null,
+    IReadOnlyList<ExtractedTaxGroup>? TaxGroups = null);
 
 /// <summary>
 /// Reads the basic invoice metadata out of a ZUGFeRD/Factur-X PDF-A-3 (CII embedded), or a bare XRechnung XML
@@ -181,7 +190,40 @@ public static class EInvoiceExtractor
             // UNCL1001 document type (380 invoice, 381 credit note, 384 corrected invoice …).
             DocumentTypeCode: Text(exchanged, "TypeCode"),
             PrecedingInvoice: ReferencedInvoice(
-                Descendant(settlement, "InvoiceReferencedDocument") ?? Descendant(root, "InvoiceReferencedDocument")));
+                Descendant(settlement, "InvoiceReferencedDocument") ?? Descendant(root, "InvoiceReferencedDocument")),
+            TaxGroups: ParseCiiTaxGroups(settlement));
+    }
+
+    // EN 16931 BG-23: the header tax breakdown, one ApplicableTradeTax per rate group. Only VAT groups are kept;
+    // a group without any amount/rate is ignored rather than stored as an empty shell.
+    private static IReadOnlyList<ExtractedTaxGroup>? ParseCiiTaxGroups(XElement? settlement)
+    {
+        if (settlement is null)
+        {
+            return null;
+        }
+
+        var groups = new List<ExtractedTaxGroup>();
+        foreach (var tax in settlement.Descendants().Where(e => e.Name.LocalName == "ApplicableTradeTax"))
+        {
+            var typeCode = Text(tax, "TypeCode");
+            if (typeCode is not null && !string.Equals(typeCode, "VAT", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var group = new ExtractedTaxGroup(
+                Text(tax, "CategoryCode"),
+                Number(tax, "RateApplicablePercent"),
+                Number(tax, "BasisAmount"),
+                Number(tax, "CalculatedAmount"));
+            if (group.Rate is not null || group.BasisAmount is not null || group.TaxAmount is not null)
+            {
+                groups.Add(group);
+            }
+        }
+
+        return groups.Count > 0 ? groups : null;
     }
 
     // UBL (XRechnung and the UBL family of Factur-X 1.x-era producers).
@@ -207,7 +249,30 @@ public static class EInvoiceExtractor
             GrossTotal: Number(totals, "TaxInclusiveAmount"),
             PaymentReference: Text(Descendant(root, "PaymentMeans"), "PaymentID"),
             DocumentTypeCode: Text(root, "InvoiceTypeCode") ?? Text(root, "CreditNoteTypeCode") ?? Text(root, "TypeCode"),
-            PrecedingInvoice: UblPrecedingInvoice(root));
+            PrecedingInvoice: UblPrecedingInvoice(root),
+            TaxGroups: ParseUblTaxGroups(root));
+    }
+
+    // UBL's BG-23: TaxTotal/TaxSubtotal carries the basis and tax; the category (with Percent) is under
+    // TaxCategory. Some producers put Percent directly on TaxSubtotal, so that is accepted as the fallback.
+    private static IReadOnlyList<ExtractedTaxGroup>? ParseUblTaxGroups(XElement root)
+    {
+        var groups = new List<ExtractedTaxGroup>();
+        foreach (var subtotal in root.Descendants().Where(e => e.Name.LocalName == "TaxSubtotal"))
+        {
+            var category = Descendant(subtotal, "TaxCategory");
+            var group = new ExtractedTaxGroup(
+                Text(category, "ID"),
+                Number(category, "Percent") ?? Number(subtotal, "Percent"),
+                Number(subtotal, "TaxableAmount"),
+                Number(subtotal, "TaxAmount"));
+            if (group.Rate is not null || group.BasisAmount is not null || group.TaxAmount is not null)
+            {
+                groups.Add(group);
+            }
+        }
+
+        return groups.Count > 0 ? groups : null;
     }
 
     // The preceding invoice number of a CII reference (BT-25) — IssuerAssignedID, with ID as the fallback some
