@@ -103,6 +103,7 @@ public class ClientDiagnosticsTests(E2EApiFactory factory)
         var stored = await TestJson.Get(admin, storedHref);
         var rows = stored.GetProperty("entries").EnumerateArray().ToList();
         Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.Equal(TimeSpan.Zero, row.GetProperty("clientTimestamp").GetDateTimeOffset().Offset));
 
         // The TIE is real: both entries were made in the same tick, so the listing's (CreatedAt, Id) order between
         // them is by the random id — assert the PAIR, never rows[0] (a latent flake that cost a debug cycle).
@@ -135,7 +136,8 @@ public class ClientDiagnosticsTests(E2EApiFactory factory)
 
     private static object Entry(ClientDiagnosticLevel level, string category, string message, string? exception = null) => new
     {
-        clientTimestamp = DateTimeOffset.UtcNow,
+        // A client's local offset, as the apps send it: the upload must normalise it to UTC for timestamptz (#2815).
+        clientTimestamp = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(1)),
         level = (int)level,
         category,
         message,

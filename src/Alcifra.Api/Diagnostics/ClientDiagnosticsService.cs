@@ -130,7 +130,10 @@ public sealed class ClientDiagnosticsService(
                 TenantId = tenantId,
                 UserId = userId,
                 ReceivedAt = now,
-                ClientTimestamp = entry.ClientTimestamp == default ? now : entry.ClientTimestamp,
+                // Normalise to UTC before the write: Npgsql refuses a DateTimeOffset with a non-zero offset for a
+                // timestamptz column, and clients send their local offsets (e.g. +01:00) in the ISO timestamp
+                // (#2815 benchmark evidence: POST /api/client-diagnostics/entries returned 500 for 9 entries).
+                ClientTimestamp = entry.ClientTimestamp == default ? now : entry.ClientTimestamp.ToUniversalTime(),
                 Level = entry.Level,
                 Category = Truncate(entry.Category, 200) ?? "client",
                 Message = Truncate(entry.Message, 4000)!,
