@@ -105,9 +105,17 @@ public static class DependencyInjection
             sp.GetRequiredService<RefreshableDatabasePassword>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("Alcifra.Infrastructure.DatabaseReadiness")));
 
+        var databaseTiming = DatabaseTimingOptions.FromConfiguration(configuration);
         services.AddDbContext<AlcifraDbContext>((sp, options) =>
         {
             options.UseNpgsql(sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
+
+            var loggers = sp.GetRequiredService<ILoggerFactory>();
+            options.AddInterceptors(
+                new DatabaseConnectionTimingInterceptor(
+                    databaseTiming, loggers.CreateLogger<DatabaseConnectionTimingInterceptor>()),
+                new DatabaseCommandTimingInterceptor(
+                    databaseTiming, loggers.CreateLogger<DatabaseCommandTimingInterceptor>()));
 
             // The database is the authority on whether the credential is current, and 28P01 is it saying so.
             if (sp.GetRequiredService<RefreshableDatabasePassword>() is { IsActive: true } password)

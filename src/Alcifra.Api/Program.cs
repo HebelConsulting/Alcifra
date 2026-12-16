@@ -808,28 +808,11 @@ app.UseRequestLocalization(new Microsoft.AspNetCore.Builder.RequestLocalizationO
 // established ahead of auth so even auth/OpenIddict logs are correlated.
 app.UseMiddleware<CorrelationIdMiddleware>();
 
-// One Information summary per request — "HTTP {Method} {Path} responded {StatusCode} in {Elapsed}ms" — enriched
-// with the resolved tenant/principal (available by the time the completion event is written). A failed request
-// (unhandled exception) is logged at Error by Serilog's request logging.
-app.UseSerilogRequestLogging(options =>
-{
-    // The summary's path says where a path credential was (ADR 0909): /fdroid/***/repo/…, not the shortened path.
-    options.GetMessageTemplateProperties = (httpContext, _, elapsed, statusCode) =>
-    [
-        new Serilog.Events.LogEventProperty("RequestMethod", new Serilog.Events.ScalarValue(httpContext.Request.Method)),
-        new Serilog.Events.LogEventProperty("RequestPath",
-            new Serilog.Events.ScalarValue(Alcifra.Api.Modules.PathCredentialMiddleware.DisplayPath(httpContext))),
-        new Serilog.Events.LogEventProperty("StatusCode", new Serilog.Events.ScalarValue(statusCode)),
-        new Serilog.Events.LogEventProperty("Elapsed", new Serilog.Events.ScalarValue(elapsed)),
-    ];
-    options.EnrichDiagnosticContext = (diagnostic, httpContext) =>
-    {
-        var services = httpContext.RequestServices;
-        if (services.GetService<ICurrentTenantAccessor>()?.TenantId is { } tenantId) diagnostic.Set("TenantId", tenantId);
-        if (services.GetService<ICurrentUserAccessor>()?.UserId is { } userId) diagnostic.Set("UserId", userId);
-        if (services.GetService<ICurrentServiceAccountAccessor>()?.ServiceAccountId is { } saId) diagnostic.Set("ServiceAccountId", saId);
-    };
-});
+// One summary per request — "HTTP {Method} {Path} responded {StatusCode} in {Elapsed}ms" — enriched with the
+// resolved tenant/principal (available by the time the completion event is written). A failed request (5xx or an
+// unhandled exception) is logged at Error; a slow one (Diagnostics:SlowRequestWarningMs) at Warning with a
+// SlowRequest property (#2853); otherwise Information.
+app.UseSerilogRequestLogging(options => RequestLoggingSetup.Configure(options, builder.Configuration));
 
 // AFTER the logging and INSIDE CorrelationIdMiddleware, both deliberate (#1520): registered before the
 // logging it is OUTER, so every thrown ApiException was logged 500/Error while the client got its real 4xx.

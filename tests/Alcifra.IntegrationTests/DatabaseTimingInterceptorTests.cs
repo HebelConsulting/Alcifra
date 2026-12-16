@@ -1,0 +1,103 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Alcifra.Infrastructure.Persistence;
+
+namespace Alcifra.IntegrationTests;
+
+// #2853: DB timing interceptors log a slow command and a slow connection open at Warning, with elapsed time,
+// so a slow request can be separated into query time vs pool wait vs neither. They must never log parameter
+// values or the connection string.
+public class DatabaseTimingInterceptorTests
+{
+    [Fact]
+    public void Thresholds_default_and_read_the_diagnostics_section()
+    {
+        var defaults = DatabaseTimingOptions.FromConfiguration(new ConfigurationBuilder().Build());
+        Assert.Equal(TimeSpan.FromMilliseconds(200), defaults.SlowCommandWarning);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), defaults.SlowConnectionOpenWarning);
+
+        var configured = DatabaseTimingOptions.FromConfiguration(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Diagnostics:SlowDatabaseCommandWarningMs"] = "50",
+                ["Diagnostics:SlowDatabaseConnectionWarningMs"] = "25",
+            }).Build());
+        Assert.Equal(TimeSpan.FromMilliseconds(50), configured.SlowCommandWarning);
+        Assert.Equal(TimeSpan.FromMilliseconds(25), configured.SlowConnectionOpenWarning);
+
+        var invalid = DatabaseTimingOptions.FromConfiguration(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Diagnostics:SlowDatabaseCommandWarningMs"] = "0",
+                ["Diagnostics:SlowDatabaseConnectionWarningMs"] = "-5",
+            }).Build());
+        Assert.Equal(TimeSpan.FromMilliseconds(200), invalid.SlowCommandWarning);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), invalid.SlowConnectionOpenWarning);
+    }
+
+    [Fact]
+    public async Task A_slow_command_logs_a_warning_without_parameter_values()
+    {
+        var entries = new List<(LogLevel Level, string Message)>();
+        var logger = new CapturingLogger(entries);
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        var timing = new DatabaseTimingOptions(TimeSpan.Zero, TimeSpan.MaxValue);
+        var options = new DbContextOptionsBuilder<AlcifraDbContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(new DatabaseCommandTimingInterceptor(timing, logger))
+            .Options;
+        await using var context = new AlcifraDbContext(options, new CurrentTenantAccessor());
+        await context.Database.EnsureCreatedAsync();
+
+        var parameterValue = "do-not-log-this-value";
+        var rows = await context.Database
+            .SqlQueryRaw<string>("SELECT {0} AS Value", parameterValue)
+            .ToListAsync();
+        Assert.Equal([parameterValue], rows);
+
+        var warnings = entries
+            .Where(e => e.Level == LogLevel.Warning
+                        && e.Message.Contains("Slow database command took", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(warnings);
+        Assert.Contains(warnings, w => w.Message.Contains("SELECT", StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, e => e.Message.Contains(parameterValue, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_slow_connection_open_logs_a_warning_without_the_connection_string()
+    {
+        var entries = new List<(LogLevel Level, string Message)>();
+        var logger = new CapturingLogger(entries);
+        var timing = new DatabaseTimingOptions(TimeSpan.MaxValue, TimeSpan.Zero);
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        var options = new DbContextOptionsBuilder<AlcifraDbContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(new DatabaseConnectionTimingInterceptor(timing, logger))
+            .Options;
+        await using var context = new AlcifraDbContext(options, new CurrentTenantAccessor());
+        await context.Database.OpenConnectionAsync();
+        await context.Database.CloseConnectionAsync();
+
+        var warnings = entries
+            .Where(e => e.Level == LogLevel.Warning
+                        && e.Message.Contains("Database connection open took", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(warnings);
+        Assert.All(warnings, w => Assert.DoesNotContain("Data Source", w.Message, StringComparison.Ordinal));
+    }
+
+    private sealed class CapturingLogger(List<(LogLevel Level, string Message)> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            entries.Add((logLevel, formatter(state, exception)));
+    }
+}
