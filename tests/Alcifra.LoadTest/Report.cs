@@ -38,7 +38,12 @@ public sealed record ScenarioResult(
     int UsersAffected,
     IReadOnlyList<string> FailureExamples,
     double GeneratorPeakCpu,
-    bool GeneratorValid)
+    bool GeneratorValid,
+    /// <summary>
+    /// In-flight actions the harness's own shutdown cancelled after the steady state ended. Reported apart from
+    /// failures and not counted in the verdict (#2850): the harness stopped them, not the target.
+    /// </summary>
+    int CanceledAtShutdown = 0)
 {
     /// <summary>The verdict as ONE word, for the JSON beside the markdown — the trend reads it rather than
     /// re-deriving the rule from percentiles in another language.</summary>
@@ -131,6 +136,12 @@ public static class Report
             : string.Empty;
         sb.AppendLine(CultureInfo.InvariantCulture,
             $"- **Failed actions**: {r.Failures} in steady state{affected}{warmUp}");
+
+        if (r.CanceledAtShutdown > 0)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"- **Canceled at shutdown**: {r.CanceledAtShutdown} in-flight action(s) stopped by the harness when steady state ended — not counted as failures");
+        }
 
         if (r.WarmUpFailures > 0)
         {
@@ -236,12 +247,12 @@ public static class Report
     {
         // `user` is here so a reader can tell an outage from one stuck browser — see ActionSample.User; `kind` so a
         // failure is attributable to the client that met it.
-        var sb = new StringBuilder("started_at,kind,user,action,duration_ms,failed,error\n");
+        var sb = new StringBuilder("started_at,kind,user,action,duration_ms,failed,canceled,error\n");
         foreach (var s in samples)
         {
             var error = (s.Error ?? string.Empty).Replace('"', '\'').Replace(',', ';');
             sb.AppendLine(CultureInfo.InvariantCulture,
-                $"{s.StartedAt:O},{s.Kind},{s.User},{s.Action},{s.Duration.TotalMilliseconds:F0},{(s.Failed ? 1 : 0)},\"{error}\"");
+                $"{s.StartedAt:O},{s.Kind},{s.User},{s.Action},{s.Duration.TotalMilliseconds:F0},{(s.Failed ? 1 : 0)},{(s.Canceled ? 1 : 0)},\"{error}\"");
         }
 
         return sb.ToString();

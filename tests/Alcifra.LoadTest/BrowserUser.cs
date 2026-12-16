@@ -95,7 +95,9 @@ public sealed class BrowserUser(
     /// this is one browse-and-search pass with an upload every fourth iteration, which keeps writes present
     /// without letting the archive grow faster than a night window can absorb.
     /// </remarks>
-    public async Task IterateAsync(int iteration, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Marks an in-flight action as shutdown-cancelled (the harness's stop token).</param>
+    /// <param name="pauseToken">Ends the steady state at the next pause — no new action starts.</param>
+    public async Task IterateAsync(int iteration, CancellationToken cancellationToken, CancellationToken pauseToken)
     {
         if (_page is not { } page)
         {
@@ -107,9 +109,9 @@ public sealed class BrowserUser(
             await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
             await page.GetByText("Demo Repository").First.ClickAsync();
             await page.Locator("[data-pane='list'] .wb-list-row").First.WaitForAsync();
-        });
+        }, cancellationToken);
 
-        await ThinkAsync(cancellationToken);
+        await ThinkAsync(pauseToken);
 
         await log.TimeAsync("open document", "browser", user, async () =>
         {
@@ -191,9 +193,9 @@ public sealed class BrowserUser(
                     + $"({timeout.Message.Split('\n')[0]}); it shows '{await DescribePaneAsync(page)}' "
                     + $"(first row is now '{await DescribeFirstRowAsync(page)}')");
             }
-        });
+        }, cancellationToken);
 
-        await ThinkAsync(cancellationToken);
+        await ThinkAsync(pauseToken);
 
         await log.TimeAsync("search", "browser", user, async () =>
         {
@@ -203,11 +205,11 @@ public sealed class BrowserUser(
             await field.PressAsync("Enter");
             await page.WaitForTimeoutAsync(250); // let the request start; the wait below is what is timed
             await page.Locator(".wb-search-results, [data-pane='list']").First.WaitForAsync();
-        });
+        }, cancellationToken);
 
         if (iteration % 4 == 3)
         {
-            await ThinkAsync(cancellationToken);
+            await ThinkAsync(pauseToken);
 
             await log.TimeAsync("upload", "browser", user, async () =>
             {
@@ -247,10 +249,10 @@ public sealed class BrowserUser(
                 // which is the property a wait needs: satisfiable only by the new state.
                 await page.Locator("[data-pane='list'] .wb-list-row")
                     .Filter(new() { HasText = stem }).First.WaitForAsync();
-            });
+            }, cancellationToken);
         }
 
-        await ThinkAsync(cancellationToken);
+        await ThinkAsync(pauseToken);
     }
 
     // Long enough that a merely-busy page still gets clicked, short enough that a row which never stabilises

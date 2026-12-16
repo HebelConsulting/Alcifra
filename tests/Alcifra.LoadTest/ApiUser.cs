@@ -56,7 +56,9 @@ public sealed class ApiUser(
     }
 
     /// <summary>One pass of the mixed workload, the browser user's actions against the API.</summary>
-    public async Task IterateAsync(int iteration, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Cancels an in-flight action (the harness's stop token, after the drain grace).</param>
+    /// <param name="pauseToken">Cancels the pauses between actions — the steady-state end signal, so no new action starts.</param>
+    public async Task IterateAsync(int iteration, CancellationToken cancellationToken, CancellationToken pauseToken)
     {
         if (_documents is not { } documents || _search is not { } search)
         {
@@ -84,9 +86,9 @@ public sealed class ApiUser(
                 ?? throw new InvalidOperationException("the repository listing carried no document with a versions rel");
             documentHref = document.Links!.Href("self") ?? document.Links!.Href("document");
             versionsHref = document.Links!.Href("versions");
-        });
+        }, cancellationToken);
 
-        await ThinkAsync(cancellationToken);
+        await ThinkAsync(pauseToken);
 
         await log.TimeAsync("open document", kind, user, async () =>
         {
@@ -104,18 +106,18 @@ public sealed class ApiUser(
             var download = preview.DownloadUrl
                 ?? throw new InvalidOperationException("the version advertised no download rel to fetch");
             _ = await ApiCore.ReadContentAsync(download, cancellationToken);
-        });
+        }, cancellationToken);
 
-        await ThinkAsync(cancellationToken);
+        await ThinkAsync(pauseToken);
 
         await log.TimeAsync("search", kind, user, async () =>
         {
             _ = await search.SearchAsync(SearchTerms[iteration % SearchTerms.Length], cancellationToken);
-        });
+        }, cancellationToken);
 
         if (iteration % 4 == 3)
         {
-            await ThinkAsync(cancellationToken);
+            await ThinkAsync(pauseToken);
 
             await log.TimeAsync("upload", kind, user, async () =>
             {
@@ -123,9 +125,9 @@ public sealed class ApiUser(
                 // measures a fixed folder instead of one the load itself grows page by page.
                 await documents.UploadFileAsync(uploadFolderHref, $"load-{Guid.NewGuid():N}.txt",
                     System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken);
-            });
+            }, cancellationToken);
         }
 
-        await ThinkAsync(cancellationToken);
+        await ThinkAsync(pauseToken);
     }
 }

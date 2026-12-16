@@ -187,7 +187,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         {
             for (var i = 0; i < 4; i++)
             {
-                await solo.IterateAsync(i, CancellationToken.None);
+                await solo.IterateAsync(i, CancellationToken.None, CancellationToken.None);
             }
         }
     }
@@ -198,7 +198,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         {
             for (var i = 0; i < 4; i++)
             {
-                await solo.IterateAsync(i, CancellationToken.None);
+                await solo.IterateAsync(i, CancellationToken.None, CancellationToken.None);
             }
         }
     }
@@ -212,7 +212,10 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 
 // ---- Steady state: N users across the kinds, together --------------------------------------------------------
 Console.WriteLine($"Warming up {users} users ({Mix.Describe(mix)})…");
+// Two signals (#2850): `scheduling` stops new iterations at steady-state end and is NOT passed to any action;
+// `stop` reaches the actions and pauses and is cancelled only after the drain grace period.
 using var stop = new CancellationTokenSource();
+using var scheduling = new CancellationTokenSource();
 var contexts = new List<IBrowserContext>();
 var loops = new List<Task>();
 var userIndex = 0;
@@ -234,7 +237,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
                     return; // recorded as a failed action; the run continues and the report will say so
                 }
 
-                await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token));
+                await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token, scheduling.Token));
             }));
         }
         else
@@ -247,7 +250,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
                     return;
                 }
 
-                await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token));
+                await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token, scheduling.Token));
             }));
         }
 
@@ -277,14 +280,10 @@ while (DateTimeOffset.UtcNow < steadyUntil)
     }
 }
 
-await stop.CancelAsync();
-
-// Say so before waiting. A user mid-action is inside a Playwright wait budgeted at the harness's deliberately
-// wide ceiling, and WhenAll waits for it — so a clean shutdown can legitimately take a couple of minutes, and
-// against a degraded target it takes longer. Silence here reads as a hang, which is how the first kiosk run's
-// teardown was nearly diagnosed as one.
-Console.WriteLine("Stopping — draining in-flight actions (up to 2 min while their timeouts expire)…");
-await Task.WhenAll(loops);
+// Stop SCHEDULING first and let in-flight actions finish within a short grace period; only then cancel the
+// token the actions carry. Say so before waiting: the drain can take a scripted grace period while actions run,
+// and silence here reads as a hang (#2850).
+await SteadyShutdown.DrainAsync(loops, scheduling, stop, SteadyShutdown.DefaultGrace, Console.WriteLine);
 foreach (var context in contexts)
 {
     await context.CloseAsync();
@@ -314,7 +313,8 @@ var result = new ScenarioResult(
     log.Failures() - log.Failures(steadyFrom),
     log.UsersAffected(steadyFrom),
     [.. log.Samples.Where(s => s.Failed && s.StartedAt >= steadyFrom).Select(s => $"{s.Kind} {s.Action}: {s.Error}").Distinct()],
-    generator.PeakPercent, generator.RunIsValid);
+    generator.PeakPercent, generator.RunIsValid,
+    CanceledAtShutdown: log.Canceled(steadyFrom));
 
 Directory.CreateDirectory(outDir);
 var stamp = startedAt.ToString("yyyyMMdd-HHmmss");
@@ -334,7 +334,8 @@ return !result.GeneratorValid ? 3 : Report.Passed(result) ? 0 : 1;
 
 async Task IterateUntilStoppedAsync(Func<int, Task> iterate)
 {
-    for (var iteration = 0; !stop.IsCancellationRequested; iteration++)
+    // `scheduling` ends the steady state without cancelling the action that is already running (#2850).
+    for (var iteration = 0; !scheduling.IsCancellationRequested && !stop.IsCancellationRequested; iteration++)
     {
         try
         {

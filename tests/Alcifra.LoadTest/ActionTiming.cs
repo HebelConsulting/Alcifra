@@ -18,6 +18,11 @@ namespace Alcifra.LoadTest;
 /// appeared inside the harness's generous ceiling. A SLOW action is not a failure — it is the measurement.
 /// </param>
 /// <param name="Error">The failure's first line, so a report can say what broke rather than how many did.</param>
+/// <param name="Canceled">
+/// True when the harness's own shutdown stopped the action while it was in flight (#2850), never when the target or
+/// a client canceled a request on its own. A canceled action is NOT a failure: it says nothing about the target and
+/// is counted and reported separately ("canceled at shutdown").
+/// </param>
 /// <remarks>
 /// <b><paramref name="User"/> exists because the first kiosk run could not answer a first-order question.</b>
 /// It produced 32 timeouts in four clusters, and "all ten users are wedged" and "one user is wedged and
@@ -25,7 +30,8 @@ namespace Alcifra.LoadTest;
 /// per-user column the data could not distinguish them, and the write-up had to say so.
 /// </remarks>
 public sealed record ActionSample(
-    string Action, string Kind, int User, DateTimeOffset StartedAt, TimeSpan Duration, bool Failed, string? Error = null);
+    string Action, string Kind, int User, DateTimeOffset StartedAt, TimeSpan Duration, bool Failed, string? Error = null,
+    bool Canceled = false);
 
 /// <summary>
 /// Times workload actions. It never fails one.
@@ -60,15 +66,28 @@ public sealed class ActionLog
     }
 
     /// <summary>Runs <paramref name="action"/>, timing it, and records the outcome either way.</summary>
-    public async Task<ActionSample> TimeAsync(string name, string kind, int user, Func<Task> action)
+    /// <param name="shutdownToken">
+    /// The harness's own stop token. Only when THIS token is cancelled does an
+    /// <see cref="OperationCanceledException"/> count as canceled at shutdown; a cancellation the harness did not
+    /// trigger (a client timeout, an HTTP 499, a request the server dropped) stays a failure (#2850).
+    /// </param>
+    public async Task<ActionSample> TimeAsync(
+        string name, string kind, int user, Func<Task> action, CancellationToken shutdownToken = default)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = Stopwatch.StartNew();
         string? error = null;
+        var canceled = false;
 
         try
         {
             await action();
+        }
+        catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+        {
+            // The harness stopped this one itself, during shutdown: not an observation about the target.
+            canceled = true;
+            error = "canceled at shutdown";
         }
         catch (Exception failure)
         {
@@ -78,7 +97,7 @@ public sealed class ActionLog
         }
 
         stopwatch.Stop();
-        var sample = new ActionSample(name, kind, user, startedAt, stopwatch.Elapsed, error is not null, error);
+        var sample = new ActionSample(name, kind, user, startedAt, stopwatch.Elapsed, error is not null && !canceled, error, canceled);
         lock (_gate)
         {
             _samples.Add(sample);
@@ -100,7 +119,7 @@ public sealed class ActionLog
     private TimeSpan? Percentile(string action, double quantile, DateTimeOffset? since, string? kind)
     {
         var durations = Samples
-            .Where(s => s.Action == action && !s.Failed && (since is null || s.StartedAt >= since)
+            .Where(s => s.Action == action && !s.Failed && !s.Canceled && (since is null || s.StartedAt >= since)
                 && (kind is null || s.Kind == kind))
             .Select(s => s.Duration)
             .OrderBy(d => d)
@@ -149,4 +168,8 @@ public sealed class ActionLog
             .Select(s => s.User)
             .Distinct()
             .Count();
+
+    /// <summary>Actions the harness's own shutdown stopped while in flight — counted apart from failures (#2850).</summary>
+    public int Canceled(DateTimeOffset? since = null) =>
+        Samples.Count(s => s.Canceled && (since is null || s.StartedAt >= since));
 }
