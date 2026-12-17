@@ -1,16 +1,20 @@
-# Publishes the console tools' standalone binaries — alcifra and apass, self-contained single-file, one tarball per
-# platform — and attaches them to the GitHub Release (ADR 1166). PUBLIC repo only (the brand's release role), like
-# the desktop packages: a no-op on the private canonical.
+# Publishes the console tools' standalone binaries — self-contained single-file archives, one per platform — and
+# attaches them to the GitHub Release (ADR 1166). PUBLIC repo only (the brand's release role), like the desktop
+# packages: a no-op on the private canonical.
 #
 # WHAT THIS WORKFLOW IS AND IS NOT. It publishes the RAW tarballs the Homebrew formulae install and the packages
-# repository turns into rpm/deb. Their names carry "-tool" so they differ from the desktop's archives by more than
-# case — `alcifra-…` vs `Alcifra-…` are ONE file on a case-insensitive filesystem (macOS), and a user downloading
-# both would lose one silently. It builds no packages and signs nothing: the signing key has exactly one home
-# (HebelConsulting/alcifra-linux-packages, whose workflow signs rpms and repository metadata), and the release page
-# keeps only inspectable archives — never an unsigned .rpm a user could install.
+# repository turns into rpm/deb. It builds no packages and signs no repository: the signing key for those has
+# exactly one home (alcifra-linux-packages).
 #
-# The tarballs carry ONLY the binary and the licence. A user can unpack, hash and run one; the formula's sha256 is
-# over exactly that file.
+# THE macOS ARCHIVES ARE SIGNED AND NOTARIZED (owner decision 2026-12-14, for the homebrew-cask audit): a cask's
+# executables must satisfy a code requirement — our self-contained apphosts carried none, and `brew audit` refused
+# them ("Signature verification failed"). The macOS half therefore builds on a macOS runner (FREE in a public
+# repository) with the same Developer ID the .dmgs use; the bare Mach-O cannot be stapled, so the FIRST run of a
+# downloaded tool needs the network for Gatekeeper's check — after that the cached ticket applies. The Linux
+# archives stay unsigned, as the shipped Linux desktop tarball is.
+#
+# The tool tarballs are named `*-tool-*`: a name differing from the desktop's `Alcifra-*` archives by case alone is
+# ONE file on a case-insensitive filesystem, and a user downloading both loses one silently.
 name: Distribution packages
 
 on:
@@ -41,7 +45,10 @@ jobs:
       - id: role
         run: scripts/brand-release-role.sh
 
-  tarballs:
+  # The release itself is created by the desktop packages job, which runs concurrently on the same tag. Both
+  # publishing jobs wait for it rather than racing it: an upload before the release exists fails, and the failure
+  # would be about ordering, not about the packages.
+  tarballs-linux:
     needs: gate
     if: ${{ needs.gate.outputs.publishes == 'true' }}
     runs-on: ubuntu-latest
@@ -56,38 +63,27 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Self-contained single-file, the same flags the desktop's packaging script uses: no .NET prerequisite on
-      # the user's machine, one file to install, and the formula points at the tarball of exactly that file.
-      # Cross-RID publishing of the osx targets from the Ubuntu runner is supported by the runtime packs;
-      # the binaries are unsigned on every platform, as the desktop's Linux and Windows packages are (ADR 0714).
-      - name: Publish alcifra and apass for every platform
+      - name: Publish alcifra and apass for linux-x64
         run: |
           set -euo pipefail
           tag="${{ inputs.tag }}"
           [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
           version="${tag#v}"
           echo "Building $tag from $(git rev-parse --short HEAD)"
-          rids=(osx-arm64 osx-x64 linux-x64)
           mkdir -p dist
           for entry in "src/Alcifra.Cli/Alcifra.Cli.csproj:alcifra" "src/Alcifra.Pass/Alcifra.Pass.csproj:apass"; do
-            project="${entry%%:*}"
-            binary="${entry##*:}"
-            for rid in "${rids[@]}"; do
-              out="dist/publish-$binary-$rid"
-              rm -rf "$out"
-              dotnet publish "$project" -c Release -r "$rid" -f net10.0 --self-contained true \
-                -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
-                -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false \
-                -p:Version="$version" -o "$out"
-              [ -x "$out/$binary" ] || { echo "::error::$project did not publish $out/$binary."; exit 1; }
-              tar -czf "dist/$binary-tool-$version-$rid.tar.gz" -C "$out" "$binary" -C "$GITHUB_WORKSPACE" LICENSE
-            done
+            project="${entry%%:*}"; binary="${entry##*:}"
+            out="dist/publish-$binary-linux-x64"
+            rm -rf "$out"
+            dotnet publish "$project" -c Release -r linux-x64 -f net10.0 --self-contained true \
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false \
+              -p:Version="$version" -o "$out"
+            [ -x "$out/$binary" ] || { echo "::error::$project did not publish $out/$binary."; exit 1; }
+            tar -czf "dist/$binary-tool-$version-linux-x64.tar.gz" -C "$out" "$binary" -C "$GITHUB_WORKSPACE" LICENSE
           done
           ls -l dist/*.tar.gz
 
-      # The release itself is created by the desktop packages job, which runs concurrently on the same tag. Wait
-      # for it rather than racing it: an upload before the release exists fails, and the failure would be about
-      # ordering, not about the packages.
       - name: Wait for the release the desktop packages job creates
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,17 +92,140 @@ jobs:
           tag="${{ inputs.tag }}"
           [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
           for attempt in $(seq 1 40); do
-            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              exit 0
-            fi
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
             sleep 30
           done
           echo "::error::the release $tag did not appear within 20 minutes — is the desktop packages job failing?"
           exit 1
 
-      # Named explicitly rather than `dist/*.tar.gz`: a glob that finds four files uploads four files and reports
-      # success, the shape that once let releases ship without their .dmgs.
-      - name: Attach every tarball to the release
+      - name: Attach the Linux tarballs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          assets=("dist/alcifra-tool-$version-linux-x64.tar.gz" "dist/apass-tool-$version-linux-x64.tar.gz")
+          for asset in "${assets[@]}"; do
+            [ -f "$asset" ] || { echo "::error::$asset was not built."; exit 1; }
+          done
+          gh release upload "$tag" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+  tarballs-macos:
+    needs: gate
+    if: ${{ needs.gate.outputs.publishes == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write # upload assets to the GitHub Release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag != '' && inputs.tag || github.ref }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The Developer ID certificate goes into a THROWAWAY keychain that dies with the runner: never the login
+      # keychain, and never a file left on disk. A missing secret fails here, before anything is built (ADR 0896).
+      - name: Import the Developer ID certificate
+        id: identity
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$MACOS_CERT_P12_BASE64" ] && [ -n "$MACOS_CERT_PASSWORD" ] \
+            || { echo "::error::MACOS_CERT_P12_BASE64 / MACOS_CERT_PASSWORD are not set — the tool tarballs would ship unsigned and be refused by brew audit."; exit 1; }
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -base64 24)"
+          p12="$RUNNER_TEMP/developer-id.p12"
+          printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+          read -r -a all_chains <<< "$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')" || true
+          existing=()
+          for chain in "${all_chains[@]}"; do
+            [ "$chain" = "$keychain" ] || existing+=("$chain")
+          done
+          [ "${#existing[@]}" -gt 0 ] || existing=("$HOME/Library/Keychains/login.keychain-db")
+          security list-keychains -d user -s "$keychain" "${existing[@]}"
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
+          [ -n "$identity" ] || { echo "::error::The imported certificate holds no 'Developer ID Application' identity."; exit 1; }
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "Signing as: $identity"
+
+      - name: Publish alcifra and apass for the macOS architectures
+        env:
+          MACOS_SIGN_IDENTITY: ${{ steps.identity.outputs.identity }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          echo "Building $tag from $(git rev-parse --short HEAD)"
+          mkdir -p dist
+          for entry in "src/Alcifra.Cli/Alcifra.Cli.csproj:alcifra" "src/Alcifra.Pass/Alcifra.Pass.csproj:apass"; do
+            project="${entry%%:*}"; binary="${entry##*:}"
+            for rid in osx-arm64 osx-x64; do
+              out="dist/publish-$binary-$rid"
+              rm -rf "$out"
+              dotnet publish "$project" -c Release -r "$rid" -f net10.0 --self-contained true \
+                -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+                -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false \
+                -p:Version="$version" -o "$out"
+              [ -f "$out/$binary" ] || { echo "::error::$project did not publish $out/$binary."; exit 1; }
+              codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$out/$binary"
+              codesign --verify --strict --verbose=2 "$out/$binary"
+              tar -czf "dist/$binary-tool-$version-$rid.tar.gz" -C "$out" "$binary" -C "$GITHUB_WORKSPACE" LICENSE
+            done
+          done
+          ls -l dist/*.tar.gz
+
+      # The bare Mach-O cannot be stapled (stapler handles bundles, dmg, pkg); notarizing it makes the ticket
+      # available to Gatekeeper on the first ONLINE run of the downloaded binary, after which the cached ticket
+      # applies. A rejection fails the release here rather than in a user's first `alcifra --help`.
+      - name: Notarize the macOS binaries
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          [ -n "$NOTARY_APPLE_ID" ] && [ -n "$NOTARY_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ] \
+            || { echo "::error::NOTARY_APPLE_ID / NOTARY_APP_PASSWORD / APPLE_TEAM_ID are not set — the cask audit would refuse an un-notarized tool binary."; exit 1; }
+          for archive in dist/*.tar.gz; do
+            work="$(mktemp -d)"
+            tar -xzf "$archive" -C "$work"
+            base="$(basename "$archive")"
+            binary="${base%%-tool-*}"
+            [ -f "$work/$binary" ] || { echo "::error::$archive did not contain the $binary binary."; exit 1; }
+            (cd "$work" && zip -q "submit.zip" "$binary")
+            xcrun notarytool submit "$work/submit.zip" --apple-id "$NOTARY_APPLE_ID" \
+              --password "$NOTARY_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+            rm -rf "$work"
+          done
+
+      - name: Wait for the release the desktop packages job creates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
+          for attempt in $(seq 1 40); do
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+            sleep 30
+          done
+          echo "::error::the release $tag did not appear within 20 minutes — is the desktop packages job failing?"
+          exit 1
+
+      - name: Attach the macOS tarballs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -116,7 +235,7 @@ jobs:
           version="${tag#v}"
           assets=()
           for binary in alcifra apass; do
-            for rid in osx-arm64 osx-x64 linux-x64; do
+            for rid in osx-arm64 osx-x64; do
               assets+=("dist/$binary-tool-$version-$rid.tar.gz")
             done
           done
