@@ -121,6 +121,7 @@ public class IndexDataWriter(
                 .ToList();
             var unchanged = stored.Count == field.Values.Count && stored.Select(v => v.Value).SequenceEqual(field.Values);
             fieldDefinitions.TryGetValue(field.FieldDefinitionId, out var definition);
+            var tracked = definition is not null && IndexOriginPolicy.Tracks(documentMask?.MaskId, definition.Name);
             var hasMachineReference = extractedValues is not null
                 && documentMask is { } mask
                 && definition is not null
@@ -137,19 +138,26 @@ public class IndexDataWriter(
             // changed between reads.
             for (var ordinal = 0; ordinal < field.Values.Count; ordinal++)
             {
-                bool? setByMachine = hasMachineReference
-                    ? embedded is null
-                        // The extractor read NOTHING for this field: a value a person typed overwrites nothing, so
-                        // it carries no badge at all (#2826, ADR 1176) — neither extracted nor edited.
-                        ? null
-                        : field.Values.Count == 1 && string.Equals(field.Values[0], embedded, StringComparison.Ordinal)
-                    : unchanged ? stored[ordinal].SetByMachine : false;
+                // Only a field a content refresher owns can carry a badge (#2880): ordinary, seeded and module
+                // fields are stored without an origin, so no green/orange claim is made about a value nothing
+                // will refresh.
+                bool? setByMachine = !tracked
+                    ? null
+                    : hasMachineReference
+                        ? embedded is null
+                            // The extractor read NOTHING for this field: a value a person typed overwrites nothing, so
+                            // it carries no badge at all (#2826, ADR 1176) — neither extracted nor edited.
+                            ? null
+                            : field.Values.Count == 1 && string.Equals(field.Values[0], embedded, StringComparison.Ordinal)
+                        : unchanged ? stored[ordinal].SetByMachine : false;
                 // The edited value keeps the extractor's reading beside it (ADR 1183) so the orange badge's
                 // tooltip can say what a new version will overwrite the edit with. When extraction is
                 // unavailable, an unchanged row carries its stored reading over with its badge.
-                string? machineValue = hasMachineReference
-                    ? (embedded is not null && setByMachine == false ? embedded : null)
-                    : unchanged ? stored[ordinal].MachineValue : null;
+                string? machineValue = !tracked
+                    ? null
+                    : hasMachineReference
+                        ? (embedded is not null && setByMachine == false ? embedded : null)
+                        : unchanged ? stored[ordinal].MachineValue : null;
                 dbContext.FieldValues.Add(new FieldValue
                 {
                     Id = Guid.NewGuid(),

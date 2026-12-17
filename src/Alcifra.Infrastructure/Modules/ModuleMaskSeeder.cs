@@ -91,6 +91,29 @@ public sealed class ModuleMaskSeeder
 
         var current = await _dbContext.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
             .SingleAsync(v => v.TenantId == tenantId && v.MaskId == seed.MaskId && v.IsCurrent, cancellationToken);
+
+        // The mask's NAME heals too (module ADR 0008): a module that renames a mask would otherwise leave
+        // every tenant that activated an earlier version showing the old name forever. Renamed in place on the
+        // current version like the core's own RenameIfNeededAsync; a name another version already carries is
+        // left alone with a warning so the unique (TenantId, Name) index cannot fail the startup backfill.
+        if (current.Name != seed.Name)
+        {
+            var collision = await _dbContext.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
+                .AnyAsync(v => v.TenantId == tenantId && v.Id != current.Id && v.Name == seed.Name, cancellationToken);
+            if (collision)
+            {
+                _logger.LogWarning(
+                    "Module {ModuleId}: mask {MaskId} in tenant {TenantId} stays named {OldName}: another mask already carries {NewName}",
+                    moduleId, seed.MaskId, tenantId, current.Name, seed.Name);
+            }
+            else
+            {
+                _logger.LogInformation("Module {ModuleId}: renaming mask {MaskId} in tenant {TenantId} from {OldName} to {NewName}",
+                    moduleId, seed.MaskId, tenantId, current.Name, seed.Name);
+                current.Name = seed.Name;
+            }
+        }
+
         var existingFields = await _dbContext.FieldDefinitions.IgnoreQueryFilters(["TenantFilter"])
             .Where(f => f.TenantId == tenantId && f.MaskVersionId == current.Id)
             .ToListAsync(cancellationToken);

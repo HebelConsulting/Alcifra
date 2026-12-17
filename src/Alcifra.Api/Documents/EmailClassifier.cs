@@ -24,6 +24,12 @@ public sealed class EmailClassifier(
     /// <summary>Whether this classifier looks at the extension at all (lower-case, as the finalizer derives it).</summary>
     public static bool Handles(string extension) => extension is ".eml" or ".msg";
 
+    /// <summary>The e-mail mask's fields the refresh owns, cleared and rewritten on every new version.</summary>
+    public static IReadOnlySet<string> OwnedFields { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "From", "To", "Subject", "Cc", "Entry ID", "Date",
+    };
+
     /// <summary>
     /// A version of a document under a GENERIC mask: parse the message and, when readable, give the document the
     /// e-mail mask and fill its fields. Returns true when classified.
@@ -114,14 +120,12 @@ public sealed class EmailClassifier(
     private async Task ReplaceEmailFieldsAsync(
         Document document, DocumentVersion version, EmailMetadata metadata, CancellationToken cancellationToken)
     {
-        string[] owned = ["From", "To", "Subject", "Cc", "Entry ID", "Date"];
-
         var fieldIdsByName = await dbContext.FieldDefinitions
             .Where(f => f.MaskVersionId == document.MaskVersionId)
             .Select(f => new { f.Name, f.Id })
             .ToDictionaryAsync(f => f.Name, f => f.Id, cancellationToken);
 
-        var ownedIds = owned
+        var ownedIds = OwnedFields
             .Where(fieldIdsByName.ContainsKey)
             .Select(name => fieldIdsByName[name])
             .ToList();

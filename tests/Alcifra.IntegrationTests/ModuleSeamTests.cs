@@ -275,6 +275,44 @@ public class ModuleSeamTests
         Assert.Equal(["Valid to", "Temporarily void", "Issuer"], ordered); // the TestModule seed's order
     }
 
+    [Fact]
+    public async Task A_module_masks_name_heals_to_the_seeds_name_and_keeps_the_id()
+    {
+        // Module ADR 0008: a module that renames a mask must rename every tenant that activated an earlier
+        // version, in place on the current version — not only fresh tenants.
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using (var setup = CreateContext(connection)) await setup.Database.EnsureCreatedAsync();
+        var (tenantId, _, _) = await SeedTenantAsync(connection);
+        var maskId = Guid.NewGuid();
+
+        using (var context = CreateContext(connection, tenantId))
+        {
+            await new ModuleMaskSeeder(context, NullLogger<ModuleMaskSeeder>.Instance)
+                .SeedAsync(new SingleMaskModule(new ModuleMaskSeed(maskId, "Tax Report Own", IsFolderMask: false, IsBookable: false, [])), tenantId);
+        }
+
+        using (var context = CreateContext(connection, tenantId))
+        {
+            await new ModuleMaskSeeder(context, NullLogger<ModuleMaskSeeder>.Instance)
+                .SeedAsync(new SingleMaskModule(new ModuleMaskSeed(maskId, "Tax Report Outgoing", IsFolderMask: false, IsBookable: false, [])), tenantId);
+        }
+
+        using var check = CreateContext(connection, tenantId);
+        var version = await check.MaskVersions.SingleAsync(v => v.TenantId == tenantId && v.MaskId == maskId && v.IsCurrent);
+        Assert.Equal("Tax Report Outgoing", version.Name);
+    }
+
+    private sealed class SingleMaskModule(ModuleMaskSeed mask) : IIndustryModule
+    {
+        public string ModuleId => "single-mask";
+        public string DisplayName => "Single mask";
+        public int AbiMajorVersion => ModuleAbiVersion.Major;
+        public string LicenseVerifyKeyPem => string.Empty;
+        public IReadOnlyList<ModuleMaskSeed> Masks => [mask];
+        public void ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
+    }
+
     private sealed class TwoMaskModule(ModuleMaskSeed first, ModuleMaskSeed second) : IIndustryModule
     {
         public string ModuleId => "two-mask";

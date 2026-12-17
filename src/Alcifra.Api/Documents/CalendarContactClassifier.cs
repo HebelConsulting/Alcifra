@@ -57,6 +57,26 @@ public sealed class CalendarContactClassifier
     /// <summary>The extensions this classifier owns.</summary>
     public static bool Handles(string extension) => extension is ".vcf" or ".ics";
 
+    /// <summary>The fields this classifier owns on each collection-kind item mask, keyed by mask id.</summary>
+    public static IReadOnlyDictionary<Guid, IReadOnlySet<string>> OwnedFieldsByMask { get; } = new Dictionary<Guid, IReadOnlySet<string>>
+    {
+        [WellKnownMaskIds.Contact] = ContactFields(),
+        [WellKnownMaskIds.Appointment] = CalendarFields(),
+        [WellKnownMaskIds.Booking] = CalendarFields("Purpose"),
+        [WellKnownMaskIds.AvailabilityWindow] = CalendarFields("Note"),
+        [WellKnownMaskIds.Block] = CalendarFields("Reason"),
+    };
+
+    private static IReadOnlySet<string> ContactFields() => new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "Contact UID", "Full name", "Email", "Phone", "Organization", "Photo",
+    };
+
+    private static IReadOnlySet<string> CalendarFields(params string[] extra) =>
+        new HashSet<string>(
+            new[] { "Event UID", "Start", "End", "Location", "Repeats", "Exceptions" }.Concat(extra),
+            StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Classifies the document behind <paramref name="version"/> when it is a vCard/iCalendar, returning
     /// whether it did. The caller has already established the document is still unclassified and that its

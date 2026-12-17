@@ -42,10 +42,11 @@ public class WellKnownLabelsTests
         var names = new[]
         {
             "LegalEntity-DE",
-            "LegalEntity Folder",
             "Tax Report Combined",
-            "Tax Report Own",
-            "Tax Report Foreign",
+            "Tax Report Outgoing",
+            "Tax Report Incoming",
+            "Tax Report Own",       // pre-rename stored identity, still an alias through the rollout
+            "Tax Report Foreign",   // pre-rename stored identity, still an alias through the rollout
             "Own VAT ids",
             "Legal entity name",
             "Tax number",

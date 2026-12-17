@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Alcifra.Cli.Commands;
 using Alcifra.Cli.Infrastructure;
 using Alcifra.Domain.Masks;
@@ -100,6 +101,35 @@ public class DocumentFileCommandTests(E2EApiFactory factory)
             api, hypermedia, filed.DocumentId, [DocumentFiling.ParseField("Colour=blue")], CancellationToken.None));
         Assert.Contains("no field 'Colour'", refused.Message, StringComparison.Ordinal);
         Assert.Equal(["one", "two"], (await DocumentFiling.ShowFieldsAsync(api, hypermedia, filed.DocumentId, CancellationToken.None)).Fields.Single(f => f.Name == "Tags").Values);
+    }
+
+    [Fact]
+    public async Task Fields_of_an_ordinary_mask_carry_no_origin_badge_even_after_an_edit()
+    {
+        // #2880: the provenance badge says "a new version refreshes/overwrites this". A seeded/module mask has
+        // no content refresher, so its values carry no origin — neither on creation nor when a person edits.
+        var (http, api, maskName, repositoryId) = await ArchiveAsync();
+        var hypermedia = new Hypermedia(api);
+        var name = $"Clip {Guid.NewGuid():N}"[..13];
+        var filed = await DocumentFiling.FileAsync(api, hypermedia, repositoryId, name, ".mp4", [1, 2, 3], maskName,
+            [DocumentFiling.ParseField("Description=first"), DocumentFiling.ParseField("Tags=demo")], CancellationToken.None);
+
+        await AssertNoOriginAsync(http, filed.DocumentId);
+        await DocumentFiling.SetFieldsAsync(api, hypermedia, filed.DocumentId,
+            [DocumentFiling.ParseField("Description=second")], CancellationToken.None);
+        await AssertNoOriginAsync(http, filed.DocumentId);
+    }
+
+    private static async Task AssertNoOriginAsync(HttpClient http, Guid documentId)
+    {
+        var data = await TestJson.Get(http, $"/api/documents/{documentId}/index-data");
+        var fields = data.GetProperty("fields").EnumerateArray().ToList();
+        Assert.NotEmpty(fields);
+        foreach (var field in fields)
+        {
+            Assert.All(field.GetProperty("origins").EnumerateArray(), o => Assert.Equal(JsonValueKind.Null, o.ValueKind));
+            Assert.All(field.GetProperty("machineValues").EnumerateArray(), o => Assert.Equal(JsonValueKind.Null, o.ValueKind));
+        }
     }
 
     // ADR 1077: the ids a person needs for the other document commands, listed through the rels a client follows.

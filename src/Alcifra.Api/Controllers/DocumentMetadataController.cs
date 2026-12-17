@@ -613,6 +613,10 @@ public class DocumentMetadataController : ControllerBase
             SetETag(token);
         }
 
+        var maskId = await _dbContext.Documents.Where(d => d.Id == documentId)
+            .Join(_dbContext.MaskVersions, d => d.MaskVersionId, v => (Guid?)v.Id, (_, v) => (Guid?)v.MaskId)
+            .FirstOrDefaultAsync(cancellationToken);
+
         // FIELD position first (ADR 0761 — the pane shows fields in the mask's display order), then Ordinal
         // within a list field, tie-broken on Id (#703): the tie-break is what gives a STABLE order to rows
         // written before ordinals existed, which all share 0 — arbitrary, but no longer different each read.
@@ -624,14 +628,20 @@ public class DocumentMetadataController : ControllerBase
 
         var fields = rows
             .GroupBy(r => new { r.Id, r.Name, r.DataType })
-            .Select(g => new FieldValueGroup
+            .Select(g =>
             {
-                FieldDefinitionId = g.Key.Id,
-                FieldName = g.Key.Name,
-                DataType = g.Key.DataType.ToString(),
-                Values = g.Select(r => r.Value).ToList(),
-                Origins = g.Select(r => r.SetByMachine switch { true => "extracted", false => "edited", null => (string?)null }).ToList(),
-                MachineValues = g.Select(r => r.MachineValue).ToList(),
+                // Only a field a content refresher can overwrite carries a badge (#2880): ordinary and seeded
+                // masks serve null origins and null readings, which every client renders without a badge.
+                var tracked = IndexOriginPolicy.Tracks(maskId, g.Key.Name);
+                return new FieldValueGroup
+                {
+                    FieldDefinitionId = g.Key.Id,
+                    FieldName = g.Key.Name,
+                    DataType = g.Key.DataType.ToString(),
+                    Values = g.Select(r => r.Value).ToList(),
+                    Origins = g.Select(r => tracked ? OriginOf(r.SetByMachine) : null).ToList(),
+                    MachineValues = g.Select(r => tracked ? r.MachineValue : null).ToList(),
+                };
             })
             .ToList();
 
@@ -644,6 +654,13 @@ public class DocumentMetadataController : ControllerBase
             Links = [new Link("self", $"/api/documents/{documentId}/index-data", "GET")],
         };
     }
+
+    private static string? OriginOf(bool? setByMachine) => setByMachine switch
+    {
+        true => "extracted",
+        false => "edited",
+        _ => null,
+    };
 
     /// <summary>Fills in <see cref="FieldValueGroup.Targets"/> for every DocumentReference field.</summary>
     /// <remarks>

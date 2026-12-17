@@ -29,6 +29,28 @@ public sealed class InvoiceClassifier(
     /// <summary>Whether this classifier looks at the extension at all (lower-case, as the finalizer derives it).</summary>
     public static bool Handles(string extension) => extension is ".pdf" or ".xml";
 
+    /// <summary>The e-invoice mask's fields the refresh owns (the keys of <see cref="ValuesOf"/>).</summary>
+    public static IReadOnlySet<string> OwnedFields { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        WellKnownMaskIds.InvoiceFields.InvoiceNumber,
+        WellKnownMaskIds.InvoiceFields.IssueDate,
+        WellKnownMaskIds.InvoiceFields.DueDate,
+        WellKnownMaskIds.InvoiceFields.Seller,
+        WellKnownMaskIds.InvoiceFields.SellerVatId,
+        WellKnownMaskIds.InvoiceFields.Buyer,
+        WellKnownMaskIds.InvoiceFields.BuyerVatId,
+        WellKnownMaskIds.InvoiceFields.Currency,
+        WellKnownMaskIds.InvoiceFields.NetTotal,
+        WellKnownMaskIds.InvoiceFields.TaxTotal,
+        WellKnownMaskIds.InvoiceFields.GrossTotal,
+        WellKnownMaskIds.InvoiceFields.PaymentReference,
+        WellKnownMaskIds.InvoiceFields.DocumentType,
+        WellKnownMaskIds.InvoiceFields.PrecedingInvoice,
+        WellKnownMaskIds.InvoiceFields.SellerTaxNumber,
+        WellKnownMaskIds.InvoiceFields.BuyerTaxNumber,
+        WellKnownMaskIds.InvoiceFields.TaxGroups,
+    };
+
     /// <summary>
     /// A version of a document under a GENERIC mask: detect an invoice and, when found, give the document the
     /// e-invoice mask and fill its fields. Returns true when classified.

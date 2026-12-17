@@ -38,14 +38,16 @@ public static class WellKnownLabels
         ["Password Folder"] = "WkMaskPasswordFolder",
         ["Password Entry"] = "WkMaskPasswordEntry",
         ["Exposed since"] = "WkFieldExposedSince",
-        // The TaxGermany module's masks and field (#2826, ADR 1175): stored English names are identities, the
-        // display names are translated here like every other well-known label.
+        // The TaxGermany module's masks and field (#2826, ADR 1175, module ADR 0008): stored English names are
+        // identities, the display names are translated here like every other well-known label.
         ["LegalEntity-DE"] = "WkMaskLegalEntityDe",
-        ["LegalEntity Folder"] = "WkMaskLegalEntityFolder",
         ["Tax Report Combined"] = "WkMaskTaxReportCombined",
-        // The stored mask names stay identities; their display names use the invoice-flow terminology (#2828).
-        ["Tax Report Own"] = "WkMaskTaxReportOwn",
-        ["Tax Report Foreign"] = "WkMaskTaxReportForeign",
+        ["Tax Report Outgoing"] = "WkMaskTaxReportOutgoing",
+        ["Tax Report Incoming"] = "WkMaskTaxReportIncoming",
+        // Earlier stored mask identities (#2828), kept as display aliases through the rollout until every
+        // tenant's module mask names are healed (module ADR 0008).
+        ["Tax Report Own"] = "WkMaskTaxReportOutgoing",
+        ["Tax Report Foreign"] = "WkMaskTaxReportIncoming",
         ["Own VAT ids"] = "WkFieldOwnVatIds",
         ["Legal entity name"] = "WkFieldLegalEntityName",
         ["Tax number"] = "WkFieldTaxNumber",
