@@ -20,7 +20,7 @@ namespace Alcifra.LoadTest;
 /// </remarks>
 public sealed class BrowserUser(
     IBrowserContext context, string baseUrl, ActionLog log, string email, string password, int user,
-    Pacing pacing)
+    Pacing pacing, int accountIndex, string repositoryName)
 {
     private IPage? _page;
     private readonly Random _think = new(user * 7919);
@@ -107,8 +107,13 @@ public sealed class BrowserUser(
         await log.TimeAsync("open repository", "browser", user, async () =>
         {
             await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
-            await page.GetByText("Demo Repository").First.ClickAsync();
-            await page.Locator("[data-pane='list'] .wb-list-row").First.WaitForAsync();
+            await page.GetByText(repositoryName).First.ClickAsync();
+
+            // A row only the ROOT carries, proving the root's listing is on screen. `.wb-list-row` first was
+            // already satisfied by the folder the previous action left open (the per-account upload folder after
+            // an upload), so it timed nothing and let the next action read a stale list.
+            await page.Locator("[data-pane='list'] .wb-list-row")
+                .Filter(new() { HasText = LoadFolder.Name }).First.WaitForAsync();
         }, cancellationToken);
 
         await ThinkAsync(pauseToken);
@@ -214,14 +219,22 @@ public sealed class BrowserUser(
             await log.TimeAsync("upload", "browser", user, async () =>
             {
                 await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
-                await page.GetByText("Demo Repository").First.ClickAsync();
-                await page.Locator("[data-pane='list'] .wb-list-row").First.WaitForAsync();
+                await page.GetByText(repositoryName).First.ClickAsync();
 
-                // Upload into the dedicated load folder (#2815), not the root `open repository` opens, so the
-                // measured root stays the seed's fixed size rather than growing with every upload of the run.
-                await page.Locator("[data-pane='list'] .wb-list-row")
-                    .Filter(new() { HasText = LoadFolder.Name }).First.ClickAsync();
-                await page.Locator("[data-pane='list'] .wb-list-row").First.WaitForAsync();
+                // Open the browser-uploads container, then THIS account's own small folder (#2815, ADR 1201).
+                // The navigation is a DOUBLE CLICK: a single click on a list row only SELECTS it and never
+                // drills in (Home.Navigation.OnRowClickAsync), so the 2026-12-17 run's click left the folder
+                // closed and put every browser upload into the repository root — which grew to 355 rows and
+                // made open repository walk eight pages again. Each wait below keys on a marker document that
+                // exists ONLY in the folder being opened, so it cannot be satisfied by the previous listing.
+                var list = page.Locator("[data-pane='list'] .wb-list-row");
+                await list.Filter(new() { HasText = LoadFolder.BrowserContainerName }).First.WaitForAsync();
+                await list.Filter(new() { HasText = LoadFolder.BrowserContainerName }).First.DblClickAsync();
+                await list.Filter(new() { HasText = LoadFolder.ContainerMarkerStem }).First.WaitForAsync();
+
+                var folderName = LoadFolder.BrowserFolderName(accountIndex);
+                await list.Filter(new() { HasText = folderName }).First.DblClickAsync();
+                await list.Filter(new() { HasText = LoadFolder.BrowserMarkerStem(accountIndex) }).First.WaitForAsync();
 
                 var chooser = await page.RunAndWaitForFileChooserAsync(async () =>
                     await page.Locator(".wb-ribbon [aria-label='Upload']").First.ClickAsync());

@@ -25,8 +25,11 @@ using Alcifra.SelfHosting;
 //                         admin — which is not the kiosk's: the kiosk overrides Demo__Administrator__Email, so
 //                         its address carries the deployment's own domain. A remote run that used the default
 //                         would fail every login and report it as the server failing, which is the wrong
-//                         finding stated confidently. scripts/load-test.sh reads the real ones out of the
-//                         published README, as the other kiosk checks do.
+//                         finding stated confidently. A remote run also reads ALCIFRA_LOAD_EMAIL /
+//                         ALCIFRA_LOAD_PASSWORD from the environment when the flags are absent — which is how
+//                         scripts/load-test.sh passes them, never on argv (ADR 0886): the nightly runs the
+//                         dedicated Benchmark tenant (ADR 1202) with credentials from the kiosk's .env, and a
+//                         manual run falls back to the published README's demo login.
 //   --email-template / --bench-accounts   DEDICATED ACCOUNTS (owner decision 2026-12-10). One shared account puts
 //                         every simulated client into ONE refresh-token family: the first refresh rotates the token
 //                         and a sibling presenting the original after the 30-second reuse leeway revokes the family
@@ -41,8 +44,10 @@ var scenario = Arg("--scenario") ?? "steady";
 var users = int.TryParse(Arg("--users"), out var u) ? u : 10;
 var minutes = double.TryParse(Arg("--minutes"), out var m) ? m : 15;
 var outDir = Arg("--out") ?? "loadtest-results";
-var email = Arg("--email") ?? SelfHostedApp.AdminEmail;
-var password = Arg("--password") ?? SelfHostedApp.AdminPassword;
+var emailOption = Arg("--email") ?? NullIfEmpty(Environment.GetEnvironmentVariable("ALCIFRA_LOAD_EMAIL"));
+var passwordOption = Arg("--password") ?? NullIfEmpty(Environment.GetEnvironmentVariable("ALCIFRA_LOAD_PASSWORD"));
+var email = emailOption ?? SelfHostedApp.AdminEmail;
+var password = passwordOption ?? SelfHostedApp.AdminPassword;
 var emailTemplate = Arg("--email-template");
 var benchAccounts = int.TryParse(Arg("--bench-accounts"), out var benchCount) ? benchCount : 0;
 
@@ -60,12 +65,12 @@ if (pacing.MinMs < 0 || pacing.MaxMs < pacing.MinMs)
     return 2;
 }
 
-if (target is not null && (Arg("--email") is null || Arg("--password") is null))
+if (target is not null && (emailOption is null || passwordOption is null))
 {
     Console.Error.WriteLine(
-        "--target needs --email and --password: the built-in defaults are the self-hosted seed's, and a remote "
-        + "deployment's admin address carries its own domain. Using them would fail every login and look like "
-        + "the server refusing.");
+        "--target needs --email and --password (or ALCIFRA_LOAD_EMAIL and ALCIFRA_LOAD_PASSWORD in the "
+        + "environment): the built-in defaults are the self-hosted seed's, and a remote deployment's admin "
+        + "address carries its own domain. Using them would fail every login and look like the server refusing.");
     return 2;
 }
 
@@ -167,9 +172,29 @@ if (benchAccounts > 0)
     await BenchAccounts.EnsureAsync(app.BaseUrl, email, password, emailTemplate!, benchAccounts, Console.WriteLine);
 }
 
-// One dedicated upload folder per run (#2815): the repository root `open repository` measures stays fixed,
-// instead of growing by ~477 rows during the run and making every later page walk progressively slower.
-var uploadFolderHref = await LoadFolder.EnsureAsync(app.BaseUrl, email, password, Console.WriteLine);
+// One dedicated upload folder per run (#2815, ADR 1187/1201): the repository root `open repository` measures
+// stays fixed, instead of growing by ~477 rows during the run and making every later page walk progressively
+// slower. Native uploads share one folder; each browser account gets its own small folder under one container,
+// so the folder the browser re-lists after an upload never grows through the run.
+var browserAccounts = new List<int>();
+if (mix.GetValueOrDefault("browser") > 0)
+{
+    browserAccounts.Add(0); // the baseline browser user, account 00
+    var index = 0;
+    foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
+    {
+        for (var i = 0; i < mix[kind]; i++)
+        {
+            index++;
+            if (kind == "browser")
+            {
+                browserAccounts.Add(index + 2); // the same account numbering the user loop below assigns
+            }
+        }
+    }
+}
+
+var (benchmarkRepository, uploadFolderHref) = await LoadFolder.EnsureAsync(app.BaseUrl, email, password, browserAccounts, Console.WriteLine);
 
 Console.WriteLine("Measuring the single-user baseline, one user per kind…");
 var baselineLog = new ActionLog();
@@ -182,7 +207,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
     if (kind == "browser")
     {
         await using var baselineContext = await browser.NewContextAsync();
-        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, baselineMail, password, user: 0, pacing);
+        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, baselineMail, password, user: 0, pacing, accountIndex: 0, benchmarkRepository);
         if (await solo.LoginAsync())
         {
             for (var i = 0; i < 4; i++)
@@ -229,7 +254,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         {
             var context = await browser.NewContextAsync();
             contexts.Add(context);
-            var user = new BrowserUser(context, app.BaseUrl, log, Mail(userIndex + 2), password, userIndex, pacing);
+            var user = new BrowserUser(context, app.BaseUrl, log, Mail(userIndex + 2), password, userIndex, pacing, accountIndex: userIndex + 2, benchmarkRepository);
             loops.Add(Task.Run(async () =>
             {
                 if (!await user.LoginAsync())
@@ -369,3 +394,5 @@ string? Arg(string name)
 // A switch with no value. Asked separately from Arg, which returns whatever FOLLOWS a name and would happily
 // report the next flag as this one's value.
 bool Flag(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
+
+static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;

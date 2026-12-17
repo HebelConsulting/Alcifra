@@ -79,8 +79,7 @@ public static class BenchAccounts
         // steady actions measure the endpoints rather than an ACL refusal.
         var documents = new DocumentsClient(core, () => throw new InvalidOperationException("the bench seeding uses no reminders"));
         var repositories = await documents.GetRepositoriesAsync();
-        var repository = repositories.FirstOrDefault(r => r.Name == "Demo Repository") ?? repositories.FirstOrDefault()
-            ?? throw new InvalidOperationException("The admin sees no repository to grant the bench accounts on.");
+        var repository = BenchRepository.Pick(repositories);
         // The ACL lives on the DOCUMENT resource, not on the repository VIEW. The listing carries both links, and
         // `self` (the view) advertises only self/documents/recycle-bin — no `acl-entries`, even for the tenant admin.
         // The 2026-12-11 night measured exactly that: the code read the view, took the rel's absence for "no rights",

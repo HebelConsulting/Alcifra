@@ -72,8 +72,7 @@ public sealed class ApiUser(
         await log.TimeAsync("open repository", kind, user, async () =>
         {
             var repositories = await documents.GetRepositoriesAsync(cancellationToken);
-            var repository = repositories.FirstOrDefault(r => r.Name == "Demo Repository") ?? repositories.FirstOrDefault()
-                ?? throw new InvalidOperationException("the repositories listing returned no repository this user can see");
+            var repository = BenchRepository.Pick(repositories);
             childrenHref = repository.Href("children");
             var (children, _, _) = await documents.GetFolderContentsAsync(childrenHref, cancellationToken);
 

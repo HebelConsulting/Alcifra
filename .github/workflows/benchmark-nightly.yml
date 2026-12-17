@@ -1,7 +1,12 @@
 # The nightly benchmark (owner decisions 2026-12-07): every night, inside the harness's own window, measure the
-# public demo at 30 and 60 concurrent users — a third each on the browser, the desktop client and the mobile
+# installation at 30 and 60 concurrent users — a third each on the browser, the desktop client and the mobile
 # client — and COMMIT the night's run, so the published report's trend grows from the recorded history
 # (ADR 1138, ADR 1141).
+#
+# It loads the DEDICATED Benchmark tenant (ADR 1202), seeded by tools/kiosk/benchmark-seed.sh at every reset, so
+# the public Demo tenant's data and accounts are never touched. benchmark-kiosk.sh reads the tenant
+# administrator's credentials from the kiosk's .env over SSH (BENCHMARK_ADMIN_EMAIL / BENCHMARK_ADMIN_PASSWORD);
+# the run needs `ssh kiosk` access from the runner, the same channel the kiosk-log step below uses.
 #
 # It runs on the owner's Macs ([self-hosted, macos], ADR 1122): they carry Chrome — the browser users need it —
 # and the dotnet SDK, and no hosted macOS minutes are billed. The Mac must be AWAKE when the scheduler dispatches;

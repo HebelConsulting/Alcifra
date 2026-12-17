@@ -4,6 +4,11 @@
 # decisions 2026-12-07): the 30-user and the 60-user scenario, back to back, staged under
 # docs/benchmark/runs/<label>/ so the report and its trend are compiled from the runs' OWN artefacts.
 #
+# It runs against the DEDICATED Benchmark tenant (ADR 1202), never the public Demo tenant: its administrator
+# credentials are read over SSH from the kiosk's /opt/alcifra/.env (BENCHMARK_ADMIN_EMAIL / BENCHMARK_ADMIN_PASSWORD)
+# and passed to the harness in the environment. benchmark-seed.sh recreates the tenant and a small fixed corpus
+# on every reset; visitors' Demo data is untouched.
+#
 # It wraps scripts/load-test.sh — the harness of ADR 0700. Each scenario mixes the client kinds a third each
 # (browser / desktop / mobile); the harness signs the native users in through the real desktop and mobile OIDC
 # registrations, so their sessions renew like the apps' do.
@@ -46,6 +51,36 @@ if [ "$require_window" = 1 ]; then
   fi
 fi
 
+# THE DEDICATED BENCHMARK TENANT (ADR 1202): the nightly never loads the public Demo tenant. The tenant's
+# administrator credentials live in the kiosk's private .env (written by the operator; benchmark-seed.sh creates
+# the tenant from the same two keys each reset) and are read over the existing SSH channel — never on argv, never
+# in the public README, never echoed. Without them the night fails here instead of silently falling back to Demo.
+KIOSK_SSH="${KIOSK_SSH:-kiosk}"
+if ! bench_env="$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$KIOSK_SSH" \
+    "sed -n 's/^BENCHMARK_ADMIN_EMAIL=/EMAIL=/p' /opt/alcifra/.env 2>/dev/null | head -1; sed -n 's/^BENCHMARK_ADMIN_PASSWORD=/PASSWORD=/p' /opt/alcifra/.env 2>/dev/null | head -1")"; then
+  echo "benchmark-kiosk: FAILED -- could not read /opt/alcifra/.env from '$KIOSK_SSH' (BENCHMARK_ADMIN_EMAIL / BENCHMARK_ADMIN_PASSWORD)." >&2
+  exit 2
+fi
+bench_email=""
+bench_password=""
+while IFS= read -r bench_line; do
+  case "$bench_line" in
+    EMAIL=*) bench_email="${bench_line#EMAIL=}" ;;
+    PASSWORD=*) bench_password="${bench_line#PASSWORD=}" ;;
+  esac
+done <<< "$bench_env"
+unset bench_env bench_line
+unquote_env_value() {
+  printf '%s' "$1" | sed -e 's/\r$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+bench_email="$(unquote_env_value "$bench_email")"
+bench_password="$(unquote_env_value "$bench_password")"
+if [ -z "$bench_email" ] || [ -z "$bench_password" ]; then
+  echo "benchmark-kiosk: FAILED -- the kiosk's /opt/alcifra/.env needs BENCHMARK_ADMIN_EMAIL and BENCHMARK_ADMIN_PASSWORD" >&2
+  echo "  (the dedicated Benchmark tenant's administrator; tools/kiosk/benchmark-seed.sh creates the tenant from them)." >&2
+  exit 2
+fi
+
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
@@ -67,7 +102,9 @@ for users in 30 60; do
   echo "== $scenario: starting at $(date -u +%FT%TZ)" | tee -a "$ALCIFRA_PROGRESS_FILE"
   # --bench-accounts: every simulated user signs in as its OWN account (owner decision 2026-12-10) — one shared
   # account put all clients in one refresh-token family whose rotation cascade failed the native users.
-  scripts/load-test.sh --scenario steady --users "$users" --bench-accounts --out "$out/$scenario" || rc=$?
+  # The credentials travel in the environment (load-test.sh → harness), never on argv.
+  ALCIFRA_LOAD_EMAIL="$bench_email" ALCIFRA_LOAD_PASSWORD="$bench_password" \
+    scripts/load-test.sh --scenario steady --users "$users" --bench-accounts --out "$out/$scenario" || rc=$?
   echo "== $scenario: rc=$rc at $(date -u +%FT%TZ)" | tee -a "$ALCIFRA_PROGRESS_FILE"
   # 0 PASS · 1 degraded · 2 usage · 3 invalid (the harness's own vocabulary). Anything ELSE is a crash (134 abort,
   # 139 signal, a transport kill): the scenario produced no evidence, so the night is INVALID — never a pass. The

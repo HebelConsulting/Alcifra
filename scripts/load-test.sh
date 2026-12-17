@@ -21,6 +21,9 @@
 #   scripts/load-test.sh --scenario steady --users 6 --mix 2,2,2 --local   # self-host one and prove the harness
 #   scripts/load-test.sh --scenario steady --target https://…    # needs --i-know-what-im-doing
 #
+# Credentials: ALCIFRA_LOAD_EMAIL and ALCIFRA_LOAD_PASSWORD in the environment select the account (the nightly runs
+# the dedicated Benchmark tenant, ADR 1202); without them a kiosk run falls back to the README's demo login.
+#
 # Exit: 0 PASS · 1 FAIL (the target degraded) · 2 usage · 3 INVALID (the generator saturated; nothing learned)
 
 set -euo pipefail
@@ -78,34 +81,47 @@ if [ "$TARGET" != "$KIOSK_URL" ] && [ "$OVERRIDE" != 1 ]; then
   exit 2
 fi
 
-# The credentials come from the PUBLISHED README, exactly as verify-kiosk-logins.sh takes them: the harness must
-# sign in as a real advertised account, and a copy kept here would go stale the way every other copy has.
-if [ ! -f "$README" ]; then
-  echo "FAIL: $README not found — this reads the target's advertised credentials from it." >&2
-  exit 2
-fi
+# The credentials: ALCIFRA_LOAD_EMAIL / ALCIFRA_LOAD_PASSWORD from the environment (the nightly's dedicated
+# Benchmark tenant, ADR 1202 — benchmark-kiosk.sh reads them from the kiosk's .env over SSH) take precedence; a
+# manual run without them falls back to the PUBLISHED README's demo login, exactly as verify-kiosk-logins.sh takes
+# it. Either way the values travel only in the environment — never on argv, never printed.
+ENV_EMAIL="${ALCIFRA_LOAD_EMAIL:-}"
+ENV_PASSWORD="${ALCIFRA_LOAD_PASSWORD:-}"
+if [ -n "$ENV_EMAIL" ] || [ -n "$ENV_PASSWORD" ]; then
+  if [ -z "$ENV_EMAIL" ] || [ -z "$ENV_PASSWORD" ]; then
+    echo "FAIL: set both ALCIFRA_LOAD_EMAIL and ALCIFRA_LOAD_PASSWORD, or neither." >&2
+    exit 2
+  fi
+  EMAIL="$ENV_EMAIL"
+  PASSWORD="$ENV_PASSWORD"
+else
+  if [ ! -f "$README" ]; then
+    echo "FAIL: $README not found — this reads the target's advertised credentials from it." >&2
+    exit 2
+  fi
 
-CREDS=$(awk '
-  /\|/ {
-    line = $0
-    email = ""; password = ""
-    while (match(line, /`[^`]+`/)) {
-      tok = substr(line, RSTART + 1, RLENGTH - 2)
-      line = substr(line, RSTART + RLENGTH)
-      if (tok ~ /^[^ @]+@[^ @]+\.[^ @]+$/) { email = tok }
-      else if (tok !~ /^https?:/ && tok !~ / /) { password = tok }
+  CREDS=$(awk '
+    /\|/ {
+      line = $0
+      email = ""; password = ""
+      while (match(line, /`[^`]+`/)) {
+        tok = substr(line, RSTART + 1, RLENGTH - 2)
+        line = substr(line, RSTART + RLENGTH)
+        if (tok ~ /^[^ @]+@[^ @]+\.[^ @]+$/) { email = tok }
+        else if (tok !~ /^https?:/ && tok !~ / /) { password = tok }
+      }
+      if (email != "" && password != "") { print email " " password }
     }
-    if (email != "" && password != "") { print email " " password }
-  }
-' "$README" | head -1)
+  ' "$README" | head -1)
 
-if [ -z "$CREDS" ]; then
-  echo "FAIL: no advertised credentials parsed from the README — has the live-demo table changed shape?" >&2
-  exit 2
+  if [ -z "$CREDS" ]; then
+    echo "FAIL: no advertised credentials parsed from the README — has the live-demo table changed shape?" >&2
+    exit 2
+  fi
+
+  EMAIL=${CREDS%% *}
+  PASSWORD=${CREDS#* }
 fi
-
-EMAIL=${CREDS%% *}
-PASSWORD=${CREDS#* }
 
 NOW_UTC=$((10#$(date -u +%H%M)))
 if [ "$NOW_UTC" -lt 415 ] || [ "$NOW_UTC" -gt 630 ]; then
@@ -149,9 +165,12 @@ if [ -z "$harness_dll" ]; then
   exit 2
 fi
 
+# The credentials go to the harness in the ENVIRONMENT, never on argv: a password on a command line ends up in a
+# process list and a log (ADR 0886). The harness reads ALCIFRA_LOAD_EMAIL / ALCIFRA_LOAD_PASSWORD.
+export ALCIFRA_LOAD_EMAIL="$EMAIL" ALCIFRA_LOAD_PASSWORD="$PASSWORD"
 run_harness() {
   dotnet exec "$harness_dll" -- \
-    --scenario "$SCENARIO" --target "$TARGET" --email "$EMAIL" --password "$PASSWORD" ${EXTRA+"${EXTRA[@]}"}
+    --scenario "$SCENARIO" --target "$TARGET" ${EXTRA+"${EXTRA[@]}"}
 }
 
 # Progress goes to a FILE as each line arrives (ADR 0999), when the caller names one — the nightly's stage runner
