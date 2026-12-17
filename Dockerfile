@@ -87,7 +87,7 @@ RUN dotnet publish "src/Alcifra.Api/Alcifra.Api.csproj" -c Release -o /app/publi
 # stay in lock-step with the API image (ADR 0490). macOS is unaffected — a Linux build cannot produce a .dmg, so
 # clients/macos/ links to the brand's release repository (ADR 0997).
 # bash, zip, tar and python3 come with our base (#2325, ADR 1088), built weekly into our registry.
-FROM --platform=$BUILDPLATFORM ghcr.io/hebelconsulting/alcifra-base-clients@sha256:2f8f776fbd71d5ef942b43646bf61f94437b0f5d2d764bc241a44e5eb6444da7 AS clients
+FROM --platform=$BUILDPLATFORM ghcr.io/hebelconsulting/alcifra-base-clients@sha256:03124ab06e1ec195ced983b037849f4fbc5e77f0e325850c70342645a299cd9f AS clients
 ARG VERSION=0.0.0-dev
 WORKDIR /src
 COPY . .
@@ -98,7 +98,7 @@ RUN BRAND_ICONS_DIR=/icons/ bash scripts/package-windows-linux.sh "$VERSION"
 
 # The runtime, upgraded and with icu-libs, curl, krb5-libs and tzdata, comes from our base (#2325, ADR 1088), built weekly
 # into our registry and on demand when an advisory should not wait; the reasons for each package stay below.
-FROM ghcr.io/hebelconsulting/alcifra-base-runtime@sha256:51e398e10b4ca1b3d87c83c65738c68efaab00e7bc98b3885c27d76b080be80a AS final
+FROM ghcr.io/hebelconsulting/alcifra-base-runtime@sha256:6096f1ddfefc952f146fec3c0ec944ee13c2b9fdccd40d98fea111b41f95173d AS final
 ARG VERSION=0.0.0-dev
 WORKDIR /app
 
