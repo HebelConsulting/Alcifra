@@ -18,7 +18,8 @@ namespace Alcifra.Api.Certificates;
 /// <param name="Verdict">One sentence a person can act on.</param>
 public sealed record AttestationReport(
     Guid DocumentId, bool Declared, string? Format, string Outcome, string Reason, string? RootThumbprint, string? RootName,
-    string RootState, bool Attested, string? DeviceSerial, string? FirmwareVersion, string Verdict);
+    string RootState, bool Attested, string? DeviceSerial, string? FirmwareVersion, string Verdict,
+    int? UserAuthType = null, int? AuthTimeoutSeconds = null);
 
 public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICurrentTenantAccessor tenant, IObjectStorageClient storage)
 {
@@ -61,6 +62,7 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
                 Attested: addressed,
                 DeviceSerial: stored.DeviceSerial is { Length: > 0 } serial ? serial : null,
                 FirmwareVersion: stored.FirmwareVersion is { Length: > 0 } firmware ? firmware : null,
+                UserAuthType: null, AuthTimeoutSeconds: null,
                 Verdict: !addressed
                     ? "Not a reader key: its App Attest proof was verified at enrolment, but this tenant does not allow software keys."
                     : trust.SoftwareAllowed
@@ -86,6 +88,7 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
         return new AttestationReport(
             documentId, Declared: true, Format: stored.Format, Outcome: verdict.Outcome.ToString(), Reason: verdict.Reason,
             RootThumbprint: verdict.RootThumbprint, RootName: rootName, RootState: CertificateEnrolment.StateName(state),
-            Attested: attested, DeviceSerial: verdict.DeviceSerial, FirmwareVersion: verdict.FirmwareVersion, Verdict: verdictText);
+            Attested: attested, DeviceSerial: verdict.DeviceSerial, FirmwareVersion: verdict.FirmwareVersion, Verdict: verdictText,
+            UserAuthType: verdict.UserAuthType, AuthTimeoutSeconds: verdict.AuthTimeoutSeconds);
     }
 }

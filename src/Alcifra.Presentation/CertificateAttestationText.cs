@@ -20,4 +20,22 @@ public static class CertificateAttestationText
         _ when usable => ("EnrolNotAttestedAllowed", false),
         _ => ("EnrolNotAttested", false),
     };
+
+    /// <summary>
+    /// The sentence key for the user-authentication requirement an Android key attestation records (#2575), and the
+    /// window in seconds when one applies; null when the certificate's attestation makes no such statement (PIV,
+    /// issuer chain, App Attest, old rows).
+    /// </summary>
+    /// <param name="userAuthType">The listing's <c>userAuthType</c>: 0 means <c>noAuthRequired</c> stated that no
+    /// authentication is required; a positive bitmask means user authentication is required at least once.</param>
+    /// <param name="authTimeoutSeconds">The listing's <c>authTimeoutSeconds</c>; more than zero opens a validity window,
+    /// zero or absent means every use.</param>
+    public static (string Key, int? WindowSeconds)? PhoneKeyPresence(int? userAuthType, int? authTimeoutSeconds) =>
+        userAuthType switch
+        {
+            null => null,
+            0 => ("EnrolPhoneKeyNoPresence", null),
+            _ when authTimeoutSeconds is > 0 => ("EnrolPhoneKeyPresenceWindow", authTimeoutSeconds),
+            _ => ("EnrolPhoneKeyPresenceEveryUse", null),
+        };
 }

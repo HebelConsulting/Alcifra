@@ -32,6 +32,14 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
 
         /// <summary>The key's <c>revoke</c> rel: present where the caller may revoke it (its holder, a user administrator).</summary>
         public string? RevokeHref { get; init; }
+
+        /// <summary>Android key attestation only (#2575): the <c>userAuthType</c> bitmask the hardware enforced
+        /// (0 when no authentication is required; null when not stated).</summary>
+        public int? UserAuthType { get; init; }
+
+        /// <summary>Android key attestation only (#2575): the <c>authTimeout</c> in seconds (0 = every use; null when
+        /// not stated).</summary>
+        public int? AuthTimeoutSeconds { get; init; }
     }
 
     /// <summary>The caller's own enrolled certificates; empty where the installation offers no enrolment.</summary>
@@ -122,6 +130,7 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
     internal static Enrolled Parse(JsonElement row)
     {
         string? Text(string name) => row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        int? Int(string name) => row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
         return new Enrolled(
             Text("label") ?? string.Empty,
             Text("serial") ?? string.Empty,
@@ -136,6 +145,8 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
             RevokedAt = DateTimeOffset.TryParse(Text("revokedAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var revoked) ? revoked : null,
             RevocationReason = Text("revocationReason"),
             RevokeHref = ApiCore.ParseLinks(row)?.Href("revoke"),
+            UserAuthType = Int("userAuthType"),
+            AuthTimeoutSeconds = Int("authTimeoutSeconds"),
         };
     }
 }

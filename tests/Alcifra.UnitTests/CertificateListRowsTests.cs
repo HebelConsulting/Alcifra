@@ -20,4 +20,17 @@ public class CertificateListRowsTests
         var row = Assert.Single(CertificateListCommand.Rows(document.RootElement).ToList());
         Assert.Equal("Card", row.Label);
     }
+
+    [Fact]
+    public void The_android_presence_facts_are_read_and_shown_in_the_attestation_column()
+    {
+        const string json = """[{"label":"Phone","thumbprint":"AB","serial":"01","usable":true,"attestation":"attested","attestationRoot":"Android","userAuthType":1,"authTimeoutSeconds":60}]""";
+        using var document = JsonDocument.Parse(json);
+
+        var row = Assert.Single(CertificateListCommand.Rows(document.RootElement).ToList());
+
+        Assert.Equal(1, row.UserAuthType);
+        Assert.Equal(60, row.AuthTimeoutSeconds);
+        Assert.Contains("user presence required, valid for 60 s", CertificateListCommand.Attestation(row), StringComparison.Ordinal);
+    }
 }

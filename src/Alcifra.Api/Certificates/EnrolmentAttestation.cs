@@ -47,6 +47,8 @@ public sealed class EnrolmentAttestation(AlcifraDbContext dbContext, ICurrentTen
             IntermediateCertificatePem = evidence.IntermediateCertificatePem,
             DeviceSerial = verdict.DeviceSerial,
             FirmwareVersion = verdict.FirmwareVersion,
+            UserAuthType = verdict.UserAuthType,
+            AuthTimeoutSeconds = verdict.AuthTimeoutSeconds,
             Slot = evidence.Slot ?? string.Empty,
             CreatedAt = DateTimeOffset.UtcNow,
         };

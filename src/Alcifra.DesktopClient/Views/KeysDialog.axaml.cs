@@ -103,9 +103,18 @@ public partial class KeysDialog : Window
 
         var (textKey, namesRoot) = CertificateAttestationText.For(key.Attestation, key.Usable);
         var state = namesRoot ? string.Format(Strings.Get(textKey), key.AttestationRoot) : Strings.Get(textKey);
-        return key.Attestation == "attested" && key.DeviceSerial is { Length: > 0 } serial
-            ? $"{state}, {string.Format(Strings.Get("EnrolAttestedToken"), serial)}"
-            : state;
+        if (key.Attestation == "attested" && key.DeviceSerial is { Length: > 0 } serial)
+        {
+            state = $"{state}, {string.Format(Strings.Get("EnrolAttestedToken"), serial)}";
+        }
+
+        // What an Android phone key's attestation says it enforces (#2575); absent for other evidence.
+        if (CertificateAttestationText.PhoneKeyPresence(key.UserAuthType, key.AuthTimeoutSeconds) is { } presence)
+        {
+            state = $"{state}, {(presence.WindowSeconds is { } seconds ? string.Format(Strings.Get(presence.Key), seconds) : Strings.Get(presence.Key))}";
+        }
+
+        return state;
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();

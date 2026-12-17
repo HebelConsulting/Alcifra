@@ -26,4 +26,16 @@ public class EnrolledCertificateParseTests
 
         Assert.Equal(string.Empty, EnrolledCertificatesClient.Parse(document.RootElement).Thumbprint);
     }
+
+    [Fact]
+    public void The_android_presence_facts_are_parsed()
+    {
+        using var document = JsonDocument.Parse(
+            """{"label":"Phone","serial":"01","usable":true,"attestation":"attested","userAuthType":1,"authTimeoutSeconds":60}""");
+
+        var row = EnrolledCertificatesClient.Parse(document.RootElement);
+
+        Assert.Equal(1, row.UserAuthType);
+        Assert.Equal(60, row.AuthTimeoutSeconds);
+    }
 }

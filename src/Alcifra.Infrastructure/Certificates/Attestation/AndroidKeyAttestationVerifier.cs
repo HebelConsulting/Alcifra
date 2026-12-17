@@ -40,6 +40,12 @@ public static class AndroidKeyAttestationVerifier
     /// <summary>Where the key came from, in an authorization list's GENERATED value.</summary>
     private const int OriginTag = 702;
 
+    /// <summary>The user-authentication authorization-list tags (#2575, ADR 1127): whether no authentication is
+    /// required, which authenticators may satisfy it, and how long one authentication remains valid.</summary>
+    private const int NoAuthRequiredTag = 503;
+    private const int UserAuthTypeTag = 504;
+    private const int AuthTimeoutTag = 505;
+
     /// <summary>The <c>SecurityLevel</c> enumeration of the key description.</summary>
     private enum SecurityLevel : long
     {
@@ -126,17 +132,23 @@ public static class AndroidKeyAttestationVerifier
             }
 
             var hardware = description.Level == SecurityLevel.StrongBox ? "StrongBox" : "the trusted environment (TEE)";
-            return walk with { Reason = $"{walk.Reason} The key was generated in {hardware}." };
+            return walk with
+            {
+                Reason = $"{walk.Reason} The key was generated in {hardware}.",
+                UserAuthType = description.UserAuthType,
+                AuthTimeoutSeconds = description.AuthTimeoutSeconds,
+            };
         }
     }
 
-    private sealed record Description(SecurityLevel Level, KeyOrigin? Origin);
+    private sealed record Description(SecurityLevel Level, KeyOrigin? Origin, int? UserAuthType, int? AuthTimeoutSeconds);
 
     /// <summary>
     /// The key description (source.android.com: keystore/attestation):
     /// <c>SEQUENCE { attestationVersion, attestationSecurityLevel, keymasterVersion, keymasterSecurityLevel,
     /// attestationChallenge, uniqueId, softwareEnforced AuthorizationList, teeEnforced AuthorizationList }</c>.
-    /// The origin is read from whichever authorization list states it.
+    /// The origin and the user-authentication facts are read from whichever authorization list states them (the TEE's
+    /// wins where both do).
     /// </summary>
     private static Description? ReadDescription(byte[] raw)
     {
@@ -149,9 +161,17 @@ public static class AndroidKeyAttestationVerifier
             sequence.ReadEnumeratedValue<SecurityLevel>();                     // keymasterSecurityLevel (not what is judged)
             sequence.ReadOctetString();                                        // attestationChallenge
             sequence.ReadOctetString();                                        // uniqueId
-            var softwareEnforced = Origin(sequence.ReadSequence());
-            var teeEnforced = Origin(sequence.ReadSequence());
-            return new(level, teeEnforced ?? softwareEnforced);
+            var softwareEnforced = ReadAuthorizationList(sequence.ReadSequence());
+            var teeEnforced = ReadAuthorizationList(sequence.ReadSequence());
+            var origin = teeEnforced.Origin ?? softwareEnforced.Origin;
+            var noAuth = teeEnforced.NoAuthRequired || softwareEnforced.NoAuthRequired;
+            var userAuthType = noAuth
+                ? 0
+                : teeEnforced.UserAuthType ?? softwareEnforced.UserAuthType;
+            var authTimeout = noAuth
+                ? null
+                : teeEnforced.AuthTimeoutSeconds ?? softwareEnforced.AuthTimeoutSeconds;
+            return new(level, origin, userAuthType, authTimeout);
         }
         catch (Exception e) when (e is AsnContentException or CryptographicException or ArgumentException)
         {
@@ -159,25 +179,50 @@ public static class AndroidKeyAttestationVerifier
         }
     }
 
-    /// <summary>One authorization list's <c>[702] EXPLICIT INTEGER origin</c>, or null when it states none.</summary>
+    private readonly record struct ParsedAuthorizationList(
+        KeyOrigin? Origin, bool NoAuthRequired, int? UserAuthType, int? AuthTimeoutSeconds);
+
+    /// <summary>
+    /// One authorization list's origin and user-authentication entries (#2575): <c>[503] EXPLICIT NULL
+    /// noAuthRequired</c>, <c>[504] EXPLICIT INTEGER userAuthType</c> and <c>[505] EXPLICIT INTEGER authTimeout</c>.
+    /// </summary>
     /// <remarks>
     /// An INTEGER, not an ENUMERATED: in the attestation schema the KeyMint enum tags map to ASN.1 INTEGERs (only
-    /// SecurityLevel is an ENUMERATED), so reading it as one would refuse every honest chain.
+    /// SecurityLevel is an ENUMERATED), so reading one as an ENUMERATED would refuse every honest chain.
     /// </remarks>
-    private static KeyOrigin? Origin(AsnReader list)
+    private static ParsedAuthorizationList ReadAuthorizationList(AsnReader list)
     {
+        KeyOrigin? origin = null;
+        var noAuthRequired = false;
+        int? userAuthType = null;
+        int? authTimeout = null;
         while (list.HasData)
         {
             var tag = list.PeekTag();
-            if (tag.TagClass == TagClass.ContextSpecific && tag.TagValue == OriginTag && tag.IsConstructed)
+            if (tag.TagClass == TagClass.ContextSpecific && tag.IsConstructed)
             {
-                var value = (int)list.ReadSequence(tag).ReadInteger();
-                return Enum.IsDefined(typeof(KeyOrigin), (long)value) ? (KeyOrigin)value : null;
+                switch (tag.TagValue)
+                {
+                    case OriginTag:
+                        var value = (int)list.ReadSequence(tag).ReadInteger();
+                        origin = Enum.IsDefined(typeof(KeyOrigin), (long)value) ? (KeyOrigin)value : null;
+                        continue;
+                    case UserAuthTypeTag:
+                        userAuthType = (int)list.ReadSequence(tag).ReadInteger();
+                        continue;
+                    case AuthTimeoutTag:
+                        authTimeout = (int)list.ReadSequence(tag).ReadInteger();
+                        continue;
+                    case NoAuthRequiredTag:
+                        noAuthRequired = true;
+                        list.ReadEncodedValue();
+                        continue;
+                }
             }
 
             list.ReadEncodedValue();
         }
 
-        return null;
+        return new(origin, noAuthRequired, userAuthType, authTimeout);
     }
 }

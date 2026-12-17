@@ -45,5 +45,18 @@ public sealed class CertificateAttestation : ITenantScoped
     /// <summary>The key slot ("9d"), as the enrolling client named it.</summary>
     public string Slot { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Android key attestation only (#2575): the <c>userAuthType</c> bitmask the hardware enforced — 0 when
+    /// <c>noAuthRequired</c> stated that no user authentication is required; null when the evidence makes no statement
+    /// (PIV, issuer chain, App Attest, rows enrolled before this column existed).
+    /// </summary>
+    public int? UserAuthType { get; set; }
+
+    /// <summary>
+    /// Android key attestation only (#2575): the <c>authTimeout</c> in seconds the hardware enforced (null when the
+    /// authorization list did not state it; 0 means every use).
+    /// </summary>
+    public int? AuthTimeoutSeconds { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 }

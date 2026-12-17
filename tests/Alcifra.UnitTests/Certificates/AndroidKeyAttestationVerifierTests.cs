@@ -129,6 +129,46 @@ public class AndroidKeyAttestationVerifierTests
     }
 
     [Fact]
+    public void The_attested_user_authentication_facts_are_read_from_the_authorization_list()
+    {
+        using var everyUse = Chain.Create(Level.StrongBox, origin: 0, userAuthType: 3, authTimeout: 0);
+        var every = Verify(everyUse);
+        Assert.Equal(AttestationOutcome.Verified, every.Outcome);
+        Assert.Equal(3, every.UserAuthType);
+        Assert.Equal(0, every.AuthTimeoutSeconds);
+
+        using var window = Chain.Create(Level.TrustedEnvironment, origin: 0, userAuthType: 1, authTimeout: 90);
+        var timed = Verify(window);
+        Assert.Equal(AttestationOutcome.Verified, timed.Outcome);
+        Assert.Equal(1, timed.UserAuthType);
+        Assert.Equal(90, timed.AuthTimeoutSeconds);
+    }
+
+    [Fact]
+    public void A_key_that_states_no_auth_required_records_zero_and_no_timeout()
+    {
+        using var chain = Chain.Create(Level.StrongBox, origin: 0, noAuthRequired: true);
+
+        var verdict = Verify(chain);
+
+        Assert.Equal(AttestationOutcome.Verified, verdict.Outcome);
+        Assert.Equal(0, verdict.UserAuthType);
+        Assert.Null(verdict.AuthTimeoutSeconds);
+    }
+
+    [Fact]
+    public void A_key_description_without_user_authentication_facts_leaves_them_null()
+    {
+        using var chain = Chain.Create(Level.StrongBox, origin: 0);
+
+        var verdict = Verify(chain);
+
+        Assert.Equal(AttestationOutcome.Verified, verdict.Outcome);
+        Assert.Null(verdict.UserAuthType);
+        Assert.Null(verdict.AuthTimeoutSeconds);
+    }
+
+    [Fact]
     public void The_dispatch_verifies_android_evidence_and_refuses_an_unknown_format_by_name()
     {
         using var chain = Chain.Create(Level.StrongBox, origin: 0);
@@ -186,7 +226,9 @@ public class AndroidKeyAttestationVerifierTests
 
         public IReadOnlyList<AttestationAnchor> Anchors() => [new(AttestationCatalogue.Thumbprint(Root), Root)];
 
-        public static Chain Create(Level level, int? origin, bool withDescription = true, string name = "Test")
+        public static Chain Create(
+            Level level, int? origin, bool withDescription = true, string name = "Test",
+            int? userAuthType = null, int? authTimeout = null, bool noAuthRequired = false)
         {
             var rootKey = RSA.Create(2048);
             var rootRequest = new CertificateRequest($"CN={name} Android Attestation Root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -199,7 +241,7 @@ public class AndroidKeyAttestationVerifierTests
             var batch = batchRequest.Create(root.SubjectName, X509SignatureGenerator.CreateForRSA(rootKey, RSASignaturePadding.Pkcs1), From, Until, RandomNumberGenerator.GetBytes(8));
 
             var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var leaf = Bind(batch, batchKey, key, withDescription ? KeyDescription(level, origin) : null);
+            var leaf = Bind(batch, batchKey, key, withDescription ? KeyDescription(level, origin, userAuthType, authTimeout, noAuthRequired) : null);
             var enrolled = Bind(batch, batchKey, key, keyDescription: null);
 
             return new Chain(rootKey, batchKey, key, root, batch, leaf, enrolled);
@@ -233,7 +275,8 @@ public class AndroidKeyAttestationVerifierTests
         /// The key description to the published schema: version and level pairs, the challenge and unique id, and the two
         /// authorization lists, the origin stated (when given) in the TEE-enforced one.
         /// </summary>
-        private static byte[] KeyDescription(Level level, int? origin)
+        private static byte[] KeyDescription(
+            Level level, int? origin, int? userAuthType, int? authTimeout, bool noAuthRequired)
         {
             var writer = new AsnWriter(AsnEncodingRules.DER);
             using (writer.PushSequence())
@@ -257,6 +300,31 @@ public class AndroidKeyAttestationVerifierTests
                         using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 702, isConstructed: true)))
                         {
                             writer.WriteInteger(value);
+                        }
+                    }
+
+                    if (noAuthRequired)
+                    {
+                        // [503] EXPLICIT NULL: presence states that no user authentication is required (#2575).
+                        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 503, isConstructed: true)))
+                        {
+                            writer.WriteNull();
+                        }
+                    }
+
+                    if (userAuthType is { } type)
+                    {
+                        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 504, isConstructed: true)))
+                        {
+                            writer.WriteInteger(type);
+                        }
+                    }
+
+                    if (authTimeout is { } timeout)
+                    {
+                        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 505, isConstructed: true)))
+                        {
+                            writer.WriteInteger(timeout);
                         }
                     }
                 }

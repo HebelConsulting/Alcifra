@@ -100,12 +100,27 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
     };
 
     /// <summary>What the key's attestation is worth here (ADR 0963): by which root and token, or why not.</summary>
-    internal static string Attestation(Enrolment row) => row.Attestation switch
+    internal static string Attestation(Enrolment row)
     {
-        "attested" => $"[green]attested[/] by {Markup.Escape(row.AttestationRoot)}{(row.DeviceSerial.Length > 0 ? $", token {Markup.Escape(row.DeviceSerial)}" : string.Empty)}",
-        "issuerTrusted" => $"[yellow]issuer-trusted[/] via {Markup.Escape(row.AttestationRoot)} (not hardware-attested)",
-        "rootNotTrusted" => $"[yellow]root switched off[/]: {Markup.Escape(row.AttestationRoot)}",
-        _ => "[yellow]not attested[/] — enrol again from the token",
+        var state = row.Attestation switch
+        {
+            "attested" => $"[green]attested[/] by {Markup.Escape(row.AttestationRoot)}{(row.DeviceSerial.Length > 0 ? $", token {Markup.Escape(row.DeviceSerial)}" : string.Empty)}",
+            "issuerTrusted" => $"[yellow]issuer-trusted[/] via {Markup.Escape(row.AttestationRoot)} (not hardware-attested)",
+            "rootNotTrusted" => $"[yellow]root switched off[/]: {Markup.Escape(row.AttestationRoot)}",
+            _ => "[yellow]not attested[/] — enrol again from the token",
+        };
+        return Presence(row.UserAuthType, row.AuthTimeoutSeconds) is { Length: > 0 } presence
+            ? $"{state}, {presence}"
+            : state;
+    }
+
+    /// <summary>The user-presence requirement an Android key attestation records (#2575), or empty when not stated.</summary>
+    internal static string Presence(int? userAuthType, int? authTimeoutSeconds) => userAuthType switch
+    {
+        null => string.Empty,
+        0 => "no user presence required",
+        _ when authTimeoutSeconds is > 0 => $"user presence required, valid for {authTimeoutSeconds} s",
+        _ => "user presence required at every use",
     };
 
     internal static IEnumerable<Enrolment> Rows(JsonElement listing)
@@ -133,7 +148,9 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
                 !row.TryGetProperty("usable", out var usable) || usable.GetBoolean(),
                 Text(row, "attestation"),
                 Text(row, "attestationRoot"),
-                Text(row, "deviceSerial"));
+                Text(row, "deviceSerial"),
+                Int(row, "userAuthType"),
+                Int(row, "authTimeoutSeconds"));
         }
     }
 
@@ -141,6 +158,11 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
         row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
+
+    private static int? Int(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : null;
 
     private static DateTimeOffset? Moment(JsonElement row, string name) =>
         row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
@@ -157,5 +179,7 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
         bool Usable,
         string Attestation,
         string AttestationRoot,
-        string DeviceSerial);
+        string DeviceSerial,
+        int? UserAuthType = null,
+        int? AuthTimeoutSeconds = null);
 }

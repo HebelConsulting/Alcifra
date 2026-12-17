@@ -47,11 +47,15 @@ public sealed class CertificateEnrolment(
     /// <param name="Attestation">"attested", "issuerTrusted", "rootNotTrusted" or "notAttested" (ADRs 0963, 1172).</param>
     /// <param name="AttestationRoot">What the key is attested by: the root's name, or "App Attest" for a software key (ADR 1154).</param>
     /// <param name="DeviceSerial">The token's serial number, as its attestation states it.</param>
+    /// <param name="UserAuthType">Android key attestation only: the <c>userAuthType</c> bitmask the hardware enforced
+    /// (0 when no authentication is required; null when not stated).</param>
+    /// <param name="AuthTimeoutSeconds">Android key attestation only: the <c>authTimeout</c> in seconds (0 = every use;
+    /// null when not stated).</param>
     public sealed record Listed(
         Guid DocumentId, string Label, string Thumbprint, string Serial, DateTimeOffset NotAfter, DateTimeOffset? RevokedAt,
         bool Usable, string? FailsPolicy, string Attestation = "notAttested", string? AttestationRoot = null, string? DeviceSerial = null,
         string? Issuer = null, string? SubjectKeyIdentifier = null, string? HolderName = null, string? HolderEmail = null,
-        string? RevocationReason = null, Guid HolderUserId = default);
+        string? RevocationReason = null, Guid HolderUserId = default, int? UserAuthType = null, int? AuthTimeoutSeconds = null);
 
     private Guid TenantId => tenant.TenantId ?? throw new InvalidOperationException("Certificate enrolment needs a current tenant.");
 
@@ -130,7 +134,13 @@ public sealed class CertificateEnrolment(
         trust = trust with { SoftwareAllowed = policy.PhoneKeySoftwareAllowed };
         var ids = rows.Select(r => r.DocumentId).ToList();
         var attestations = await dbContext.CertificateAttestations.AsNoTracking().Where(a => ids.Contains(a.DocumentId))
-            .ToDictionaryAsync(a => a.DocumentId, a => new { a.Format, a.DeviceSerial }, cancellationToken);
+            .ToDictionaryAsync(a => a.DocumentId, a => new
+            {
+                a.Format,
+                a.DeviceSerial,
+                a.UserAuthType,
+                a.AuthTimeoutSeconds,
+            }, cancellationToken);
         string? FormatOf(Guid documentId) => attestations.GetValueOrDefault(documentId)?.Format;
 
         // Who holds each one (#2007): the listing already shows only what the caller may see (an administrator every
@@ -153,7 +163,9 @@ public sealed class CertificateEnrolment(
                 holders.GetValueOrDefault(r.UserId)?.DisplayName,
                 holders.GetValueOrDefault(r.UserId)?.Email,
                 r.RevocationReason,
-                r.UserId))];
+                r.UserId,
+                attestations.GetValueOrDefault(r.DocumentId)?.UserAuthType,
+                attestations.GetValueOrDefault(r.DocumentId)?.AuthTimeoutSeconds))];
     }
 
     // What a person reads as the attestation's author: the root's name for a hardware certificate; App Attest for a

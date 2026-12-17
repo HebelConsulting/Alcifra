@@ -36,8 +36,14 @@ public enum AttestationOutcome
 }
 
 /// <summary>The verdict, and what the evidence says about the token where it verified.</summary>
+/// <param name="UserAuthType">Android key attestation only: the <c>userAuthType</c> bitmask the hardware enforced
+/// (0 when <c>noAuthRequired</c> stated that no user authentication is required; null when the evidence makes no
+/// statement, as for PIV and issuer chains).</param>
+/// <param name="AuthTimeoutSeconds">Android key attestation only: the <c>authTimeout</c> the hardware enforced
+/// (seconds; null when the authorization list did not state it; 0 means every use).</param>
 public sealed record AttestationVerdict(
-    AttestationOutcome Outcome, string Reason, string? RootThumbprint = null, string DeviceSerial = "", string FirmwareVersion = "")
+    AttestationOutcome Outcome, string Reason, string? RootThumbprint = null, string DeviceSerial = "", string FirmwareVersion = "",
+    int? UserAuthType = null, int? AuthTimeoutSeconds = null)
 {
     public bool Verified => Outcome == AttestationOutcome.Verified;
 }

@@ -6318,6 +6318,15 @@
   <data name="EnrolAttestationRead" xml:space="preserve">
     <value>Die Bestätigung des Schlüssels wurde vom Token gelesen und wird mitgesendet.</value>
   </data>
+  <data name="EnrolPhoneKeyNoPresence" xml:space="preserve">
+    <value>keine Benutzerpräsenz erforderlich</value>
+  </data>
+  <data name="EnrolPhoneKeyPresenceEveryUse" xml:space="preserve">
+    <value>Benutzerpräsenz bei jeder Verwendung erforderlich</value>
+  </data>
+  <data name="EnrolPhoneKeyPresenceWindow" xml:space="preserve">
+    <value>Benutzerpräsenz erforderlich, gültig für {0} s</value>
+  </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
     <value>Das Token liefert für diesen Schlüssel keine Bestätigung (sein Schlüssel wurde möglicherweise importiert). Es wird nur angenommen, wo die Organisation Zertifikate ohne Bestätigung zulässt.</value>
   </data>

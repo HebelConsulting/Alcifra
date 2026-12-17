@@ -6318,6 +6318,15 @@
   <data name="EnrolAttestationRead" xml:space="preserve">
     <value>La atestación de la clave se leyó del token y se envía con ella.</value>
   </data>
+  <data name="EnrolPhoneKeyNoPresence" xml:space="preserve">
+    <value>no se requiere presencia del usuario</value>
+  </data>
+  <data name="EnrolPhoneKeyPresenceEveryUse" xml:space="preserve">
+    <value>se requiere presencia del usuario en cada uso</value>
+  </data>
+  <data name="EnrolPhoneKeyPresenceWindow" xml:space="preserve">
+    <value>se requiere presencia del usuario, válida durante {0} s</value>
+  </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
     <value>El token no ofrece atestación para esta clave (puede que se haya importado). Solo se acepta donde la organización admite certificados sin atestación.</value>
   </data>

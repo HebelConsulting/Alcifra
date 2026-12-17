@@ -65,6 +65,11 @@ public sealed class CertificateAttestationCommand(ILogger<CertificateAttestation
                 Text(report, "firmwareVersion") is { Length: > 0 } firmware ? $", firmware {firmware}" : string.Empty);
         }
 
+        if (CertificateListCommand.Presence(Int(report, "userAuthType"), Int(report, "authTimeoutSeconds")) is { Length: > 0 } presence)
+        {
+            logger.LogInformation("User presence: {Presence}", presence);
+        }
+
         if (Text(report, "reason") is { Length: > 0 } reason)
         {
             logger.LogInformation("Why: {Reason}", reason);
@@ -77,6 +82,11 @@ public sealed class CertificateAttestationCommand(ILogger<CertificateAttestation
 
     private static string Text(JsonElement report, string property) =>
         report.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static int? Int(JsonElement report, string property) =>
+        report.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : null;
 
     private static Enrolled? Find(JsonElement listing, CertificateAttestationSettings settings)
     {

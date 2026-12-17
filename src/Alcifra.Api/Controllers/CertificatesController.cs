@@ -45,6 +45,14 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         /// <summary>The token's serial number, as its attestation states it.</summary>
         public string? DeviceSerial { get; set; }
 
+        /// <summary>Android key attestation only (#2575): the <c>userAuthType</c> bitmask the hardware enforced
+        /// (0 when no authentication is required; null when not stated).</summary>
+        public int? UserAuthType { get; set; }
+
+        /// <summary>Android key attestation only (#2575): the <c>authTimeout</c> in seconds (0 = every use; null when
+        /// not stated).</summary>
+        public int? AuthTimeoutSeconds { get; set; }
+
         /// <summary>The certificate's subject key identifier: the other way an envelope names it (#2007).</summary>
         public string? SubjectKeyIdentifier { get; set; }
 
@@ -241,6 +249,8 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         Attestation = row.Attestation,
         AttestationRoot = row.AttestationRoot,
         DeviceSerial = row.DeviceSerial,
+        UserAuthType = row.UserAuthType,
+        AuthTimeoutSeconds = row.AuthTimeoutSeconds,
         SubjectKeyIdentifier = row.SubjectKeyIdentifier,
         HolderName = row.HolderName,
         HolderEmail = row.HolderEmail,
@@ -280,6 +290,8 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
             Attested = report.Attested,
             DeviceSerial = report.DeviceSerial,
             FirmwareVersion = report.FirmwareVersion,
+            UserAuthType = report.UserAuthType,
+            AuthTimeoutSeconds = report.AuthTimeoutSeconds,
             Verdict = report.Verdict,
             Links = [new Link("self", $"/api/certificates/{documentId}/attestation", "GET"), new Link("document", $"/api/documents/{documentId}", "GET")],
         });
@@ -302,6 +314,15 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         public bool Attested { get; set; }
         public string? DeviceSerial { get; set; }
         public string? FirmwareVersion { get; set; }
+
+        /// <summary>Android key attestation only (#2575): the <c>userAuthType</c> bitmask enforced (0 = none stated;
+        /// null = not stated).</summary>
+        public int? UserAuthType { get; set; }
+
+        /// <summary>Android key attestation only (#2575): the <c>authTimeout</c> in seconds (0 = every use; null = not
+        /// stated).</summary>
+        public int? AuthTimeoutSeconds { get; set; }
+
         public string Verdict { get; set; } = string.Empty;
     }
 }

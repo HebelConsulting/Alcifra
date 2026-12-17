@@ -161,7 +161,8 @@ namespace Alcifra.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "Sequence")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_AuditEvents_TenantId_Sequence");
 
                     b.HasIndex("TenantId", "Timestamp", "Id");
 
@@ -526,6 +527,9 @@ namespace Alcifra.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("AuthTimeoutSeconds")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -555,6 +559,9 @@ namespace Alcifra.Infrastructure.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
+
+                    b.Property<int?>("UserAuthType")
+                        .HasColumnType("integer");
 
                     b.HasKey("DocumentId");
 
