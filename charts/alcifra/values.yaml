@@ -556,11 +556,11 @@ modules:
       package: Alcifra.Licensing
       version: 0.10.0
       sha512: JZHd4T2ktC6Y+myfQVh80RLc1Lo5nyC33DFbujzkdtylyRU4DX4JuHj1HeB4hdToDgv7cq7lSUy7Ewg/wBVARg==
-    # The TaxGermany module (epic #2830): licensed, vendor feed, requires a host with Alcifra.ModuleAbi 2.9.0.
+    # The TaxGermany module (epic #2830): licensed, vendor feed, requires a host with Alcifra.ModuleAbi 2.10.0 (v0.76.0+).
     TAX_GERMANY:
       package: Alcifra.TaxGermany
-      version: 0.2.0
-      sha512: vMu9ScFQTLK6tkz6DE2DyR1VvHiQ9VJm3Ps9NBQ7sLJi6eLeRna2blyI0W91LgHTFv4OCLuMcGkhEdLQU6N07A==
+      version: 0.3.0
+      sha512: IZitFBTisP7A6l6L8N9lw0T5CIa3S7sHsKmissaMEilgfyw38xs1P5hDSSzlfGmrxtmCtzQ3ZirEjUjHl5THqQ==
     # Open source, no licence: from nuget.org, anonymously (ADR 0948).
     MESSENGER:
       package: Alcifra.Messenger
