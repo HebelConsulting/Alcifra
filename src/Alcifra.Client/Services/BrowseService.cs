@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using MudBlazor;
+using Alcifra.ApiClient;
 using Alcifra.Client.Hypermedia;
 using Alcifra.Client.Models;
 
@@ -139,7 +140,9 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
 
         var nodes = new List<BrowseNode>();
         var order = (FolderContentsSortOrder?)null;
-        var url = childrenHref;
+        // Ask for the largest page the API allows (#2815, ADR 1204): in a large folder the page count, not the
+        // per-page cost, dominates loading the contents.
+        var url = ApiWire.WithMaxPageLimit(childrenHref);
         while (url is not null)
         {
             var page = await http.GetFromJsonAsync<DocumentChildrenResponse>(url);
@@ -160,10 +163,10 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
                     HasCode: c.HasCode,
                     HasPasskey: c.HasPasskey));
             }
-            url = Links.Href(page?.Links, "next");
+            url = Links.Href(page?.Links, "next") is { } next ? ApiWire.WithMaxPageLimit(next) : null;
         }
 
-        var refUrl = referencesHref;
+        var refUrl = referencesHref is null ? null : ApiWire.WithMaxPageLimit(referencesHref);
         while (refUrl is not null)
         {
             var page = await http.GetFromJsonAsync<ReferenceListResponse>(refUrl);
@@ -182,7 +185,7 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
                     Icon: r.Icon,
                     Folder: r.IsFolder));
             }
-            refUrl = Links.Href(page?.Links, "next");
+            refUrl = Links.Href(page?.Links, "next") is { } nextRef ? ApiWire.WithMaxPageLimit(nextRef) : null;
         }
 
         return new FolderContents(nodes, order);

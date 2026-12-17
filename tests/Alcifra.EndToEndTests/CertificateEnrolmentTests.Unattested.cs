@@ -133,7 +133,12 @@ public partial class CertificateEnrolmentTests
                 tbs.WriteInteger(2);   // v3
             }
 
-            tbs.WriteIntegerUnsigned(RandomNumberGenerator.GetBytes(16));
+            // A random X.509 serial number must not begin with 0x00 (with the next high bit 0) or 0xFF (with the
+            // next high bit 1): DER rejects an INTEGER whose first nine bits are all the same, and AsnWriter
+            // enforces that on the unsigned form too — a flake at about 1 in 256 runs (#2890 E2E leg 3).
+            var serial = RandomNumberGenerator.GetBytes(16);
+            serial[0] = (byte)((serial[0] % 254) + 1);
+            tbs.WriteIntegerUnsigned(serial);
             WriteAlgorithm(tbs);
             WriteName(tbs);
             using (tbs.PushSequence())

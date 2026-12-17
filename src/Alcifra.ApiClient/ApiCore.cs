@@ -567,7 +567,7 @@ public sealed class ApiCore
         Action<JsonElement>? onPage = null)
     {
         var items = new List<T>();
-        string? next = url;
+        string? next = ApiWire.WithMaxPageLimit(url);
 
         while (next is not null)
         {
@@ -578,7 +578,7 @@ public sealed class ApiCore
                 items.AddRange(array.EnumerateArray().Select(parse));
             }
 
-            next = FindLink(page, "next");
+            next = FindLink(page, "next") is { } following ? ApiWire.WithMaxPageLimit(following) : null;
         }
 
         return items;

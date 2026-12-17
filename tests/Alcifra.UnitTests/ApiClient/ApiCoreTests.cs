@@ -55,14 +55,15 @@ public sealed class ApiCoreTests : ApiClientSettingsTest
     {
         using var server = new LoopbackServer((_, path, _) => path switch
         {
-            "/api/items" => (200, """{"items":[{"n":1},{"n":2}],"links":[{"rel":"next","href":"api/items?cursor=c2"}]}"""),
-            "/api/items?cursor=c2" => (200, """{"items":[{"n":3}],"links":[]}"""),
+            "/api/items?limit=200" => (200, """{"items":[{"n":1},{"n":2}],"links":[{"rel":"next","href":"api/items?cursor=c2&limit=200"}]}"""),
+            "/api/items?cursor=c2&limit=200" => (200, """{"items":[{"n":3}],"links":[]}"""),
             _ => (404, "{}"),
         });
 
         var items = await CoreAt(server).LoadPagedAsync("api/items", "items", e => e.GetProperty("n").GetInt32(), default);
 
         Assert.Equal([1, 2, 3], items);
+        Assert.Equal(["/api/items?limit=200", "/api/items?cursor=c2&limit=200"], server.Requests.Select(r => r.Path));
     }
 
     [Fact]

@@ -77,4 +77,17 @@ public sealed class ApiWireTests
 
         Assert.True(links is null || links.Href("self") is null);
     }
+
+    [Fact]
+    public void The_maximum_page_limit_matches_the_servers_page_size_ceiling() =>
+        Assert.Equal(Alcifra.Api.Pagination.PageSize.Max, ApiWire.MaxPageLimit);
+
+    [Fact]
+    public void An_advertised_list_href_gains_the_maximum_page_limit_and_keeps_an_existing_one()
+    {
+        Assert.Equal("api/items?limit=200", ApiWire.WithMaxPageLimit("api/items"));
+        Assert.Equal("api/items?q=invoice&limit=200", ApiWire.WithMaxPageLimit("api/items?q=invoice"));
+        Assert.Equal("api/items?limit=50", ApiWire.WithMaxPageLimit("api/items?limit=50"));
+        Assert.Equal("api/items?cursor=c2&limit=200", ApiWire.WithMaxPageLimit("api/items?cursor=c2&limit=200"));
+    }
 }

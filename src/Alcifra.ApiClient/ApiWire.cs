@@ -10,6 +10,25 @@ namespace Alcifra.ApiClient;
 /// </summary>
 public static class ApiWire
 {
+    /// <summary>The largest page size the API's list endpoints accept (ADR 0207; the server's <c>PageSize.Max</c>).</summary>
+    public const int MaxPageLimit = 200;
+
+    /// <summary>
+    /// Adds the API's maximum page size to an advertised list href (#2815). A client that follows every page asks
+    /// for the largest page the server allows, so a large folder or list costs a quarter of the requests. Appending
+    /// a query to an advertised href is following it (ADR 0557); an href that already names a limit is unchanged.
+    /// </summary>
+    public static string WithMaxPageLimit(string url)
+    {
+        if (url.Contains("?limit=", StringComparison.Ordinal) || url.Contains("&limit=", StringComparison.Ordinal))
+        {
+            return url;
+        }
+
+        var separator = url.Contains('?') ? '&' : '?';
+        return $"{url}{separator}limit={MaxPageLimit}";
+    }
+
     // Turns a failed response into an ApiActionException carrying text the USER can read, in their language.
     //
     // Reads `errorCode`, not `detail`. The detail is English — the API's 153 exception classes carry their
