@@ -81,4 +81,24 @@ public class WebPushMessageTests
             HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
         Assert.EndsWith($"k={publicKey}", value, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Generated_vapid_keys_sign_an_authorisation_that_verifies()
+    {
+        var (publicKey, privateKey) = WebPushMessage.GenerateVapidKeys();
+
+        var value = WebPushMessage.Authorization(
+            "https://push.example.test/up/abc", "mailto:ops@example.test", publicKey, privateKey, DateTimeOffset.UtcNow);
+
+        var jwt = value["vapid t=".Length..value.IndexOf(',', StringComparison.Ordinal)];
+        var parts = jwt.Split('.');
+        var q = WebPushMessage.FromBase64Url(publicKey);
+        using var verify = ECDsa.Create(new ECParameters
+        {
+            Curve = ECCurve.NamedCurves.nistP256,
+            Q = new ECPoint { X = q[1..33], Y = q[33..65] },
+        });
+        Assert.True(verify.VerifyData(Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"), WebPushMessage.FromBase64Url(parts[2]),
+            HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+    }
 }

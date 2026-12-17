@@ -82,6 +82,14 @@ public static class WebPushMessage
         return $"vapid t={header}.{claims}.{Base64Url(signature)}, k={publicKey}";
     }
 
+    /// <summary>A fresh VAPID key pair for Development: base64url public (uncompressed P-256) and private scalar.</summary>
+    public static (string PublicKey, string PrivateKey) GenerateVapidKeys()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var parameters = key.ExportParameters(true);
+        return (Base64Url(Uncompressed(parameters)), Base64Url(parameters.D!));
+    }
+
     public static byte[] FromBase64Url(string value)
     {
         var padded = value.Replace('-', '+').Replace('_', '/');

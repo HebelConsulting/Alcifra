@@ -4,7 +4,7 @@
 // A generated pair lives only as long as the process: clients re-register after a restart, which is exactly
 // what a rotated key means and is why this is confined to Development.
 using Microsoft.Extensions.Options;
-using WebPush;
+using Alcifra.Api.Notifications;
 
 namespace Alcifra.Api.CalDav;
 
@@ -33,8 +33,7 @@ public sealed class DavPushConfiguration
             return;
         }
 
-        var generated = VapidHelper.GenerateVapidKeys();
-        (VapidPublicKey, VapidPrivateKey) = (generated.PublicKey, generated.PrivateKey);
+        (VapidPublicKey, VapidPrivateKey) = WebPushMessage.GenerateVapidKeys();
         _logger.LogWarning(
             "WebDAV-Push is using an EPHEMERAL VAPID key pair (Development only) — clients must re-register after a restart");
     }
