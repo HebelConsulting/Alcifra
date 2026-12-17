@@ -21,7 +21,8 @@ public partial class MainWindowViewModel
     private MessagesTabViewModel? _messagesTab;
 
     public MessagesTabViewModel MessagesTab => _messagesTab ??=
-        new MessagesTabViewModel(this, () => _api, new Services.MessengerLiveEvents(ModuleLiveEvents), () => UserEmail);
+        new MessagesTabViewModel(this, () => _api, new Services.MessengerLiveEvents(ModuleLiveEvents),
+            () => IsArchive ? ArchiveCallerEmail : UserEmail, () => Archive);
 
     /// <summary>
     /// Modules' ephemeral events off the window's live connection (core ABI 1.25, ADR 0957), subscribed here rather than

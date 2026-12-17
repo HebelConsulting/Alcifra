@@ -59,19 +59,19 @@
         <Button Command="{Binding LoadCommand}" ToolTip.Tip="{loc:Tr RibbonRefresh}" AutomationProperties.Name="{loc:Tr RibbonRefresh}">
           <i:Icon Value="mdi-refresh" FontSize="18" />
         </Button>
-        <Border Width="1" Background="{DynamicResource WbBorder}" Margin="4,2" />
-        <Button Command="{Binding NewChatCommand}" ToolTip.Tip="{loc:Msg NewChat}" AutomationProperties.Name="{loc:Msg NewChat}">
+        <Border Width="1" Background="{DynamicResource WbBorder}" Margin="4,2" IsVisible="{Binding CanWrite}" />
+        <Button Command="{Binding NewChatCommand}" IsVisible="{Binding CanWrite}" ToolTip.Tip="{loc:Msg NewChat}" AutomationProperties.Name="{loc:Msg NewChat}">
           <i:Icon Value="mdi-message-plus-outline" FontSize="18" />
         </Button>
-        <Button Command="{Binding NewGroupCommand}" ToolTip.Tip="{loc:Msg NewGroup}" AutomationProperties.Name="{loc:Msg NewGroup}">
+        <Button Command="{Binding NewGroupCommand}" IsVisible="{Binding CanWrite}" ToolTip.Tip="{loc:Msg NewGroup}" AutomationProperties.Name="{loc:Msg NewGroup}">
           <i:Icon Value="mdi-account-multiple-plus-outline" FontSize="18" />
         </Button>
-        <Border Width="1" Background="{DynamicResource WbBorder}" Margin="4,2" />
+        <Border Width="1" Background="{DynamicResource WbBorder}" Margin="4,2" IsVisible="{Binding CanWrite}" />
         <!-- Back up and Restore: sealed files, nothing decrypted; the same library as the phone and alcifra. -->
-        <Button Command="{Binding BackUpCommand}" ToolTip.Tip="{loc:Tr MsgBackUpToFile}" AutomationProperties.Name="{loc:Tr MsgBackUpToFile}">
+        <Button Command="{Binding BackUpCommand}" IsVisible="{Binding CanWrite}" ToolTip.Tip="{loc:Tr MsgBackUpToFile}" AutomationProperties.Name="{loc:Tr MsgBackUpToFile}">
           <i:Icon Value="mdi-content-save-outline" FontSize="18" />
         </Button>
-        <Button Command="{Binding RestoreCommand}" ToolTip.Tip="{loc:Tr MobBackupRestore}" AutomationProperties.Name="{loc:Tr MobBackupRestore}">
+        <Button Command="{Binding RestoreCommand}" IsVisible="{Binding CanWrite}" ToolTip.Tip="{loc:Tr MobBackupRestore}" AutomationProperties.Name="{loc:Tr MobBackupRestore}">
           <i:Icon Value="mdi-backup-restore" FontSize="18" />
         </Button>
         <!-- "Is typing" both ways (AlcifraMessenger #26): a state, so a toggle; only where the server offers it. -->

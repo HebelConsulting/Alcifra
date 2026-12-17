@@ -33,7 +33,7 @@ public partial class MainWindowViewModel
 
     /// <summary>The action's tooltip: what a click does, or why it is disabled.</summary>
     public string MessageCreatedByHint =>
-        !MessagesTab.IsOffered ? Strings.Get("DpMessengerUnavailable")
+        !MessagesTab.IsOffered || !MessagesTab.CanWrite ? Strings.Get("DpMessengerUnavailable")
         : CanMessageCreatedBy ? string.Format(CultureInfo.CurrentCulture, Strings.Get("DpMessageHint"), SysCreatedBy)
         : string.Format(CultureInfo.CurrentCulture, Strings.Get("DpMessageNoKey"), SysCreatedBy);
 
@@ -70,7 +70,7 @@ public partial class MainWindowViewModel
     private async Task RefreshCanMessageCreatedByAsync()
     {
         CanMessageCreatedBy = false;
-        if (_sysCreatedByUserId is not { } person || SysCreatedBy.Length == 0 || !MessagesTab.IsOffered)
+        if (_sysCreatedByUserId is not { } person || SysCreatedBy.Length == 0 || !MessagesTab.IsOffered || !MessagesTab.CanWrite)
         {
             OnPropertyChanged(nameof(MessageCreatedByHint));
             return;

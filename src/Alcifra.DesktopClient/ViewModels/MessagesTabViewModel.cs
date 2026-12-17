@@ -1,14 +1,17 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
 using Alcifra.Localization;
 using Alcifra.Messenger.Client;
 using Alcifra.Messenger.Client.Api;
 using Alcifra.Messenger.Client.Backup;
 using Alcifra.Messenger.Client.Display;
+using Alcifra.Messenger.Client.Offline;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
@@ -42,6 +45,7 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     private readonly Func<AlcifraApiClient?> _api;
     private readonly IMessengerLiveEvents _live;
     private readonly Func<string?> _email;
+    private readonly Func<OfflineArchive?> _archive;
     private ChatSession? _session;
     private AlcifraApiClient? _boundTo;   // the client the session was built over
     private ReloadOnArrival? _listArrivals;
@@ -53,8 +57,9 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     /// <param name="live">The Messenger's events off the window's own live connection (AlcifraMessenger #26): who is
     /// typing in the thread on show. ADR 0730: what the shell supplies is a constructor argument.</param>
     /// <param name="email">The signed-in user's e-mail: how a new chat or group finds the user's own certificates.</param>
-    public MessagesTabViewModel(IShellContext shell, Func<AlcifraApiClient?> api, IMessengerLiveEvents live, Func<string?> email) =>
-        (_shell, _api, _live, _email) = (shell, api, live, email);
+    public MessagesTabViewModel(IShellContext shell, Func<AlcifraApiClient?> api, IMessengerLiveEvents live, Func<string?> email,
+        Func<OfflineArchive?>? archive = null) =>
+        (_shell, _api, _live, _email, _archive) = (shell, api, live, email, archive ?? (() => null));
 
     public ObservableCollection<MessagesConversationViewModel> Conversations { get; } = [];
 
@@ -63,6 +68,14 @@ public sealed partial class MessagesTabViewModel : ObservableObject
 
     /// <summary>The archive offers the Messenger to this user: what shows the tab.</summary>
     [ObservableProperty] private bool _isOffered;
+
+    /// <summary>The tab reads an opened <c>.alcifra</c> archive instead of a server: conversations are read-only.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanWrite))]
+    private bool _isOfflineCopy;
+
+    /// <summary>Whether this is a live Messenger: the ribbon's writing acts are hidden in a read-only archive.</summary>
+    public bool CanWrite => !IsOfflineCopy;
 
     [ObservableProperty] private MessagesConversationViewModel? _selected;
 
@@ -127,6 +140,7 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     {
         var api = _api();
         Forget();   // the previous session's keys and rows go now, whatever this discovery finds
+        IsOfflineCopy = api?.IsArchive ?? false;
         if (api is null)
         {
             IsOffered = false;
@@ -136,13 +150,33 @@ public sealed partial class MessagesTabViewModel : ObservableObject
         ChatSession? session = null;
         try
         {
-            var messenger = new MessengerApi(api.Core.Http);
-            if (await messenger.DiscoverAsync() && await new WhoAmIClient(api.Core).GetAsync() is { UserId: { } me } who)
+            var email = _email() ?? string.Empty;
+            if (api.IsArchive)
             {
-                session = new ChatSession(messenger, new ConversationKeyOpener(), me, _email() is { Length: > 0 } email ? email : who.UserName ?? string.Empty);
+                // An archive's messages section (#2646): the same Messenger client reads the sealed rows with the
+                // user's key, read-only; the message text never leaves the archive's ciphertext here.
+                if (_archive() is { } archive && email.Length > 0)
+                {
+                    var messenger = new MessengerArchive(
+                        (path, token) => archive.Storage.ReadAsync(path, token),
+                        (documentId, token) => ArchiveDocuments.ReadAsync(archive, documentId, token),
+                        email);
+                    if (await messenger.DiscoverAsync())
+                    {
+                        session = new ChatSession(messenger, new ConversationKeyOpener(), messenger.Me, email);
+                    }
+                }
+            }
+            else
+            {
+                var messenger = new MessengerApi(api.Core.Http);
+                if (await messenger.DiscoverAsync() && await new WhoAmIClient(api.Core).GetAsync() is { UserId: { } me } who)
+                {
+                    session = new ChatSession(messenger, new ConversationKeyOpener(), me, email.Length > 0 ? email : who.UserName ?? string.Empty);
+                }
             }
         }
-        catch (Exception e) when (e is HttpRequestException or MessengerApiException or TaskCanceledException)
+        catch (Exception e) when (e is HttpRequestException or MessengerApiException or TaskCanceledException or JsonException or InvalidOperationException)
         {
             DesktopLog.Debug("The Messenger could not be discovered; no Messages tab: {Reason}", e.Message);
         }
@@ -166,6 +200,7 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     {
         Forget();
         IsOffered = false;
+        IsOfflineCopy = false;
     }
 
     private void Forget()
@@ -350,7 +385,7 @@ public sealed partial class MessagesTabViewModel : ObservableObject
 
     private void OpenPeople(MessengerPeopleMode mode, Conversation? group)
     {
-        if (Current is not { } session || (_list is null && group is null))
+        if (!CanWrite || Current is not { } session || (_list is null && group is null))
         {
             return;
         }
@@ -441,6 +476,11 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     /// </summary>
     public async Task<bool> MessageAsync(Guid personId, string displayName)
     {
+        if (!CanWrite)
+        {
+            return false;   // an archive copy is read-only: nothing new is created or messaged here
+        }
+
         if (!IsOffered)
         {
             await DiscoverAsync();   // the Messages tab may never have been opened: discovery is the tab's, run here
@@ -478,7 +518,7 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     /// </summary>
     public async Task<bool> HasKeyAsync(Guid personId, string displayName)
     {
-        if (Current is not { } session)
+        if (!CanWrite || Current is not { } session)
         {
             return false;
         }
@@ -579,7 +619,7 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     [RelayCommand]
     public async Task BackUpAsync()
     {
-        if (Current is not { } session || SaveFile is null || _api() is not { } api
+        if (!CanWrite || Current is not { } session || SaveFile is null || _api() is not { } api
             || await SaveFile($"messages-{DateTime.Now.ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture)}{Alcifra.Presentation.WireNames.MessengerBackupExtension}") is not { } file)
         {
             return;
@@ -599,7 +639,7 @@ public sealed partial class MessagesTabViewModel : ObservableObject
     [RelayCommand]
     public async Task RestoreAsync()
     {
-        if (Current is not { } session || OpenFile is null || await OpenFile() is not { } file)
+        if (!CanWrite || Current is not { } session || OpenFile is null || await OpenFile() is not { } file)
         {
             return;
         }

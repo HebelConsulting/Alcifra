@@ -8,6 +8,7 @@ using Alcifra.Localization;
 using Alcifra.Messenger.Client;
 using Alcifra.Messenger.Client.Api;
 using Alcifra.Messenger.Client.Display;
+using Alcifra.Messenger.Client.Offline;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
@@ -87,7 +88,11 @@ public sealed partial class MessengerThreadViewModel : ObservableObject
 
     public bool CanWrite => !Conversation.IsReadOnly && !Conversation.Left;
 
-    public string HistoryNote => Conversation.Left ? ViewText.Get("LeftReadOnly")
+    /// <summary>The conversation is read from an opened .alcifra archive, not from a live server (#2646).</summary>
+    public bool IsArchive => _session.Api is MessengerArchive;
+
+    public string HistoryNote => IsArchive ? Strings.Get("MsgArchiveReadOnly")
+        : Conversation.Left ? ViewText.Get("LeftReadOnly")
         : ViewText.Get("RestoredReadOnly", Conversation.RestoredFrom ?? string.Empty);
 
     /// <summary>Restored history whose members are all here: it can continue as a live conversation.</summary>

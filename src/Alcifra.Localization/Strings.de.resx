@@ -8430,4 +8430,7 @@
   <data name="StErrLoadIntrayPlain" xml:space="preserve">
     <value>Der Eingang konnte nicht geladen werden.</value>
   </data>
+  <data name="MsgArchiveReadOnly" xml:space="preserve">
+    <value>Aus der Offline-Kopie: Verlauf zum Lesen, nicht zum Schreiben.</value>
+  </data>
 </root>

@@ -8430,4 +8430,7 @@
   <data name="StErrLoadIntrayPlain" xml:space="preserve">
     <value>Could not load the intray.</value>
   </data>
+  <data name="MsgArchiveReadOnly" xml:space="preserve">
+    <value>From the offline copy: history to read, not written.</value>
+  </data>
 </root>

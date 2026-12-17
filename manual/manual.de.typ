@@ -704,6 +704,12 @@ sobald alle Beteiligten einer wiederhergestellten Unterhaltung in dieser Install
 Unterhaltung mit dem Verlauf darüber. Eine Benachrichtigung "Neue Nachrichten" in der Glocke öffnet ihre Unterhaltung hier, und eine
 geöffnete Unterhaltung liest neue Nachrichten, sobald sie eintreffen.
 
+*Offline-Kopie.* Ein geöffnetes `.alcifra`-Archiv, das Unterhaltungen mitführt, zeigt den Tab Nachrichten
+schreibgeschützt: Die letzten 90 Tage jeder Unterhaltung, für die Sie die Schlüssel besitzen, sind vorhanden, der
+Verlauf öffnet sich mit Ihrem Schlüssel, und die Anhänge, die die Kopie mitführt, öffnen sich in der App. Die
+schreibenden Aktionen fehlen – kein neuer Chat oder keine neue Gruppe, kein Sichern oder Wiederherstellen –, und eine
+Unterhaltung, die die Kopie nicht mitführt, fehlt schlicht.
+
 Was der Desktop nicht tut, weil ein Desktop es nicht kann: ein Foto mit einer Kamera aufnehmen (wählen Sie stattdessen eines aus einer Datei),
 im geschlossenen Zustand durch eine Push-Benachrichtigung geweckt werden oder nach Zeitplan im Hintergrund sichern.
 
@@ -1000,7 +1006,8 @@ entschlüsselt wird. Dann öffnet Ihr eingetragener Schlüssel das Archiv; eine 
 Die Arbeitsfläche zeigt dann das Archiv, mit *Archiv: <name>*#idx("Archiv-Banner") oben. Ein Archiv ist eine Kopie:
 Nichts wird zurückgeschrieben. Was die Installation braucht, fehlt — Ablegen, Workflow, Eingangskorb, WebDAV — und
 was die Datei trägt, ist da: der Baum mit seinen Ordnerinhalten, die Dokumente mit Details, Vorschauen und
-Kommentaren, die Kontakte und Kalender, und die Passwortspeicher.
+Kommentaren, die Kontakte und Kalender, die Passwortspeicher und – wo der Messenger angeboten wird – die Unterhaltungen
+der letzten 90 Tage, für die Sie die Schlüssel besitzen, mit den Anhängen, die die Kopie mitführt.
 
 == Eine Kopie durchsuchen
 

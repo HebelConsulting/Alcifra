@@ -699,6 +699,11 @@ once everyone from a restored conversation is on this installation, *Continue he
 conversation with the history above it. A "New messages" notification in the bell opens its conversation here, and an
 open conversation reads new messages as they arrive.
 
+*Offline copy.* An opened `.alcifra` archive that carries conversations shows the Messages tab read-only: the last 90
+days of every conversation you hold the keys for are there, the thread opens with your key, and the attachments the
+copy carries open in the app. The writing acts are hidden — no new chat or group, no backup or restore — and a
+conversation the copy does not carry is simply absent.
+
 What the desktop does not do, because a desktop cannot: take a photo with a camera (choose one from a file instead),
 be woken by a push while it is closed, or back up on a schedule in the background.
 
@@ -991,7 +996,8 @@ for its PIN.
 The workbench then shows the archive, with *Archive: <name>*#idx("archive banner") across the top. An archive is a
 copy: nothing is written back. What needs the installation is absent — filing, workflow, the intray, WebDAV — and
 what the file carries is there: the tree and its folder contents, the documents with their details, previews and
-comments, the contacts and calendars, and the password stores.
+comments, the contacts and calendars, the password stores, and — where the Messenger is offered — the conversations
+of the last 90 days you hold the keys for, with the attachments the copy carries.
 
 == Searching a copy
 

@@ -8430,4 +8430,7 @@
   <data name="StErrLoadIntrayPlain" xml:space="preserve">
     <value>No se pudo cargar la bandeja de documentos.</value>
   </data>
+  <data name="MsgArchiveReadOnly" xml:space="preserve">
+    <value>De la copia sin conexión: historial para leer, no para escribir.</value>
+  </data>
 </root>

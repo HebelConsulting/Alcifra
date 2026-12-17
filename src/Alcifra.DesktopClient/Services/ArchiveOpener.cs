@@ -1,4 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using Alcifra.ApiClient;
 using Alcifra.ApiClient.Offline;
 using Alcifra.SealedArchive;
 
@@ -19,8 +22,15 @@ public static class ArchiveOpener
     /// live workbench does: the returning card is proven to be the key before anything comes back (owner, 2026-12-03).
     /// The sealed envelope bytes are kept for this; they are ciphertext, never the payload key.
     /// </param>
+    /// <param name="Archive">The opened archive model, over its payload storage: the offline responder and the
+    /// Messages tab read it.</param>
+    /// <param name="CallerEmail">The exporting person's e-mail, matched against the archive's principals or its
+    /// Messenger members; empty when the archive does not name them.</param>
+    /// <param name="Audience">The keys the archive's payload key envelope is addressed to: there is no server here to
+    /// say which keys are the user's, and the verified cover's recipients are the audience (ADR 0961/0969).</param>
     public sealed record Opened(
-        AlcifraApiClient Api, string Name, IDisposable Handle, Func<CancellationToken, Task> ReconfirmAsync);
+        AlcifraApiClient Api, string Name, IDisposable Handle, Func<CancellationToken, Task> ReconfirmAsync,
+        OfflineArchive Archive, string CallerEmail, EnrolledKeysAnswer Audience);
 
     /// <summary>
     /// Opens <paramref name="path"/> under <paramref name="trustedSigningKeys"/> (the installation's public signing
@@ -59,14 +69,93 @@ public static class ArchiveOpener
         var handle = new CompositeHandle(file, opened);
         var archive = await OfflineArchive.OpenAsync(new SealedArchiveStorage(opened));
         var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive));
+        var exporter = opened.Cover.Recipients.FirstOrDefault(r => r.Kind == ArchiveRecipientKind.Exporter)?.Label;
+        var callerEmail = await CallerEmailAsync(archive, exporter, cancellationToken);
+        var audience = keyEnvelope is null ? EnrolledKeysAnswer.Unknown : EnvelopeOpener.SelfAddressed(EnvelopeRecipients.Of(keyEnvelope));
         return new Opened(api, opened.Cover.Name, handle, async ct =>
         {
             if (keyEnvelope is { } envelope)
             {
                 _ = await EnvelopeOpener.OpenRawSelfAddressedAsync(envelope, ct);
             }
-        });
+        }, archive, callerEmail, audience);
     }
+
+    // The exporting person's e-mail: the archive's principals carry every referenced user's e-mail, and the
+    // Messenger transcript repeats them in its members; the cover names the exporter by display name (#2646).
+    internal static async Task<string> CallerEmailAsync(OfflineArchive archive, string? exporterLabel, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(exporterLabel))
+        {
+            return string.Empty;
+        }
+
+        if (await archive.Storage.ReadAsync("principals/principals.json", cancellationToken) is { } principalsBytes)
+        {
+            try
+            {
+                using var principals = JsonDocument.Parse(principalsBytes);
+                if (EmailOf(principals.RootElement, "users", exporterLabel) is { Length: > 0 } email)
+                {
+                    return email;
+                }
+            }
+            catch (JsonException)
+            {
+                // A malformed principals file leaves the Messenger section as the next source; no e-mail then.
+            }
+        }
+
+        if (await archive.Storage.ReadAsync("messages/index.jsonl", cancellationToken) is { } messagesBytes)
+        {
+            try
+            {
+                foreach (var line in Encoding.UTF8.GetString(messagesBytes).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    using var row = JsonDocument.Parse(line);
+                    if (row.RootElement.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var member in members.EnumerateArray())
+                        {
+                            if (string.Equals(Text(member, "displayName"), exporterLabel, StringComparison.OrdinalIgnoreCase)
+                                && Text(member, "email") is { Length: > 0 } email)
+                            {
+                                return email;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // The Messenger section cannot be read; no caller e-mail is known.
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string EmailOf(JsonElement root, string property, string displayName)
+    {
+        if (!root.TryGetProperty(property, out var users) || users.ValueKind != JsonValueKind.Array)
+        {
+            return string.Empty;
+        }
+
+        foreach (var user in users.EnumerateArray())
+        {
+            if (string.Equals(Text(user, "displayName"), displayName, StringComparison.OrdinalIgnoreCase)
+                && Text(user, "email") is { Length: > 0 } email)
+            {
+                return email;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
 
     // The archive's payload, by the export-layout paths the responder asks for (ADR 0347).
     private sealed class SealedArchiveStorage(OpenedSealedArchive opened) : IArchiveStorage

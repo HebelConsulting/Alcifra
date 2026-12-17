@@ -1,4 +1,5 @@
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
 
 namespace Alcifra.DesktopClient.ViewModels;
@@ -19,13 +20,27 @@ public sealed partial class MainWindowViewModel
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
     private bool _isArchive;
 
+    /// <summary>The opened archive's model, for tabs that read module data straight from the copy (#2646).</summary>
+    public OfflineArchive? Archive { get; private set; }
+
+    /// <summary>The exporting person's e-mail as the archive names it: the Messenger matches its members by it.</summary>
+    public string ArchiveCallerEmail { get; private set; } = string.Empty;
+
+    /// <summary>The recipients of the archive's payload key envelope: where no server can say which keys are the
+    /// user's, an archive window admits those (ADR 0961/0969).</summary>
+    public EnrolledKeysAnswer ArchiveAudience { get; private set; } = EnrolledKeysAnswer.Unknown;
+
     /// <summary>
     /// The archive bootstrap: the same workbench over <see cref="AlcifraApiClient.FromArchive"/> — the tree and the
     /// tabs read the root's repositories rel from the copy, and nothing of the live session boot runs (whoami, the
     /// bell's hub, tasks, check-outs: an archive answers none of them, and the panes say so by staying empty).
     /// </summary>
-    public async Task InitializeArchiveAsync(AlcifraApiClient api, string archiveName)
+    public async Task InitializeArchiveAsync(AlcifraApiClient api, string archiveName, OfflineArchive? archive = null,
+        string? callerEmail = null, EnrolledKeysAnswer? audience = null)
     {
+        Archive = archive;
+        ArchiveCallerEmail = callerEmail ?? string.Empty;
+        ArchiveAudience = audience ?? EnrolledKeysAnswer.Unknown;
         IsArchive = true;
 
         // No WebDAV in a copy (owner's walk, 2026-12-03): the mount is the SERVERS's tree, and the buttons that

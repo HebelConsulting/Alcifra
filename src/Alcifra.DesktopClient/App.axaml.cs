@@ -178,7 +178,7 @@ public partial class App : Application
         };
 
         window.Show();
-        Services.Safe.Fire(() => viewModel.InitializeArchiveAsync(opened.Api, opened.Name));
+        Services.Safe.Fire(() => viewModel.InitializeArchiveAsync(opened.Api, opened.Name, opened.Archive, opened.CallerEmail, opened.Audience));
     }
 
     // The startup flow (ADR "Desktop logon window", login redesign slice B): show the logon window; on a

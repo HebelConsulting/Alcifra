@@ -316,6 +316,8 @@ public sealed partial class MainWindowViewModel
             preview.Api = api;
         }
 
-        EnvelopeOpener.SignedIn = api is null ? EnvelopeOpener.NoSession : SignedInKeys.For(api.Core).CurrentAsync;
+        EnvelopeOpener.SignedIn = api is null ? EnvelopeOpener.NoSession
+            : api.IsArchive ? _ => Task.FromResult(ArchiveAudience)
+            : SignedInKeys.For(api.Core).CurrentAsync;
     }
 }

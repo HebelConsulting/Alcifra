@@ -8430,4 +8430,7 @@
   <data name="StErrLoadIntrayPlain" xml:space="preserve">
     <value>Impossibile caricare il vassoio d'ingresso.</value>
   </data>
+  <data name="MsgArchiveReadOnly" xml:space="preserve">
+    <value>Dalla copia offline: cronologia da leggere, non da scrivere.</value>
+  </data>
 </root>
