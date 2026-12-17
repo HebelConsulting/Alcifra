@@ -1,0 +1,43 @@
+@using Alcifra.ApiClient.Bookmarks
+@using Alcifra.Client.Services
+
+@* One bookmark or folder in the web Bookmarks tree (#2081), in the browser's own nesting — recursive, as deep as
+   the file goes (BookmarkHtml caps parsing depth). A web bookmark is a real link opening in a new tab; a script
+   address is shown as plain text and only the Open action reports why it cannot be opened. *@
+
+<div class="wb-bookmark-node"
+     style="@($"padding-left:{Depth * 18 + 8}px; display:flex; align-items:center; gap:6px; padding-top:2px; padding-bottom:2px; cursor:{(Node.IsFolder ? "default" : "pointer")}; {(SelectedId == Node.Id ? "background: var(--mud-palette-action-default-hover);" : string.Empty)}")"
+     data-testid="@(Node.IsFolder ? "bookmark-folder" : "bookmark-row")"
+     @onclick="@(() => OnSelect.InvokeAsync(Node))"
+     @ondblclick="@(() => OnOpen.InvokeAsync(Node))">
+    <MudIcon Icon="@(Node.IsFolder ? Icons.Material.Filled.Folder : Icons.Material.Filled.Bookmark)" Size="Size.Small" />
+    @if (!Node.IsFolder && BookmarksService.IsWebAddress(Node.Url))
+    {
+        <a href="@Node.Url" target="_blank" rel="noopener noreferrer" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
+           @onclick:stopPropagation="true">@Node.Title</a>
+    }
+    else
+    {
+        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@Node.Title</span>
+    }
+</div>
+
+@if (Node.IsFolder)
+{
+    @foreach (var child in Node.Children ?? [])
+    {
+        <BookmarkTreeNode Node="child" Depth="Depth + 1" SelectedId="SelectedId" OnSelect="OnSelect" OnOpen="OnOpen" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public BookmarkNode Node { get; set; } = default!;
+
+    [Parameter] public int Depth { get; set; }
+
+    [Parameter] public string? SelectedId { get; set; }
+
+    [Parameter] public EventCallback<BookmarkNode> OnSelect { get; set; }
+
+    [Parameter] public EventCallback<BookmarkNode> OnOpen { get; set; }
+}

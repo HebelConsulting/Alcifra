@@ -27,6 +27,7 @@ public class WebTabBarTests
     [InlineData("Tags")]
     [InlineData("Contacts")]
     [InlineData("Calendar")]
+    [InlineData("Bookmarks")]
     // Added with the long-list fix: these four were missing, and Retention is where a real user hit it.
     [InlineData("Retention")]
     [InlineData("Legal holds")]

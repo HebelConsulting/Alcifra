@@ -214,7 +214,10 @@ public class WorkbenchShellSizeTests
     // Everything else went outside the shell first — the dialog is its own component, the fetch-and-save is a
     // service, and the handler lives in Home.SaveArchive.razor.cs — so the shell is charged the markup a menu
     // entry genuinely costs, plus the `@if` that makes its absence say "not available here, now" (ADR 0543).
-    private const int Ceiling = 1_711;
+    // 1,711 -> 1,713 for #2081 (web Bookmarks tab): one WorkbenchTab entry in the bar and one inline content
+    // branch — a new bottom tab genuinely costs the shell these two lines; its markup, state and service live
+    // in BookmarksTab.razor, BookmarkTreeNode.razor and BookmarksService.
+    private const int Ceiling = 1_713;
 
     [Fact]
     public void The_workbench_shell_does_not_grow()

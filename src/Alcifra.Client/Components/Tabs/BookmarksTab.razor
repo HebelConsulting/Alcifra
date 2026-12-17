@@ -1,0 +1,146 @@
+@using Alcifra.ApiClient.Bookmarks
+@using Alcifra.Client.Services
+@inject BookmarksService Bookmarks
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+@* The Bookmarks tab of the workbench (#2081), the web twin of the desktop view (#2080, ADR 0511): the files the
+   caller can read │ the selected file's bookmarks. Read-only — order and nesting belong to the browser's sync. *@
+
+<div class="wb-bookmarks" style="height:100%; display:flex; flex-direction:column; flex:1 1 auto; min-height:0;">
+    <div class="wb-search-bar pa-2" style="border-bottom:1px solid var(--mud-palette-lines-default);">
+        <MudButton Class="wb-rib-btn" Size="Size.Small" OnClick="LoadAsync"
+                   title="@Strings.Get("RibbonRefresh")" aria-label="@Strings.Get("RibbonRefresh")">
+            <MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" /><span class="wb-rib-label">@Strings.Get("RibbonRefresh")</span>
+        </MudButton>
+        <MudButton Class="wb-rib-btn ml-3" Size="Size.Small" Disabled="@(!CanOpen)" OnClick="OpenSelectedAsync"
+                   data-testid="bookmarks-open" title="@Strings.Get("RibbonOpen")" aria-label="@Strings.Get("RibbonOpen")">
+            <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" /><span class="wb-rib-label">@Strings.Get("RibbonOpen")</span>
+        </MudButton>
+    </div>
+
+    <div style="flex:1 1 auto; min-height:0; display:flex;">
+        <div style="flex:0 0 260px; border-right:1px solid var(--mud-palette-lines-default); min-width:0; min-height:0; overflow:auto;" class="pa-2">
+            <MudText Typo="Typo.subtitle2" Class="mb-1">@Strings.Get("MobBookmarks")</MudText>
+            @foreach (var file in _files)
+            {
+                <div class="wb-row @(file == _selectedFile ? "wb-row-selected" : string.Empty)" data-testid="bookmark-file" data-file-id="@file.Id"
+                     style="display:flex; align-items:center; gap:6px; padding:3px 6px; cursor:pointer;"
+                     @onclick="() => SelectFileAsync(file)">
+                    <MudIcon Icon="@Icons.Material.Filled.Bookmarks" Size="Size.Small" />
+                    <div style="flex:1 1 auto; min-width:0;">
+                        <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@file.Name</div>
+                        <div class="mud-text-secondary" style="font-size:.75rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@file.FolderName</div>
+                    </div>
+                    @if (!file.CanEdit)
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" title="@Strings.Get("DavReadOnly")" />
+                    }
+                </div>
+            }
+        </div>
+
+        <div style="flex:1 1 auto; min-width:0; min-height:0; overflow:auto;" class="pa-2">
+            @if (_message.Length > 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary" data-testid="bookmarks-message">@_message</MudText>
+            }
+            @foreach (var node in _bookmarks)
+            {
+                <BookmarkTreeNode Node="node" Depth="0" SelectedId="@_selected?.Id" OnSelect="SelectNode" OnOpen="OpenNodeAsync" />
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<WebBookmarkFile> _files = [];
+    private WebBookmarkFile? _selectedFile;
+    private IReadOnlyList<BookmarkNode> _bookmarks = [];
+    private BookmarkNode? _selected;
+    private string _message = string.Empty;
+
+    private bool CanOpen => _selected is { IsFolder: false };
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    public async Task LoadAsync()
+    {
+        _message = string.Empty;
+        try
+        {
+            _files = await Bookmarks.ListAsync();
+            var keep = _selectedFile?.Id;
+            _selectedFile = _files.FirstOrDefault(f => f.Id == keep)
+                ?? _files.FirstOrDefault(f => f.IsPersonal)
+                ?? _files.FirstOrDefault();
+            if (_selectedFile is null)
+            {
+                _bookmarks = [];
+                _message = Strings.Get("MobBookmarkNone");
+                return;
+            }
+
+            await SelectFileAsync(_selectedFile);
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            _message = string.Format(Strings.Get("StErrLoad"), e.Message);
+            Snackbar.Add(_message, Severity.Error);
+        }
+    }
+
+    private async Task SelectFileAsync(WebBookmarkFile file)
+    {
+        _selectedFile = file;
+        _selected = null;
+        _bookmarks = [];
+        _message = string.Empty;
+        try
+        {
+            var html = await Bookmarks.ReadHtmlAsync(file);
+            var tree = BookmarkHtml.Parse(html);
+            // A shared file holds web addresses only (ADR 1062); a curated script address never reaches the page.
+            if (!file.IsPersonal)
+            {
+                tree = BookmarkTree.WebAddressesOnly(tree);
+            }
+
+            _bookmarks = tree;
+            _message = _bookmarks.Count == 0 ? Strings.Get("MobBookmarkEmpty") : string.Empty;
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            _message = string.Format(Strings.Get("StErrLoad"), e.Message);
+            Snackbar.Add(_message, Severity.Error);
+        }
+    }
+
+    private void SelectNode(BookmarkNode node)
+    {
+        _selected = node;
+        StateHasChanged();
+    }
+
+    private async Task OpenNodeAsync(BookmarkNode node)
+    {
+        _selected = node;
+        await OpenSelectedAsync();
+    }
+
+    private async Task OpenSelectedAsync()
+    {
+        if (_selected is not { IsFolder: false } node)
+        {
+            return;
+        }
+
+        if (!BookmarksService.IsWebAddress(node.Url))
+        {
+            Snackbar.Add(Strings.Get("MobBookmarkNoOpen"), Severity.Info);
+            return;
+        }
+
+        await JS.InvokeVoidAsync("open", node.Url, "_blank", "noopener");
+    }
+}

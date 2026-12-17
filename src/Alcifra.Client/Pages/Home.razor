@@ -895,6 +895,7 @@
             {
                 <CalendarTab OnGoToDocument="GoToCollectionEntryAsync" />
             }
+            else if (_activeTab == Tab.Bookmarks) { <BookmarksTab /> }
             else
             {
                 <div class="wb-placeholder">
@@ -927,6 +928,7 @@
                               Active="@(_activeTab == Tab.Contacts)" OnClick="@(() => SetTab(Tab.Contacts))" />
                 <WorkbenchTab Icon="@Icons.Material.Filled.CalendarMonth" Label="@Strings.Get("TabCalendar")" Tour="tab-calendar"
                               Active="@(_activeTab == Tab.Calendar)" OnClick="@(() => SetTab(Tab.Calendar))" />
+                <WorkbenchTab Icon="@Icons.Material.Filled.Bookmarks" Label="@Strings.Get("MobBookmarks")" Tour="tab-bookmarks" Active="@(_activeTab == Tab.Bookmarks)" OnClick="@(() => SetTab(Tab.Bookmarks))" />
                 @if (_tubeOffered)
                 {
                     <WorkbenchTab Icon="@Icons.Material.Filled.VideoLibrary" Label="@Strings.Get("TabTube")" Tour="tab-tube"
@@ -976,7 +978,7 @@
 </AuthorizeView>
 
 @code {
-    private enum Tab { Repositories, Intray, Checkout, Tasks, Search, RecycleBin, MyWork, UsersGroups, Audit, LegalHolds, Retention, Tenant, Tags, Contacts, Calendar, Tube }
+    private enum Tab { Repositories, Intray, Checkout, Tasks, Search, RecycleBin, MyWork, UsersGroups, Audit, LegalHolds, Retention, Tenant, Tags, Contacts, Calendar, Tube, Bookmarks }
 
 
     // Reference (shortcut) metadata mirrors the desktop client: for a reference, Id is the TARGET's id (so

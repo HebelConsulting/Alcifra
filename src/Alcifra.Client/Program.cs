@@ -92,6 +92,7 @@ builder.Services.AddScoped<Alcifra.Client.Services.BrowseService>();
 // step with the other.
 builder.Services.AddScoped<Alcifra.Client.Services.DavCollections>();
 builder.Services.AddScoped<Alcifra.Client.Services.TubeService>();
+builder.Services.AddScoped<Alcifra.Client.Services.BookmarksService>();
 builder.Services.AddScoped<Alcifra.Client.Services.StructuredEditors>();
 
 // The external-link and booking WRITES, each owning the If-Match its route requires (#1218). They live
