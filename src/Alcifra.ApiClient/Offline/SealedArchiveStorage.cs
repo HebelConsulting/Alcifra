@@ -13,4 +13,7 @@ namespace Alcifra.ApiClient.Offline;
 public sealed class SealedArchiveStorage(OpenedSealedArchive archive) : IArchiveStorage
 {
     public Task<byte[]?> ReadAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(archive.Read(path));
+
+    public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>([.. archive.Paths.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)]);
 }

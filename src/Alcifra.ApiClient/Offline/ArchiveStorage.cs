@@ -13,12 +13,24 @@ public interface IArchiveStorage
     /// <summary>The entry's bytes, or null when the archive has no such entry. Asynchronous because opening one can wait
     /// for the user (a cached document sealed to their card asks for it).</summary>
     Task<byte[]?> ReadAsync(string path, CancellationToken cancellationToken = default);
+
+    /// <summary>The archive's entry paths under <paramref name="prefix"/>, ordered ordinally; empty where the storage
+    /// cannot list. A module section is merged and opened file by file, so a storage that can list exposes them.</summary>
+    Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
 }
 
 /// <summary>An archive read from a zip (an exported <c>.simplarchive</c>, or the server's export download).</summary>
 public sealed class ZipArchiveStorage(byte[] zip) : IArchiveStorage
 {
     public Task<byte[]?> ReadAsync(string path, CancellationToken cancellationToken = default) => Task.FromResult(Read(path));
+
+    public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        using var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
+        return Task.FromResult<IReadOnlyList<string>>([.. archive.Entries.Select(e => e.FullName)
+            .Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)]);
+    }
 
     private byte[]? Read(string path)
     {
@@ -59,5 +71,18 @@ public sealed class DirectoryArchiveStorage(string directory, Func<string, byte[
 
         var bytes = await File.ReadAllBytesAsync(full, cancellationToken);
         return open is null ? bytes : await open(path, bytes, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        var root = Path.GetFullPath(directory);
+        if (!Directory.Exists(root))
+        {
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
+
+        return Task.FromResult<IReadOnlyList<string>>([.. Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)]);
     }
 }

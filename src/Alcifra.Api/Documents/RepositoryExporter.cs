@@ -633,15 +633,18 @@ public sealed class RepositoryExporter
         {
             foreach (var contribution in await _moduleSections.ForCallerAsync(moduleCaller, cancellationToken))
             {
+                var sealedSections = audience?.Seal is not null;
                 if (contribution.Failure is { } declarationFailure)
                 {
-                    moduleSectionRows.Add(new { moduleId = contribution.ModuleId, pathPrefix = (string?)null, entries = 0, bytes = 0L, failed = declarationFailure });
+                    moduleSectionRows.Add(new { moduleId = contribution.ModuleId, pathPrefix = (string?)null, entries = 0, bytes = 0L, failed = declarationFailure, @sealed = sealedSections });
                     continue;
                 }
 
                 foreach (var section in contribution.Sections)
                 {
-                    var writer = new ZipSectionWriter(archive, section.PathPrefix);
+                    // On a tenant that seals index data and chat the core envelopes every section entry through the same
+                    // seal function as the tree/ rows — a module needs no change and cannot ship plaintext names (#2646).
+                    var writer = new ZipSectionWriter(archive, section.PathPrefix, audience?.Seal);
                     string? sectionFailure = null;
                     try
                     {
@@ -655,7 +658,7 @@ public sealed class RepositoryExporter
                         sectionFailure = exception.GetType().Name;
                     }
 
-                    moduleSectionRows.Add(new { moduleId = contribution.ModuleId, pathPrefix = section.PathPrefix, entries = writer.Entries, bytes = writer.Bytes, failed = sectionFailure });
+                    moduleSectionRows.Add(new { moduleId = contribution.ModuleId, pathPrefix = section.PathPrefix, entries = writer.Entries, bytes = writer.Bytes, failed = sectionFailure, @sealed = sealedSections });
                 }
             }
 

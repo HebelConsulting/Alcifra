@@ -6,7 +6,7 @@ namespace Alcifra.Api.Documents;
 /// A module section's writer (ABI 2.6, #2646): one zip entry at a time under the section's prefix, streamed end to
 /// end, with entries and plaintext bytes counted for the archive's own record.
 /// </summary>
-internal sealed class ZipSectionWriter(ZipArchive archive, string prefix) : Alcifra.ModuleAbi.IModuleOfflineSectionWriter
+internal sealed class ZipSectionWriter(ZipArchive archive, string prefix, Func<byte[], byte[]>? seal = null) : Alcifra.ModuleAbi.IModuleOfflineSectionWriter
 {
     public int Entries { get; private set; }
 
@@ -21,9 +21,22 @@ internal sealed class ZipSectionWriter(ZipArchive archive, string prefix) : Alci
             throw new InvalidOperationException($"The section entry '{relativePath}' must be a path under the section's prefix.");
         }
 
-        var entry = archive.CreateEntry($"{prefix.TrimEnd('/')}/{relative}", CompressionLevel.Optimal);
+        var path = $"{prefix.TrimEnd('/')}/{relative}";
         Entries++;
-        return Task.FromResult<Stream>(new CountingStream(entry.Open(), count => Bytes += count));
+        if (seal is null)
+        {
+            var entry = archive.CreateEntry(path, CompressionLevel.Optimal);
+            return Task.FromResult<Stream>(new CountingStream(entry.Open(), count => Bytes += count));
+        }
+
+        // One entry is held while it is sealed: the envelope primitive is one-shot, the standing streaming rule's named
+        // exception, and the buffer is bounded by this entry alone, never the section (#2646 slice 3).
+        return Task.FromResult<Stream>(new SealedSectionStream(seal, sealedBytes =>
+        {
+            var entry = archive.CreateEntry(path, CompressionLevel.NoCompression);
+            using var stream = entry.Open();
+            stream.Write(sealedBytes);
+        }, count => Bytes += count));
     }
 
     /// <summary>Counts what the module writes; the entry stream stays write-only.</summary>
@@ -90,6 +103,83 @@ internal sealed class ZipSectionWriter(ZipArchive archive, string prefix) : Alci
         public override async ValueTask DisposeAsync()
         {
             await inner.DisposeAsync();
+            await base.DisposeAsync();
+        }
+    }
+
+    /// <summary>Buffers one module entry and seals it through the archive's seal function on close.</summary>
+    private sealed class SealedSectionStream(Func<byte[], byte[]> seal, Action<byte[]> write, Action<long> counted) : Stream
+    {
+        private readonly MemoryStream _inner = new();
+        private bool _done;
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => !_done;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => _inner.Flush();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => _inner.FlushAsync(cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            _inner.Write(buffer, offset, count);
+            counted(count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            _inner.Write(buffer);
+            counted(buffer.Length);
+        }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await _inner.WriteAsync(buffer, offset, count, cancellationToken);
+            counted(count);
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await _inner.WriteAsync(buffer, cancellationToken);
+            counted(buffer.Length);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !_done)
+            {
+                _done = true;
+                write(seal(_inner.ToArray()));
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            if (!_done)
+            {
+                _done = true;
+                write(seal(_inner.ToArray()));
+            }
+
             await base.DisposeAsync();
         }
     }

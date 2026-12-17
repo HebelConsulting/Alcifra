@@ -32,5 +32,9 @@ public static class SealedExport
             files.TryGetValue(path, out var text)
                 ? Task.FromResult<byte[]?>(Encoding.UTF8.GetBytes(text))
                 : path == SealedExport.Path ? Task.FromResult<byte[]?>(null) : export.ReadAsync(path, cancellationToken);
+
+        public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default) =>
+            [.. (await export.ListAsync(prefix, cancellationToken)).Concat(files.Keys)
+                .Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 }

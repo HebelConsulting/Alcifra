@@ -77,7 +77,7 @@ public class RepositoryExportModuleSectionTests
 
     private async Task<ZipArchive> ExportAsync(
         SqliteConnection c, CurrentTenantAccessor a, InMemoryObjectStorage storage, Guid repoId,
-        IIndustryModule? loadedModule, bool offline)
+        IIndustryModule? loadedModule, bool offline, Func<byte[], byte[]>? seal = null)
     {
         var services = new ServiceCollection();
         if (loadedModule is not null)
@@ -92,7 +92,7 @@ public class RepositoryExportModuleSectionTests
         var exporter = new RepositoryExporter(db, storage, null, source);
         var stream = new MemoryStream();
         OfflineExportAudience? audience = offline
-            ? new OfflineExportAudience(CallerId, (_, _) => Task.FromResult<IReadOnlyDictionary<Guid, Alcifra.Application.Abstractions.EffectiveRights>>(new Dictionary<Guid, Alcifra.Application.Abstractions.EffectiveRights>()))
+            ? new OfflineExportAudience(CallerId, (_, _) => Task.FromResult<IReadOnlyDictionary<Guid, Alcifra.Application.Abstractions.EffectiveRights>>(new Dictionary<Guid, Alcifra.Application.Abstractions.EffectiveRights>()), Seal: seal)
             : null;
         await exporter.ExportAsync(
             [repoId],
@@ -141,6 +141,32 @@ public class RepositoryExportModuleSectionTests
         Assert.Equal(1, row.GetProperty("entries").GetInt32());
         Assert.Equal((long)"sealed transcript of c1"u8.Length, row.GetProperty("bytes").GetInt64());
         Assert.Equal(JsonValueKind.Null, row.GetProperty("failed").ValueKind);
+    }
+
+    [Fact]
+    public async Task On_a_tenant_that_seals_index_data_and_chat_every_section_entry_is_enveloped()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        var accessor = new CurrentTenantAccessor();
+        using (var setup = Ctx(connection, accessor)) await setup.Database.EnsureCreatedAsync();
+        var storage = new InMemoryObjectStorage();
+        var module = new SectionModule("conversations", writer =>
+        {
+            using var entry = writer.BeginEntryAsync("c1/index.jsonl", CancellationToken.None).GetAwaiter().GetResult();
+            entry.Write(Encoding.UTF8.GetBytes("plaintext conversation name"));
+        });
+        var repo = await SeedAsync(connection, accessor, storage, module);
+
+        using var zip = await ExportAsync(connection, accessor, storage, repo, module, offline: true,
+            seal: bytes => Encoding.UTF8.GetBytes("ENVELOPE:" + Convert.ToBase64String(bytes)));
+
+        var carried = (await ReadEntryAsync(zip, "messages/c1/index.jsonl"))!;
+        Assert.StartsWith("ENVELOPE:", carried, StringComparison.Ordinal);
+        Assert.DoesNotContain("plaintext conversation name", carried, StringComparison.Ordinal);
+        var row = JsonDocument.Parse((await ReadEntryAsync(zip, "tree/module-sections.jsonl"))!).RootElement;
+        Assert.True(row.GetProperty("sealed").GetBoolean());
+        Assert.Equal(1, row.GetProperty("entries").GetInt32());
     }
 
     [Fact]

@@ -40,6 +40,9 @@ public sealed class ArchiveMerger
     // Preview sidecars (#2785, ADR 1205), keyed by version id rather than document id.
     private const string PreviewsPath = "tree/previews.jsonl";
 
+    // Module-contributed sections (ABI 2.6, #2646): files under each declared path prefix, recorded in this row file.
+    private const string ModuleSectionsPath = "tree/module-sections.jsonl";
+
     // The per-document row files, by the property naming their document.
     private static readonly (string Path, string DocumentKey)[] DocumentRows =
     [
@@ -68,6 +71,7 @@ public sealed class ArchiveMerger
     private readonly Dictionary<Guid, Dictionary<Guid, bool>> _keptFor = [];
     private List<JsonObject> _notifications = [];
     private bool _hasNotifications;
+    private readonly List<JsonObject> _moduleSections = [];
 
     private ArchiveMerger(string directory, string name, Func<string, byte[], byte[]> seal) =>
         (_directory, _name, _seal) = (directory, name, seal);
@@ -206,7 +210,107 @@ public sealed class ArchiveMerger
             }
         }
 
+        await MergeModuleSectionsAsync(export, cancellationToken);
         return snapshot;
+    }
+
+    // Module sections are complete snapshots, one per path prefix (#2646, owner decision 2026-12-09): the newest export's
+    // complete section replaces the copy's; a section the export records as failed keeps the copy's previous complete
+    // section (stale but whole) while the merged record still names the failure; prefixes the export no longer declares
+    // are dropped.
+    private async Task MergeModuleSectionsAsync(IArchiveStorage export, CancellationToken cancellationToken)
+    {
+        static string? Prefix(JsonObject row) =>
+            row["pathPrefix"] is JsonValue value && value.TryGetValue<string>(out var prefix) && prefix.Length > 0 ? prefix : null;
+
+        static string? Failure(JsonObject row) =>
+            row["failed"] is JsonValue value && value.TryGetValue<string>(out var failure) ? failure : null;
+
+        static string ModuleId(JsonObject row) =>
+            row["moduleId"] is JsonValue value && value.TryGetValue<string>(out var module) ? module : string.Empty;
+
+        var incoming = await LinesAsync(export, ModuleSectionsPath, cancellationToken);
+        var completeIncoming = incoming.Where(r => Failure(r) is null && Prefix(r) is not null).ToList();
+        var failedIncoming = incoming.Where(r => Failure(r) is not null).ToList();
+        var completePrefixes = completeIncoming.Select(r => Prefix(r)!).ToHashSet(StringComparer.Ordinal);
+        var failedPrefixes = incoming.Where(r => Failure(r) is not null && Prefix(r) is not null).Select(r => Prefix(r)!).ToHashSet(StringComparer.Ordinal);
+        var failedModules = incoming.Where(r => Failure(r) is not null && Prefix(r) is null).Select(ModuleId).ToHashSet(StringComparer.Ordinal);
+
+        var previous = _moduleSections.Where(r => Failure(r) is null && Prefix(r) is not null).ToList();
+        var keptStale = new List<JsonObject>();
+        var dropped = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in previous)
+        {
+            var prefix = Prefix(row)!;
+            if (completePrefixes.Contains(prefix))
+            {
+                continue;   // the incoming export's complete section replaces it
+            }
+
+            if (failedPrefixes.Contains(prefix) || failedModules.Contains(ModuleId(row)))
+            {
+                keptStale.Add(row);   // the failure keeps the previous complete section, stale but whole
+                continue;
+            }
+
+            dropped.Add(prefix);
+        }
+
+        foreach (var prefix in dropped.Concat(completePrefixes))
+        {
+            DeletePrefix(prefix);
+        }
+
+        foreach (var prefix in completePrefixes)
+        {
+            foreach (var path in await export.ListAsync(prefix, cancellationToken))
+            {
+                if (await export.ReadAsync(path, cancellationToken) is { } bytes)
+                {
+                    Write(path, bytes);
+                }
+            }
+        }
+
+        _moduleSections.Clear();
+        _moduleSections.AddRange(keptStale);
+        _moduleSections.AddRange(completeIncoming);
+        _moduleSections.AddRange(failedIncoming);
+    }
+
+    private void DeletePrefix(string prefix)
+    {
+        var root = Path.GetFullPath(_directory);
+        var folder = Path.GetFullPath(Path.Combine(_directory, prefix.Replace('/', Path.DirectorySeparatorChar)));
+        if (!folder.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !Directory.Exists(folder))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            File.Delete(file);
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: false);
+            }
+            catch (IOException)
+            {
+                // not empty (a file arrived meanwhile); the empty directories are harmless
+            }
+        }
+
+        try
+        {
+            Directory.Delete(folder, recursive: false);
+        }
+        catch (IOException)
+        {
+        }
     }
 
     /// <summary>Drops a document and what belongs to it (a newer version removed, evicted, no longer readable).</summary>
@@ -243,6 +347,16 @@ public sealed class ArchiveMerger
         }
 
         WriteLines(PreviewsPath, _rows[PreviewsPath]);
+
+        var moduleSectionsTarget = Path.Combine(_directory, ModuleSectionsPath);
+        if (_moduleSections.Count > 0)
+        {
+            WriteLines(ModuleSectionsPath, _moduleSections);
+        }
+        else if (File.Exists(moduleSectionsTarget))
+        {
+            File.Delete(moduleSectionsTarget);
+        }
 
         if (_hasNotifications)
         {
@@ -293,6 +407,7 @@ public sealed class ArchiveMerger
         }
 
         _rows[PreviewsPath].AddRange(await LinesAsync(copy, PreviewsPath, cancellationToken));
+        _moduleSections.AddRange(await LinesAsync(copy, ModuleSectionsPath, cancellationToken));
 
         foreach (var row in await LinesAsync(copy, KeptForPath, cancellationToken))
         {
