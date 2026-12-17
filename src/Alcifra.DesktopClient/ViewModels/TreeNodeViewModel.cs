@@ -219,6 +219,14 @@ public sealed partial class TreeNodeViewModel : ObservableObject
     [ObservableProperty]
     private bool _isChecked;
 
+    /// <summary>
+    /// Whether this node's tick is held by a ticked ancestor (the save-archive picker's cascade, #2895): the box
+    /// shows ticked and read-only, so the whole subtree visibly travels without allowing a partial selection the
+    /// server cannot express. False elsewhere.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isCheckedReadOnly;
+
     /// <summary>The placeholder a lazy node shows while its children load — not a row a person can act on.</summary>
     public bool IsPlaceholder => Id == Guid.Empty;
 

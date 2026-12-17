@@ -7,8 +7,9 @@
 @* The save-archive picker (#2633, ADR 1136 — the web's own surface, ADR 0511's rule): the workbench's filing roots
    as a CHECKBOX tree, the node the dialog was raised on ticked and its branch opened, and every ticked subtree saved
    into ONE signed .alcifra. The SAME roots the tree and the pickers show (ADR 0689), reached through advertised rels
-   (ADR 0543); a ticked node takes everything beneath it, and ticking a parent unticks its descendants, so the tick
-   reads as the selection it is. The raised node is always part of the export: it is what the user was looking at. *@
+   (ADR 0543); a ticked node takes everything beneath it, so ticking a parent ticks its descendants and holds their
+   boxes read-only while the parent stays ticked (#2895). The raised node is always part of the export: it is what
+   the user was looking at. *@
 <MudDialog>
     <TitleContent>
         <MudText Typo="Typo.h6">@Strings.Get("CtxSaveArchive").TrimEnd('…')</MudText>
@@ -57,7 +58,7 @@
                             <BodyContent>
                                 <div style="display:flex; align-items:center; gap:2px;">
                                     <MudCheckBox T="bool" Value="@item.Value!.Checked" ValueChanged="@(v => SetChecked(item.Value!, v))"
-                                                 Dense="true" Color="Color.Primary" />
+                                                 Disabled="@item.Value!.CheckedReadOnly" Dense="true" Color="Color.Primary" />
                                     @* The NAME toggles too: a checkbox tree whose labels do nothing is read as broken. *@
                                     <MudText Typo="Typo.body2" Style="@RowStyle(item.Value!)"
                                              @onclick="() => SetChecked(item.Value!, !item.Value!.Checked)">@item.Value!.Name</MudText>
@@ -179,7 +180,8 @@
         await LoadSavedFiltersAsync();
     }
 
-    // A repository or folder row; a tick takes everything beneath it.
+    // A repository or folder row; a tick takes everything beneath it. CheckedReadOnly marks a descendant held by
+    // a ticked ancestor (#2895): shown ticked and read-only so the subtree visibly travels.
     private sealed class ArcNode(Guid id, string name, bool hasSubfolders, string? childrenHref, string? documentHref)
     {
         public Guid Id { get; } = id;
@@ -188,6 +190,7 @@
         public string? ChildrenHref { get; } = childrenHref;
         public string? DocumentHref { get; } = documentHref;
         public bool Checked { get; set; }
+        public bool CheckedReadOnly { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -245,7 +248,9 @@
 
     private static TreeItemData<ArcNode> ToItem(ArcNode n) => new() { Value = n, Text = n.Name, Expandable = n.HasSubfolders };
 
-    private static string RowStyle(ArcNode node) => node.Checked ? "cursor:pointer; font-weight:600;" : "cursor:pointer;";
+    private static string RowStyle(ArcNode node) => node.CheckedReadOnly
+        ? "cursor:default; opacity:.65;"
+        : node.Checked ? "cursor:pointer; font-weight:600;" : "cursor:pointer;";
 
     // The picker's exact shape: MudTreeView's ServerData accepts this and nothing looser (IEnumerable<T> is not
     // convertible to IReadOnlyCollection<T>).
@@ -262,8 +267,17 @@
             var page = await Http.GetFromJsonAsync<DocumentChildrenResponse>(url);
             foreach (var c in (page?.Children ?? []).Where(c => c.IsFolder ?? !c.HasVersions))
             {
-                children.Add(ToItem(new ArcNode(c.Id, c.Name, c.HasSubfolders, Links.Href(c.Links, "children"),
-                    Links.Href(c.Links, "document") ?? Links.Href(c.Links, "self"))));
+                var child = new ArcNode(c.Id, c.Name, c.HasSubfolders, Links.Href(c.Links, "children"),
+                    Links.Href(c.Links, "document") ?? Links.Href(c.Links, "self"));
+
+                // Children loaded AFTER the parent was ticked arrive ticked and read-only too (#2895).
+                if (node.Checked)
+                {
+                    child.CheckedReadOnly = true;
+                    child.Checked = true;
+                }
+
+                children.Add(ToItem(child));
             }
             url = Links.Href(page?.Links, "next");
         }
@@ -271,17 +285,21 @@
         return children;
     }
 
-    // A tick on a parent clears its descendants' ticks: the selection reads as the subtrees it is, and the server's
-    // own collapse (an anchor inside another's subtree adds nothing) then only confirms what the dialog showed.
+    // A tick on a parent takes its loaded descendants with it and holds them read-only while the parent stays
+    // ticked; unticking the parent clears and releases them. Children loaded later inherit the state in
+    // LoadChildrenAsync (#2895).
     private void SetChecked(ArcNode node, bool value)
     {
-        node.Checked = value;
-        if (value)
+        if (node.CheckedReadOnly)
         {
-            foreach (var descendant in DescendantsOf(node))
-            {
-                descendant.Checked = false;
-            }
+            return;
+        }
+
+        node.Checked = value;
+        foreach (var descendant in DescendantsOf(node))
+        {
+            descendant.CheckedReadOnly = value;
+            descendant.Checked = value;
         }
         StateHasChanged();
     }
@@ -321,7 +339,7 @@
             if (value.Checked)
             {
                 found.Add(value);
-                return; // a ticked parent IS the subtree; its descendants are un-ticked by the rule above
+                return; // a ticked parent IS the subtree; its descendants are read-only ones beneath it
             }
             foreach (var child in item.Children ?? [])
             {

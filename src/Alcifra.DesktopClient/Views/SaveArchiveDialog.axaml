@@ -55,11 +55,13 @@
             </TreeView.Styles>
             <TreeView.DataTemplates>
                 <TreeDataTemplate DataType="vm:TreeNodeViewModel" ItemsSource="{Binding Children}">
-                    <!-- A tick takes everything beneath it; ticking a parent unticks its descendants, so the tick
-                         reads as the selection it is (the server collapses overlaps anyway). -->
+                    <!-- A tick takes everything beneath it: ticking a parent ticks its descendants and holds their
+                         boxes read-only while it stays ticked (#2895), so the display reads as the subtree the
+                         export takes. Unticking the parent clears and releases them. -->
                     <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsPlaceholder}">
                         <i:Icon Value="{Binding IconValue}" FontSize="16" VerticalAlignment="Center" />
-                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Content="{Binding Name}" />
+                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                  IsEnabled="{Binding !IsCheckedReadOnly}" Content="{Binding Name}" />
                     </StackPanel>
                 </TreeDataTemplate>
             </TreeView.DataTemplates>

@@ -40,8 +40,19 @@ public class WebSaveArchiveTests
         var raisedCheckbox = raisedRow.Locator("input[type='checkbox']").First;
         await Expect(raisedCheckbox).ToBeCheckedAsync();
 
-        // Un-ticking leaves nothing selected, so Save goes away as an action rather than promising an empty archive.
+        // A tick takes the subtree with it: expanding the ticked root loads its child folders ALREADY ticked and
+        // held read-only, so the display reads as everything the export takes (#2895).
+        await raisedRow.Locator(".mud-treeview-item-arrow").ClickAsync();
+        var childRow = dialog.Locator(".mud-treeview-item-content").Filter(new() { HasText = "Contracts" }).First;
+        var childCheckbox = childRow.Locator("input[type='checkbox']").First;
+        await Expect(childCheckbox).ToBeCheckedAsync();
+        await Expect(childCheckbox).ToBeDisabledAsync();
+
+        // Un-ticking the parent releases the descendants too, and leaves nothing selected, so Save goes away as
+        // an action rather than promising an empty archive.
         await raisedCheckbox.UncheckAsync();
+        await Expect(childCheckbox).Not.ToBeCheckedAsync();
+        await Expect(childCheckbox).ToBeEnabledAsync();
         await Expect(save).ToBeDisabledAsync();
 
         // A different root's tick is a selection again.

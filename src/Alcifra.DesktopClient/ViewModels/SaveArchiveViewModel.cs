@@ -26,9 +26,11 @@ public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, st
 /// <remarks>
 /// The SAME roots the tree and the move picker show (ADR 0689), built from <see cref="FilingRoots"/> — never
 /// re-derived — and reached through advertised rels (ADR 0543), the children loader shared with the picker's shape.
-/// A ticked node takes everything beneath it; ticking a parent unticks its descendants, so the tick reads as the
-/// selection it is (the server collapses overlaps anyway). The raised node is ALWAYS part of the export even if the
-/// tree could not reveal it: the caller unions it in, because it is what the user was looking at.
+/// A ticked node takes everything beneath it; ticking a parent ticks its descendants and holds their boxes read-only
+/// while the parent stays ticked (#2895), so the display reads as the subtree the export takes. Unticking the parent
+/// clears and releases them; to exclude one, untick the parent and tick the wanted children. The raised node is
+/// ALWAYS part of the export even if the tree could not reveal it: the caller unions it in, because it is what the
+/// user was looking at.
 /// </remarks>
 public sealed partial class SaveArchiveViewModel : ObservableObject
 {
@@ -173,10 +175,12 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
     public string? FilterInvalidMessage =>
         FilterProblem is { } problem ? string.Format(Strings.Get("SaveArchiveFilterInvalid"), problem) : null;
 
-    /// <summary>The ticked nodes, in tree order; the first becomes the archive's primary anchor (the endpoint's path).</summary>
-    public IReadOnlyList<TreeNodeViewModel> CheckedNodes => [.. Walk(Roots).Where(node => node.IsChecked)];
+    /// <summary>The top-most ticked nodes, in tree order; the first becomes the archive's primary anchor (the
+    /// endpoint's path). A ticked parent already stands for its subtree, so its read-only descendants are not
+    /// repeated as separate anchors.</summary>
+    public IReadOnlyList<TreeNodeViewModel> CheckedNodes => [.. Anchors(Roots)];
 
-    /// <summary>The ids of every ticked node.</summary>
+    /// <summary>The ids of the top-most ticked nodes.</summary>
     public IReadOnlyList<Guid> CheckedIds => [.. CheckedNodes.Select(node => node.Id).Distinct()];
 
     /// <summary>
@@ -250,31 +254,53 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
             {
                 var childNode = new TreeNodeViewModel(child.Id, child.Name, child.HasSubfolders, ChildrenAsync,
                     links: child.Links, canCreateChildren: child.CanCreateChildren);
+
+                // Children loaded AFTER the parent was ticked arrive ticked and read-only too, so expanding a
+                // ticked folder never shows an empty box where the export takes the subtree (#2895).
+                if (node.IsChecked)
+                {
+                    childNode.IsCheckedReadOnly = true;
+                    childNode.IsChecked = true;
+                }
+
                 Subscribe(childNode);
                 return childNode;
             })];
     }
 
-    // A tick on a parent clears its descendants' ticks: the selection reads as the subtrees it is, and the server's
-    // own collapse (an anchor inside another's subtree adds nothing) then only confirms what the dialog showed.
     private void Subscribe(TreeNodeViewModel node) => node.PropertyChanged += OnNodeChanged;
+
+    // A tick on a parent takes its loaded descendants with it and holds them read-only while the parent stays
+    // ticked; unticking the parent clears and releases them. Children loaded later inherit the state in
+    // ChildrenAsync. A guard keeps the descendants' own change notifications from re-entering the cascade.
+    private bool _cascading;
 
     private void OnNodeChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(TreeNodeViewModel.IsChecked) || sender is not TreeNodeViewModel node)
+        if (e.PropertyName != nameof(TreeNodeViewModel.IsChecked) || sender is not TreeNodeViewModel node || _cascading)
         {
             return;
         }
 
-        if (node.IsChecked)
+        Cascade(node, node.IsChecked);
+        OnPropertyChanged(nameof(CanSave));
+    }
+
+    private void Cascade(TreeNodeViewModel node, bool included)
+    {
+        _cascading = true;
+        try
         {
             foreach (var descendant in Walk(node.Children))
             {
-                descendant.IsChecked = false;
+                descendant.IsCheckedReadOnly = included;
+                descendant.IsChecked = included;
             }
         }
-
-        OnPropertyChanged(nameof(CanSave));
+        finally
+        {
+            _cascading = false;
+        }
     }
 
     // The raised node's path, root first: the row advertises its own address and, when it has a parent, a `parent`
@@ -360,8 +386,38 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
     {
         foreach (var node in nodes)
         {
+            // The lazy placeholder is ONE shared instance across every unexpanded node, so it must never be
+            // ticked or walked as a folder: ticking it would mark every unopened branch's placeholder checked.
+            if (node.IsPlaceholder)
+            {
+                continue;
+            }
+
             yield return node;
             foreach (var descendant in Walk(node.Children))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
+    // The top-most ticked nodes: a ticked parent already stands for its whole subtree.
+    private static IEnumerable<TreeNodeViewModel> Anchors(IEnumerable<TreeNodeViewModel> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (node.IsPlaceholder)
+            {
+                continue;
+            }
+
+            if (node.IsChecked)
+            {
+                yield return node;
+                continue;
+            }
+
+            foreach (var descendant in Anchors(node.Children))
             {
                 yield return descendant;
             }
