@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Alcifra.ApiClient;
 using Alcifra.DesktopClient.Services;
 
 namespace Alcifra.DesktopClient.ViewModels;
@@ -194,6 +195,59 @@ public partial class MainWindowViewModel
     /// </remarks>
     internal bool LiveShotSealedDocumentArrived =>
         DetailTitle == LiveShotSealedDocument && _detailLinks?.Href("audience") is not null;
+
+    // ---- The strict capture tenant's sealed document (#2590) -----------------------------------------
+    //
+    // Two figures of the strict flows, both selecting the same document in the capture-only strict tenant: one where
+    // the throwaway reader key opens its envelope (`--enveloped` in the fixture), one where no key is at hand and the
+    // preview shows the sealed state. The tenant, its invented reader key and the document are created by the capture
+    // harness (StrictCaptureFixture) — the names live here too because the client cannot reference the harness, and a
+    // drift fails loudly by name.
+
+    /// <summary>The repository the strict capture tenant files its document in (#2590).</summary>
+    internal const string LiveShotStrictRepository = "Strict Repository";
+
+    /// <summary>The document the strict figures select, as the capture harness files it (#2590).</summary>
+    internal const string LiveShotStrictDocument = "Strict invoice AG-2026-031";
+
+    /// <summary>Signs in to the strict capture tenant and selects its sealed document.</summary>
+    internal async Task PopulateStrictDocumentFromLiveAppAsync(string accessToken)
+    {
+        await SignInForLiveShotAsync(accessToken);
+        await LoadRootAsync();
+
+        var repository = Tree.FirstOrDefault(n => n.Name == LiveShotStrictRepository)
+            ?? throw new InvalidOperationException(
+                $"The live app has no '{LiveShotStrictRepository}' at the tree root, so the strict figures cannot be "
+                + "captured from it: the manual harness provisions the capture-only strict tenant (StrictCaptureFixture).");
+
+#pragma warning disable MVVMTK0034
+        _selectedTreeNode = repository;
+#pragma warning restore MVVMTK0034
+        SetBreadcrumbFromTreeNode(repository);
+        await LoadFolderContentsAsync(repository.Id, repository.Links);
+
+        SelectedItem = Items.FirstOrDefault(n => n.Name == LiveShotStrictDocument && !n.IsFolder)
+            ?? throw new InvalidOperationException(
+                $"'{LiveShotStrictDocument}' is not in '{LiveShotStrictRepository}' in the live app. The manual harness "
+                + "files it before any screen is rendered (StrictCaptureFixture.DocumentName) — either the harness did "
+                + "not run or the two names drifted.");
+
+        // Full screen for both strict figures (#2590): the preview proves the envelope opened (or shows the sealed
+        // state), and the detail pane's "Created" timestamp is a real server timestamp — not frozen by Demo:Clock —
+        // which would otherwise change the figure on every run.
+        Preview.PreviewFullscreen = true;
+    }
+
+    /// <summary>Whether the strict document's envelope opened with the capture reader key.</summary>
+    internal bool LiveShotStrictReadArrived =>
+        DetailTitle == LiveShotStrictDocument && Preview.HasPreviewPages && Preview.ContentWasEnveloped;
+
+    /// <summary>Whether the strict document's preview reached its sealed state with no key at hand.</summary>
+    internal bool LiveShotStrictSealedArrived =>
+        DetailTitle == LiveShotStrictDocument
+        && Preview.SealedState == SealedContentState.Sealed
+        && Preview.CanOpenSealed;
 
     // ---- The second slice: the four screens whose data the seed already holds (#1358) -------------------
     // SIBLINGS, NOT PARAMETERS — as the workbench method above says: these screens differ by which TAB and

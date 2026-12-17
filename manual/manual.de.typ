@@ -1481,6 +1481,10 @@ ist ein *an Ihre eigenen Zertifikate adressierter Umschlag*#idx("Verschlüsselte
 haben (siehe @selfenrolment), dieselben, an die Ihre E-Mails versiegelt werden —, und er wird auf Ihrem eigenen Rechner, mit Ihrem eigenen Schlüssel, von dem Client
 geöffnet, in dem Sie arbeiten.
 
+#shot("screenshots/de/desktop-strict-read.png",
+  [Auf der strikten Stufe öffnet der Desktop-Client den Umschlag des Dokuments mit Ihrem Schlüssel; das Schloss-Kennzeichen
+   markiert Inhalt, der als Umschlag ankam.])
+
 #note[
   *Dies beschreibt die strikte Stufe.* Ein Administrator kann auch eine Stufe einstellen, auf der Dokumente *auf beide*
   Arten angeboten werden — als Umschlag für alle, die einen öffnen können, und auf die gewöhnliche lesbare Art für alle anderen. Dort
@@ -1523,6 +1527,9 @@ solange Sie angemeldet bleiben und die Karte im Lesegerät steckt — die Vorsch
 durchsuchbarer Text sind drei getrennte Lesevorgänge, und eine Abfrage für jeden wäre unbrauchbar. Die PIN selbst wird nicht
 gespeichert: Was der Client behält, ist die entsperrte Verbindung zur Karte, nicht die Zahl, die Sie eingetippt haben.
 
+#shot("screenshots/de/desktop-strict-pin.png",
+  [Die Karten-PIN wird einmal pro Sitzung abgefragt; die Abfrage nennt die Karte, wenn mehr als eine das Dokument öffnen könnte.])
+
 *Zwei Karten gleichzeitig in Lesegeräten sind kein Problem.* Stecken mehrere Karten — Ihre eigene und die eines Kollegen,
 oder eine Karte, die Sie neben der Ihren, mit der Sie arbeiten, vorbereiten —, fragt der Client zuerst das *Dokument*, an wen es
 adressiert wurde, und vergleicht das mit dem, was jede Karte enthält. Diese Frage wird anhand öffentlicher
@@ -1559,6 +1566,10 @@ zu versuchen:
   Lesegerät könnte das Dokument öffnen, gehört aber jemand anderem.
 - _Ihre eingetragenen Schlüssel konnten nicht geprüft werden._ — der Client konnte nicht ermitteln, welche Schlüssel für Sie eingetragen sind, und
   verwendet daher keinen.
+
+#shot("screenshots/de/desktop-strict-sealed.png",
+  [Ist kein eingetragener Schlüssel, der es öffnen könnte, zur Hand, nennt die Vorschau den einzusteckenden Schlüssel und bietet
+   *Mit meinem Schlüssel öffnen* an.])
 
 Ein Dokument, das beschädigt ankam oder nicht abgerufen werden konnte, sagt das an derselben Stelle offen.
 

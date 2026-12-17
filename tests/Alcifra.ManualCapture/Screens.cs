@@ -14,7 +14,29 @@ public sealed record DesktopScreen(
     DesktopWindow Window = DesktopWindow.Main,
     string? Pdf = null,
     Capture Capture = Capture.Fixture,
-    string? WhyFixture = null);
+    string? WhyFixture = null,
+    CaptureAccount Account = CaptureAccount.Demo,
+    CaptureReaderKey ReaderKey = CaptureReaderKey.Default);
+
+/// <summary>Which account a LIVE desktop screen signs in as (#2590): the demo admin, or the strict capture tenant's.</summary>
+public enum CaptureAccount
+{
+    Demo,
+    StrictCapture,
+}
+
+/// <summary>What reader key the strict capture desktop process gets (#2590).</summary>
+public enum CaptureReaderKey
+{
+    /// <summary>Leave the desktop's key sources as shipped (demo screens).</summary>
+    Default,
+
+    /// <summary>Hand the headless hook the strict capture tenant's throwaway reader key.</summary>
+    Reader,
+
+    /// <summary>Use no software key at all, so the strict read shows its sealed refusal state.</summary>
+    None,
+}
 
 /// <summary>Where a published desktop figure's DATA comes from (#1358).</summary>
 public enum Capture
@@ -43,6 +65,7 @@ public enum DesktopWindow
     BookingDialog, // --booking-screenshot <out> — the Bookings… dialog over a plausible schedule (room reservations)
     AudienceDialog, // --audience-screenshot <out> --rows — who a sealed document is encrypted for (#2314)
     SealDialog,     // --seal-screenshot <out> — what a sealed document's content is sealed to (#2314)
+    CardPin,        // --card-screenshot <out> --pin --rows — the card PIN prompt (#2590)
 }
 
 // A web screen: after login, click the bottom tab whose label is the app's string `Tab` (a key in Strings.resx, so the
@@ -96,6 +119,19 @@ public static class Screens
         // from the desktop's own sample, so the PR gate checks their layout without Docker.
         new("sealed-audience", [], DesktopWindow.AudienceDialog, Capture: Capture.Live),
         new("sealed-inspect", [], DesktopWindow.SealDialog, Capture: Capture.Live),
+        // The strict capture tenant's sealed flows (#2590, owner 2026-12-15: capture tenant, desktop first). LIVE: the
+        // envelope is real, opened by the invented reader key the harness enrolled; the refusal runs with no key at
+        // all. The fixture pass draws the same two states from the desktop's own sample for the PR gate.
+        new("strict-read", ["--enveloped", "--fullscreen"], Pdf: "src/Alcifra.Api/DemoData/manual/alpenglas-invoice.pdf", Capture: Capture.Live,
+            Account: CaptureAccount.StrictCapture, ReaderKey: CaptureReaderKey.Reader),
+        new("strict-sealed", ["--sealed", "insert-key", "--fullscreen"], Capture: Capture.Live,
+            Account: CaptureAccount.StrictCapture, ReaderKey: CaptureReaderKey.None),
+        // The PIN prompt is a card dialog; the capture stack has no reader. It renders with an invented card whose
+        // label matches the sealed-state figure ("Office key"), like the sealed-audience figures show invented keys
+        // (ADR 1099).
+        new("strict-pin", [], DesktopWindow.CardPin, WhyFixture:
+            "The card PIN prompt is a card dialog and the capture stack has no reader: the figure shows it with an "
+            + "invented card, as the sealed-audience figures show invented keys (ADR 1099)."),
         // The structured contact editor with the "Advanced: the stored item" disclosure OPEN. Its own window,
         // because neither of the two tabs above can show it — and the disclosure is the part of this feature a
         // reader is least likely to guess at, since its whole point is the properties the form does not show.

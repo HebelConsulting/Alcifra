@@ -147,6 +147,12 @@ internal static class ScreenshotRenderer
             "contacts" => (viewModel.PopulateContactsFromLiveAppAsync(accessToken),
                 () => viewModel.LiveShotContactsArrived,
                 "the contact list and the selected contact's detail"),
+            "strict-read" => (viewModel.PopulateStrictDocumentFromLiveAppAsync(accessToken),
+                () => viewModel.LiveShotStrictReadArrived,
+                $"the strict tenant's document '{MainWindowViewModel.LiveShotStrictDocument}' and its opened envelope"),
+            "strict-sealed" => (viewModel.PopulateStrictDocumentFromLiveAppAsync(accessToken),
+                () => viewModel.LiveShotStrictSealedArrived,
+                $"the sealed preview for '{MainWindowViewModel.LiveShotStrictDocument}' with no reader key"),
             _ => throw new ArgumentException(
                 $"No live capture is defined for the screen '{screen}'. A screen classified Capture.Live in "
                 + "Screens.cs needs its navigate/ready pair here — the classification and this switch move "
@@ -423,6 +429,13 @@ internal static class ScreenshotRenderer
                     new NoteBox(Guid.NewGuid(), 1, 0.575, 0.49, 0.345, 0.03, "#FFD54A", CanEdit: true),
                 ]);
             }
+        }
+
+        // `--enveloped` again AFTER the pdf pages: SetPreviewPagesForScreenshot resets the preview state, so the
+        // badge the demo populator set would otherwise be cleared on every PDF figure (#2590).
+        if (Environment.GetCommandLineArgs().Contains("--enveloped"))
+        {
+            viewModel.Preview.ContentWasEnveloped = true;
         }
 
         // Maximize the preview before first render so the full-screen overlay is arranged from the start.

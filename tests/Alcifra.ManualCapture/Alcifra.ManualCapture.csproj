@@ -22,6 +22,8 @@
     <!-- The UI-free API client the fixtures drive the REAL app with (#2314): the sealed-audience fixture enrols its
          invented keys and files its sealed document through the same client the desktop and phone use, not by hand. -->
     <ProjectReference Include="..\..\src\Alcifra.ApiClient\Alcifra.ApiClient.csproj" />
+    <!-- The licence types the strict capture fixture signs the staged TestModule's licence with (#2590). -->
+    <ProjectReference Include="..\..\src\Alcifra.ModuleAbi\Alcifra.ModuleAbi.csproj" />
     <!-- Built (not linked) so each capture subprocess (dotnet run, no-build) works: the API for the web mode, the
          desktop client's headless screenshot hooks for the desktop mode. -->
     <ProjectReference Include="..\..\src\Alcifra.Api\Alcifra.Api.csproj">

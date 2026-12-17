@@ -27,6 +27,10 @@ public static class LiveDesktopCapture
         var repoRoot = Paths.RepoRoot();
         var desktopCsproj = Path.Combine(repoRoot, "src", "Alcifra.DesktopClient", "Alcifra.DesktopClient.csproj");
 
+        // The vendor key the staged TestModule verifies its licence with (#2590): generated per run, its private half
+        // signing the strict capture tenant's licence — the same pair the desktop strict tests use.
+        using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
         // The same frozen clock the web capture uses (ADR 0510). Byte-determinism is the property that makes a
         // regenerated manual's diff readable, and two capture paths against two clocks could not share a manual.
         await using var app = new SelfHostedApp
@@ -34,6 +38,12 @@ public static class LiveDesktopCapture
             DemoClock = "2026-06-01T09:00:00Z",
             WithOcrSidecar = true,
             Logger = log,
+            // The strict capture tenant (#2590): a capture-only strict tenant, the staged TestModule answering its
+            // reader certificates, and the bootstrapped platform administrator that provisions it.
+            StrictTenantName = StrictCaptureFixture.TenantName,
+            PlatformAdminClientId = StrictCaptureFixture.PlatformAdminClientId,
+            PlatformAdminClientSecret = StrictCaptureFixture.PlatformAdminClientSecret,
+            TestModuleVerifyKeyPem = vendorKey.ExportSubjectPublicKeyInfoPem(),
             // The sealed-audience figures (#2314) enrol invented, unattested certificates; the demo tenant admits
             // them only when this is set, which no other deployment of the seed does.
             ExtraEnvironment = new Dictionary<string, string> { ["Demo__Certificates__UnattestedAllowed"] = "true" },
@@ -44,34 +54,57 @@ public static class LiveDesktopCapture
         var token = await SelfHostedLogin.GetUserTokenAsync(app.BaseUrl);
         // Before any screen is rendered: the sealed document and the invented keys its two figures show (#2314).
         await SealedAudienceFixture.EnsureAsync(app.BaseUrl, token, log);
-
-        foreach (var screen in live)
+        // And the strict capture tenant, its invented reader key and the document the sealed-flow figures show (#2590).
+        var strict = await StrictCaptureFixture.EnsureAsync(app.BaseUrl, vendorKey, log);
+        try
         {
-            var outPath = Path.Combine(outDir, $"desktop-{screen.Name}.png");
-            log.LogInformation("[desktop-live] {Screen} → {File}", screen.Name, Path.GetFileName(outPath));
-
-            // TWICE, and the second one into a scratch file: a live capture has ordering and timing surfaces a
-            // fixture does not, and a figure that differs run to run makes every regenerated-manual commit
-            // unreadable — so nondeterminism FAILS here rather than churning on main forever (owner-decided).
-            await CaptureAsync(repoRoot, desktopCsproj, outPath, app.BaseUrl, token, screen.Name, lang);
-            var second = Path.Combine(Path.GetTempPath(), $"manual-determinism-{screen.Name}-{Guid.NewGuid():N}.png");
-            try
+            foreach (var screen in live)
             {
-                await CaptureAsync(repoRoot, desktopCsproj, second, app.BaseUrl, token, screen.Name, lang);
-                if (!Same(outPath, second))
+                var outPath = Path.Combine(outDir, $"desktop-{screen.Name}.png");
+                log.LogInformation("[desktop-live] {Screen} → {File}", screen.Name, Path.GetFileName(outPath));
+
+                var (screenToken, environment) = screen.Account == CaptureAccount.StrictCapture
+                    ? (strict.AdminToken, screen.ReaderKey switch
+                    {
+                        CaptureReaderKey.Reader => new Dictionary<string, string>
+                        {
+                            [StrictCaptureFixture.KeyFileEnvironmentVariable] = strict.KeyFilePath,
+                        },
+                        CaptureReaderKey.None => new Dictionary<string, string>
+                        {
+                            [StrictCaptureFixture.NoSoftwareKeysEnvironmentVariable] = "1",
+                        },
+                        _ => new Dictionary<string, string>(),
+                    })
+                    : (token, new Dictionary<string, string>());
+
+                // TWICE, and the second one into a scratch file: a live capture has ordering and timing surfaces a
+                // fixture does not, and a figure that differs run to run makes every regenerated-manual commit
+                // unreadable — so nondeterminism FAILS here rather than churning on main forever (owner-decided).
+                await CaptureAsync(repoRoot, desktopCsproj, outPath, app.BaseUrl, screenToken, screen.Name, lang, environment);
+                var second = Path.Combine(Path.GetTempPath(), $"manual-determinism-{screen.Name}-{Guid.NewGuid():N}.png");
+                try
                 {
-                    throw new InvalidOperationException(
-                        $"The live capture of '{screen.Name}' is NOT deterministic: two runs against the same "
-                        + "app produced different bytes. Find what moves — an ordering that is not pinned, a "
-                        + "relative timestamp, a value the frozen clock does not reach — rather than accepting "
-                        + "a figure that changes on every main run. Until it is fixed, classify the screen "
-                        + "Capture.Fixture with that as its reason.");
+                    await CaptureAsync(repoRoot, desktopCsproj, second, app.BaseUrl, screenToken, screen.Name, lang, environment);
+                    if (!Same(outPath, second))
+                    {
+                        throw new InvalidOperationException(
+                            $"The live capture of '{screen.Name}' is NOT deterministic: two runs against the same "
+                            + "app produced different bytes. Find what moves — an ordering that is not pinned, a "
+                            + "relative timestamp, a value the frozen clock does not reach — rather than accepting "
+                            + "a figure that changes on every main run. Until it is fixed, classify the screen "
+                            + "Capture.Fixture with that as its reason.");
+                    }
+                }
+                finally
+                {
+                    File.Delete(second);
                 }
             }
-            finally
-            {
-                File.Delete(second);
-            }
+        }
+        finally
+        {
+            StrictCaptureFixture.Cleanup(strict);
         }
     }
 
@@ -83,7 +116,8 @@ public static class LiveDesktopCapture
     }
 
     private static async Task CaptureAsync(
-        string repoRoot, string csproj, string outPath, string baseUrl, string token, string name, string lang)
+        string repoRoot, string csproj, string outPath, string baseUrl, string token, string name, string lang,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         if (File.Exists(outPath))
         {
@@ -97,6 +131,15 @@ public static class LiveDesktopCapture
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+
+        // The capture-only reader key is passed through the environment, never argv (so it cannot appear on a
+        // logged command line) and never inherited accidentally from the harness's own environment.
+        psi.Environment.Remove(StrictCaptureFixture.KeyFileEnvironmentVariable);
+        psi.Environment.Remove(StrictCaptureFixture.NoSoftwareKeysEnvironmentVariable);
+        foreach (var (key, value) in environment ?? new Dictionary<string, string>())
+        {
+            psi.Environment[key] = value;
+        }
 
         // --framework is required since the desktop client multi-targeted (ADR 0831); net10.0 is always right
         // here, because the capture harness runs on Linux and macOS.

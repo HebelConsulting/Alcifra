@@ -1431,6 +1431,10 @@ is an *envelope addressed to your own certificates*#idx("Encrypted content") —
 (see @selfenrolment), the same ones your mail is sealed to — and it is opened on your own machine, with your own key,
 by the client you are working in.
 
+#shot("screenshots/desktop-strict-read.png",
+  [On the strict level the desktop opens the document's envelope with your key; the lock badge marks content that
+   arrived enveloped.])
+
 #note[
   *This describes the strict level.* An administrator can also set a level where documents are offered *both*
   ways — as an envelope to whoever can open one, and in the ordinary readable way to everyone else. There the
@@ -1473,6 +1477,9 @@ while you stay signed in and the card stays in the reader — one document's pre
 searchable text are three separate reads, and a prompt for each would be unusable. The PIN itself is not
 stored: what the client keeps is the unlocked connection to the card, not the number you typed.
 
+#shot("screenshots/desktop-strict-pin.png",
+  [The card PIN is asked once per session; the prompt names the card when more than one could open the document.])
+
 *Two cards in readers at once is fine.* Where more than one card is plugged in — your own and a colleague's,
 or a card you are preparing beside the one you work with — the client first asks the *document* who it was
 addressed to, and compares that against what each card carries. That question is answered from public
@@ -1509,6 +1516,9 @@ again:
   reader could open the document, but it belongs to somebody else.
 - _Your enrolled keys could not be checked._ — the client could not find out which keys are enrolled for you, so it
   uses none.
+
+#shot("screenshots/desktop-strict-sealed.png",
+  [When no enrolled key that could open it is at hand, the preview names the key to insert and offers *Open with my key*.])
 
 A document that arrived damaged, or could not be fetched, says so plainly in the same place.
 

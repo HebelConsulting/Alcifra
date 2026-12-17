@@ -34,6 +34,7 @@ public static class DesktopCapture
                 // layout is checked. Their live twins overwrite these on main (Capture.Live in Screens.cs).
                 DesktopWindow.AudienceDialog => ["--audience-screenshot", outPath, "--rows"],
                 DesktopWindow.SealDialog => ["--seal-screenshot", outPath],
+                DesktopWindow.CardPin => ["--card-screenshot", outPath, "--pin", "--rows"],
                 _ => ["--screenshot", outPath, "--demo", .. screen.Flags, .. pdfArg],
             };
 

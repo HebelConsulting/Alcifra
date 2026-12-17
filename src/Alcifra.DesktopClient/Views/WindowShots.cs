@@ -207,7 +207,12 @@ public static class WindowShots
             Avalonia.Controls.Window cardWin;
             if (args.Contains("--pin"))
             {
-                cardWin = new Views.CardPinDialog();
+                // --rows names the card and its certificate, as a multi-card prompt does (#1500); the values are
+                // INVENTED (ADR 1099) and match the strict capture figures' reader key (#2590).
+                cardWin = args.Contains("--rows")
+                    ? new Views.CardPinDialog(new Alcifra.HardwareKeys.CardBeingUnlocked(
+                        "YubiKey 5C NFC", "67 240 118", "Office key"))
+                    : new Views.CardPinDialog();
             }
             else
             {

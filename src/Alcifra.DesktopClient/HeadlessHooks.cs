@@ -393,6 +393,7 @@ internal static class HeadlessHooks
         var liveShotIndex = Array.IndexOf(args, "--live-screenshot");
         if (liveShotIndex >= 0 && liveShotIndex + 4 < args.Length)
         {
+            ConfigureCaptureReaderKey();
             Views.ScreenshotRenderer.RenderLiveOrFrames(
                 args[liveShotIndex + 1], args[liveShotIndex + 2], args[liveShotIndex + 3], args[liveShotIndex + 4], args);
             return 0;
@@ -914,4 +915,39 @@ internal static class HeadlessHooks
         }
     }
 
+
+    /// <summary>
+    /// The manual capture's strict figures (#2590): when the harness hands a throwaway reader key file, or asks for
+    /// none, open envelopes with software keys only and never touch a card reader. Honoured ONLY under
+    /// <c>--live-screenshot</c>, so a normal launch never reads either environment variable.
+    /// </summary>
+    private static void ConfigureCaptureReaderKey()
+    {
+        var keyFile = Environment.GetEnvironmentVariable("ALCIFRA_CAPTURE_KEY_FILE");
+        var none = Environment.GetEnvironmentVariable("ALCIFRA_CAPTURE_NO_SOFTWARE_KEYS") == "1";
+        if (string.IsNullOrEmpty(keyFile) && !none)
+        {
+            return;
+        }
+
+        Services.EnvelopeOpener.Openers = Services.EnvelopeOpener.SoftwareOpeners;
+        Services.EnvelopeOpener.CompositeKeys = static () => Array.Empty<Alcifra.ApiClient.SoftwareCompositeKey>();
+        if (!string.IsNullOrEmpty(keyFile))
+        {
+            var keys = new Lazy<System.Security.Cryptography.X509Certificates.X509Certificate2Collection>(() =>
+            {
+                var collection = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+                collection.Add(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
+                    File.ReadAllBytes(keyFile), password: null,
+                    System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.Exportable));
+                return collection;
+            });
+            Services.EnvelopeOpener.Keys = () => keys.Value;
+        }
+        else
+        {
+            Services.EnvelopeOpener.Keys = static () =>
+                new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+        }
+    }
 }

@@ -60,6 +60,12 @@ public static class EnvelopeOpener
     /// <summary>The openers, tried in order. Replaced in tests; the composite software keys and the card follow.</summary>
     public static IReadOnlyList<Opener> Openers { get; set; } = [OpenWithSoftwareKey, OpenWithCompositeKey, CardEnvelopeOpener.TryOpenNamed];
 
+    /// <summary>
+    /// The software openers alone: the manual capture's headless strict figures (#2590) use this so a capture run
+    /// never touches the machine's card reader or raises a PIN prompt it cannot answer. Production keeps the full list.
+    /// </summary>
+    internal static IReadOnlyList<Opener> SoftwareOpeners => [OpenWithSoftwareKey, OpenWithCompositeKey];
+
     /// <summary>The user's software composite keys (#2710, slice 4) — loaded from <see cref="CompositeKeyStore"/> unless a test replaces this.</summary>
     public static Func<IReadOnlyList<Alcifra.ApiClient.SoftwareCompositeKey>> CompositeKeys { get; set; } = CompositeKeyStore.Load;
 
