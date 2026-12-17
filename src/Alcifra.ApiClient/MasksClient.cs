@@ -48,6 +48,13 @@ public sealed class MasksClient
         /// </summary>
         /// <remarks>Init-only, not positional: a new parameter would change the constructor callers compiled against.</remarks>
         public string? VocabularyHref { get; init; }
+
+        /// <summary>
+        /// What a valid value looks like, localized by the server for the request's culture (ABI 2.10, core ADR 1199) —
+        /// e.g. "4 to 7 digits". Shown beside the field's editor in both clients; null when the field declares no hint.
+        /// Init-only, not positional: a new parameter would change the constructor callers compiled against.
+        /// </summary>
+        public string? ValidationHint { get; init; }
     }
 
     /// <summary>One item of a module's field vocabulary: the stored <paramref name="Value"/>, and what it names.</summary>
@@ -262,6 +269,9 @@ public sealed class MasksClient
                         : [])
                 {
                     VocabularyHref = ApiCore.ParseLinks(f)?.Href("vocabulary"),
+                    ValidationHint = f.TryGetProperty("validationHint", out var hint) && hint.ValueKind == JsonValueKind.String
+                        ? hint.GetString()
+                        : null,
                 });
             }
         }

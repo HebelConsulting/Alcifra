@@ -44,12 +44,21 @@ else if (_report is { } report)
                     </div>
                 </div>
             }
-            <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; user-select:none;" data-report-downloads>
+            <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; user-select:none;" data-report-downloads>
                 @foreach (var download in report.Downloads ?? [])
                 {
                     var d = download;
-                    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Download"
-                               Disabled="@_busy" OnClick="() => DownloadAsync(d)" data-report-download="@d.Key">@d.Label</MudButton>
+                    var disabled = !string.IsNullOrWhiteSpace(d.DisabledReason);
+                    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:2px; max-width:360px;" data-report-download-item="@d.Key">
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Download"
+                                   Disabled="@(_busy || disabled)" title="@(disabled ? d.DisabledReason : null)"
+                                   OnClick="() => DownloadAsync(d)" data-report-download="@d.Key">@d.Label</MudButton>
+                        @if (disabled)
+                        {
+                            @* The module's localized reason is shown VISIBLY, not only in a tooltip — touch has no hover (ADR 1200). *@
+                            <span class="mud-text-secondary" style="font-size:.75em; text-align:right;" data-report-download-reason="@d.Key">@d.DisabledReason</span>
+                        }
+                    </div>
                 }
             </div>
         </div>
@@ -331,6 +340,11 @@ else if (_report is { } report)
 
     private async Task DownloadAsync(ModuleReportDownloadDto download)
     {
+        if (!string.IsNullOrWhiteSpace(download.DisabledReason))
+        {
+            return;
+        }
+
         _busy = true;
         StateHasChanged();
         try

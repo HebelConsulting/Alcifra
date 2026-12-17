@@ -252,27 +252,33 @@
                             </div>
                             @foreach (var f in _intrayStgFields)
                             {
-                                <div class="wb-mask-row">
-                                    <span class="wb-mask-label">@f.Label</span>
-                                    @if (f.IsDate)
+                                <div class="wb-mask-field">
+                                    <div class="wb-mask-row">
+                                        <span class="wb-mask-label">@f.Label</span>
+                                        @if (f.IsDate)
+                                        {
+                                            <MudDatePicker Editable="true" @bind-Date="f.DateValue" DateFormat="yyyy-MM-dd" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                                        }
+                                        else if (f.IsBoolean)
+                                        {
+                                            <MudCheckBox T="bool" @bind-Value="f.BoolValue" />
+                                        }
+                                        else if (f.IsToggle)
+                                        {
+                                            <ToggleField @bind-Value="f.BoolValue" ReadOnly="@f.Locked" />
+                                        }
+                                        else if (f.IsMultiLine)
+                                        {
+                                            <MudTextField @bind-Value="f.TextValue" Lines="3" Placeholder="@Strings.Get("OneValuePerLine")" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                                        }
+                                        else
+                                        {
+                                            <MudTextField @bind-Value="f.TextValue" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(f.ValidationHint))
                                     {
-                                        <MudDatePicker Editable="true" @bind-Date="f.DateValue" DateFormat="yyyy-MM-dd" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                                    }
-                                    else if (f.IsBoolean)
-                                    {
-                                        <MudCheckBox T="bool" @bind-Value="f.BoolValue" />
-                                    }
-                                    else if (f.IsToggle)
-                                    {
-                                        <ToggleField @bind-Value="f.BoolValue" ReadOnly="@f.Locked" />
-                                    }
-                                    else if (f.IsMultiLine)
-                                    {
-                                        <MudTextField @bind-Value="f.TextValue" Lines="3" Placeholder="@Strings.Get("OneValuePerLine")" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                                    }
-                                    else
-                                    {
-                                        <MudTextField @bind-Value="f.TextValue" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                                        <div class="wb-mask-hint" data-field-hint>@f.ValidationHint</div>
                                     }
                                 </div>
                             }

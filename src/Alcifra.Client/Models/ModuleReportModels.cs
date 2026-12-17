@@ -60,4 +60,7 @@ public sealed class ModuleReportDownloadDto
     public string Key { get; set; } = string.Empty;
     public string Label { get; set; } = string.Empty;
     public string Href { get; set; } = string.Empty;
+
+    /// <summary>Why the download is unavailable in the current filter state, already localized (ABI 2.10, ADR 1200); null when available.</summary>
+    public string? DisabledReason { get; set; }
 }

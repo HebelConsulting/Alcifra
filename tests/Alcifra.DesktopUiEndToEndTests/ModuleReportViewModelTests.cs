@@ -160,6 +160,28 @@ public class ModuleReportViewModelTests
     }
 
     [Fact]
+    public async Task A_disabled_download_is_not_requested_and_shows_its_reason()
+    {
+        const string reason = "DATEV export is not configured for 'Acme': DATEV advisor number.";
+        var requested = false;
+        var subject = new ModuleReportViewModel("/api/documents/x/report",
+            (_, _) => Task.FromResult<ModuleReportInfo?>(Sample()),
+            _ => { requested = true; return Task.FromResult<ModuleReportDownload?>(null); },
+            (_, _) => Task.CompletedTask);
+
+        await subject.LoadAsync();
+        var opened = await subject.OpenDownloadAsync(
+            new ModuleReportDownloadInfo("datev-extf", "DATEV EXTF", "/api/documents/x/report/download?format=datev-extf")
+            {
+                DisabledReason = reason,
+            });
+
+        Assert.Null(opened);
+        Assert.False(requested);
+        Assert.Equal(reason, subject.DownloadError);
+    }
+
+    [Fact]
     public async Task A_refused_download_shows_the_refusals_sentence_and_leaves_busy()
     {
         const string sentence = "DATEV export is not configured for 'Acme': DATEV advisor number.";

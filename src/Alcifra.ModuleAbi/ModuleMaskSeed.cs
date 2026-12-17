@@ -325,6 +325,32 @@ public sealed record ModuleFieldSeed(
     /// ignored the same way.
     /// </remarks>
     public string? ValueVocabularyRel { get; init; }
+
+    /// <summary>
+    /// A regular expression every non-empty value of a Text field must match (ABI 2.10, core ADR 1199): the core's
+    /// existing FormatPattern check at save, healed onto existing masks like every other seed fact. Null leaves text
+    /// unconstrained. The pattern is a .NET regular expression; a module that changes it on an existing mask takes
+    /// effect on the next activation or startup heal.
+    /// </summary>
+    public string? FormatPattern { get; init; }
+
+    /// <summary>The longest accepted value of a Text field, or null (ABI 2.10, core ADR 1199).</summary>
+    public int? MaxTextLength { get; init; }
+
+    /// <summary>The minimum of a Number, Date or DateTime field, stored as text as the core does (ABI 2.10, core ADR 1199).</summary>
+    public string? MinValue { get; init; }
+
+    /// <summary>The maximum of a Number, Date or DateTime field, stored as text as the core does (ABI 2.10, core ADR 1199).</summary>
+    public string? MaxValue { get; init; }
+
+    /// <summary>
+    /// Key in the module's <see cref="IIndustryModule.LocalizedTexts"/> whose text tells a person what a valid value
+    /// looks like — "4 to 7 digits", "one rule per entry: …" (ABI 2.10, core ADR 1199). While the module is active the
+    /// core serves that text, translated for the request culture, on the field definition as
+    /// <c>validationHint</c>, and both clients show it beside the field. Null means no hint. The hint is NOT persisted
+    /// in the tenant's field definition: it follows the module's current catalog and disappears when the module does.
+    /// </summary>
+    public string? ValidationHintKey { get; init; }
 }
 
 /// <summary>

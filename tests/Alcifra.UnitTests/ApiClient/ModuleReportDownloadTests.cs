@@ -17,6 +17,27 @@ public sealed class ModuleReportDownloadTests
             () => throw new InvalidOperationException("no reminders in this test"));
 
     [Fact]
+    public async Task A_report_lists_a_download_as_disabled_with_its_localized_reason()
+    {
+        const string reason = "DATEV export is not configured for 'Acme': DATEV advisor number.";
+        var handler = new FakeHandler(_ => FakeHandler.Json(
+            $$"""
+            {"columns":[],"rows":[],"sumRows":[],"sections":[],"filters":[],
+             "downloads":[{"key":"datev-extf","label":"DATEV EXTF","href":"/api/documents/x/report/download?format=datev-extf","disabledReason":"{{reason}}"},
+                          {"key":"csv-iso","label":"ISO CSV","href":"/api/documents/x/report/download?format=csv-iso"}]}
+            """));
+
+        var report = await Client(handler).GetModuleReportAsync("/api/documents/x/report");
+
+        Assert.NotNull(report);
+        var disabled = report!.Downloads[0];
+        Assert.False(disabled.IsEnabled);
+        Assert.Equal(reason, disabled.DisabledReason);
+        Assert.True(report.Downloads[1].IsEnabled);
+        Assert.Null(report.Downloads[1].DisabledReason);
+    }
+
+    [Fact]
     public async Task A_refused_report_download_carries_the_modules_localized_detail()
     {
         const string sentence = "DATEV export is not configured for 'Acme': DATEV advisor number.";

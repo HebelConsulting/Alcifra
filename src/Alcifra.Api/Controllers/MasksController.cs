@@ -1,3 +1,4 @@
+using System.Globalization;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -249,6 +250,12 @@ public class MasksController : ControllerBase
 
         public string? MaxValue { get; set; }
 
+        /// <summary>
+        /// What a valid value looks like, localized for the request's culture (ABI 2.10, core ADR 1199) — the module's
+        /// own hint text while it is active here (e.g. "4 to 7 digits"). Null when no hint is declared.
+        /// </summary>
+        public string? ValidationHint { get; set; }
+
         /// <summary>The masks a reference field accepts (#2214, ADR 1068); empty where any document will do.</summary>
         public List<AcceptedMaskResource> AcceptedMasks { get; set; } = [];
     }
@@ -462,7 +469,10 @@ public class MasksController : ControllerBase
             .ToDictionary(g => g.Key, g => g.OrderBy(a => a.Name).Select(a => new AcceptedMaskResource { Id = a.MaskId, Name = a.Name ?? string.Empty }).ToList());
         // A field a module fills from its own vocabulary (ABI 2.2, core #2288), while that module is active here.
         var vocabularies = await Documents.ModuleVocabularies.FieldsForTenantAsync(_modules, _dbContext, _logger, DateTimeOffset.UtcNow, cancellationToken);
-        return Ok(BuildResource(maskId, version.Name, version.VersionNumber, version.ReviewSlaDays, version.RetentionYears, version.DefaultSensitivityLabelId, fields, restricted, vocabularies));
+        // What a valid value looks like for a module's field (ABI 2.10, core ADR 1199), in the request's culture.
+        var hints = await Documents.ModuleFieldHints.ForTenantAsync(
+            _modules, _dbContext, _logger, DateTimeOffset.UtcNow, CultureInfo.CurrentUICulture, cancellationToken);
+        return Ok(BuildResource(maskId, version.Name, version.VersionNumber, version.ReviewSlaDays, version.RetentionYears, version.DefaultSensitivityLabelId, fields, restricted, vocabularies, hints));
     }
 
     // Standing convention: every GET action gets a companion HEAD action — a separate action, not
@@ -476,7 +486,8 @@ public class MasksController : ControllerBase
     }
 
     private static MaskResource BuildResource(Guid maskId, string name, int versionNumber, int? reviewSlaDays, int? retentionYears, Guid? defaultSensitivityLabelId, List<FieldDefinition> fields, IReadOnlyDictionary<Guid, List<AcceptedMaskResource>>? restricted = null,
-        IReadOnlyDictionary<(Guid MaskId, string FieldName), string>? vocabularies = null)
+        IReadOnlyDictionary<(Guid MaskId, string FieldName), string>? vocabularies = null,
+        IReadOnlyDictionary<(Guid MaskId, string FieldName), string>? validationHints = null)
     {
         return new MaskResource
         {
@@ -499,6 +510,7 @@ public class MasksController : ControllerBase
                 MaxTextLength = f.MaxTextLength,
                 MinValue = f.MinValue,
                 MaxValue = f.MaxValue,
+                ValidationHint = validationHints?.GetValueOrDefault((maskId, f.Name)),
                 // Suggestions for a TEXTUAL field (#1127): the values already filed under this field's name,
                 // so an editor can complete rather than make the user remember. Withheld from the types where
                 // completion means nothing — a date has a picker, a boolean two states, a number no vocabulary.

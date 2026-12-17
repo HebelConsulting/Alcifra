@@ -8,7 +8,7 @@
     <!-- One index field's editor, by its data type: the label and the control the detail pane edits a field with. Its
          own control (#2217) so the New dialog edits a field exactly as the pane does afterwards, one editor per type
          rather than two that come to disagree about a date or a toggle. -->
-    <Grid ColumnDefinitions="180,*" Margin="0,3">
+    <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto" Margin="0,3">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <SelectableTextBlock Text="{Binding DisplayLabel}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" />
             <!-- The field's provenance beside its label (ADR 1169): green where the core read the values (a new
@@ -102,5 +102,8 @@
                 </Button>
             </Grid>
         </Panel>
+        <!-- What a valid value looks like, localized by the server (ABI 2.10, core ADR 1199): e.g. "4 to 7 digits". -->
+        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ValidationHint}" IsVisible="{Binding HasValidationHint}"
+                   Foreground="{DynamicResource WbMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,2" />
     </Grid>
 </UserControl>

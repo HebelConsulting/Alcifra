@@ -191,6 +191,18 @@ public sealed partial class ModuleReportViewModel : ObservableObject
         }
     }
 
+    /// <summary>Opens a report download, refusing locally where the server marked it unavailable (ABI 2.10, ADR 1200).</summary>
+    public Task<ModuleReportDownload?> OpenDownloadAsync(ModuleReportDownloadInfo download)
+    {
+        if (!download.IsEnabled)
+        {
+            DownloadError = download.DisabledReason;
+            return Task.FromResult<ModuleReportDownload?>(null);
+        }
+
+        return OpenDownloadAsync(download.Href);
+    }
+
     public async Task<ModuleReportDownload?> OpenDownloadAsync(string href)
     {
         DownloadError = null;

@@ -140,7 +140,7 @@ public partial class ModuleReportView : UserControl
 
             if (report.Downloads.Count > 0)
             {
-                var downloads = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(16, 0, 0, 0) };
+                var downloads = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 0, 0) };
                 foreach (var download in report.Downloads)
                 {
                     var button = new Button
@@ -148,10 +148,35 @@ public partial class ModuleReportView : UserControl
                         Content = download.Label,
                         Padding = new Thickness(8, 3),
                     };
-                    BusyAware(button, () => true);
+                    BusyAware(button, () => download.IsEnabled);
                     var chosen = download;
-                    button.Click += (_, _) => Safe.Fire(() => DownloadAsync(chosen));
-                    downloads.Children.Add(button);
+                    if (download.IsEnabled)
+                    {
+                        button.Click += (_, _) => Safe.Fire(() => DownloadAsync(chosen));
+                        downloads.Children.Add(button);
+                    }
+                    else
+                    {
+                        // The reason is shown VISIBLY beside the disabled button, not only in a tooltip — a disabled
+                        // control shows no tooltip reliably and touch has no hover at all (ABI 2.10, ADR 1200).
+                        ToolTip.SetTip(button, download.DisabledReason);
+                        var reason = new TextBlock
+                        {
+                            Text = download.DisabledReason,
+                            FontSize = 11,
+                            TextWrapping = TextWrapping.Wrap,
+                            MaxWidth = 320,
+                        };
+                        if (Brush("WbMuted") is { } muted)
+                        {
+                            reason.Foreground = muted;
+                        }
+
+                        var stack = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 8, 0) };
+                        stack.Children.Add(button);
+                        stack.Children.Add(reason);
+                        downloads.Children.Add(stack);
+                    }
                 }
 
                 controls.Children.Add(downloads);
@@ -423,7 +448,7 @@ public partial class ModuleReportView : UserControl
             return;
         }
 
-        using var opened = await _viewModel.OpenDownloadAsync(download.Href);
+        using var opened = await _viewModel.OpenDownloadAsync(download);
         if (opened is null)
         {
             return;

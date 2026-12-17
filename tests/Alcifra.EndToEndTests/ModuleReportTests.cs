@@ -62,6 +62,18 @@ public class ModuleReportTests
             Assert.Equal(1, filtered.GetProperty("rows").GetArrayLength());
             Assert.Equal("first", filtered.GetProperty("filters")[0].GetProperty("selectedValue").GetString());
 
+            // ABI 2.10 (ADR 1200): a download unavailable in the current filter state carries its localized reason, and
+            // the server still refuses it authoritatively if a client calls the download anyway.
+            var enabled = report.GetProperty("downloads")[0];
+            Assert.False(enabled.TryGetProperty("disabledReason", out var noReason)
+                && noReason.ValueKind == JsonValueKind.String
+                && noReason.GetString() is { Length: > 0 });
+            var disabled = filtered.GetProperty("downloads")[0];
+            Assert.Equal("The first half is not available as a download.", disabled.GetProperty("disabledReason").GetString());
+            using var refusedFiltered = await rig.Owner.GetAsync(disabled.GetProperty("href").GetString()!);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refusedFiltered.StatusCode);
+            Assert.Contains("first half is not available", await refusedFiltered.Content.ReadAsStringAsync());
+
             // Paging, sorting and search are query parameters on the report's own address too (ABI 2.7): the module
             // answers one page plus the total, and reports the order it actually applied.
             var paged = await TestJson.Get(rig.Owner, $"{reportHref}?pageSize=1&page=2");

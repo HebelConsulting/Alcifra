@@ -24,7 +24,17 @@ public sealed record ModuleReportFilterOptionInfo(string Value, string Label);
 public sealed record ModuleReportFilterInfo(string Key, string Label, IReadOnlyList<ModuleReportFilterOptionInfo> Options, string? SelectedValue);
 
 /// <summary>One download a report offers.</summary>
-public sealed record ModuleReportDownloadInfo(string Key, string Label, string Href);
+public sealed record ModuleReportDownloadInfo(string Key, string Label, string Href)
+{
+    /// <summary>
+    /// Why this download cannot be produced in the current filter state, already localized (ABI 2.10, ADR 1200);
+    /// null when it is available. The clients disable the button and show the sentence beside it.
+    /// </summary>
+    public string? DisabledReason { get; init; }
+
+    /// <summary>Whether the download may be offered; false with a reason shows it disabled.</summary>
+    public bool IsEnabled => string.IsNullOrWhiteSpace(DisabledReason);
+}
 
 /// <summary>The live module report the core serves for a report document.</summary>
 public sealed record ModuleReportInfo(
@@ -127,7 +137,10 @@ public sealed partial class DocumentsClient
                 f.Key ?? string.Empty, f.Label ?? string.Empty,
                 [.. (f.Options ?? []).Select(o => new ModuleReportFilterOptionInfo(o.Value ?? string.Empty, o.Label ?? string.Empty))],
                 f.SelectedValue))],
-            [.. (dto.Downloads ?? []).Select(d => new ModuleReportDownloadInfo(d.Key ?? string.Empty, d.Label ?? string.Empty, d.Href ?? string.Empty))])
+            [.. (dto.Downloads ?? []).Select(d => new ModuleReportDownloadInfo(d.Key ?? string.Empty, d.Label ?? string.Empty, d.Href ?? string.Empty)
+            {
+                DisabledReason = string.IsNullOrWhiteSpace(d.DisabledReason) ? null : d.DisabledReason,
+            })])
         {
             TotalRows = dto.TotalRows ?? dto.Rows?.Count ?? 0,
             Page = dto.Page ?? 1,
@@ -225,5 +238,6 @@ public sealed partial class DocumentsClient
         public string? Key { get; set; }
         public string? Label { get; set; }
         public string? Href { get; set; }
+        public string? DisabledReason { get; set; }
     }
 }

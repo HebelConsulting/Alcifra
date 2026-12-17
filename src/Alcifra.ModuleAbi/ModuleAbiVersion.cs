@@ -231,5 +231,13 @@ public static class ModuleAbiVersion
     /// rule can allow a shared repository at any depth while refusing a personal space. Init-only properties only,
     /// so a 2.8 module is unaffected.
     /// </para>
-    public const int Minor = 9;
+    /// <para>
+    /// 2.10 adds <see cref="ModuleFieldSeed.FormatPattern"/>, <see cref="ModuleFieldSeed.MaxTextLength"/>,
+    /// <see cref="ModuleFieldSeed.MinValue"/>, <see cref="ModuleFieldSeed.MaxValue"/> and
+    /// <see cref="ModuleFieldSeed.ValidationHintKey"/> (core ADR 1199): a module's fields declare per-field value
+    /// constraints and a localized valid-value hint, both healed onto the mask's field definitions, and
+    /// <see cref="ModuleReportDownload.DisabledReason"/> (core ADR 1200): a report download may say why it is
+    /// unavailable in the current filter state. Init-only properties only, so a 2.9 module is unaffected.
+    /// </para>
+    public const int Minor = 10;
 }

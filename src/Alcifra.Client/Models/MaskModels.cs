@@ -64,6 +64,9 @@ public record MaskFieldInfo
 
     /// <summary>The masks a reference field accepts (#2214, ADR 1068); empty where any document will do.</summary>
     public List<AcceptedMaskInfo> AcceptedMasks { get; set; } = [];
+
+    /// <summary>What a valid value looks like, localized by the server (ABI 2.10, core ADR 1199); null when none.</summary>
+    public string? ValidationHint { get; set; }
 }
 
 /// <summary>A mask a reference field accepts, as the server named it.</summary>
@@ -140,6 +143,9 @@ public sealed class EditField
 
     /// <summary>Where an active module's vocabulary for this field answers (core #2288); null for the ordinary field.</summary>
     public string? VocabularyHref { get; init; }
+
+    /// <summary>What a valid value looks like, localized by the server (ABI 2.10, core ADR 1199); null when none.</summary>
+    public string? ValidationHint { get; init; }
 
     // ---- A reference field's picker (#2214, ADR 1068): the desktop's MaskFieldEditViewModel is its twin ----
 
@@ -224,6 +230,7 @@ public sealed class EditField
             VocabularyHref = Hypermedia.Links.Href(f.Links, "vocabulary"),
             TargetsHref = Hypermedia.Links.Href(f.Links, "targets"),
             AcceptedMasks = f.AcceptedMasks,
+            ValidationHint = f.ValidationHint,
         };
         field._originalValues = [.. values];
         var loaded = Alcifra.Presentation.IndexFieldEdit.Load(field.Editor, f.DataType, values, SessionTimeZone.Current);

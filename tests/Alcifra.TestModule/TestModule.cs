@@ -447,7 +447,7 @@ public sealed class TestModule : IIndustryModule
                 new ModuleReportFilter("period", "Period", [new("all", "Entire year"), new("first", "First half")], firstHalf ? "first" : "all"),
             ],
             [new(["Sum", "10.00"])],
-            [new("csv", "Download CSV")],
+            [new("csv", "Download CSV") { DisabledReason = firstHalf ? "The first half is not available as a download." : null }],
             [new ModuleReportSection("Without date", [new(["Undated document", "0.00"])])])
         {
             TotalRows = rows.Count,
@@ -462,6 +462,12 @@ public sealed class TestModule : IIndustryModule
         if (context.Format != "csv")
         {
             return Task.FromResult<ModuleReportFile?>(null);
+        }
+
+        if (context.Filters.TryGetValue("period", out var period) && period == "first")
+        {
+            // The server stays authoritative even when the client already disabled the button (ABI 2.10, ADR 1200).
+            throw new ModuleApiException("TEST_DOWNLOAD_DISABLED", 422, "The first half is not available as a download.");
         }
 
         var rows = new List<string> { "Document;Amount" };

@@ -55,6 +55,12 @@ public sealed partial class MaskFieldEditViewModel : ObservableObject
     /// <summary>Where an active module's vocabulary for this field answers (core #2288); null for the ordinary field.</summary>
     public string? VocabularyHref { get; init; }
 
+    /// <summary>What a valid value looks like, localized by the server (ABI 2.10, core ADR 1199); null when none.</summary>
+    public string? ValidationHint { get; init; }
+
+    /// <summary>Whether to show the hint beneath the editor.</summary>
+    public bool HasValidationHint => !string.IsNullOrWhiteSpace(ValidationHint);
+
     /// <summary>
     /// What a value names in the field's vocabulary, or null where it holds none. Assigned by whoever builds the field, as
     /// <see cref="SuggestionSource"/> is.
@@ -272,6 +278,7 @@ public sealed partial class MaskFieldEditViewModel : ObservableObject
             VocabularyHref = definition.VocabularyHref,
             TargetsHref = definition.TargetsHref,
             AcceptedMasks = definition.AcceptedMasks ?? [],
+            ValidationHint = definition.ValidationHint,
         };
         field._originalValues = [.. values];
         var loaded = IndexFieldEdit.Load(field.Editor, definition.DataType, values, SessionTimeZone.Current);

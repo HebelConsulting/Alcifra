@@ -1,6 +1,7 @@
 ﻿@* One index field's editor, by its data type: the label and the control the index-data pane edits a field with. Its
    own component (#2217) so the New dialog edits a field exactly as the pane does afterwards — one editor per type
    rather than two that come to disagree about a date or a toggle. The desktop's MaskFieldEditorRow is its twin. *@
+<div class="wb-mask-field">
 <div class="wb-mask-row">
     <span class="wb-mask-label">@Field.DisplayLabel@if (Origin is not null)
         {<IndexValueOriginBadge Origin="@Origin" MachineValue="@MachineValue" />}</span>
@@ -131,6 +132,12 @@
         @* Immediate: the New dialog offers Create as soon as a required value is typed, not only after the field is left. *@
         <MudTextField @bind-Value="Field.TextValue" Immediate="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
     }
+</div>
+@if (!string.IsNullOrWhiteSpace(Field.ValidationHint))
+{
+    @* What a valid value looks like (ABI 2.10, core ADR 1199): the server-localized hint of a module's field. *@
+    <div class="wb-mask-hint" data-field-hint>@Field.ValidationHint</div>
+}
 </div>
 
 @inject Alcifra.Client.Services.ReferencePicker Picker

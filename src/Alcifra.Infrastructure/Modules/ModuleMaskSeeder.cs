@@ -40,6 +40,11 @@ public sealed class ModuleMaskSeeder
 
     private async Task EnsureMaskAsync(string moduleId, ModuleMaskSeed seed, Guid tenantId, CancellationToken cancellationToken)
     {
+        foreach (var field in seed.Fields)
+        {
+            ValidatePattern(moduleId, seed.Name, field);
+        }
+
         var mask = await _dbContext.Masks.IgnoreQueryFilters(["TenantFilter"])
             .SingleOrDefaultAsync(m => m.TenantId == tenantId && m.Id == seed.MaskId, cancellationToken);
         if (mask is null)
@@ -134,6 +139,7 @@ public sealed class ModuleMaskSeeder
             var field = seed.Fields[i];
             if (existingFields.FirstOrDefault(f => string.Equals(f.Name, field.Name, StringComparison.Ordinal)) is { } existing)
             {
+                HealValidationConstraints(existing, field);
                 await RetypeAsync(moduleId, existing, field, tenantId, cancellationToken);
                 continue;
             }
@@ -319,8 +325,57 @@ public sealed class ModuleMaskSeeder
         DataType = ParseDataType(field.DataType),
         IsRequired = field.IsRequired,
         IsList = field.IsList,
+        FormatPattern = field.FormatPattern,
+        MaxTextLength = field.MaxTextLength,
+        MinValue = field.MinValue,
+        MaxValue = field.MaxValue,
         CreatedAt = DateTimeOffset.UtcNow,
     };
+
+    // The seed is the authority for its own masks' validation facts too (ABI 2.10, core ADR 1199): constraints added
+    // or changed after activation reach existing tenants on the next startup heal, exactly as SortOrder does. Clearing
+    // a constraint in the seed clears it here. A malformed pattern is a module bug, refused loudly rather than left to
+    // throw inside SaveChanges on the first value ever written.
+    private static void ValidatePattern(string moduleId, string maskName, ModuleFieldSeed field)
+    {
+        if (field.FormatPattern is not { Length: > 0 } pattern)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = new System.Text.RegularExpressions.Regex(pattern);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException(
+                $"Module '{moduleId}' declares an invalid format pattern for field '{field.Name}' of mask '{maskName}'.", exception);
+        }
+    }
+
+    private static void HealValidationConstraints(FieldDefinition existing, ModuleFieldSeed field)
+    {
+        if (existing.FormatPattern != field.FormatPattern)
+        {
+            existing.FormatPattern = field.FormatPattern;
+        }
+
+        if (existing.MaxTextLength != field.MaxTextLength)
+        {
+            existing.MaxTextLength = field.MaxTextLength;
+        }
+
+        if (existing.MinValue != field.MinValue)
+        {
+            existing.MinValue = field.MinValue;
+        }
+
+        if (existing.MaxValue != field.MaxValue)
+        {
+            existing.MaxValue = field.MaxValue;
+        }
+    }
 
     // By NAME across the boundary (the ABI's deliberate choice): a pinned enum ordinal compiled into a
     // module would re-type stored fields the day the core appends a value. Unknown names are refused

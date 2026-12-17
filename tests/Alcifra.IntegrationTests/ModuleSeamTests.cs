@@ -1,8 +1,11 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Alcifra.Api.Documents;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
+using Alcifra.Domain.Masks;
 using Alcifra.Domain.Modules;
 using Alcifra.Domain.Tenants;
 using Alcifra.Domain.Users;
@@ -321,6 +324,124 @@ public class ModuleSeamTests
         public string LicenseVerifyKeyPem => string.Empty;
         public IReadOnlyList<ModuleMaskSeed> Masks => [first, second];
         public void ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
+    }
+
+    private sealed class ConstrainedFieldModule(Guid maskId, string pattern, string? hintKey = null, int? maxTextLength = 12) : IIndustryModule
+    {
+        public string ModuleId => "constrained";
+        public string DisplayName => "Constrained";
+        public int AbiMajorVersion => ModuleAbiVersion.Major;
+        public string LicenseVerifyKeyPem => string.Empty;
+        public IReadOnlyList<ModuleMaskSeed> Masks =>
+        [
+            new(maskId, "Constrained Mask", IsFolderMask: false, IsBookable: false,
+            [
+                new ModuleFieldSeed("Code", "Text")
+                {
+                    FormatPattern = pattern,
+                    MaxTextLength = maxTextLength,
+                    ValidationHintKey = hintKey,
+                },
+            ]),
+        ];
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> LocalizedTexts { get; } =
+            new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["en"] = new Dictionary<string, string> { ["hint.code"] = "4 digits" },
+                ["de"] = new Dictionary<string, string> { ["hint.code"] = "4 Ziffern" },
+            };
+        public void ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
+    }
+
+    [Fact]
+    public async Task A_modules_field_validation_constraints_plant_heal_and_are_enforced_by_the_core()
+    {
+        // ABI 2.10 (core ADR 1199): a module declares Format/Range constraints; the seeder plants and heals them onto
+        // the existing FormatPattern/MaxTextLength columns and SaveChanges enforces them like any tenant-defined field.
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using (var setup = CreateContext(connection)) await setup.Database.EnsureCreatedAsync();
+        var (tenantId, userId, rootId) = await SeedTenantAsync(connection);
+        var maskId = Guid.NewGuid();
+
+        using (var seed = CreateContext(connection, tenantId))
+        {
+            var seeder = new ModuleMaskSeeder(seed, NullLogger<ModuleMaskSeeder>.Instance);
+            await seeder.SeedAsync(new ConstrainedFieldModule(maskId, @"^\d{4}$", "hint.code"), tenantId);
+        }
+
+        using (var check = CreateContext(connection, tenantId))
+        {
+            var version = await check.MaskVersions.SingleAsync(v => v.MaskId == maskId && v.IsCurrent);
+            var definition = await check.FieldDefinitions.SingleAsync(f => f.MaskVersionId == version.Id);
+            Assert.Equal(@"^\d{4}$", definition.FormatPattern);
+            Assert.Equal(12, definition.MaxTextLength);
+        }
+
+        // A changed seed heals the constraint onto the existing definition; clearing the max length clears it.
+        using (var heal = CreateContext(connection, tenantId))
+        {
+            var seeder = new ModuleMaskSeeder(heal, NullLogger<ModuleMaskSeeder>.Instance);
+            await seeder.SeedAsync(new ConstrainedFieldModule(maskId, @"^\d{5}$", maxTextLength: null), tenantId);
+        }
+
+        using (var check = CreateContext(connection, tenantId))
+        {
+            var version = await check.MaskVersions.SingleAsync(v => v.MaskId == maskId && v.IsCurrent);
+            var definition = await check.FieldDefinitions.SingleAsync(f => f.MaskVersionId == version.Id);
+            Assert.Equal(@"^\d{5}$", definition.FormatPattern);
+            Assert.Null(definition.MaxTextLength);
+        }
+
+        // A value that violates the healed pattern is refused by SaveChanges via the module's field.
+        using (var context = CreateContext(connection, tenantId))
+        {
+            var facade = new ModuleArchiveFacade(context, new TestUserAccessor { UserId = userId }, new TestServiceAccountAccessor());
+            await Assert.ThrowsAsync<FieldValueRejectedException>(() =>
+                facade.CreateDocumentAsync(rootId, maskId, "Invalid", new Dictionary<string, string> { ["Code"] = "1234" }));
+        }
+    }
+
+    [Fact]
+    public async Task A_modules_validation_hint_reaches_the_mask_in_the_request_culture_only_while_active()
+    {
+        // ABI 2.10 (core ADR 1199): the hint lives in the module's own catalog and is served translated while the
+        // module is active; deactivating it (no activation row) must drop the hint without touching the field.
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using (var setup = CreateContext(connection)) await setup.Database.EnsureCreatedAsync();
+        var (tenantId, _, _) = await SeedTenantAsync(connection);
+        var maskId = Guid.NewGuid();
+        var module = new ConstrainedFieldModule(maskId, @"^\d{4}$", "hint.code");
+        var loaded = new ModuleLoader.LoadedModule(module, "test://constrained");
+
+        using (var db = CreateContext(connection, tenantId))
+        {
+            await new ModuleMaskSeeder(db, NullLogger<ModuleMaskSeeder>.Instance).SeedAsync(module, tenantId);
+        }
+
+        using (var db = CreateContext(connection, tenantId))
+        {
+            var before = await ModuleFieldHints.ForTenantAsync([loaded], db, NullLogger.Instance, DateTimeOffset.UtcNow, CultureInfo.GetCultureInfo("de"), CancellationToken.None);
+            Assert.Empty(before);
+
+            db.ModuleActivations.Add(new ModuleActivation
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                ModuleId = module.ModuleId,
+                SupportContractEndDate = DateTimeOffset.UtcNow.AddYears(1),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using (var db = CreateContext(connection, tenantId))
+        {
+            var german = await ModuleFieldHints.ForTenantAsync([loaded], db, NullLogger.Instance, DateTimeOffset.UtcNow, CultureInfo.GetCultureInfo("de"), CancellationToken.None);
+            Assert.Equal("4 Ziffern", german[(maskId, "Code")]);
+            var english = await ModuleFieldHints.ForTenantAsync([loaded], db, NullLogger.Instance, DateTimeOffset.UtcNow, CultureInfo.GetCultureInfo("fr"), CancellationToken.None);
+            Assert.Equal("4 digits", english[(maskId, "Code")]);
+        }
     }
 
     [Fact]

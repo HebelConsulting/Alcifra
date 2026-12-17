@@ -67,7 +67,16 @@ public sealed record ModuleReportSection(string Title, IReadOnlyList<ModuleRepor
 /// <summary>One download the report offers (ABI 2.7): the module's format key and the button's label.</summary>
 /// <param name="Key">The format key: the client asks the download endpoint for it (the module's <c>DocumentReportDownload</c>).</param>
 /// <param name="Label">What the button says, already localized by the module.</param>
-public sealed record ModuleReportDownload(string Key, string Label);
+public sealed record ModuleReportDownload(string Key, string Label)
+{
+    /// <summary>
+    /// Why this download cannot be produced in the report's current filter state, already localized in the request's
+    /// culture — or null when it is available (ABI 2.10, core ADR 1200). The clients disable the button and show this
+    /// sentence beside it; the download endpoint still refuses safely with the module's own 422 if called anyway.
+    /// Init-only, so a 2.7 download built without it is unaffected.
+    /// </summary>
+    public string? DisabledReason { get; init; }
+}
 
 /// <summary>
 /// The live report a module answers for a document wearing a REPORTS mask (ABI 2.7) — the core renders the table in both

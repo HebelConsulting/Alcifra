@@ -68,6 +68,9 @@ public class DocumentReportController(
         public string Key { get; set; } = string.Empty;
         public string Label { get; set; } = string.Empty;
         public string Href { get; set; } = string.Empty;
+
+        /// <summary>Why the download is unavailable in the current filter state, already localized (ABI 2.10, ADR 1200); null when available.</summary>
+        public string? DisabledReason { get; set; }
     }
 
     public class ReportResource : HypermediaResource
@@ -174,6 +177,7 @@ public class DocumentReportController(
                 Key = d.Key,
                 Label = d.Label,
                 Href = DownloadHref(documentId, d.Key, report.Filters, filters, report.SortKey, report.SortDescending, search),
+                DisabledReason = string.IsNullOrWhiteSpace(d.DisabledReason) ? null : d.DisabledReason,
             })],
             TotalRows = report.TotalRows ?? report.Rows.Count,
             Page = page,
