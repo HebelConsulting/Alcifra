@@ -27,7 +27,7 @@ public class StrictOfflineExportTests
 
     private sealed record Reader(HttpClient Api, Guid DocumentId, byte[] Pkcs12);
 
-    private async Task<Reader> ReaderWithADocumentAsync()
+    private async Task<Reader> ReaderWithADocumentAsync(string fileExtension = ".txt", byte[]? content = null)
     {
         var tenantId = await _factory.SeedTenantNamedAsync(E2EApiFactory.StrictTenantName);
         var email = $"offline-{Guid.NewGuid():N}@e2e.local";
@@ -38,7 +38,7 @@ public class StrictOfflineExportTests
 
         var repository = (await TestJson.Post(api, "/api/repositories", new { name = $"repo-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         var documentId = (await TestJson.Post(api, $"/api/documents/{repository}/children", new { name = $"doc-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
-        await UploadAsync(api, documentId, Encoding.ASCII.GetBytes($"{Marker} on the road\n"));
+        await UploadAsync(api, documentId, content ?? Encoding.ASCII.GetBytes($"{Marker} on the road\n"), fileExtension);
         await TestJson.Post(api, $"/api/documents/{documentId}/chat", new { body = $"{Marker} in the chat" });
         var version = (await TestJson.Get(api, $"/api/documents/{documentId}/versions")).GetProperty("versions")[0].GetProperty("id").GetGuid();
         await TestJson.Post(api, $"/api/documents/{documentId}/versions/{version}/annotations",
@@ -55,9 +55,9 @@ public class StrictOfflineExportTests
         return (certificate.ExportCertificatePem(), certificate.Export(X509ContentType.Pkcs12));
     }
 
-    private static async Task UploadAsync(HttpClient api, Guid documentId, byte[] plaintext)
+    private static async Task UploadAsync(HttpClient api, Guid documentId, byte[] plaintext, string fileExtension = ".txt")
     {
-        var version = await TestJson.Post(api, $"/api/documents/{documentId}/versions", new { fileExtension = ".txt" });
+        var version = await TestJson.Post(api, $"/api/documents/{documentId}/versions", new { fileExtension });
         var body = plaintext;
         object finalize = new { allowDuplicate = true };
         if (version.TryGetProperty("encryption", out var encryption) && encryption.ValueKind == JsonValueKind.Object)
@@ -137,6 +137,28 @@ public class StrictOfflineExportTests
 
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Contains("OFFLINE_EXPORT_NOT_ALLOWED_ON_THIS_TENANT", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task On_a_strict_tenant_each_preview_page_travels_enveloped_to_the_reader()
+    {
+        // #2785 (ADR 1205): a converted kind's preview sidecar is rendered at export and enveloped page by page to the
+        // caller's certificates, exactly as the content is — no plaintext rendering leaves the server.
+        var reader = await ReaderWithADocumentAsync(".json", Encoding.UTF8.GetBytes($"{{\"marker\":\"{Marker} preview\",\"value\":42}}"));
+
+        using var response = await ExportAsync(reader, "allow");
+        response.EnsureSuccessStatusCode();
+        using var zip = new ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync()), ZipArchiveMode.Read);
+
+        var preview = JsonDocument.Parse(Text(zip, "tree/previews.jsonl").Split('\n', StringSplitOptions.RemoveEmptyEntries).Single()).RootElement;
+        Assert.Equal(0, preview.GetProperty("page").GetInt32());
+        Assert.Equal("application/pkcs7-mime", preview.GetProperty("contentType").GetString());
+        Assert.Equal(".json", preview.GetProperty("fileExtension").GetString());
+        var envelope = Bytes(zip, $"blobs/{preview.GetProperty("blobRef").GetString()}");
+        Assert.DoesNotContain(Marker, Encoding.ASCII.GetString(envelope), StringComparison.Ordinal);
+        var opened = Encoding.UTF8.GetString(await OpenAsync(envelope, reader.Pkcs12));
+        Assert.Contains($"{Marker} preview", opened, StringComparison.Ordinal);
+        Assert.Contains("\n", opened, StringComparison.Ordinal);   // the pretty-printed rendition, not the raw bytes
     }
 
     [Fact]

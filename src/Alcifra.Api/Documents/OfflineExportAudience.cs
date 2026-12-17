@@ -17,9 +17,17 @@ namespace Alcifra.Api.Documents;
 /// certificates as one S/MIME artefact. Null when they travel as they are.</param>
 /// <param name="Withholds">Whether a document's content must stay out because it is encrypted content the caller is not
 /// in the audience of (ADR 0983): the document's metadata travels, its versions' content does not.</param>
+/// <param name="EnvelopeObject">On a tenant that refuses plaintext doors (ADR 0928, ADR 1205): an object beside the
+/// versions' content — a rendered preview page — as the envelope addressed to the caller's certificates. Null
+/// elsewhere.</param>
+/// <param name="IncludePreviews">Whether the export renders and carries each version's preview pages in
+/// <c>tree/previews.jsonl</c> (ADR 1205). True for the phone's offline export; false where the caller renders them
+/// itself (the sealed road copy) and for the regular repository export.</param>
 public sealed record OfflineExportAudience(
     Guid? UserId,
     Func<IReadOnlyCollection<Guid>, CancellationToken, Task<IReadOnlyDictionary<Guid, EffectiveRights>>> RightsForMany,
     Func<Domain.Documents.DocumentVersion, CancellationToken, Task<byte[]>>? Envelope = null,
     Func<byte[], byte[]>? Seal = null,
-    Func<Guid, CancellationToken, Task<bool>>? Withholds = null);
+    Func<Guid, CancellationToken, Task<bool>>? Withholds = null,
+    Func<string, string, CancellationToken, Task<byte[]>>? EnvelopeObject = null,
+    bool IncludePreviews = false);

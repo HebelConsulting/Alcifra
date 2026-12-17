@@ -128,9 +128,30 @@ public sealed class OfflineResponderSearchTests : ApiClientSettingsTest
         Assert.NotEqual(preview.PreviewUrl, preview.DownloadUrl);
     }
 
+    [Fact]
+    public async Task A_preview_that_travelled_as_an_envelope_is_served_as_an_envelope_offline()
+    {
+        // #2785 (ADR 1205): on a strict tenant each preview page is enveloped to the caller, and the archive records the
+        // type the blob was served as — the content funnel opens it offline exactly as it does online (ADR 0830).
+        var pdf = File.ReadAllBytes(Path.Combine(
+            RepoPaths.Root(), "src", "Alcifra.Api", "wwwroot", "download", "samples", "Patch3-Sample-Batch.pdf"));
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf));
+        var bytes = ContentArchive(pdf, sha, withRendition: true, previewContentType: "application/pkcs7-mime");
+
+        var archive = await OpenAsync(bytes);
+        Assert.Equal("application/pkcs7-mime", archive.Previews(ReportVersion).Single().ContentType);
+        using var client = new HttpClient(new OfflineResponder(archive)) { BaseAddress = new Uri(OfflineAddress.Root) };
+        var preview = await new VersionsClient(ApiCore.FromArchive(new OfflineResponder(archive)))
+            .GetPreviewFromVersionsAsync($"/offline/documents/{Report}/versions");
+
+        using var response = await client.GetAsync(preview.PreviewUrl!.TrimStart('/'));
+
+        Assert.Equal("application/pkcs7-mime", response.Content.Headers.ContentType?.MediaType);
+    }
+
     // The same archive plus one readable version of the Report; `withRendition` records a preview page of it, as the
     // exporter writes converted kinds (tree/previews.jsonl, ADR 0961 / owner 2026-12-03).
-    private static byte[] ContentArchive(byte[] pdf, string sha, bool withRendition = false)
+    private static byte[] ContentArchive(byte[] pdf, string sha, bool withRendition = false, string? previewContentType = null)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
@@ -158,9 +179,11 @@ public sealed class OfflineResponderSearchTests : ApiClientSettingsTest
 
             // A rendition is stored as its OWN blob (the exporter hashes what it wrote), so its address differs from the
             // content's even when both bodies are the same bytes.
-            var renditionSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData([.. pdf, .. "rendition"u8.ToArray()]));
+            var renditionBytes = new List<byte>(pdf);
+            renditionBytes.AddRange("rendition"u8.ToArray());
+            var renditionSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData([.. renditionBytes]));
             Write("tree/previews.jsonl", withRendition
-                ? JsonSerializer.Serialize(new { versionId = ReportVersion, page = 0, blobRef = renditionSha, fileExtension = ".pdf" })
+                ? JsonSerializer.Serialize(new { versionId = ReportVersion, page = 0, blobRef = renditionSha, fileExtension = ".pdf", contentType = previewContentType })
                 : string.Empty);
 
             using (var blob = zip.CreateEntry($"blobs/{sha}").Open())
@@ -171,7 +194,7 @@ public sealed class OfflineResponderSearchTests : ApiClientSettingsTest
             if (withRendition)
             {
                 using var rendition = zip.CreateEntry($"blobs/{renditionSha}").Open();
-                rendition.Write(pdf);
+                rendition.Write([.. renditionBytes]);
             }
         }
 

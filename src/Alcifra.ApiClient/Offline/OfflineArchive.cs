@@ -31,8 +31,9 @@ public sealed class OfflineArchive
     public sealed record ArchivedField(string Name, string DataType, IReadOnlyList<string> Values);
 
     /// <summary>One exported preview page of a version (a converted kind's rendition; the exporter writes them only where
-    /// the displayed pages differ from the content itself).</summary>
-    public sealed record ArchivedPreview(int Page, string Sha256, string FileExtension);
+    /// the displayed pages differ from the content itself). <paramref name="ContentType"/> is the type the blob is
+    /// served as where the archive recorded one — a strict tenant's envelope — else null.</summary>
+    public sealed record ArchivedPreview(int Page, string Sha256, string FileExtension, string? ContentType = null);
 
     /// <summary>A notification a cache kept (exports carry none): what the notifications page lists offline.</summary>
     public sealed record ArchivedNotification(Guid Id, string Type, string Title, string Body, Guid? DocumentId, DateTimeOffset CreatedAt, bool IsRead);
@@ -178,7 +179,8 @@ public sealed class OfflineArchive
             .Select(p => (Version: p.GetProperty("versionId").GetGuid(), Page: new ArchivedPreview(
                 p.GetProperty("page").GetInt32(),
                 p.TryGetProperty("blobRef", out var pb) ? pb.GetString() ?? string.Empty : string.Empty,
-                p.TryGetProperty("fileExtension", out var pf) ? pf.GetString() ?? string.Empty : string.Empty)))
+                p.TryGetProperty("fileExtension", out var pf) ? pf.GetString() ?? string.Empty : string.Empty,
+                p.TryGetProperty("contentType", out var pc) && pc.ValueKind == JsonValueKind.String ? pc.GetString() : null)))
             .ToLookup(x => x.Version, x => x.Page);
 
         _chat = Lines("tree/chat.jsonl").Select(m => new ArchivedMessage(
@@ -278,7 +280,8 @@ public sealed class OfflineArchive
 
     /// <summary>The type a blob was served as, where the cache recorded one (a strict tenant's envelope); else null.</summary>
     public string? ContentTypeOf(string sha256) =>
-        _versions.SelectMany(g => g).FirstOrDefault(v => string.Equals(v.Sha256, sha256, StringComparison.OrdinalIgnoreCase))?.ContentType;
+        _versions.SelectMany(g => g).FirstOrDefault(v => string.Equals(v.Sha256, sha256, StringComparison.OrdinalIgnoreCase))?.ContentType
+        ?? _previews.SelectMany(g => g).FirstOrDefault(p => string.Equals(p.Sha256, sha256, StringComparison.OrdinalIgnoreCase))?.ContentType;
 
     public IReadOnlyList<ArchivedField> Fields(Guid id) => _fields.GetValueOrDefault(id) ?? [];
 

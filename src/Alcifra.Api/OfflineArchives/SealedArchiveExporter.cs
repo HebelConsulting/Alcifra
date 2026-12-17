@@ -200,44 +200,17 @@ public sealed class SealedArchiveExporter(
     {
         var ids = versionRows.Select(v => v.GetProperty("id").GetGuid()).ToList();
         var keys = await dbContext.DocumentVersions.Where(v => ids.Contains(v.Id)).Select(v => new { v.Id, v.ObjectKey }).ToListAsync(cancellationToken);
-        var lines = new StringBuilder();
-        var count = 0;
-        foreach (var version in keys.OrderBy(k => ids.IndexOf(k.Id)))
-        {
-            IReadOnlyList<string> displayed;
-            try
-            {
-                displayed = await previews.GetDisplayObjectKeysAsync(version.ObjectKey, cancellationToken);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                logger.LogWarning(e, "No preview of version {VersionId} could be rendered for an offline archive; it travels without one", version.Id);
-                continue;
-            }
-
-            if (displayed.Count == 1 && displayed[0] == version.ObjectKey)
-            {
-                continue;   // displayed as it is: the content is the preview
-            }
-
-            for (var page = 0; page < displayed.Count; page++)
-            {
-                await using var stream = await storage.GetObjectForClientAsync(displayed[page], "an offline archive", cancellationToken);
-                using var buffer = new MemoryStream();
-                await stream.CopyToAsync(buffer, cancellationToken);
-                var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
-                if (!writer.Paths.Contains($"blobs/{sha}"))
-                {
-                    await writer.AddAsync($"blobs/{sha}", buffer.ToArray(), cancellationToken);
-                }
-
-                lines.Append(JsonSerializer.Serialize(new { versionId = version.Id, page, blobRef = sha, fileExtension = Path.GetExtension(displayed[page]) }, Json)).Append('\n');
-                count++;
-            }
-        }
-
-        await writer.AddAsync("tree/previews.jsonl", Encoding.UTF8.GetBytes(lines.ToString()), cancellationToken);
-        return count;
+        var rows = await OfflinePreviewSidecars.RenderAsync(
+            [.. keys.OrderBy(k => ids.IndexOf(k.Id)).Select(k => (k.Id, k.ObjectKey))],
+            previews,
+            storage,
+            logger,
+            envelopeObject: null,
+            sha => writer.Paths.Contains($"blobs/{sha}"),
+            (sha, bytes, ct) => writer.AddAsync($"blobs/{sha}", bytes, ct),
+            cancellationToken);
+        await writer.AddAsync(OfflinePreviewSidecars.Path, OfflinePreviewSidecars.ToJsonLines(rows), cancellationToken);
+        return rows.Count;
     }
 
     private static IEnumerable<JsonElement> Rows(IReadOnlyDictionary<string, byte[]> files, string path) =>

@@ -145,11 +145,14 @@ public class DocumentOfflineExportController(
         // A tenant that refuses plaintext doors (ADR 0928): content as envelopes to the caller, index data and chat
         // sealed too when the module says so. The module allowed it in the gate; the caller's certificates are required.
         Func<Domain.Documents.DocumentVersion, CancellationToken, Task<byte[]>>? envelope = null;
+        Func<string, string, CancellationToken, Task<byte[]>>? envelopeObject = null;
         Func<byte[], byte[]>? seal = null;
         if (await strictEnvelopes.RefusesPlaintextDoorsAsync(cancellationToken))
         {
             var certificates = await strictEnvelopes.RequireReaderCertificatesAsync(cancellationToken);
             envelope = (version, ct) => strictEnvelopes.EnvelopeAsync(version.ObjectKey, $"{version.Id:N}{Path.GetExtension(version.ObjectKey)}", certificates, ct);
+            // Preview sidecars are enveloped one page at a time, as version content is (#2785, ADR 1205).
+            envelopeObject = (objectKey, fileName, ct) => strictEnvelopes.EnvelopeAsync(objectKey, fileName, certificates, ct);
             var policy = await modulePolicy.ForTenantAsync(cancellationToken);
             if (policy.SealIndexDataAndChat)
             {
@@ -171,7 +174,14 @@ public class DocumentOfflineExportController(
             new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.CurrentForCaller, null) { Filter = tree },
             includePermissions: false,
             Response.Body,
-            new OfflineExportAudience(currentUser.UserId, access.GetCallerRightsForManyAsync, envelope, seal, contentAudience.WithholdsFromCallerAsync),
+            new OfflineExportAudience(
+                currentUser.UserId,
+                access.GetCallerRightsForManyAsync,
+                Envelope: envelope,
+                Seal: seal,
+                Withholds: contentAudience.WithholdsFromCallerAsync,
+                EnvelopeObject: envelopeObject,
+                IncludePreviews: true),
             cancellationToken);
         await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", anchor.Value.Id, anchor.Value.Name, "Offline export", cancellationToken: cancellationToken);
         return new EmptyResult();

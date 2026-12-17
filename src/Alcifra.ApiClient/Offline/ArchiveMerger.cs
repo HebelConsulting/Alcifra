@@ -37,6 +37,9 @@ public sealed class ArchiveMerger
     // The copy's own record of which export holds each document (core ADR 0959); an export carries none.
     private const string KeptForPath = "tree/kept-for.jsonl";
 
+    // Preview sidecars (#2785, ADR 1205), keyed by version id rather than document id.
+    private const string PreviewsPath = "tree/previews.jsonl";
+
     // The per-document row files, by the property naming their document.
     private static readonly (string Path, string DocumentKey)[] DocumentRows =
     [
@@ -51,7 +54,7 @@ public sealed class ArchiveMerger
     private readonly string _name;
     private readonly Func<string, byte[], byte[]> _seal;
     private readonly Dictionary<Guid, JsonObject> _documents = [];
-    private readonly Dictionary<string, List<JsonObject>> _rows = DocumentRows.ToDictionary(r => r.Path, _ => new List<JsonObject>());
+    private readonly Dictionary<string, List<JsonObject>> _rows = DocumentRows.Select(r => r.Path).Append(PreviewsPath).ToDictionary(p => p, _ => new List<JsonObject>());
     private readonly Dictionary<Guid, JsonObject> _maskVersions = [];
     private readonly Dictionary<string, Dictionary<Guid, JsonObject>> _principals = new()
     {
@@ -157,6 +160,15 @@ public sealed class ArchiveMerger
             _rows[path].AddRange((await LinesAsync(export, path, cancellationToken)).Where(r => snapshot.Contains(Guid(r, key))));
         }
 
+        // Preview sidecars follow their versions (#2785, ADR 1205): drop previews whose version is gone from the copy
+        // and those of the snapshot's versions (which the export now answers anew), then take the export's rows.
+        var allVersionIds = _rows["tree/versions.jsonl"].Select(v => Guid(v, "id")).ToHashSet();
+        var snapshotVersionIds = _rows["tree/versions.jsonl"].Where(v => snapshot.Contains(Guid(v, "documentId")))
+            .Select(v => Guid(v, "id")).ToHashSet();
+        _rows[PreviewsPath].RemoveAll(p => !allVersionIds.Contains(Guid(p, "versionId")) || snapshotVersionIds.Contains(Guid(p, "versionId")));
+        _rows[PreviewsPath].AddRange((await LinesAsync(export, PreviewsPath, cancellationToken))
+            .Where(p => snapshotVersionIds.Contains(Guid(p, "versionId"))));
+
         foreach (var mask in Array(JsonNode.Parse(await export.ReadAsync("masks/masks.json", cancellationToken) ?? "[]"u8.ToArray())))
         {
             _maskVersions[Guid(mask["version"]!.AsObject(), "maskVersionId")] = mask;
@@ -184,7 +196,9 @@ public sealed class ArchiveMerger
             _labels[label["name"]!.GetValue<string>()] = label;
         }
 
-        foreach (var sha in _rows["tree/versions.jsonl"].Where(v => snapshot.Contains(Guid(v, "documentId"))).Select(v => v["blobRef"]?.GetValue<string>()).OfType<string>().Distinct())
+        var keptBlobs = _rows["tree/versions.jsonl"].Where(v => snapshot.Contains(Guid(v, "documentId"))).Select(v => v["blobRef"]?.GetValue<string>())
+            .Concat(_rows[PreviewsPath].Where(p => snapshotVersionIds.Contains(Guid(p, "versionId"))).Select(p => p["blobRef"]?.GetValue<string>()));
+        foreach (var sha in keptBlobs.OfType<string>().Distinct())
         {
             if (!File.Exists(Path.Combine(_directory, "blobs", sha)) && await export.ReadAsync($"blobs/{sha}", cancellationToken) is { } blob)
             {
@@ -198,12 +212,15 @@ public sealed class ArchiveMerger
     /// <summary>Drops a document and what belongs to it (a newer version removed, evicted, no longer readable).</summary>
     public void Remove(Guid id)
     {
+        var versionIds = _rows["tree/versions.jsonl"].Where(v => Guid(v, "documentId") == id).Select(v => Guid(v, "id")).ToHashSet();
         _documents.Remove(id);
         _keptFor.Remove(id);
         foreach (var (path, key) in DocumentRows)
         {
             _rows[path].RemoveAll(r => Guid(r, key) == id);
         }
+
+        _rows[PreviewsPath].RemoveAll(p => versionIds.Contains(Guid(p, "versionId")));
     }
 
     /// <summary>The notification list as last read online (the copy's own file; an export carries none).</summary>
@@ -224,6 +241,8 @@ public sealed class ArchiveMerger
         {
             WriteLines(path, _rows[path]);
         }
+
+        WriteLines(PreviewsPath, _rows[PreviewsPath]);
 
         if (_hasNotifications)
         {
@@ -246,7 +265,8 @@ public sealed class ArchiveMerger
     /// <summary>Deletes blobs no kept version refers to; returns the bytes freed.</summary>
     public long Prune()
     {
-        var kept = _rows["tree/versions.jsonl"].Select(v => v["blobRef"]?.GetValue<string>()).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var kept = _rows["tree/versions.jsonl"].Select(v => v["blobRef"]?.GetValue<string>())
+            .Concat(_rows[PreviewsPath].Select(p => p["blobRef"]?.GetValue<string>())).OfType<string>().ToHashSet(StringComparer.Ordinal);
         long freed = 0;
         foreach (var file in Directory.EnumerateFiles(Path.Combine(_directory, "blobs")))
         {
@@ -271,6 +291,8 @@ public sealed class ArchiveMerger
         {
             _rows[path].AddRange(await LinesAsync(copy, path, cancellationToken));
         }
+
+        _rows[PreviewsPath].AddRange(await LinesAsync(copy, PreviewsPath, cancellationToken));
 
         foreach (var row in await LinesAsync(copy, KeptForPath, cancellationToken))
         {
