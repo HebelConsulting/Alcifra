@@ -35,8 +35,11 @@ public sealed class OfflineArchive
     /// served as where the archive recorded one — a strict tenant's envelope — else null.</summary>
     public sealed record ArchivedPreview(int Page, string Sha256, string FileExtension, string? ContentType = null);
 
-    /// <summary>A notification a cache kept (exports carry none): what the notifications page lists offline.</summary>
-    public sealed record ArchivedNotification(Guid Id, string Type, string Title, string Body, Guid? DocumentId, DateTimeOffset CreatedAt, bool IsRead);
+    /// <summary>A notification a cache kept (exports carry none): what the notifications page lists offline. The system
+    /// tokens and arguments of #2472 travel with it where the cache kept them, so an offline row resolves in the
+    /// reader's language too; older copies carry none and show the stored English title/body.</summary>
+    public sealed record ArchivedNotification(Guid Id, string Type, string Title, string Body, Guid? DocumentId, DateTimeOffset CreatedAt, bool IsRead,
+        string? SystemTitleToken = null, string? SystemBodyToken = null, IReadOnlyDictionary<string, string>? SystemArguments = null);
 
     /// <summary>
     /// A reference filed in a folder (core ADR 0959). An offline export carries the target's name and folder flag, so a
@@ -163,7 +166,10 @@ public sealed class OfflineArchive
             x.TryGetProperty("body", out var nb) ? nb.GetString() ?? string.Empty : string.Empty,
             x.TryGetProperty("documentId", out var nd) && nd.ValueKind == JsonValueKind.String ? nd.GetGuid() : null,
             x.TryGetProperty("createdAt", out var nc) && nc.TryGetDateTimeOffset(out var noted) ? noted : default,
-            x.TryGetProperty("isRead", out var r) && r.ValueKind == JsonValueKind.True))];
+            x.TryGetProperty("isRead", out var r) && r.ValueKind == JsonValueKind.True,
+            x.TryGetProperty("systemTitleToken", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null,
+            x.TryGetProperty("systemBodyToken", out var sb) && sb.ValueKind == JsonValueKind.String ? sb.GetString() : null,
+            SystemArgumentsWire.Read(x)))];
 
         // An export written while hidden targets were still listed (targetAccessible: false) is read as online: without them.
         _references = Lines("tree/references.jsonl").Where(r => !(r.TryGetProperty("targetAccessible", out var ta) && ta.ValueKind == JsonValueKind.False))

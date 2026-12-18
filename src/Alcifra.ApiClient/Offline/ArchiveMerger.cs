@@ -333,6 +333,8 @@ public sealed class ArchiveMerger
         _notifications = [.. notifications.Select(n => JsonSerializer.SerializeToNode(new
         {
             id = n.Id, type = n.Type, title = n.Title, body = n.Body, documentId = n.DocumentId, createdAt = n.CreatedAt, isRead = n.IsRead,
+            systemTitleToken = n.SystemTitleToken, systemBodyToken = n.SystemBodyToken,
+            systemArguments = SystemArgumentsWire.Wire(n.SystemArguments),
         }, Web)!.AsObject())];
         _hasNotifications = true;
     }

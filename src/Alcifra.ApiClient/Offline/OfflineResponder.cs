@@ -72,6 +72,9 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                     documentId = n.DocumentId,
                     createdAt = n.CreatedAt,
                     isRead = n.IsRead,
+                    systemTitleToken = n.SystemTitleToken,
+                    systemBodyToken = n.SystemBodyToken,
+                    systemArguments = SystemArgumentsWire.Wire(n.SystemArguments),
                     // What it is about, where the cache kept that too; a "read" link is not offered: nothing is written offline.
                     links = n.DocumentId is { } about && archive.Document(about) is not null
                         ? new[] { Link("document", $"/offline/documents/{about}") }
