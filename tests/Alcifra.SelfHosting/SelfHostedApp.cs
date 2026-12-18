@@ -286,6 +286,21 @@ public sealed class SelfHostedApp : IAsyncDisposable
                     Rules = [new CORSRule { AllowedOrigins = ["*"], AllowedMethods = ["GET", "PUT", "HEAD"], AllowedHeaders = ["*"] }],
                 },
             });
+
+            // A bucket's volume is created on its FIRST object write, and SeaweedFS answers 500 (InternalError) until
+            // the volume server has registered — seen as the demo seed's first PutObject failing on a hosted runner
+            // whose container was ready before its volume server was (2026-12-18). Warm the bucket with a probe,
+            // retrying like the bucket create above, so the API's seed does not race the volume creation.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await s3.PutObjectAsync(new PutObjectRequest { BucketName = Bucket, Key = ".probe", ContentBody = "ready" });
+                    await s3.DeleteObjectAsync(new DeleteObjectRequest { BucketName = Bucket, Key = ".probe" });
+                    break;
+                }
+                catch (Exception) when (attempt < 60) { await Task.Delay(500); }
+            }
         }
 
         var port = FreeTcpPort();
