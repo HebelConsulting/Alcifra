@@ -72,7 +72,7 @@ public static partial class WebCapture
         Log.LogInformation("[web] app ready at {BaseUrl}", app.BaseUrl);
 
         // Before any screen is shot: the sealed document and the invented keys its two figures show (#2314).
-        await SealedAudienceFixture.EnsureAsync(app.BaseUrl, await SelfHostedLogin.GetUserTokenAsync(app.BaseUrl), log);
+        await SealedAudienceFixture.EnsureAsync(app.BaseUrl, await SelfHostedLogin.GetUserTokenAsync(app.BaseUrl), log, app.ApiLog);
 
         using var playwright = await Playwright.CreateAsync();
         // Software rasterization (#832): GPU compositing rounds an overlay's alpha blend ±1/255 differently

@@ -93,7 +93,7 @@ public static class SealedAudienceFixture
     /// the assumption it does rely on — that nobody else's certificate is enrolled — fail loudly rather than quietly
     /// putting a real key before a reader.
     /// </remarks>
-    public static async Task<string> EnsureAsync(string baseUrl, string token, ILogger log)
+    public static async Task<string> EnsureAsync(string baseUrl, string token, ILogger log, Func<string>? serverLog = null)
     {
         ApiClientSettings.ApiRootUrl = baseUrl;
         var core = new ApiCore(token);
@@ -104,16 +104,34 @@ public static class SealedAudienceFixture
         for (var i = 0; i < Keys.Length; i++)
         {
             var key = Keys[i];
-            using var response = await core.Http.PostAsJsonAsync("/api/certificates", new
+            // A 5xx here is the host's object store racing its own startup (the same SeaweedFS flake the
+            // SelfHostedApp bucket warm-up guards against): retry a few times rather than losing the capture, and
+            // carry the server's own log into the failure when it persists.
+            for (var attempt = 1; ; attempt++)
             {
-                certificatePem = certificates[i].ExportCertificatePem(),
-                label = Label(key),
-                holder = HolderEmail(key.HolderLocalPart),
-            });
-            if (!response.IsSuccessStatusCode)
-            {
+                using var response = await core.Http.PostAsJsonAsync("/api/certificates", new
+                {
+                    certificatePem = certificates[i].ExportCertificatePem(),
+                    label = Label(key),
+                    holder = HolderEmail(key.HolderLocalPart),
+                });
+                if (response.IsSuccessStatusCode)
+                {
+                    break;
+                }
+
+                var body = await response.Content.ReadAsStringAsync();
+                if ((int)response.StatusCode >= 500 && attempt < 10)
+                {
+                    log.LogWarning("[sealed-fixture] enrolling '{Key}' answered {Status}; retrying",
+                        Label(key), (int)response.StatusCode);
+                    await Task.Delay(1000);
+                    continue;
+                }
+
+                var tail = serverLog is null ? string.Empty : $"{Environment.NewLine}--- API log tail ---{Environment.NewLine}{Tail(serverLog(), 4000)}";
                 throw new InvalidOperationException(
-                    $"The fixture could not enrol '{Label(key)}': {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+                    $"The fixture could not enrol '{Label(key)}': {(int)response.StatusCode} {body}{tail}");
             }
         }
 
@@ -122,6 +140,9 @@ public static class SealedAudienceFixture
         await FileSealedDocumentAsync(core, certificates, log);
         return DocumentName;
     }
+
+    private static string Tail(string text, int length) =>
+        text.Length <= length ? text : text[^length..];
 
     private static string HolderEmail(string localPart) =>
         $"{localPart}@{SelfHosting.SelfHostedApp.AdminEmail.Split('@')[1]}";
