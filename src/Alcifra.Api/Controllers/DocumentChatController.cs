@@ -7,9 +7,10 @@ using Alcifra.Api.Errors.Exceptions.Chat;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Api.Pagination;
 using Alcifra.Application.Abstractions;
-using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Documents;
+using Alcifra.Domain.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Controllers;
 
@@ -440,8 +441,9 @@ public class DocumentChatController : ControllerBase
         // request gets missed.
         foreach (var mentionedId in mentionedUserIds)
         {
-            await _notifications.NotifyAsync(mentionedId, NotificationType.ChatMentioned, "You were mentioned",
-                $"{authorName} mentioned you on '{document.Name}'.", documentId, cancellationToken);
+            await _notifications.NotifyAsync(mentionedId, NotificationType.ChatMentioned,
+                SystemNotificationText.Of(SystemText.ChatMentionedTitle, SystemText.ChatMentionedBody,
+                    ("authorName", authorName), ("documentName", document.Name)), documentId, cancellationToken);
         }
 
         // Everyone below has either been told already or is being told something weaker about the same message.
@@ -449,8 +451,10 @@ public class DocumentChatController : ControllerBase
 
         if (recipientId is { } rid && !alreadyTold.Contains(rid))
         {
-            var verb = request.ParentMessageId is null ? "commented on" : "replied on";
-            await _notifications.NotifyAsync(rid, NotificationType.ChatMessagePosted, "New comment", $"{authorName} {verb} '{document.Name}'.", documentId, cancellationToken);
+            var bodyToken = request.ParentMessageId is null ? SystemText.CommentPostedBody : SystemText.ReplyPostedBody;
+            await _notifications.NotifyAsync(rid, NotificationType.ChatMessagePosted,
+                SystemNotificationText.Of(SystemText.NewCommentTitle, bodyToken, ("authorName", authorName), ("documentName", document.Name)),
+                documentId, cancellationToken);
             alreadyTold.Add(rid);
         }
 
@@ -458,7 +462,8 @@ public class DocumentChatController : ControllerBase
         // notified above — including the users just auto-subscribed BY this message, who would otherwise be told
         // twice about the message that subscribed them.
         await _notifications.NotifyDocumentSubscribersAsync(documentId, NotificationType.SubscribedActivity,
-            "New comment", $"{authorName} commented on '{document.Name}'.",
+            SystemNotificationText.Of(SystemText.NewCommentTitle, SystemText.CommentPostedBody,
+                ("authorName", authorName), ("documentName", document.Name)),
             alreadyTold.Count > 0 ? alreadyTold : null, cancellationToken);
 
         await _audit.RecordAsync(AuditActions.ChatMessagePosted, "Document", documentId, document.Name,

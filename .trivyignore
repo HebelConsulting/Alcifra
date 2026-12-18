@@ -17,3 +17,8 @@ CVE-2026-124709  # openssl libcrypto3/libssl3 3.5.9-r1 awaiting the base-image r
 # the digest-bump PR that follows the refresh removes all three. (ADR 0435, ADR 1088.)
 CVE-2026-140044  # busybox: information disclosure; awaiting the base-image refresh. expired-at: 2026-12-16
 CVE-2026-107494  # openssl: QUIC denial of service; fixed by 3.5.10-r0 in the next base-image refresh. expired-at: 2026-12-16
+
+# busybox 1.37.0-r34 in the pinned base image (alpine 3.24.4); fixed upstream in 1.37.0-r35 in the Alpine repository
+# and cleared by the next base-image refresh (ADR 0435, ADR 1088). Accepted, time-boxed: a forgotten entry fails the
+# scan again, and the weekly refresh removes it.
+CVE-2026-124747  # busybox: wget FTP resume heap buffer overflow; awaiting the base-image refresh. expired-at: 2026-12-25

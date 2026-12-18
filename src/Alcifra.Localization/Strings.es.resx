@@ -8430,6 +8430,174 @@
   <data name="StErrLoadIntrayPlain" xml:space="preserve">
     <value>No se pudo cargar la bandeja de documentos.</value>
   </data>
+  <data name="NotifReviewRequested" xml:space="preserve">
+    <value>Revisión solicitada</value>
+  </data>
+  <data name="NotifReviewRequestedBody" xml:space="preserve">
+    <value>Se le ha pedido revisar '{0}'.</value>
+  </data>
+  <data name="NotifDocumentApproved" xml:space="preserve">
+    <value>Documento aprobado</value>
+  </data>
+  <data name="NotifDocumentApprovedBody" xml:space="preserve">
+    <value>'{0}' fue aprobado.</value>
+  </data>
+  <data name="NotifDocumentRejected" xml:space="preserve">
+    <value>Documento rechazado</value>
+  </data>
+  <data name="NotifDocumentRejectedBody" xml:space="preserve">
+    <value>'{0}' fue rechazado: {1}</value>
+  </data>
+  <data name="NotifDocumentReleased" xml:space="preserve">
+    <value>Documento publicado</value>
+  </data>
+  <data name="NotifDocumentReleasedBody" xml:space="preserve">
+    <value>'{0}' fue publicado.</value>
+  </data>
+  <data name="NotifDocumentFiled" xml:space="preserve">
+    <value>Nuevo documento archivado</value>
+  </data>
+  <data name="NotifDocumentFiledBody" xml:space="preserve">
+    <value>'{0}' fue archivado.</value>
+  </data>
+  <data name="NotifDocumentUpdated" xml:space="preserve">
+    <value>Documento actualizado</value>
+  </data>
+  <data name="NotifDocumentUpdatedBody" xml:space="preserve">
+    <value>Se ha añadido una nueva versión de '{0}'.</value>
+  </data>
+  <data name="NotifChatMentioned" xml:space="preserve">
+    <value>Le han mencionado</value>
+  </data>
+  <data name="NotifChatMentionedBody" xml:space="preserve">
+    <value>{0} le ha mencionado en '{1}'.</value>
+  </data>
+  <data name="NotifNewComment" xml:space="preserve">
+    <value>Nuevo comentario</value>
+  </data>
+  <data name="NotifCommentPostedBody" xml:space="preserve">
+    <value>{0} ha comentado '{1}'.</value>
+  </data>
+  <data name="NotifReplyPostedBody" xml:space="preserve">
+    <value>{0} ha respondido en '{1}'.</value>
+  </data>
+  <data name="NotifAccessGranted" xml:space="preserve">
+    <value>Acceso concedido</value>
+  </data>
+  <data name="NotifAccessGrantedBody" xml:space="preserve">
+    <value>Se le ha concedido acceso a '{0}'.</value>
+  </data>
+  <data name="NotifPersonalSpaceTakenOver" xml:space="preserve">
+    <value>Un administrador ha tomado su espacio personal</value>
+  </data>
+  <data name="NotifPersonalSpaceTakenOverBody" xml:space="preserve">
+    <value>Su espacio personal '{0}' fue tomado por un administrador, que ahora tiene acceso completo.</value>
+  </data>
+  <data name="NotifCheckoutExpiring" xml:space="preserve">
+    <value>Check-out a punto de vencer</value>
+  </data>
+  <data name="NotifCheckoutExpiringBody" xml:space="preserve">
+    <value>Su check-out de "{0}" se liberará automáticamente el {1} a menos que lo registre — cualquier copia de trabajo no registrada se descartará.</value>
+  </data>
+  <data name="NotifCheckoutExpired" xml:space="preserve">
+    <value>Check-out liberado</value>
+  </data>
+  <data name="NotifCheckoutExpiredBody" xml:space="preserve">
+    <value>Su check-out de "{0}" se liberó automáticamente tras un período de inactividad. Cualquier copia de trabajo no registrada se ha descartado.</value>
+  </data>
+  <data name="NotifStorageAlmostFull" xml:space="preserve">
+    <value>Almacenamiento casi lleno</value>
+  </data>
+  <data name="NotifStorageApproachingQuota" xml:space="preserve">
+    <value>Almacenamiento acercándose a la cuota</value>
+  </data>
+  <data name="NotifStorageQuotaBody" xml:space="preserve">
+    <value>El almacenamiento de su organización está al {0}% de su cuota de {1} ({2} usado). Libere espacio o aumente la cuota antes de que se rechacen las subidas.</value>
+  </data>
+  <data name="NotifReviewReminder" xml:space="preserve">
+    <value>Revisión próxima a vencer</value>
+  </data>
+  <data name="NotifReviewReminderBody" xml:space="preserve">
+    <value>Su revisión de '{0}' está próxima a vencer.</value>
+  </data>
+  <data name="NotifReviewOverdue" xml:space="preserve">
+    <value>Revisión vencida</value>
+  </data>
+  <data name="NotifReviewOverdueBody" xml:space="preserve">
+    <value>La revisión de '{0}' está vencida.</value>
+  </data>
+  <data name="NotifReminder" xml:space="preserve">
+    <value>Recordatorio</value>
+  </data>
+  <data name="NotifReminderBody" xml:space="preserve">
+    <value>Recordatorio para '{0}'.</value>
+  </data>
+  <data name="NotifReminderBodyNote" xml:space="preserve">
+    <value>Recordatorio para '{0}'. {1}</value>
+  </data>
+  <data name="NotifReminderBodySetBy" xml:space="preserve">
+    <value>Recordatorio para '{0}'. (establecido por {1})</value>
+  </data>
+  <data name="NotifReminderBodyNoteSetBy" xml:space="preserve">
+    <value>Recordatorio para '{0}'. {1} (establecido por {2})</value>
+  </data>
+  <data name="NotifModuleContractEnding" xml:space="preserve">
+    <value>Módulo '{0}': el contrato de soporte vence pronto</value>
+  </data>
+  <data name="NotifModuleContractEndingBody" xml:space="preserve">
+    <value>El contrato de soporte del módulo '{0}' finaliza el {1}. Cargue la licencia renovada antes de esa fecha para que el módulo siga funcionando sin interrupciones.</value>
+  </data>
+  <data name="NotifModuleContractEnded" xml:space="preserve">
+    <value>Módulo '{0}': el contrato de soporte ha finalizado</value>
+  </data>
+  <data name="NotifModuleContractEndedBody" xml:space="preserve">
+    <value>El contrato de soporte del módulo '{0}' finalizó el {1}. El módulo sigue funcionando en período de gracia hasta el {2} — cargue la licencia renovada antes de esa fecha.</value>
+  </data>
+  <data name="NotifModuleDeactivated" xml:space="preserve">
+    <value>El módulo '{0}' se ha desactivado</value>
+  </data>
+  <data name="NotifModuleDeactivatedBody" xml:space="preserve">
+    <value>El período de gracia del módulo '{0}' venció el {1} y su comportamiento está ahora desactivado. Los documentos y las máscaras siguen siendo plenamente utilizables; registrar una licencia renovada reactiva el módulo.</value>
+  </data>
+  <data name="NotifModuleContentFailing" xml:space="preserve">
+    <value>{0}: el contenido no se actualiza</value>
+  </data>
+  <data name="NotifModuleContentFailingBody" xml:space="preserve">
+    <value>"{0}" no ha podido actualizarse {1} veces seguidas desde {2} UTC. El archivo sigue sirviendo lo que ya está archivado allí. Último error: {3}</value>
+  </data>
+  <data name="NotifBookingSuspended" xml:space="preserve">
+    <value>{0} está fuera de servicio</value>
+  </data>
+  <data name="NotifBookingSuspendedBody" xml:space="preserve">
+    <value>Su reserva está en espera: {0} no está disponible {1} UTC.</value>
+  </data>
+  <data name="NotifBookingRevived" xml:space="preserve">
+    <value>{0} vuelve a estar en servicio</value>
+  </data>
+  <data name="NotifBookingRevivedBody" xml:space="preserve">
+    <value>Su reserva vuelve a ser válida: {0} no estaba disponible {1} UTC.</value>
+  </data>
+  <data name="NotifBookingParticipantsChanged" xml:space="preserve">
+    <value>Quién está en "{0}" ha cambiado</value>
+  </data>
+  <data name="NotifBookingParticipantsAddedBody" xml:space="preserve">
+    <value>Añadido {0} · {1} UTC.</value>
+  </data>
+  <data name="NotifBookingParticipantsRemovedBody" xml:space="preserve">
+    <value>Eliminado {0} · {1} UTC.</value>
+  </data>
+  <data name="NotifBookingParticipantsAddedRemovedBody" xml:space="preserve">
+    <value>Añadido {0}, eliminado {1} · {2} UTC.</value>
+  </data>
+  <data name="NotifCertificateRevoked" xml:space="preserve">
+    <value>Su clave "{0}" fue revocada</value>
+  </data>
+  <data name="NotifCertificateRevokedBody" xml:space="preserve">
+    <value>Revocada por {0}. Motivo: {1}. Inscriba una nueva clave para volver a leer los elementos sellados.</value>
+  </data>
+  <data name="NotifCertificateRevokedByAdminBody" xml:space="preserve">
+    <value>Revocada por un administrador. Motivo: {0}. Inscriba una nueva clave para volver a leer los elementos sellados.</value>
+  </data>
   <data name="MsgArchiveReadOnly" xml:space="preserve">
     <value>De la copia sin conexión: historial para leer, no para escribir.</value>
   </data>

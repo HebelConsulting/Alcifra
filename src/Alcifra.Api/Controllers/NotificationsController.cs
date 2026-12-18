@@ -7,8 +7,8 @@ using Alcifra.Api.Hypermedia;
 using Alcifra.Api.Pagination;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Notifications;
+using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
-
 namespace Alcifra.Api.Controllers;
 
 /// <summary>
@@ -39,6 +39,11 @@ public class NotificationsController : ControllerBase
         public string Type { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
         public string Body { get; set; } = string.Empty;
+        // Closed-list system text (#2472): the token pair and its structured arguments, so each client resolves the
+        // sentence in the reader's language; null on module-provided and older notifications (Title/Body are then literal).
+        public string? SystemTitleToken { get; set; }
+        public string? SystemBodyToken { get; set; }
+        public List<NotificationArgumentResource>? SystemArguments { get; set; }
         // How many coalesced events this notification represents (ADR "Notification digest / coalescing"); 1 for a
         // normal one. The clients render "… (×N)" when > 1.
         public int EventCount { get; set; } = 1;
@@ -51,6 +56,14 @@ public class NotificationsController : ControllerBase
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset? ReadAt { get; set; }
         public bool IsRead { get; set; }
+    }
+
+    /// <summary>One structured argument of a closed system-text token (#2472): a name and its value. A list, not a
+    /// map, so the JSON and XML serializers both carry it without a custom converter.</summary>
+    public class NotificationArgumentResource
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Value { get; set; } = string.Empty;
     }
 
     public class NotificationsListResource : HypermediaResource
@@ -302,6 +315,11 @@ public class NotificationsController : ControllerBase
         Type = n.Type.ToString(),
         Title = n.Title,
         Body = n.Body,
+        SystemTitleToken = n.SystemTitleToken,
+        SystemBodyToken = n.SystemBodyToken,
+        SystemArguments = NotificationText.WireArguments(n.SystemArguments)?
+            .Select(pair => new NotificationArgumentResource { Name = pair.Key, Value = pair.Value })
+            .ToList(),
         EventCount = n.EventCount,
         DocumentId = n.DocumentId,
         DocumentParentId = n.DocumentId is { } d && parents.TryGetValue(d, out var parent) ? parent : null,

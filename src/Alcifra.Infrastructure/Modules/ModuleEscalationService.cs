@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Alcifra.Domain.Modules;
 using Alcifra.Domain.Notifications;
+using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Infrastructure.Modules;
 
@@ -76,19 +78,21 @@ public sealed class ModuleEscalationService
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
-            var (title, body) = Announce(activation, level);
+            var text = Announce(activation, level);
             foreach (var adminId in admins)
             {
-                _dbContext.Notifications.Add(new Notification
+                var notification = new Notification
                 {
                     Id = Guid.NewGuid(),
                     TenantId = activation.TenantId,
                     RecipientUserId = adminId,
                     Type = NotificationType.ModuleLicenseEscalation,
-                    Title = title,
-                    Body = body,
+                    Title = string.Empty,
+                    Body = string.Empty,
                     CreatedAt = now,
-                });
+                };
+                NotificationText.Fill(notification, text);
+                _dbContext.Notifications.Add(notification);
                 notified++;
             }
 
@@ -135,21 +139,18 @@ public sealed class ModuleEscalationService
             .Where(a => a.Id == activation.Id && a.EscalationLevel == activation.EscalationLevel)
             .ExecuteUpdateAsync(set => set.SetProperty(a => a.EscalationLevel, level), cancellationToken) == 1;
 
-    private static (string Title, string Body) Announce(ModuleActivation activation, int level)
+    private static SystemNotificationText Announce(ModuleActivation activation, int level)
     {
-        var end = activation.SupportContractEndDate?.ToString("yyyy-MM-dd") ?? string.Empty;
-        var off = ModuleActivationPolicy.DeactivatesAt(activation).ToString("yyyy-MM-dd");
+        var end = activation.SupportContractEndDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        var off = ModuleActivationPolicy.DeactivatesAt(activation).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         return level switch
         {
-            1 => ($"Module '{activation.ModuleId}': support contract ends soon",
-                $"The support contract for module '{activation.ModuleId}' ends on {end}. " +
-                "File the renewed license before then to keep the module running without interruption."),
-            2 => ($"Module '{activation.ModuleId}': support contract has ended",
-                $"The support contract for module '{activation.ModuleId}' ended on {end}. " +
-                $"The module keeps running on grace until {off} — file the renewed license before that date."),
-            _ => ($"Module '{activation.ModuleId}' has been deactivated",
-                $"The grace period for module '{activation.ModuleId}' ran out on {off} and its behaviour is now off. " +
-                "Documents and masks remain fully usable; filing a renewed license reactivates the module."),
+            1 => SystemNotificationText.Of(SystemText.ModuleContractEndingTitle, SystemText.ModuleContractEndingBody,
+                ("moduleId", activation.ModuleId), ("endsOn", end)),
+            2 => SystemNotificationText.Of(SystemText.ModuleContractEndedTitle, SystemText.ModuleContractEndedBody,
+                ("moduleId", activation.ModuleId), ("endedOn", end), ("graceUntil", off)),
+            _ => SystemNotificationText.Of(SystemText.ModuleDeactivatedTitle, SystemText.ModuleDeactivatedBody,
+                ("moduleId", activation.ModuleId), ("graceEndedOn", off)),
         };
     }
 }

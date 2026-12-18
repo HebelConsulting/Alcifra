@@ -8430,6 +8430,174 @@
   <data name="StErrLoadIntrayPlain" xml:space="preserve">
     <value>Impossibile caricare il vassoio d'ingresso.</value>
   </data>
+  <data name="NotifReviewRequested" xml:space="preserve">
+    <value>Revisione richiesta</value>
+  </data>
+  <data name="NotifReviewRequestedBody" xml:space="preserve">
+    <value>Ti è stato chiesto di revisionare '{0}'.</value>
+  </data>
+  <data name="NotifDocumentApproved" xml:space="preserve">
+    <value>Documento approvato</value>
+  </data>
+  <data name="NotifDocumentApprovedBody" xml:space="preserve">
+    <value>'{0}' è stato approvato.</value>
+  </data>
+  <data name="NotifDocumentRejected" xml:space="preserve">
+    <value>Documento rifiutato</value>
+  </data>
+  <data name="NotifDocumentRejectedBody" xml:space="preserve">
+    <value>'{0}' è stato rifiutato: {1}</value>
+  </data>
+  <data name="NotifDocumentReleased" xml:space="preserve">
+    <value>Documento rilasciato</value>
+  </data>
+  <data name="NotifDocumentReleasedBody" xml:space="preserve">
+    <value>'{0}' è stato rilasciato.</value>
+  </data>
+  <data name="NotifDocumentFiled" xml:space="preserve">
+    <value>Nuovo documento archiviato</value>
+  </data>
+  <data name="NotifDocumentFiledBody" xml:space="preserve">
+    <value>'{0}' è stato archiviato.</value>
+  </data>
+  <data name="NotifDocumentUpdated" xml:space="preserve">
+    <value>Documento aggiornato</value>
+  </data>
+  <data name="NotifDocumentUpdatedBody" xml:space="preserve">
+    <value>È stata aggiunta una nuova versione di '{0}'.</value>
+  </data>
+  <data name="NotifChatMentioned" xml:space="preserve">
+    <value>Sei stato menzionato</value>
+  </data>
+  <data name="NotifChatMentionedBody" xml:space="preserve">
+    <value>{0} ti ha menzionato su '{1}'.</value>
+  </data>
+  <data name="NotifNewComment" xml:space="preserve">
+    <value>Nuovo commento</value>
+  </data>
+  <data name="NotifCommentPostedBody" xml:space="preserve">
+    <value>{0} ha commentato '{1}'.</value>
+  </data>
+  <data name="NotifReplyPostedBody" xml:space="preserve">
+    <value>{0} ha risposto su '{1}'.</value>
+  </data>
+  <data name="NotifAccessGranted" xml:space="preserve">
+    <value>Accesso concesso</value>
+  </data>
+  <data name="NotifAccessGrantedBody" xml:space="preserve">
+    <value>Ti è stato concesso l'accesso a '{0}'.</value>
+  </data>
+  <data name="NotifPersonalSpaceTakenOver" xml:space="preserve">
+    <value>Un amministratore ha rilevato il tuo spazio personale</value>
+  </data>
+  <data name="NotifPersonalSpaceTakenOverBody" xml:space="preserve">
+    <value>Il tuo spazio personale '{0}' è stato rilevato da un amministratore, che ora ha pieno accesso.</value>
+  </data>
+  <data name="NotifCheckoutExpiring" xml:space="preserve">
+    <value>Check-out in scadenza</value>
+  </data>
+  <data name="NotifCheckoutExpiringBody" xml:space="preserve">
+    <value>Il tuo check-out di "{0}" verrà rilasciato automaticamente il {1}, a meno che tu non lo rientri — qualsiasi copia di lavoro non rientrata verrà eliminata.</value>
+  </data>
+  <data name="NotifCheckoutExpired" xml:space="preserve">
+    <value>Check-out rilasciato</value>
+  </data>
+  <data name="NotifCheckoutExpiredBody" xml:space="preserve">
+    <value>Il tuo check-out di "{0}" è stato rilasciato automaticamente dopo un periodo di inattività. Qualsiasi copia di lavoro non rientrata è stata eliminata.</value>
+  </data>
+  <data name="NotifStorageAlmostFull" xml:space="preserve">
+    <value>Spazio quasi esaurito</value>
+  </data>
+  <data name="NotifStorageApproachingQuota" xml:space="preserve">
+    <value>Spazio in avvicinamento alla quota</value>
+  </data>
+  <data name="NotifStorageQuotaBody" xml:space="preserve">
+    <value>Lo spazio della tua organizzazione è al {0}% della quota di {1} ({2} usati). Libera spazio o aumenta la quota prima che i caricamenti vengano rifiutati.</value>
+  </data>
+  <data name="NotifReviewReminder" xml:space="preserve">
+    <value>Revisione in scadenza</value>
+  </data>
+  <data name="NotifReviewReminderBody" xml:space="preserve">
+    <value>La tua revisione di '{0}' è in scadenza.</value>
+  </data>
+  <data name="NotifReviewOverdue" xml:space="preserve">
+    <value>Revisione scaduta</value>
+  </data>
+  <data name="NotifReviewOverdueBody" xml:space="preserve">
+    <value>La revisione di '{0}' è scaduta.</value>
+  </data>
+  <data name="NotifReminder" xml:space="preserve">
+    <value>Promemoria</value>
+  </data>
+  <data name="NotifReminderBody" xml:space="preserve">
+    <value>Promemoria per '{0}'.</value>
+  </data>
+  <data name="NotifReminderBodyNote" xml:space="preserve">
+    <value>Promemoria per '{0}'. {1}</value>
+  </data>
+  <data name="NotifReminderBodySetBy" xml:space="preserve">
+    <value>Promemoria per '{0}'. (impostato da {1})</value>
+  </data>
+  <data name="NotifReminderBodyNoteSetBy" xml:space="preserve">
+    <value>Promemoria per '{0}'. {1} (impostato da {2})</value>
+  </data>
+  <data name="NotifModuleContractEnding" xml:space="preserve">
+    <value>Modulo '{0}': il contratto di supporto scade presto</value>
+  </data>
+  <data name="NotifModuleContractEndingBody" xml:space="preserve">
+    <value>Il contratto di supporto per il modulo '{0}' termina il {1}. Carica la licenza rinnovata prima di allora per mantenere il modulo attivo senza interruzioni.</value>
+  </data>
+  <data name="NotifModuleContractEnded" xml:space="preserve">
+    <value>Modulo '{0}': contratto di supporto terminato</value>
+  </data>
+  <data name="NotifModuleContractEndedBody" xml:space="preserve">
+    <value>Il contratto di supporto per il modulo '{0}' è terminato il {1}. Il modulo continua a funzionare in tolleranza fino al {2} — carica la licenza rinnovata prima di tale data.</value>
+  </data>
+  <data name="NotifModuleDeactivated" xml:space="preserve">
+    <value>Il modulo '{0}' è stato disattivato</value>
+  </data>
+  <data name="NotifModuleDeactivatedBody" xml:space="preserve">
+    <value>Il periodo di tolleranza per il modulo '{0}' è scaduto il {1} e le sue funzioni sono ora disattivate. Documenti e maschere restano pienamente utilizzabili; il deposito di una licenza rinnovata riattiva il modulo.</value>
+  </data>
+  <data name="NotifModuleContentFailing" xml:space="preserve">
+    <value>{0}: i contenuti non si aggiornano</value>
+  </data>
+  <data name="NotifModuleContentFailingBody" xml:space="preserve">
+    <value>"{0}" non è riuscito ad aggiornarsi per {1} volte di seguito da {2} UTC. L'archivio continua a servire ciò che è già archiviato lì. Ultimo errore: {3}</value>
+  </data>
+  <data name="NotifBookingSuspended" xml:space="preserve">
+    <value>{0} è fuori servizio</value>
+  </data>
+  <data name="NotifBookingSuspendedBody" xml:space="preserve">
+    <value>La tua prenotazione è in sospeso: {0} non è disponibile {1} UTC.</value>
+  </data>
+  <data name="NotifBookingRevived" xml:space="preserve">
+    <value>{0} è di nuovo in servizio</value>
+  </data>
+  <data name="NotifBookingRevivedBody" xml:space="preserve">
+    <value>La tua prenotazione è di nuovo valida: {0} non era disponibile {1} UTC.</value>
+  </data>
+  <data name="NotifBookingParticipantsChanged" xml:space="preserve">
+    <value>Chi è su "{0}" è cambiato</value>
+  </data>
+  <data name="NotifBookingParticipantsAddedBody" xml:space="preserve">
+    <value>Aggiunto {0} · {1} UTC.</value>
+  </data>
+  <data name="NotifBookingParticipantsRemovedBody" xml:space="preserve">
+    <value>Rimosso {0} · {1} UTC.</value>
+  </data>
+  <data name="NotifBookingParticipantsAddedRemovedBody" xml:space="preserve">
+    <value>Aggiunto {0}, rimosso {1} · {2} UTC.</value>
+  </data>
+  <data name="NotifCertificateRevoked" xml:space="preserve">
+    <value>La tua chiave "{0}" è stata revocata</value>
+  </data>
+  <data name="NotifCertificateRevokedBody" xml:space="preserve">
+    <value>Revocata da {0}. Motivo: {1}. Registra una nuova chiave per leggere di nuovo gli elementi sigillati.</value>
+  </data>
+  <data name="NotifCertificateRevokedByAdminBody" xml:space="preserve">
+    <value>Revocata da un amministratore. Motivo: {0}. Registra una nuova chiave per leggere di nuovo gli elementi sigillati.</value>
+  </data>
   <data name="MsgArchiveReadOnly" xml:space="preserve">
     <value>Dalla copia offline: cronologia da leggere, non da scrivere.</value>
   </data>

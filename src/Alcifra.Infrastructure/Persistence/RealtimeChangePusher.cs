@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Alcifra.Application.Abstractions;
+using Alcifra.Infrastructure.Notifications;
 
 namespace Alcifra.Infrastructure.Persistence;
 
@@ -27,7 +28,12 @@ internal static class RealtimeChangePusher
         return tracker.Entries<Domain.Notifications.Notification>()
             .Where(e => e.State == EntityState.Added
                 || (e.State == EntityState.Modified && e.Property(n => n.EventCount).IsModified))
-            .Select(e => (e.Entity.RecipientUserId, new RealtimeNotification(e.Entity.Title, e.Entity.Body)))
+            .Select(e => (e.Entity.RecipientUserId, new RealtimeNotification(
+                e.Entity.Title,
+                e.Entity.Body,
+                e.Entity.SystemTitleToken,
+                e.Entity.SystemBodyToken,
+                NotificationText.WireArguments(e.Entity.SystemArguments))))
             .ToList();
     }
 

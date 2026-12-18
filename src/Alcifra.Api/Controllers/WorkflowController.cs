@@ -7,11 +7,12 @@ using Alcifra.Api.Errors.Exceptions.Checkout;
 using Alcifra.Api.Errors.Exceptions.Workflow;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Application.Abstractions;
-using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Acl;
 using Alcifra.Domain.Documents;
+using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Workflow;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Controllers;
 
@@ -183,7 +184,9 @@ public class WorkflowController : ControllerBase
         await SaveStateAsync(state, cancellationToken);
         var docName = await DocumentNameAsync(documentId, cancellationToken);
         await _audit.RecordAsync(AuditActions.WorkflowSubmitted, "Document", documentId, docName, $"reviewer: {reviewer.DisplayName}", cancellationToken: cancellationToken);
-        await _notifications.NotifyAsync(reviewer.Id, NotificationType.ReviewAssigned, "Review requested", $"You've been asked to review '{docName}'.", documentId, cancellationToken);
+        await _notifications.NotifyAsync(reviewer.Id, NotificationType.ReviewAssigned,
+            SystemNotificationText.Of(SystemText.ReviewRequestedTitle, SystemText.ReviewRequestedBody, ("documentName", docName)),
+            documentId, cancellationToken);
 
         var version2 = await LoadVersionAsync(documentId, versionId, cancellationToken);
         return Ok(await BuildResourceAsync(documentId, version2!, await GetCallerRightsAsync(documentId, cancellationToken), cancellationToken));
@@ -242,10 +245,13 @@ public class WorkflowController : ControllerBase
         // Notify whoever submitted it for review of the reviewer's decision.
         if (await SubmitterUserIdAsync(state.Id, cancellationToken) is { } submitterId)
         {
-            var (type, body) = to == WorkflowStatus.Approved
-                ? (NotificationType.WorkflowApproved, $"'{docName}' was approved.")
-                : (NotificationType.WorkflowRejected, $"'{docName}' was rejected: {reason!.Trim()}");
-            await _notifications.NotifyAsync(submitterId, type, to == WorkflowStatus.Approved ? "Document approved" : "Document rejected", body, documentId, cancellationToken);
+            var (type, text) = to == WorkflowStatus.Approved
+                ? (NotificationType.WorkflowApproved,
+                    SystemNotificationText.Of(SystemText.DocumentApprovedTitle, SystemText.DocumentApprovedBody, ("documentName", docName)))
+                : (NotificationType.WorkflowRejected,
+                    SystemNotificationText.Of(SystemText.DocumentRejectedTitle, SystemText.DocumentRejectedBody,
+                        ("documentName", docName), ("reason", reason!.Trim())));
+            await _notifications.NotifyAsync(submitterId, type, text, documentId, cancellationToken);
         }
 
         var version2 = await LoadVersionAsync(documentId, versionId, cancellationToken);
@@ -290,16 +296,16 @@ public class WorkflowController : ControllerBase
         await _audit.RecordAsync(AuditActions.WorkflowReleased, "Document", documentId, docName, cancellationToken: cancellationToken);
 
         var releaseSubmitterId = await SubmitterUserIdAsync(state.Id, cancellationToken);
+        var released = SystemNotificationText.Of(SystemText.DocumentReleasedTitle, SystemText.DocumentReleasedBody, ("documentName", docName));
         if (releaseSubmitterId is { } submitterId)
         {
-            await _notifications.NotifyAsync(submitterId, NotificationType.WorkflowReleased, "Document released", $"'{docName}' was released.", documentId, cancellationToken);
+            await _notifications.NotifyAsync(submitterId, NotificationType.WorkflowReleased, released, documentId, cancellationToken);
         }
 
         // Notify everyone following the document (ADR "Document subscriptions"), except the actor and the
         // submitter just notified above.
         await _notifications.NotifyDocumentSubscribersAsync(documentId, NotificationType.SubscribedActivity,
-            "Document released", $"'{docName}' was released.",
-            releaseSubmitterId is { } s ? [s] : null, cancellationToken);
+            released, releaseSubmitterId is { } s ? [s] : null, cancellationToken);
 
         var version2 = await LoadVersionAsync(documentId, versionId, cancellationToken);
         return Ok(await BuildResourceAsync(documentId, version2!, await GetCallerRightsAsync(documentId, cancellationToken), cancellationToken));
@@ -361,7 +367,9 @@ public class WorkflowController : ControllerBase
 
         var docName = await DocumentNameAsync(documentId, cancellationToken);
         await _audit.RecordAsync(AuditActions.WorkflowReassigned, "Document", documentId, docName, $"reviewer: {reviewer.DisplayName}", cancellationToken: cancellationToken);
-        await _notifications.NotifyAsync(reviewer.Id, NotificationType.ReviewAssigned, "Review requested", $"You've been asked to review '{docName}'.", documentId, cancellationToken);
+        await _notifications.NotifyAsync(reviewer.Id, NotificationType.ReviewAssigned,
+            SystemNotificationText.Of(SystemText.ReviewRequestedTitle, SystemText.ReviewRequestedBody, ("documentName", docName)),
+            documentId, cancellationToken);
 
         var version2 = await LoadVersionAsync(documentId, versionId, cancellationToken);
         return Ok(await BuildResourceAsync(documentId, version2!, await GetCallerRightsAsync(documentId, cancellationToken), cancellationToken));

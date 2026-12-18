@@ -24,7 +24,8 @@ public class NotificationsTests
         const string password = "review1234";
         var reviewerId = await _factory.SeedUserAsync(tenantId, email, password, "Reviewer");
 
-        var repoId = (await TestJson.Post(owner, "/api/repositories", new { name = $"Notif {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        var repoName = $"Notif {Guid.NewGuid():N}";
+        var repoId = (await TestJson.Post(owner, "/api/repositories", new { name = repoName })).GetProperty("id").GetGuid();
 
         // A grant to the reviewer (a User) → an AccessGranted notification for them.
         (await owner.PutAsJsonAsync($"/api/documents/{repoId}/acl-entries/users/{reviewerId}", new { canSee = true, canReadContent = true })).EnsureSuccessStatusCode();
@@ -46,8 +47,15 @@ public class NotificationsTests
         var intray = await TestJson.Get(reviewer, "/api/notifications");
         Assert.Equal(2, intray.GetProperty("unreadCount").GetInt32());
         var notifications = intray.GetProperty("notifications").EnumerateArray().ToList();
-        Assert.Contains(notifications, n => n.GetProperty("type").GetString() == "AccessGranted");
+        var granted = notifications.Single(n => n.GetProperty("type").GetString() == "AccessGranted");
+        // #2472: the server stores closed system-text tokens + structured arguments beside the English snapshot.
+        Assert.Equal("{notification.access-granted}", granted.GetProperty("systemTitleToken").GetString());
+        Assert.Equal("{notification.access-granted.body}", granted.GetProperty("systemBodyToken").GetString());
+        Assert.Equal(repoName, Argument(granted, "documentName"));
         var review = notifications.Single(n => n.GetProperty("type").GetString() == "ReviewAssigned");
+        Assert.Equal("{notification.review-requested}", review.GetProperty("systemTitleToken").GetString());
+        Assert.Equal("{notification.review-requested.body}", review.GetProperty("systemBodyToken").GetString());
+        Assert.Equal("notif-doc", Argument(review, "documentName"));
         Assert.Equal(docId, review.GetProperty("documentId").GetGuid());
         // The document's parent folder is exposed for click-through navigation (ADR "Notification viewer + click-through").
         Assert.Equal(repoId, review.GetProperty("documentParentId").GetGuid());
@@ -101,4 +109,10 @@ public class NotificationsTests
         Assert.Single(notifications, n => n.GetProperty("type").GetString() == "AccessGranted");
         Assert.Equal(2, intray.GetProperty("unreadCount").GetInt32()); // the coalesced comment + the access grant
     }
+
+    private static string Argument(System.Text.Json.JsonElement notification, string name) =>
+        notification.GetProperty("systemArguments").EnumerateArray()
+            .Single(argument => argument.GetProperty("name").GetString() == name)
+            .GetProperty("value").GetString()!;
+
 }

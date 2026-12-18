@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Notifications;
+using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Infrastructure.Storage;
 
@@ -109,23 +111,31 @@ public sealed class StorageQuotaService : IStorageQuotaService
                     .ToListAsync(cancellationToken);
 
                 var percent = (int)(used * 100 / quota);
-                var title = level == 2 ? "Storage almost full" : "Storage approaching quota";
-                var body = $"Your organization's storage is at {percent}% of its {Mb(quota)} quota ({Mb(used)} used). " +
-                    "Free up space or increase the quota before uploads are refused.";
+                var text = new SystemNotificationText(
+                    level == 2 ? SystemText.StorageAlmostFullTitle : SystemText.StorageApproachingQuotaTitle,
+                    SystemText.StorageQuotaBody,
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["percent"] = percent.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ["quota"] = Mb(quota),
+                        ["used"] = Mb(used),
+                    });
                 var now = DateTimeOffset.UtcNow;
 
                 foreach (var adminId in admins)
                 {
-                    _dbContext.Notifications.Add(new Notification
+                    var notification = new Notification
                     {
                         Id = Guid.NewGuid(),
                         TenantId = tenantId,
                         RecipientUserId = adminId,
                         Type = NotificationType.StorageQuotaWarning,
-                        Title = title,
-                        Body = body,
+                        Title = string.Empty,
+                        Body = string.Empty,
                         CreatedAt = now,
-                    });
+                    };
+                    NotificationText.Fill(notification, text);
+                    _dbContext.Notifications.Add(notification);
                 }
             }
 

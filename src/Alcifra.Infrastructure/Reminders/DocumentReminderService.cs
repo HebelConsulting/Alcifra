@@ -3,7 +3,9 @@ using Microsoft.Extensions.Logging;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Notifications;
+using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Infrastructure.Reminders;
 
@@ -77,27 +79,30 @@ public sealed class DocumentReminderService : IDocumentReminderService
                     .SingleOrDefaultAsync(cancellationToken)
                 : null;
 
-            var body = $"Reminder for '{documentName}'.";
-            if (!string.IsNullOrWhiteSpace(reminder.Note))
+            var note = string.IsNullOrWhiteSpace(reminder.Note) ? null : reminder.Note;
+            var text = (note, setByName) switch
             {
-                body += $" {reminder.Note}";
-            }
-            if (setByName is not null)
-            {
-                body += $" (set by {setByName})";
-            }
-
-            _dbContext.Notifications.Add(new Notification
+                (null, null) => SystemNotificationText.Of(SystemText.ReminderTitle, SystemText.ReminderBody, ("documentName", documentName)),
+                ({ } onlyNote, null) => SystemNotificationText.Of(SystemText.ReminderTitle, SystemText.ReminderBodyWithNote,
+                    ("documentName", documentName), ("note", onlyNote)),
+                (null, { } setByOnly) => SystemNotificationText.Of(SystemText.ReminderTitle, SystemText.ReminderBodyWithSetBy,
+                    ("documentName", documentName), ("setByName", setByOnly)),
+                ({ } withNote, { } setBy) => SystemNotificationText.Of(SystemText.ReminderTitle, SystemText.ReminderBodyWithNoteAndSetBy,
+                    ("documentName", documentName), ("note", withNote), ("setByName", setBy)),
+            };
+            var notification = new Notification
             {
                 Id = Guid.NewGuid(),
                 TenantId = reminder.TenantId,
                 RecipientUserId = reminder.UserId,
                 Type = NotificationType.DocumentReminder,
-                Title = "Reminder",
-                Body = body,
+                Title = string.Empty,
+                Body = string.Empty,
                 DocumentId = reminder.DocumentId,
                 CreatedAt = now,
-            });
+            };
+            NotificationText.Fill(notification, text);
+            _dbContext.Notifications.Add(notification);
 
             // No marker is written here: the CLAIM above already did it, atomically, which is the whole point.
             // Writing it again would be a second update to a row this context no longer holds accurate state

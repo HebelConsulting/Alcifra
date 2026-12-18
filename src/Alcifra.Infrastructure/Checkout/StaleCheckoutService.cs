@@ -5,6 +5,7 @@ using Alcifra.Domain.Audit;
 using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Tenants;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Infrastructure.Checkout;
 
@@ -89,8 +90,9 @@ public sealed class StaleCheckoutService : IStaleCheckoutService
                     var expiresAt = candidate.At.AddDays(ttlDays);
                     await _notifications.NotifyAsync(
                         candidate.HolderId, NotificationType.CheckoutExpiring,
-                        "Check-out expiring soon",
-                        $"Your check-out of \"{candidate.Name}\" will be automatically released on {expiresAt:yyyy-MM-dd} unless you check it in — any working copy not checked in will be discarded.",
+                        SystemNotificationText.Of(SystemText.CheckoutExpiringTitle, SystemText.CheckoutExpiringBody,
+                            ("documentName", candidate.Name),
+                            ("expiresOn", expiresAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))),
                         candidate.Id, cancellationToken);
                 }
 
@@ -121,8 +123,8 @@ public sealed class StaleCheckoutService : IStaleCheckoutService
 
             await _notifications.NotifyAsync(
                 candidate.HolderId, NotificationType.CheckoutExpired,
-                "Check-out released",
-                $"Your check-out of \"{candidate.Name}\" was automatically released after a period of inactivity. Any working copy not checked in has been discarded.",
+                SystemNotificationText.Of(SystemText.CheckoutExpiredTitle, SystemText.CheckoutExpiredBody,
+                    ("documentName", candidate.Name)),
                 candidate.Id, cancellationToken);
 
             released++;

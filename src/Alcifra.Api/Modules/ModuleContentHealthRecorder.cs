@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Domain.Modules;
 using Alcifra.Domain.Notifications;
+using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Modules;
 
@@ -157,27 +159,30 @@ public sealed class ModuleContentHealthRecorder(
             return;
         }
 
-        var title = $"{moduleId}: content is not refreshing";
-        var body = $"\"{folderName}\" has failed to refresh {row.ConsecutiveFailures} times in a row since "
-            + $"{row.FirstFailureAt:yyyy-MM-dd HH:mm} UTC. The archive is serving whatever is already filed there. "
-            + $"Last error: {row.LastError}";
+        var text = SystemNotificationText.Of(SystemText.ModuleContentFailingTitle, SystemText.ModuleContentFailingBody,
+            ("moduleId", moduleId), ("folderName", folderName),
+            ("failures", row.ConsecutiveFailures.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ("since", row.FirstFailureAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)),
+            ("lastError", row.LastError ?? string.Empty));
 
         var now = DateTimeOffset.UtcNow;
         foreach (var adminId in admins)
         {
-            dbContext.Notifications.Add(new Notification
+            var notification = new Notification
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 RecipientUserId = adminId,
                 Type = NotificationType.ModuleContentFailing,
-                Title = title,
-                Body = body,
+                Title = string.Empty,
+                Body = string.Empty,
                 // The folder itself, so the notification opens the thing it is about rather than leaving an
                 // administrator to search for a name out of a sentence.
                 DocumentId = row.SubjectDocumentId,
                 CreatedAt = now,
-            });
+            };
+            NotificationText.Fill(notification, text);
+            dbContext.Notifications.Add(notification);
         }
 
         logger.LogWarning(

@@ -74,5 +74,19 @@ public sealed class RealtimeNotificationClient : IAsyncDisposable
         }
     }
 
-    public sealed record RealtimeNotification(string Title, string Body);
+    public sealed record RealtimeNotification(
+        string Title,
+        string Body,
+        string? SystemTitleToken = null,
+        string? SystemBodyToken = null,
+        Dictionary<string, string>? SystemArguments = null)
+    {
+        /// <summary>The title in the reader's language when the server pushed a closed token; the literal title otherwise.</summary>
+        public string ResolvedTitle(Func<string, string> translate) =>
+            SystemText.ResolveOrFallback(Title, SystemTitleToken, SystemArguments, translate);
+
+        /// <summary>The body in the reader's language when the server pushed a closed token; the literal body otherwise.</summary>
+        public string ResolvedBody(Func<string, string> translate) =>
+            SystemText.ResolveOrFallback(Body, SystemBodyToken, SystemArguments, translate);
+    }
 }

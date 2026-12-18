@@ -5,6 +5,7 @@ using Alcifra.Domain.Booking;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Documents;
 
@@ -672,12 +673,12 @@ internal sealed class ResourceCollectionWriter
             }
         }
 
-        var window = $"{notice.From:yyyy-MM-dd HH:mm}–{notice.To:HH:mm} UTC";
-        var (title, body) = notice.Type == NotificationType.BookingSuspended
-            ? ($"{notice.ResourceName} is out of service",
-               $"Your booking is on hold: {notice.ResourceName} is unavailable {window}.")
-            : ($"{notice.ResourceName} is back in service",
-               $"Your booking stands again: {notice.ResourceName} was unavailable {window}.");
+        var window = $"{notice.From:yyyy-MM-dd HH:mm}–{notice.To:HH:mm}";
+        var text = notice.Type == NotificationType.BookingSuspended
+            ? SystemNotificationText.Of(SystemText.BookingSuspendedTitle, SystemText.BookingSuspendedBody,
+                ("resourceName", notice.ResourceName), ("window", window))
+            : SystemNotificationText.Of(SystemText.BookingRevivedTitle, SystemText.BookingRevivedBody,
+                ("resourceName", notice.ResourceName), ("window", window));
 
         foreach (var (userId, bookingDocumentId) in targets)
         {
@@ -685,7 +686,7 @@ internal sealed class ResourceCollectionWriter
             // worker and from protocol edges where none is set, and the ambient overload would drop the
             // notification (loudly now, but still dropped).
             await _notifications.NotifyInTenantAsync(
-                notice.TenantId, userId, notice.Type, title, body, bookingDocumentId, cancellationToken);
+                notice.TenantId, userId, notice.Type, text, bookingDocumentId, cancellationToken);
         }
     }
 
@@ -705,27 +706,26 @@ internal sealed class ResourceCollectionWriter
     /// </remarks>
     internal async Task NotifyParticipantsChangedAsync(PendingParticipantsNotice notice, CancellationToken cancellationToken)
     {
-        var changes = new List<string>();
-        if (notice.Added.Count > 0)
-        {
-            changes.Add($"added {string.Join(", ", notice.Added)}");
-        }
-
-        if (notice.Removed.Count > 0)
-        {
-            changes.Add($"removed {string.Join(", ", notice.Removed)}");
-        }
-
-        var title = $"Who is on \"{notice.BookingName}\" changed";
-        var body = $"{char.ToUpperInvariant(changes[0][0])}{changes[0][1..]}"
-            + (changes.Count > 1 ? $", {changes[1]}" : string.Empty)
-            + $" · {notice.From:yyyy-MM-dd HH:mm}–{notice.To:HH:mm} UTC.";
+        var added = string.Join(", ", notice.Added);
+        var removed = string.Join(", ", notice.Removed);
+        var bodyToken = added.Length > 0 && removed.Length > 0 ? SystemText.BookingParticipantsAddedAndRemovedBody
+            : added.Length > 0 ? SystemText.BookingParticipantsAddedBody
+            : SystemText.BookingParticipantsRemovedBody;
+        var text = new SystemNotificationText(
+            SystemText.BookingParticipantsChangedTitle, bodyToken,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["bookingName"] = notice.BookingName,
+                ["added"] = added,
+                ["removed"] = removed,
+                ["window"] = $"{notice.From:yyyy-MM-dd HH:mm}–{notice.To:HH:mm}",
+            });
 
         foreach (var userId in notice.Recipients)
         {
             await _notifications.NotifyInTenantAsync(
                 notice.TenantId, userId, NotificationType.BookingParticipantsChanged,
-                title, body, notice.BookingDocumentId, cancellationToken);
+                text, notice.BookingDocumentId, cancellationToken);
         }
     }
 

@@ -2,11 +2,12 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
-using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
+using Alcifra.Domain.Notifications;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.Infrastructure.Storage;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Documents;
 
@@ -387,9 +388,10 @@ public partial class DocumentFinalizer
             .Select(d => d.Name)
             .SingleOrDefaultAsync(cancellationToken) ?? "a document";
         var isNewDocument = version.VersionNumber == 1;
-        await _notifications.NotifyDocumentSubscribersAsync(version.DocumentId, NotificationType.SubscribedActivity,
-            isNewDocument ? "New document filed" : "Document updated",
-            isNewDocument ? $"'{documentName}' was filed." : $"A new version of '{documentName}' was added.",
+        var text = isNewDocument
+            ? SystemNotificationText.Of(SystemText.DocumentFiledTitle, SystemText.DocumentFiledBody, ("documentName", documentName))
+            : SystemNotificationText.Of(SystemText.DocumentUpdatedTitle, SystemText.DocumentUpdatedBody, ("documentName", documentName));
+        await _notifications.NotifyDocumentSubscribersAsync(version.DocumentId, NotificationType.SubscribedActivity, text,
             cancellationToken: cancellationToken);
         timings.Mark("notifications");
 

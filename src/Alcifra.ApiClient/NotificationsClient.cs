@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Alcifra.Localization;
+using Alcifra.Presentation;
 
 namespace Alcifra.ApiClient;
 
@@ -22,9 +23,18 @@ public sealed class NotificationsClient(ApiCore core)
 
     // A notification row, carrying its own `read` address (ADR 0543/0555) — an already-read one advertises
     // none, so "can this be marked read" is the server's answer rather than an IsRead flag re-interpreted here.
-    public sealed record NotificationInfo(Guid Id, string Type, string Title, string Body, Guid? DocumentId, Guid? DocumentParentId, DateTimeOffset CreatedAt, bool IsRead, int EventCount = 1, LinkMap? Links = null)
+    public sealed record NotificationInfo(Guid Id, string Type, string Title, string Body, Guid? DocumentId, Guid? DocumentParentId, DateTimeOffset CreatedAt, bool IsRead, int EventCount = 1, LinkMap? Links = null,
+        string? SystemTitleToken = null, string? SystemBodyToken = null, IReadOnlyDictionary<string, string>? SystemArguments = null)
     {
         public string? Href(string rel) => Links?.Href(rel);
+
+        /// <summary>The title in the reader's language when the server stored a closed token; the literal title otherwise.</summary>
+        public string ResolvedTitle(Func<string, string> translate) =>
+            SystemText.ResolveOrFallback(Title, SystemTitleToken, SystemArguments, translate);
+
+        /// <summary>The body in the reader's language when the server stored a closed token; the literal body otherwise.</summary>
+        public string ResolvedBody(Func<string, string> translate) =>
+            SystemText.ResolveOrFallback(Body, SystemBodyToken, SystemArguments, translate);
     }
 
     // ReadAllHref is the collection's own `read-all`; null when the server did not offer it.
@@ -38,6 +48,25 @@ public sealed class NotificationsClient(ApiCore core)
         {
             foreach (var n in arr.EnumerateArray())
             {
+                IReadOnlyDictionary<string, string>? arguments = null;
+                if (n.TryGetProperty("systemArguments", out var argsElement) && argsElement.ValueKind == JsonValueKind.Array)
+                {
+                    var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var argument in argsElement.EnumerateArray())
+                    {
+                        if (argument.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+                            && argument.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String)
+                        {
+                            map[name.GetString()!] = value.GetString() ?? string.Empty;
+                        }
+                    }
+
+                    if (map.Count > 0)
+                    {
+                        arguments = map;
+                    }
+                }
+
                 items.Add(new NotificationInfo(
                     n.GetProperty("id").GetGuid(),
                     n.GetProperty("type").GetString() ?? "",
@@ -48,7 +77,10 @@ public sealed class NotificationsClient(ApiCore core)
                     n.GetProperty("createdAt").GetDateTimeOffset(),
                     n.TryGetProperty("isRead", out var r) && r.ValueKind == JsonValueKind.True,
                     n.TryGetProperty("eventCount", out var ec) && ec.ValueKind == JsonValueKind.Number ? ec.GetInt32() : 1,
-                    ApiCore.ParseLinks(n)));
+                    ApiCore.ParseLinks(n),
+                    n.TryGetProperty("systemTitleToken", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null,
+                    n.TryGetProperty("systemBodyToken", out var sb) && sb.ValueKind == JsonValueKind.String ? sb.GetString() : null,
+                    arguments));
             }
         }
 

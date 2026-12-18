@@ -5,17 +5,18 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Errors;
-using Alcifra.Api.Errors.Exceptions.Principals;
-using Alcifra.Application.Security;
 using Alcifra.Api.Errors.Exceptions.Authorization;
+using Alcifra.Api.Errors.Exceptions.Principals;
 using Alcifra.Api.Errors.Exceptions.Users;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Api.Pagination;
 using Alcifra.Application.Abstractions;
+using Alcifra.Application.Security;
 using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Users;
 using Alcifra.Domain.Workflow;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Controllers;
 
@@ -483,8 +484,9 @@ public class UsersController : ControllerBase
             {
                 await _audit.RecordAsync(AuditActions.WorkflowReassigned, "Document", task.DocumentId, task.DocumentName,
                     $"reviewer: {replacement.DisplayName} (reassigned on deactivation of {user.DisplayName})", cancellationToken: cancellationToken);
-                await _notifications.NotifyAsync(replacement.Id, NotificationType.ReviewAssigned, "Review requested",
-                    $"You've been asked to review '{task.DocumentName}'.", task.DocumentId, cancellationToken);
+                await _notifications.NotifyAsync(replacement.Id, NotificationType.ReviewAssigned,
+                    SystemNotificationText.Of(SystemText.ReviewRequestedTitle, SystemText.ReviewRequestedBody,
+                        ("documentName", task.DocumentName)), task.DocumentId, cancellationToken);
             }
         }
 

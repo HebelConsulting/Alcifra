@@ -18,6 +18,18 @@ public interface INotificationService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Notifies with system text stored as closed-list tokens and structured arguments (#2472): each reader sees the
+    /// sentence in their own language; the plain overload above stays for module-provided and other literal text,
+    /// which never resolves.
+    /// </summary>
+    Task NotifyAsync(
+        Guid recipientUserId,
+        NotificationType type,
+        SystemNotificationText text,
+        Guid? documentId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Notifies a recipient in an EXPLICITLY named tenant, for callers that have no ambient one.
     /// </summary>
     /// <remarks>
@@ -42,6 +54,15 @@ public interface INotificationService
         Guid? documentId = null,
         CancellationToken cancellationToken = default);
 
+    /// <inheritdoc cref="NotifyInTenantAsync(Guid, Guid, NotificationType, string, string, Guid?, CancellationToken)"/>
+    Task NotifyInTenantAsync(
+        Guid tenantId,
+        Guid recipientUserId,
+        NotificationType type,
+        SystemNotificationText text,
+        Guid? documentId = null,
+        CancellationToken cancellationToken = default);
+
     // Notifies every user subscribed to (following) the document (ADR "Document subscriptions"), except the
     // acting user and anyone in excludeUserIds (recipients already notified by the primary trigger, so they
     // aren't notified twice for the same event). Best-effort, in one commit; no-ops when there's no tenant.
@@ -50,6 +71,14 @@ public interface INotificationService
         NotificationType type,
         string title,
         string body,
+        IEnumerable<Guid>? excludeUserIds = null,
+        CancellationToken cancellationToken = default);
+
+    /// <inheritdoc cref="NotifyDocumentSubscribersAsync(Guid, NotificationType, string, string, IEnumerable{Guid}?, CancellationToken)"/>
+    Task NotifyDocumentSubscribersAsync(
+        Guid documentId,
+        NotificationType type,
+        SystemNotificationText text,
         IEnumerable<Guid>? excludeUserIds = null,
         CancellationToken cancellationToken = default);
 }

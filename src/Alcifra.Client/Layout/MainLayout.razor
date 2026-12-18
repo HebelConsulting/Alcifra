@@ -161,8 +161,8 @@
                         {
                             <MudMenuItem OnClick="() => OpenNotificationAsync(n)">
                                 <div style="max-width:340px; white-space:normal;">
-                                    <div style="font-weight:@(n.IsRead ? "400" : "600");">@(n.IsRead ? "" : "● ")@n.Title@n.CountSuffix</div>
-                                    <div style="font-size:.8em;" class="mud-text-secondary">@n.Body</div>
+                                    <div style="font-weight:@(n.IsRead ? "400" : "600");">@(n.IsRead ? "" : "● ")@n.ResolvedTitle@n.CountSuffix</div>
+                                    <div style="font-size:.8em;" class="mud-text-secondary">@n.ResolvedBody</div>
                                     <div style="font-size:.72em;" class="mud-text-secondary">@n.CreatedAt.InZone(SessionTimeZone.Current).ToString("g")</div>
                                 </div>
                             </MudMenuItem>
@@ -725,6 +725,20 @@
         public string Type { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
         public string Body { get; set; } = string.Empty;
+
+        // Closed-list system text (#2472): when present the title/body resolve in the reader's language, with the
+        // literal Title/Body above as fallback for older notifications and module-provided text.
+        public string? SystemTitleToken { get; set; }
+        public string? SystemBodyToken { get; set; }
+        public List<NotificationArgumentDto>? SystemArguments { get; set; }
+
+        public string ResolvedTitle => SystemText.ResolveOrFallback(Title, SystemTitleToken, ArgumentMap, Strings.Get);
+        public string ResolvedBody => SystemText.ResolveOrFallback(Body, SystemBodyToken, ArgumentMap, Strings.Get);
+        private IReadOnlyDictionary<string, string>? ArgumentMap =>
+            SystemArguments is { Count: > 0 }
+                ? SystemArguments.ToDictionary(a => a.Name, a => a.Value, StringComparer.Ordinal)
+                : null;
+
         public int EventCount { get; set; } = 1;
         public Guid? DocumentId { get; set; }
         public Guid? DocumentParentId { get; set; }
@@ -849,7 +863,7 @@
 
             _hub.On<RealtimeNotificationDto>("notification", n => InvokeAsync(async () =>
             {
-                Snackbar.Add(string.IsNullOrWhiteSpace(n.Title) ? n.Body : n.Title, Severity.Info);
+                Snackbar.Add(string.IsNullOrWhiteSpace(n.ResolvedTitle) ? n.ResolvedBody : n.ResolvedTitle, Severity.Info);
                 await LoadUnreadCountAsync();
                 StateHasChanged();
             }));
@@ -867,7 +881,26 @@
         }
     }
 
-    private sealed record RealtimeNotificationDto(string Title, string Body);
+    private sealed class RealtimeNotificationDto
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Body { get; set; } = string.Empty;
+        public string? SystemTitleToken { get; set; }
+        public string? SystemBodyToken { get; set; }
+
+        // The realtime payload carries the arguments as a JSON object (the server's RealtimeNotification record),
+        // unlike the HTTP listing whose resource carries them as a name/value array.
+        public Dictionary<string, string>? SystemArguments { get; set; }
+
+        public string ResolvedTitle => SystemText.ResolveOrFallback(Title, SystemTitleToken, SystemArguments, Strings.Get);
+        public string ResolvedBody => SystemText.ResolveOrFallback(Body, SystemBodyToken, SystemArguments, Strings.Get);
+    }
+
+    private sealed class NotificationArgumentDto
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Value { get; set; } = string.Empty;
+    }
 
     public async ValueTask DisposeAsync()
     {

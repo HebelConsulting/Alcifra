@@ -12,4 +12,9 @@ public interface IRealtimeNotifier
 
 // The minimal payload pushed over the wire — enough for a live toast. The client re-fetches the authoritative
 // bell list/count (which carries documentParentId for click-through) on receiving one.
-public sealed record RealtimeNotification(string Title, string Body);
+public sealed record RealtimeNotification(
+    string Title,
+    string Body,
+    string? SystemTitleToken = null,
+    string? SystemBodyToken = null,
+    Dictionary<string, string>? SystemArguments = null);

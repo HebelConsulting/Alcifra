@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Workflow;
+using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Infrastructure.Workflow;
 
@@ -147,7 +149,8 @@ public sealed class WorkflowEscalationService : IWorkflowEscalationService
 
         foreach (var recipientId in recipients)
         {
-            AddNotification(state.TenantId, recipientId, NotificationType.ReviewOverdue, "Review overdue", $"The review of '{doc.Name}' is overdue.", doc.Id, now);
+            AddNotification(state.TenantId, recipientId, NotificationType.ReviewOverdue,
+                SystemNotificationText.Of(SystemText.ReviewOverdueTitle, SystemText.ReviewOverdueBody, ("documentName", doc.Name)), doc.Id, now);
         }
     }
 
@@ -158,21 +161,26 @@ public sealed class WorkflowEscalationService : IWorkflowEscalationService
             return;
         }
 
-        AddNotification(state.TenantId, reviewer, NotificationType.ReviewReminder, "Review due soon", $"Your review of '{doc.Name}' is due soon.", doc.Id, now);
+        AddNotification(state.TenantId, reviewer, NotificationType.ReviewReminder,
+            SystemNotificationText.Of(SystemText.ReviewReminderTitle, SystemText.ReviewReminderBody, ("documentName", doc.Name)), doc.Id, now);
     }
 
-    private void AddNotification(Guid tenantId, Guid recipientUserId, NotificationType type, string title, string body, Guid documentId, DateTimeOffset now) =>
-        _dbContext.Notifications.Add(new Notification
+    private void AddNotification(Guid tenantId, Guid recipientUserId, NotificationType type, SystemNotificationText text, Guid documentId, DateTimeOffset now)
+    {
+        var notification = new Notification
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             RecipientUserId = recipientUserId,
             Type = type,
-            Title = title,
-            Body = body,
+            Title = string.Empty,
+            Body = string.Empty,
             DocumentId = documentId,
             CreatedAt = now,
-        });
+        };
+        NotificationText.Fill(notification, text);
+        _dbContext.Notifications.Add(notification);
+    }
 
     // The (live) document behind a workflow state — its version → document; the Documents soft-delete filter
     // (kept, only the tenant filter is ignored) drops a recycled document so its stale review isn't escalated.

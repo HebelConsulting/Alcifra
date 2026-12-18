@@ -40,12 +40,21 @@ public sealed class NotificationService : INotificationService
         string body,
         Guid? documentId = null,
         CancellationToken cancellationToken = default) =>
-        DeliverAsync(tenantId, recipientUserId, type, title, body, documentId, cancellationToken);
+        DeliverAsync(tenantId, recipientUserId, type, title, body, null, documentId, cancellationToken);
+
+    public Task NotifyInTenantAsync(
+        Guid tenantId,
+        Guid recipientUserId,
+        NotificationType type,
+        SystemNotificationText text,
+        Guid? documentId = null,
+        CancellationToken cancellationToken = default) =>
+        DeliverAsync(tenantId, recipientUserId, type, string.Empty, string.Empty, text, documentId, cancellationToken);
 
     // The delivery both overloads share, so the actor-suppression and coalescing rules cannot differ between
     // a request-scoped notification and a worker's.
     private async Task DeliverAsync(
-        Guid tenantId, Guid recipientUserId, NotificationType type, string title, string body,
+        Guid tenantId, Guid recipientUserId, NotificationType type, string title, string body, SystemNotificationText? system,
         Guid? documentId, CancellationToken cancellationToken)
     {
         // Don't notify the actor about their own action (a ServiceAccount actor has no UserId, so it never
@@ -55,17 +64,30 @@ public sealed class NotificationService : INotificationService
             return;
         }
 
-        await AddOrCoalesceAsync(tenantId, recipientUserId, type, title, body, documentId, DateTimeOffset.UtcNow, cancellationToken);
+        await AddOrCoalesceAsync(tenantId, recipientUserId, type, title, body, system, documentId, DateTimeOffset.UtcNow, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task NotifyAsync(
+    public Task NotifyAsync(
         Guid recipientUserId,
         NotificationType type,
         string title,
         string body,
         Guid? documentId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        NotifyWithTenantAsync(recipientUserId, type, title, body, null, documentId, cancellationToken);
+
+    public Task NotifyAsync(
+        Guid recipientUserId,
+        NotificationType type,
+        SystemNotificationText text,
+        Guid? documentId = null,
+        CancellationToken cancellationToken = default) =>
+        NotifyWithTenantAsync(recipientUserId, type, string.Empty, string.Empty, text, documentId, cancellationToken);
+
+    private async Task NotifyWithTenantAsync(
+        Guid recipientUserId, NotificationType type, string title, string body, SystemNotificationText? system,
+        Guid? documentId, CancellationToken cancellationToken)
     {
         if (_currentTenantAccessor.TenantId is not { } tenantId)
         {
@@ -79,7 +101,7 @@ public sealed class NotificationService : INotificationService
             return;
         }
 
-        await DeliverAsync(tenantId, recipientUserId, type, title, body, documentId, cancellationToken);
+        await DeliverAsync(tenantId, recipientUserId, type, title, body, system, documentId, cancellationToken);
     }
 
     // Notification digest / coalescing (ADR "Notification digest / coalescing"): a burst of activity on one
@@ -101,8 +123,8 @@ public sealed class NotificationService : INotificationService
     // drains it, it reads whatever EventCount has become. One email with the final count falls out of doing
     // nothing, and a coalesced-into notification that was already emailed has no row to send again.
     private async Task AddOrCoalesceAsync(
-        Guid tenantId, Guid recipientUserId, NotificationType type, string title, string body, Guid? documentId,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        Guid tenantId, Guid recipientUserId, NotificationType type, string title, string body, SystemNotificationText? system,
+        Guid? documentId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (documentId is { } docId && IsCoalescable(type))
         {
@@ -115,14 +137,13 @@ public sealed class NotificationService : INotificationService
             if (latest is not null && now - latest.CreatedAt <= CoalesceWindow)
             {
                 latest.EventCount += 1;
-                latest.Title = title;
-                latest.Body = body;
+                ApplyContent(latest, title, body, system);
                 latest.CreatedAt = now;
                 return;
             }
         }
 
-        _dbContext.Notifications.Add(new Notification
+        var notification = new Notification
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -133,16 +154,53 @@ public sealed class NotificationService : INotificationService
             DocumentId = documentId,
             CreatedAt = now,
             EventCount = 1,
-        });
+        };
+        ApplyContent(notification, title, body, system);
+        _dbContext.Notifications.Add(notification);
     }
 
-    public async Task NotifyDocumentSubscribersAsync(
+    // A plain notification stores its literal text with no system tokens; a system one fills the tokens, arguments
+    // and English fallback snapshot (#2472).
+    private static void ApplyContent(Notification notification, string title, string body, SystemNotificationText? system)
+    {
+        if (system is not null)
+        {
+            NotificationText.Fill(notification, system);
+            return;
+        }
+
+        notification.Title = title;
+        notification.Body = body;
+        notification.SystemTitleToken = null;
+        notification.SystemBodyToken = null;
+        notification.SystemArguments = null;
+    }
+
+    public Task NotifyDocumentSubscribersAsync(
         Guid documentId,
         NotificationType type,
         string title,
         string body,
         IEnumerable<Guid>? excludeUserIds = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        NotifySubscribersAsync(documentId, type, title, body, null, excludeUserIds, cancellationToken);
+
+    public Task NotifyDocumentSubscribersAsync(
+        Guid documentId,
+        NotificationType type,
+        SystemNotificationText text,
+        IEnumerable<Guid>? excludeUserIds = null,
+        CancellationToken cancellationToken = default) =>
+        NotifySubscribersAsync(documentId, type, string.Empty, string.Empty, text, excludeUserIds, cancellationToken);
+
+    private async Task NotifySubscribersAsync(
+        Guid documentId,
+        NotificationType type,
+        string title,
+        string body,
+        SystemNotificationText? system,
+        IEnumerable<Guid>? excludeUserIds,
+        CancellationToken cancellationToken)
     {
         if (_currentTenantAccessor.TenantId is not { } tenantId)
         {
@@ -179,7 +237,7 @@ public sealed class NotificationService : INotificationService
         var any = false;
         foreach (var userId in subscriberIds.Distinct().Where(id => !exclude.Contains(id)))
         {
-            await AddOrCoalesceAsync(tenantId, userId, type, title, body, documentId, now, cancellationToken);
+            await AddOrCoalesceAsync(tenantId, userId, type, title, body, system, documentId, now, cancellationToken);
             any = true;
         }
 

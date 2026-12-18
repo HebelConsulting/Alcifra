@@ -16,6 +16,9 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
         builder.HasKey(n => n.Id);
         builder.Property(n => n.Title).IsRequired().HasMaxLength(200);
         builder.Property(n => n.Body).IsRequired().HasMaxLength(1000);
+        builder.Property(n => n.SystemTitleToken).HasMaxLength(100);
+        builder.Property(n => n.SystemBodyToken).HasMaxLength(100);
+        builder.Property(n => n.SystemArguments).HasMaxLength(4000);
         // Coalesced-event count (ADR "Notification digest / coalescing") — default 1 so existing rows + normal
         // notifications carry 1.
         builder.Property(n => n.EventCount).HasDefaultValue(1);

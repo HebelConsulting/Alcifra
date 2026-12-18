@@ -7,7 +7,9 @@ using Alcifra.Api.Principals;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Masks;
 using Alcifra.Domain.Notifications;
+using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Certificates;
 
@@ -101,26 +103,26 @@ public sealed class CertificateRevocation(
             : caller.ServiceAccountId is { } accountId
                 ? await dbContext.ServiceAccounts.Where(s => s.Id == accountId).Select(s => s.Name).SingleOrDefaultAsync(cancellationToken)
                 : null;
-        dbContext.Notifications.Add(new Notification
+        var text = by is { Length: > 0 }
+            ? SystemNotificationText.Of(SystemText.CertificateRevokedTitle, SystemText.CertificateRevokedBody,
+                ("keyLabel", row.Label), ("revokedBy", by), ("reason", reason))
+            : SystemNotificationText.Of(SystemText.CertificateRevokedTitle, SystemText.CertificateRevokedByAdminBody,
+                ("keyLabel", row.Label), ("reason", reason));
+        var notification = new Notification
         {
             Id = Guid.NewGuid(),
             TenantId = row.TenantId,
             RecipientUserId = row.UserId,
             Type = NotificationType.CertificateRevoked,
-            Title = $"Your key \"{row.Label}\" was revoked",
-            Body = $"Revoked by {by ?? "an administrator"}. Reason: {Readable(reason)}. Enrol a new key to read sealed items again.",
+            Title = string.Empty,
+            Body = string.Empty,
             DocumentId = row.DocumentId,
             CreatedAt = now,
-        });
+        };
+        NotificationText.Fill(notification, text);
+        dbContext.Notifications.Add(notification);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
-
-    // Notifications are written in English, as every server-written one is; a code reads as its English choice, a
-    // person's own words as written.
-    private static string Readable(string stored) =>
-        Alcifra.Presentation.CertificateRevocationReasons.StoredKey(stored) is { } key
-            ? Alcifra.Localization.Strings.Get(key, CultureInfo.InvariantCulture)
-            : stored;
 
     // A certificate filed before its mask gained Revocation reason wears an older mask version without that field, and a
     // value written against a field the document's version lacks would be stored and never shown. So the document moves

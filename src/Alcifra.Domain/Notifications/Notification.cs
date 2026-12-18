@@ -119,6 +119,15 @@ public class Notification : ITenantScoped
 
     public required string Body { get; set; }
 
+    // Closed-list system text (#2472): the reader's own translation of Title/Body. Title and Body remain the English
+    // fallback snapshot for older clients and for e-mail until the outbound-text slice; a module-provided or plain row
+    // leaves these null. SystemArguments is a JSON object of the token's named arguments, null where none.
+    public string? SystemTitleToken { get; set; }
+
+    public string? SystemBodyToken { get; set; }
+
+    public string? SystemArguments { get; set; }
+
     // How many events this (unread) notification represents (ADR "Notification digest / coalescing"). 1 for a
     // normal notification; incremented when a burst of activity on the same document coalesces into it while it's
     // unread, so the clients can render "… (×N)" instead of N separate rows. Reading the row ends the digest — the

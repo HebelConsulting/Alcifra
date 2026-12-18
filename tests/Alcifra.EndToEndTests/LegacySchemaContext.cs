@@ -55,5 +55,12 @@ internal sealed class LegacySchemaContext(
         // The phone's one-PIN-per-session policy (ADR 1160, #2774): the same shape a third time — 42703 on
         // Tenants."PinOncePerSession" in the two migration tests, which the heavy tier caught within the hour.
         modelBuilder.Entity<Tenant>().Ignore(t => t.PinOncePerSession);
+
+        // Closed-token system notification text (#2472, ADR 1209): additive columns on Notifications, ignored by the
+        // old-schema fixture that writes a retirement notification at a revision predating them.
+        modelBuilder.Entity<Domain.Notifications.Notification>()
+            .Ignore(n => n.SystemTitleToken)
+            .Ignore(n => n.SystemBodyToken)
+            .Ignore(n => n.SystemArguments);
     }
 }

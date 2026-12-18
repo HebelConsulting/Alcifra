@@ -89,7 +89,7 @@ public class DropRetiredUserColumnsMigrationTests : IAsyncLifetime
             Assert.Contains("Run v0.56.0 first", refused.MessageText);
         }
 
-        await using (var context = Context(tenantId))
+        await using (var context = Legacy(tenantId))
         {
             // What v0.56.0's carry leaves behind for a certificate it could not carry: the retirement notification.
             context.Notifications.Add(new Notification

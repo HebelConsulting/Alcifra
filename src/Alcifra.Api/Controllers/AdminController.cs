@@ -8,6 +8,7 @@ using Alcifra.Domain.Acl;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Controllers;
 
@@ -164,9 +165,8 @@ public class AdminController : ControllerBase
             await _notifications.NotifyAsync(
                 userId,
                 NotificationType.PersonalSpaceTakenOver,
-                "An administrator took over your personal space",
-                $"Your personal space '{root.Name}' was taken over by an administrator, who now has full "
-                + "access to it.",
+                SystemNotificationText.Of(SystemText.PersonalSpaceTakenOverTitle, SystemText.PersonalSpaceTakenOverBody,
+                    ("spaceName", root.Name)),
                 root.Id,
                 cancellationToken);
         }

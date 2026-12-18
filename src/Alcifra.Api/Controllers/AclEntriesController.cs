@@ -2,18 +2,19 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Alcifra.Api.Errors;
-using Alcifra.Api.Errors.Exceptions.Authorization;
-using Alcifra.Api.Errors.Exceptions.Acl;
 using Alcifra.Api.Documents;
+using Alcifra.Api.Errors;
+using Alcifra.Api.Errors.Exceptions.Acl;
+using Alcifra.Api.Errors.Exceptions.Authorization;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Api.Pagination;
 using Alcifra.Application.Abstractions;
-using Alcifra.Domain.Notifications;
 using Alcifra.Domain.Acl;
 using Alcifra.Domain.Documents;
+using Alcifra.Domain.Notifications;
 using Alcifra.Infrastructure.Acl;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Controllers;
 
@@ -439,7 +440,9 @@ public class AclEntriesController : ControllerBase
         // A grant to a User notifies them of the new access (group / service-account grants have no intray).
         if (principalType == "users")
         {
-            await _notifications.NotifyAsync(principalId, NotificationType.AccessGranted, "Access granted", $"You were granted access to '{docName}'.", documentId, cancellationToken);
+            await _notifications.NotifyAsync(principalId, NotificationType.AccessGranted,
+                SystemNotificationText.Of(SystemText.AccessGrantedTitle, SystemText.AccessGrantedBody, ("documentName", docName)),
+                documentId, cancellationToken);
         }
 
         return Ok(BuildResource(entry));

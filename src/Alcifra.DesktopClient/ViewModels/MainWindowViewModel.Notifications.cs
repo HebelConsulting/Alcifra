@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Localization;
 using Alcifra.Presentation;
 
 namespace Alcifra.DesktopClient.ViewModels;
@@ -58,7 +59,9 @@ public sealed partial class MainWindowViewModel
             _realtime = new RealtimeNotificationClient(DesktopClientOptions.ApiBaseUrl, () => api.AccessToken);
             _realtime.NotificationReceived += n => Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
             {
-                Status = string.IsNullOrWhiteSpace(n.Title) ? n.Body : n.Title;
+                var title = n.ResolvedTitle(Strings.Get);
+                var body = n.ResolvedBody(Strings.Get);
+                Status = string.IsNullOrWhiteSpace(title) ? body : title;
                 await LoadNotificationsAsync();
                 MessagesArrived();   // a "new messages" signal reloads the Messages tab's open screens (ADR 0967)
             });

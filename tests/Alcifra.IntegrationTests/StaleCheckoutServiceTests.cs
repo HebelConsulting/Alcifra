@@ -70,6 +70,22 @@ public class StaleCheckoutServiceTests
 
         public Task NotifyDocumentSubscribersAsync(Guid documentId, NotificationType type, string title, string body, IEnumerable<Guid>? excludeUserIds = null, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
+
+        // Closed-token system text (#2472): recorded like the plain overloads, so the tests see the same recipients.
+        public Task NotifyAsync(Guid recipientUserId, NotificationType type, SystemNotificationText text, Guid? documentId = null, CancellationToken cancellationToken = default)
+        {
+            Sent.Add((recipientUserId, type, documentId));
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyInTenantAsync(Guid tenantId, Guid recipientUserId, NotificationType type, SystemNotificationText text, Guid? documentId = null, CancellationToken cancellationToken = default)
+        {
+            Sent.Add((recipientUserId, type, documentId));
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyDocumentSubscribersAsync(Guid documentId, NotificationType type, SystemNotificationText text, IEnumerable<Guid>? excludeUserIds = null, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private static AlcifraDbContext CreateContext(SqliteConnection connection, CurrentTenantAccessor tenant) =>

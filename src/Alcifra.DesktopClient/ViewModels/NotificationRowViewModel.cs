@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Localization;
 using Alcifra.Presentation;
 
 namespace Alcifra.DesktopClient.ViewModels;
@@ -12,9 +13,12 @@ public sealed partial class NotificationRowViewModel : ObservableObject
     {
         Notification = n;
         Id = n.Id;
+        // System-written text resolves in the reader's language from its closed token (#2472); the literal
+        // title/body the server stored remains the fallback for older and module-provided notifications.
+        var title = SystemText.ResolveOrFallback(n.Title, n.SystemTitleToken, n.SystemArguments, Strings.Get);
         // Digest suffix "(×N)" when this notification coalesced several events (ADR "Notification digest / coalescing").
-        Title = n.EventCount > 1 ? $"{n.Title} (×{n.EventCount})" : n.Title;
-        Body = n.Body;
+        Title = n.EventCount > 1 ? $"{title} (×{n.EventCount})" : title;
+        Body = SystemText.ResolveOrFallback(n.Body, n.SystemBodyToken, n.SystemArguments, Strings.Get);
         DocumentId = n.DocumentId;
         DocumentParentId = n.DocumentParentId;
         When = n.CreatedAt.InZone(SessionTimeZone.Current).DateTime.ToString("g");
