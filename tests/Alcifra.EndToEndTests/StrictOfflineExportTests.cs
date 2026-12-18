@@ -5,8 +5,11 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MimeKit;
 using MimeKit.Cryptography;
+using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.EndToEndTests;
 
@@ -51,6 +54,9 @@ public class StrictOfflineExportTests
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest($"CN={email}, E={email}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509KeyUsageExtension(System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.KeyEncipherment | System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.DigitalSignature, false));
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddEmailAddress(email);
+        request.CertificateExtensions.Add(san.Build());
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
         return (certificate.ExportCertificatePem(), certificate.Export(X509ContentType.Pkcs12));
     }
@@ -100,6 +106,7 @@ public class StrictOfflineExportTests
 
     private async Task<HttpResponseMessage> ExportAsync(Reader reader, string? policy)
     {
+        var previous = Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_OFFLINE");
         Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_OFFLINE", policy);
         try
         {
@@ -111,7 +118,7 @@ public class StrictOfflineExportTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_OFFLINE", null);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_OFFLINE", previous);
         }
     }
 
@@ -162,8 +169,9 @@ public class StrictOfflineExportTests
     }
 
     [Fact]
-    public async Task Where_the_module_allows_it_content_travels_as_the_envelope_the_readers_key_opens()
+    public async Task On_a_strict_tenant_content_and_the_sealed_part_travel_sealed_even_when_the_module_only_allows()
     {
+        // #2785 decision 1 (ADR 1211): the door posture decides the sealed part, not the module's extra opt-in.
         var reader = await ReaderWithADocumentAsync();
 
         using var response = await ExportAsync(reader, "allow");
@@ -175,8 +183,16 @@ public class StrictOfflineExportTests
         var envelope = Bytes(zip, $"blobs/{version.GetProperty("blobRef").GetString()}");
         Assert.DoesNotContain(Marker, Encoding.ASCII.GetString(envelope), StringComparison.Ordinal);   // nothing readable on the way out
         Assert.Equal($"{Marker} on the road\n", Encoding.ASCII.GetString(await OpenAsync(envelope, reader.Pkcs12)));
-        Assert.Contains(Marker, Text(zip, "tree/chat.jsonl"), StringComparison.Ordinal);   // not sealed unless the module says so
-        Assert.Contains(Marker, Text(zip, "tree/annotations.jsonl"), StringComparison.Ordinal);   // idem (#2785)
+        Assert.Null(zip.GetEntry("tree/chat.jsonl"));
+        Assert.Null(zip.GetEntry("tree/index-data.jsonl"));
+        Assert.Null(zip.GetEntry("tree/annotations.jsonl"));
+        var sealedPart = Bytes(zip, "tree/sealed.p7m");
+        Assert.DoesNotContain(Marker, Encoding.ASCII.GetString(sealedPart), StringComparison.Ordinal);
+        var files = JsonSerializer.Deserialize<Dictionary<string, string>>(await OpenAsync(sealedPart, reader.Pkcs12))!;
+        Assert.Contains(Marker, files["tree/chat.jsonl"], StringComparison.Ordinal);
+        Assert.Contains(Marker, files["tree/annotations.jsonl"], StringComparison.Ordinal);
+        Assert.True(files.ContainsKey("tree/index-data.jsonl"));
+        Assert.True(JsonDocument.Parse(Text(zip, "manifest.json")).RootElement.GetProperty("sealedIndexDataChatAndAnnotations").GetBoolean());
     }
 
     [Fact]
@@ -198,6 +214,57 @@ public class StrictOfflineExportTests
         Assert.Contains(Marker, files["tree/annotations.jsonl"], StringComparison.Ordinal);
         Assert.True(files.ContainsKey("tree/index-data.jsonl"));
         Assert.True(JsonDocument.Parse(Text(zip, "manifest.json")).RootElement.GetProperty("sealedIndexDataChatAndAnnotations").GetBoolean());
+    }
+
+    [Fact]
+    public async Task On_a_tenant_without_plaintext_refusal_the_module_may_still_seal_the_exported_index_and_chat()
+    {
+        // #2785 decision 1 (ADR 1211): the module's SealIndexDataAndChat may opt a non-strict tenant in.
+        var rig = await TestModuleRig.CreateAsync(_factory);
+        using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var (pem, pkcs12) = Certificate(rig.AdminEmail);
+        var previousVerify = Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY");
+        var previousEnrolment = Environment.GetEnvironmentVariable("ALCIFRA_TESTMODULE_LICENSES_ENROLMENT");
+        try
+        {
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", vendorKey.ExportSubjectPublicKeyInfoPem());
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_LICENSES_ENROLMENT", "1");
+            await TestModuleRig.ActivateAsync(rig, vendorKey);
+            Guid adminId;
+            using (var scope = _factory.Services.CreateScope())
+            {
+                adminId = await scope.ServiceProvider.GetRequiredService<AlcifraDbContext>().Users
+                    .IgnoreQueryFilters(["TenantFilter"])
+                    .Where(u => u.Email == rig.AdminEmail).Select(u => u.Id).SingleAsync();
+            }
+
+            await _factory.EnrolReaderCertificateAsync(rig.TenantId, adminId, pem);
+            var documentId = (await TestJson.Post(rig.Admin, $"/api/documents/{rig.RepoId}/children",
+                new { name = $"doc-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+            await UploadAsync(rig.Admin, documentId, Encoding.ASCII.GetBytes($"{Marker} on the road\n"));
+            await TestJson.Post(rig.Admin, $"/api/documents/{documentId}/chat", new { body = $"{Marker} in the chat" });
+
+            using var response = await ExportAsync(new Reader(rig.Admin, documentId, pkcs12), "seal");
+            response.EnsureSuccessStatusCode();
+            using var zip = new ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync()), ZipArchiveMode.Read);
+
+            Assert.Null(zip.GetEntry("tree/chat.jsonl"));
+            Assert.Null(zip.GetEntry("tree/index-data.jsonl"));
+            var sealedPart = Bytes(zip, "tree/sealed.p7m");
+            Assert.DoesNotContain(Marker, Encoding.ASCII.GetString(sealedPart), StringComparison.Ordinal);
+            var files = JsonSerializer.Deserialize<Dictionary<string, string>>(await OpenAsync(sealedPart, pkcs12))!;
+            Assert.Contains(Marker, files["tree/chat.jsonl"], StringComparison.Ordinal);
+            Assert.True(files.ContainsKey("tree/index-data.jsonl"));
+            var version = JsonDocument.Parse(Text(zip, "tree/versions.jsonl").Split('\n', StringSplitOptions.RemoveEmptyEntries).Single()).RootElement;
+            Assert.NotEqual("application/pkcs7-mime", version.GetProperty("contentType").GetString());   // content stays plain on this posture
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_VERIFY_KEY", previousVerify);
+            Environment.SetEnvironmentVariable("ALCIFRA_TESTMODULE_LICENSES_ENROLMENT", previousEnrolment);
+            rig.Admin.Dispose();
+            rig.Owner.Dispose();
+        }
     }
 
     [Fact]

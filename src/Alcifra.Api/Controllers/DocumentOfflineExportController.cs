@@ -22,8 +22,9 @@ namespace Alcifra.Api.Controllers;
 /// </para>
 /// <para>
 /// <b>On a tenant that refuses plaintext doors</b> the export runs only where the Encryption Module allows it, with
-/// content as envelopes to the caller's certificates and, when the module says so, index data and chat sealed too
-/// (ADR 0928). <b>Every export is recorded</b> in the audit trail (owner decision
+/// content as envelopes to the caller's certificates and index data, chat and annotations ALWAYS sealed on this
+/// posture (ADR 0928, #2785, ADR 1211); a tenant whose doors do not refuse plaintext may still have the module ask
+/// for the sealed part. <b>Every export is recorded</b> in the audit trail (owner decision
 /// 2026-10-14): data leaving onto a device is worth a line.
 /// </para>
 /// </remarks>
@@ -142,23 +143,28 @@ public class DocumentOfflineExportController(
             return NotFound();
         }
 
-        // A tenant that refuses plaintext doors (ADR 0928): content as envelopes to the caller, index data and chat
-        // sealed too when the module says so. The module allowed it in the gate; the caller's certificates are required.
+        // A tenant that refuses plaintext doors (ADR 0928, #2785): content as envelopes to the caller, and index data,
+        // chat and annotations sealed ALWAYS on this posture (ADR 1211) — the module allowed the export in the gate.
+        // A tenant whose doors do not refuse plaintext may still have the module ask for the sealed part.
         Func<Domain.Documents.DocumentVersion, CancellationToken, Task<byte[]>>? envelope = null;
         Func<string, string, CancellationToken, Task<byte[]>>? envelopeObject = null;
         Func<byte[], byte[]>? seal = null;
-        if (await strictEnvelopes.RefusesPlaintextDoorsAsync(cancellationToken))
+        Func<byte[], byte[]> Sealer(IReadOnlyList<string> certificates) =>
+            bytes => enveloper.TryEnvelopeDocument(bytes, "application/json", "sealed.json", null, certificates)
+                ?? throw new Errors.Exceptions.Encryption.ContentCannotBeEnvelopedException();
+        var strict = await strictEnvelopes.RefusesPlaintextDoorsAsync(cancellationToken);
+        var policy = await modulePolicy.ForTenantAsync(cancellationToken);
+        if (strict)
         {
             var certificates = await strictEnvelopes.RequireReaderCertificatesAsync(cancellationToken);
             envelope = (version, ct) => strictEnvelopes.EnvelopeAsync(version.ObjectKey, $"{version.Id:N}{Path.GetExtension(version.ObjectKey)}", certificates, ct);
             // Preview sidecars are enveloped one page at a time, as version content is (#2785, ADR 1205).
             envelopeObject = (objectKey, fileName, ct) => strictEnvelopes.EnvelopeAsync(objectKey, fileName, certificates, ct);
-            var policy = await modulePolicy.ForTenantAsync(cancellationToken);
-            if (policy.SealIndexDataAndChat)
-            {
-                seal = bytes => enveloper.TryEnvelopeDocument(bytes, "application/json", "sealed.json", null, certificates)
-                    ?? throw new Errors.Exceptions.Encryption.ContentCannotBeEnvelopedException();
-            }
+            seal = Sealer(certificates);
+        }
+        else if (policy.SealIndexDataAndChat)
+        {
+            seal = Sealer(await strictEnvelopes.RequireReaderCertificatesAsync(cancellationToken));
         }
 
         Response.ContentType = "application/zip";
