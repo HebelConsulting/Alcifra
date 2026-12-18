@@ -40,6 +40,13 @@ public static class LoadFolder
     /// <summary>The marker document in the shared folder, proving its list is on screen.</summary>
     public const string SharedMarkerStem = "load-folder";
 
+    /// <summary>
+    /// The root-level document <c>open document</c> opens when the repository has none. The kiosk's Benchmark
+    /// seed creates "Overview" at the root, but a local calibration run against the Demo seed finds only
+    /// folders there, and both the browser and the native user need one document in the root listing.
+    /// </summary>
+    public const string RootDocumentStem = "load-overview";
+
     /// <summary>The marker document in the browser container, proving its list is on screen.</summary>
     public const string ContainerMarkerStem = "browser-uploads";
 
@@ -74,6 +81,14 @@ public static class LoadFolder
         var repository = BenchRepository.Pick(repositories);
         var rootHref = repository.Href("children")
             ?? throw new InvalidOperationException($"The repository '{repository.Name}' advertised no children rel.");
+
+        var rootChildren = (await documents.GetFolderContentsAsync(rootHref)).Children;
+        if (!rootChildren.Any(c => !c.IsFolder && c.Links?.Href("versions") is not null))
+        {
+            await documents.UploadFileAsync(rootHref, $"{RootDocumentStem}.txt",
+                Encoding.UTF8.GetBytes($"Benchmark root document for {repository.Name} ({RootDocumentStem})."));
+            say($"Load folder: created root document '{RootDocumentStem}' under '{repository.Name}' (the seed had none).");
+        }
 
         var children = await EnsureFolderAsync(documents, rootHref, Name, repository.Name, say);
         var uploadHref = children.Href("children")

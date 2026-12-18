@@ -955,4 +955,24 @@ public partial class Home
             await NavigateToFolderAsync(hit.Id);
         }
     }
+
+    // Returning to the Repositories tab re-reads the folder the user left. The read is asynchronous and the
+    // tree stays clickable throughout: a tree click or row selection landing while it was in flight used to
+    // let the OLD folder's listing overwrite the newly opened one, leaving the list showing another folder's
+    // rows under the tree's mark (the 2026-12-18 benchmark's browser waits on the root row that never came).
+    private async Task RefreshReturnedFolderAsync(BrowseNode folder)
+    {
+        var openedAt = _selectionEpoch;
+        var contents = await OpenFolderContentsAsync(folder);
+        if (_activeTab != Tab.Repositories || _selectedFolder?.Id != folder.Id || _selectionEpoch != openedAt)
+        {
+            return; // the user navigated or selected while the refresh was in flight (#784's rule applied here)
+        }
+
+        _folderContents = contents;
+        if (_selectedItem is { } sel && _folderContents.FirstOrDefault(n => n.Id == sel.Id) is { } fresh)
+        {
+            await SelectItemAsync(fresh);
+        }
+    }
 }

@@ -1272,11 +1272,7 @@
         // from the Intray) shows. See the "refresh list pane on return" requirement.
         if (tab == Tab.Repositories && _selectedFolder is { } folder)
         {
-            _folderContents = await OpenFolderContentsAsync(folder);
-            if (_selectedItem is { } sel && _folderContents.FirstOrDefault(n => n.Id == sel.Id) is { } fresh)
-            {
-                await SelectItemAsync(fresh);
-            }
+            await RefreshReturnedFolderAsync(folder);
         }
 
         if (tab == Tab.Tasks)

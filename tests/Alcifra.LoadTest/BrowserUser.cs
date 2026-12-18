@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
 namespace Alcifra.LoadTest;
@@ -104,32 +105,31 @@ public sealed class BrowserUser(
             return;
         }
 
-        await log.TimeAsync("open repository", "browser", user, async () =>
-        {
-            await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
-            await page.GetByText(repositoryName).First.ClickAsync();
-
-            // A row only the ROOT carries, proving the root's listing is on screen. `.wb-list-row` first was
-            // already satisfied by the folder the previous action left open (the per-account upload folder after
-            // an upload), so it timed nothing and let the next action read a stale list.
-            await page.Locator("[data-pane='list'] .wb-list-row")
-                .Filter(new() { HasText = LoadFolder.Name }).First.WaitForAsync();
-        }, cancellationToken);
+        await log.TimeAsync("open repository", "browser", user, () => OpenRepositoryRootAsync(page), cancellationToken);
 
         await ThinkAsync(pauseToken);
 
         await log.TimeAsync("open document", "browser", user, async () =>
         {
-            // A row with a version, so the preview pane genuinely renders something — clicking a folder would
-            // time a cheaper action and flatter the result.
-            var name = ((await page.Locator("[data-pane='list'] .wb-list-row").First.InnerTextAsync()) ?? string.Empty)
-                .Split('\n')[0]
-                .Trim();
+            // A DOCUMENT row, not merely the first row: the Benchmark repository root has folders too (the core's
+            // "Alcifra" container sorts first), and clicking one opens a folder rather than a document — the
+            // 2026-12-18 steady30 failure read "the row 'Alcifra' WAS clicked" against an empty index pane.
+            // Folder icons carry .wb-glyph-folder / .wb-glyph-empty (WebContentsColumnsTests uses the same filter).
+            var documentRows = page.Locator("[data-pane='list'] .wb-list-row")
+                .Filter(new() { HasNot = page.Locator(".wb-glyph-folder, .wb-glyph-empty") });
+            await StepAsync("open document: wait for a document row in the repository root", () => documentRows.First.WaitForAsync());
+            var firstDocument = documentRows.First;
+            var name = (await firstDocument.Locator(".wb-cname").First.GetAttributeAsync("title") ?? string.Empty).Trim();
+            if (name.Length == 0)
+            {
+                name = ((await firstDocument.InnerTextAsync()) ?? string.Empty).Split('\n')[0].Trim();
+            }
+
             if (name.Length == 0)
             {
                 // Refuse to time a vacuous wait. HasText = "" matches everything, so an empty name would
                 // reintroduce exactly the defect below while looking like a measurement.
-                throw new InvalidOperationException("the first list row had no name to wait for");
+                throw new InvalidOperationException("the first document row had no name to wait for");
             }
 
             // ADDRESSED BY NAME, NOT BY POSITION — and that is the whole fix (#754).
@@ -144,7 +144,7 @@ public sealed class BrowserUser(
             // state") applied to the harness that measures the client: re-resolving by name means a re-render
             // finds the same document again, and a document that genuinely vanished fails FAST on the click
             // rather than hanging on a wait that has become unsatisfiable.
-            var row = page.Locator("[data-pane='list'] .wb-list-row").Filter(new() { HasText = name }).First;
+            var row = RowNamed(page, name);
 
             // The pane CARRYING THIS DOCUMENT'S NAME, not merely the pane. `[data-pane='index']` is part of the
             // workbench layout and exists before the click, so waiting for it was a condition ALREADY TRUE —
@@ -218,8 +218,7 @@ public sealed class BrowserUser(
 
             await log.TimeAsync("upload", "browser", user, async () =>
             {
-                await page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync();
-                await page.GetByText(repositoryName).First.ClickAsync();
+                await OpenRepositoryRootAsync(page);
 
                 // Open the browser-uploads container, then THIS account's own small folder (#2815, ADR 1201).
                 // The navigation is a DOUBLE CLICK: a single click on a list row only SELECTS it and never
@@ -227,17 +226,13 @@ public sealed class BrowserUser(
                 // closed and put every browser upload into the repository root — which grew to 355 rows and
                 // made open repository walk eight pages again. Each wait below keys on a marker document that
                 // exists ONLY in the folder being opened, so it cannot be satisfied by the previous listing.
-                var list = page.Locator("[data-pane='list'] .wb-list-row");
-                await list.Filter(new() { HasText = LoadFolder.BrowserContainerName }).First.WaitForAsync();
-                await list.Filter(new() { HasText = LoadFolder.BrowserContainerName }).First.DblClickAsync();
-                await list.Filter(new() { HasText = LoadFolder.ContainerMarkerStem }).First.WaitForAsync();
-
+                await OpenFolderRowAsync(page, LoadFolder.BrowserContainerName, LoadFolder.ContainerMarkerStem);
                 var folderName = LoadFolder.BrowserFolderName(accountIndex);
-                await list.Filter(new() { HasText = folderName }).First.DblClickAsync();
-                await list.Filter(new() { HasText = LoadFolder.BrowserMarkerStem(accountIndex) }).First.WaitForAsync();
+                await OpenFolderRowAsync(page, folderName, LoadFolder.BrowserMarkerStem(accountIndex));
 
-                var chooser = await page.RunAndWaitForFileChooserAsync(async () =>
-                    await page.Locator(".wb-ribbon [aria-label='Upload']").First.ClickAsync());
+                var chooser = await StepAsync($"upload: open the file chooser in '{folderName}'", async () =>
+                    await page.RunAndWaitForFileChooserAsync(async () =>
+                        await page.Locator(".wb-ribbon [aria-label='Upload']").First.ClickAsync(new() { Timeout = ClickTimeoutMs })));
 
                 // The STEM is what identifies the row: the client names an uploaded document with
                 // Path.GetFileNameWithoutExtension (Home.razor), so the list shows "load-<guid>" and never
@@ -260,12 +255,102 @@ public sealed class BrowserUser(
                 // navigation two lines above — so the upload reported 0.13 s against a remote host, for a round
                 // trip it never waited on. The GUID stem cannot match anything that existed before the upload,
                 // which is the property a wait needs: satisfiable only by the new state.
-                await page.Locator("[data-pane='list'] .wb-list-row")
-                    .Filter(new() { HasText = stem }).First.WaitForAsync();
+                await WaitForRowNamedAsync(page, stem, $"upload: the new document '{stem}' did not appear in '{folderName}'");
             }, cancellationToken);
         }
 
         await ThinkAsync(pauseToken);
+    }
+
+    // Opens the repository root from wherever the previous action left the workbench, and proves the root is on
+    // screen by waiting for a row only the root carries. The tree is targeted inside [data-pane='tree'] rather
+    // than through a page-wide GetByText: the repository name can appear in the tree, the breadcrumb, or a detail
+    // heading, and `.First` then depends on DOM order and the previous selection.
+    private async Task OpenRepositoryRootAsync(IPage page)
+    {
+        await StepAsync("open repository: select the Repositories tab", () =>
+            page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync(new() { Timeout = ClickTimeoutMs }));
+
+        var root = page.Locator("[data-pane='tree'] .wb-tree-row")
+            .Filter(new() { HasTextRegex = Exact(repositoryName) }).First;
+        await StepAsync($"open repository: click the tree row '{repositoryName}'",
+            () => root.ClickAsync(new() { Timeout = ClickTimeoutMs }));
+
+        // A row only the ROOT carries, proving the root's listing is on screen. `.wb-list-row` first was
+        // already satisfied by the folder the previous action left open (the per-account upload folder after
+        // an upload), so it timed nothing and let the next action read a stale list.
+        await WaitForRowNamedAsync(page, LoadFolder.Name, $"open repository: the root row '{LoadFolder.Name}' did not appear");
+    }
+
+    // Drills into a folder row and waits for a marker document that exists ONLY inside it.
+    private async Task OpenFolderRowAsync(IPage page, string folderName, string markerStem)
+    {
+        var row = RowNamed(page, folderName);
+        await WaitForRowNamedAsync(page, folderName, $"open folder: the row '{folderName}' did not appear");
+        await StepAsync($"open folder: double-click the row '{folderName}'",
+            () => row.DblClickAsync(new() { Timeout = ClickTimeoutMs }));
+        await WaitForRowNamedAsync(page, markerStem, $"open folder: the marker '{markerStem}' of '{folderName}' did not appear");
+    }
+
+    private ILocator RowNamed(IPage page, string name) =>
+        page.Locator("[data-pane='list'] .wb-list-row")
+            .Filter(new() { Has = page.Locator(".wb-cname", new() { HasTextRegex = Exact(name) }) })
+            .First;
+
+    private async Task WaitForRowNamedAsync(IPage page, string name, string what)
+    {
+        try
+        {
+            await RowNamed(page, name).WaitForAsync();
+        }
+        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
+        {
+            throw new InvalidOperationException(
+                $"{what}: {FirstLine(exception)}; list shows {await DescribeRowsAsync(page)}", exception);
+        }
+    }
+
+    private static async Task<T> StepAsync<T>(string what, Func<Task<T>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
+        {
+            throw new InvalidOperationException($"{what}: {FirstLine(exception)}", exception);
+        }
+    }
+
+    private static async Task StepAsync(string what, Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
+        {
+            throw new InvalidOperationException($"{what}: {FirstLine(exception)}", exception);
+        }
+    }
+
+    private static Regex Exact(string name) => new($"^\\s*{Regex.Escape(name)}\\s*$");
+
+    private static string FirstLine(Exception exception) =>
+        exception.Message.Split('\n')[0].Trim();
+
+    private static async Task<string> DescribeRowsAsync(IPage page)
+    {
+        try
+        {
+            var names = await page.Locator("[data-pane='list'] .wb-cname").AllTextContentsAsync();
+            var shown = names.Select(n => n.Trim()).Where(n => n.Length > 0).Take(12).ToList();
+            return shown.Count == 0 ? "(none)" : string.Join(" | ", shown);
+        }
+        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
+        {
+            return $"(unreadable: {exception.GetType().Name})";
+        }
     }
 
     // Long enough that a merely-busy page still gets clicked, short enough that a row which never stabilises
