@@ -48,8 +48,7 @@ public static class TreeReferenceNodes
         // folder …", which the crash guard then reported as a lost connection. Reported on the flight school's
         // Aerodrome shortcuts in My Documents; every folder shortcut in the tree had it. The web client already
         // passed the row's links (BrowseService).
-        return (await references.GetReferencesAsync(node.Href("references")))
-            .Where(r => r.IsFolder)
+        return (await references.GetFolderReferencesAsync(node.Href("references")))
             .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .Select(r => new TreeNodeViewModel(
                 r.TargetId, r.Name, r.HasSubfolders, expand,

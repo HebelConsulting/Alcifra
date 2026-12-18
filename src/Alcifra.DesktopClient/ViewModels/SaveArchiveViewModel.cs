@@ -247,7 +247,7 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
 
     private async Task<IEnumerable<TreeNodeViewModel>> ChildrenAsync(TreeNodeViewModel node)
     {
-        var children = await _api.Documents.GetChildrenAsync(node.Href("children"));
+        var children = await _api.Documents.GetFolderChildrenAsync(node.Href("children"));
         return [.. children
             .Where(child => child.IsFolder) // folders only, by mask (#1708) — an archive root is a folder
             .Select(child =>

@@ -88,6 +88,9 @@ internal static class Program
             return;
         }
 
+        // Copies staged for native open by earlier runs do not outlive them (#2785, ADR 1212).
+        Services.NativeFileOpener.SweepAllTemps();
+
         // The support line (owner decision 2026-12-13): where the log is, this build, and the server last used — one
         // line a person can paste into a mail. It goes through the log (ADR 0906), so it prints exactly when a
         // console was attached and lands in the file either way.
@@ -98,8 +101,13 @@ internal static class Program
             Services.ServerProfileStore.LastSelectedProfile(Services.ServerProfileStore.Load())?.Name ?? "none");
 
         // The headless hooks report through the log (ADR 0906) and leave by `return` or Environment.Exit; both
-        // raise ProcessExit, so this one handler flushes the sinks on every way out.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Services.DesktopLog.Shutdown();
+        // raise ProcessExit, so this one handler flushes the sinks on every way out — and sweeps the staged copies
+        // of this session (#2785, ADR 1212).
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            Services.NativeFileOpener.SweepTemp();
+            Services.DesktopLog.Shutdown();
+        };
 
         // `--lang <code>` renders every headless hook in that language, as the logon window's choice does for a
         // session: the manual's German figures are captured this way (ADR 1011). Several hooks read the same flag

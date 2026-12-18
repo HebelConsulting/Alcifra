@@ -8,6 +8,7 @@ using MimeKit;
 using MimeKit.Cryptography;
 using Microsoft.Extensions.Logging;
 using Alcifra.ApiClient;
+using Alcifra.Keys.Envelopes;
 
 namespace Alcifra.HardwareKeys;
 
@@ -59,8 +60,23 @@ public static class CardEnvelopeOpener
     /// </summary>
     /// <param name="admitted">Whether a certificate's key may be used: enrolled for the signed-in user (ADR 0969). Asked
     /// before the session that prompts for the PIN is opened, so somebody else's card is never asked for one.</param>
-    public static async Task<byte[]?> TryOpenRawAsync(
-        byte[] cms, IReadOnlyList<(string Issuer, string Serial)> recipients, Func<X509Certificate2, bool> admitted)
+    public static Task<byte[]?> TryOpenRawAsync(
+        byte[] cms, IReadOnlyList<(string Issuer, string Serial)> recipients, Func<X509Certificate2, bool> admitted) =>
+        TryOnCardAsync(recipients, admitted, (session, keyId, certificate) => Unwrap(session, cms, keyId, certificate));
+
+    /// <summary>
+    /// Opens the CONTENT KEY of a stored envelope from its prefix with the key on a card (#2316): the card still
+    /// performs the one private operation; decryption of the content happens in software, range by range. Null
+    /// declines.
+    /// </summary>
+    public static Task<EnvelopeContentKey?> TryOpenContentKeyAsync(
+        byte[] prefix, IReadOnlyList<(string Issuer, string Serial)> recipients, Func<X509Certificate2, bool> admitted) =>
+        TryOnCardAsync(recipients, admitted, (session, keyId, certificate) => OpenContentKey(session, prefix, keyId, certificate));
+
+    private static async Task<T?> TryOnCardAsync<T>(
+        IReadOnlyList<(string Issuer, string Serial)> recipients, Func<X509Certificate2, bool> admitted,
+        Func<CAManagement.Pkcs11.Pkcs11Session, byte[]?, X509Certificate2, T?> open)
+        where T : class
     {
         // IS THIS CARD EVEN THE ADDRESSEE? Asked first, and asked from PUBLIC data — the envelope names its
         // recipients by issuer and serial, and a token's certificates are readable with no login. Only then is
@@ -74,14 +90,13 @@ public static class CardEnvelopeOpener
             return null;
         }
 
-        var raw = cms;
         LastSeen = [];   // until this read has looked: a card seen for an earlier read may have left the reader
 
         // ONE gated critical section for everything that touches the card: reading its certificates, opening
         // the logged-in session, and the unwrap. Not three, because C_Initialize is per PROCESS and a decrypt
         // is two calls with state between them — a preview firing its page render, thumbnails and text layout
         // at once is exactly what found that out (CKR_CRYPTOKI_ALREADY_INITIALIZED, live).
-        return await CardModule.UseAsync<byte[]?>(
+        return await CardModule.UseAsync<T?>(
             async library =>
             {
                 // IS THIS CARD EVEN THE ADDRESSEE? From PUBLIC data — the envelope names its recipients and a
@@ -122,7 +137,7 @@ public static class CardEnvelopeOpener
                         if (await CardLoginRecovery.RunAsync(
                                 CardSession.Holds(card.TokenSerial),
                                 () => CardSession.OpenAsync(library, card.TokenSerial, card.TokenLabel, card.ObjectLabel),
-                                session => Unwrap(session, raw, card.KeyId, card.Certificate),
+                                session => open(session, card.KeyId, card.Certificate),
                                 () => CardSession.DropHeld(card.TokenSerial),
                                 card.TokenSerial) is { } opened)
                         {
@@ -154,6 +169,49 @@ public static class CardEnvelopeOpener
                 return null;
             },
             whenUnavailable: null);
+    }
+
+    private static EnvelopeContentKey? OpenContentKey(
+        CAManagement.Pkcs11.Pkcs11Session session, byte[] prefix, byte[]? keyId, X509Certificate2 addressedTo)
+    {
+        try
+        {
+            if (KeyOperations(session, keyId) is not { } operations)
+            {
+                throw new CardLoginLostException("the session shows no private key");
+            }
+
+            var key = new CardEnvelopeKey(addressedTo, operations.Decrypt, operations.Derive);
+            return Alcifra.Keys.Envelopes.EnvelopeOpener.OpenContentKey(prefix, key);
+        }
+        catch (CardLoginLostException)
+        {
+            throw;
+        }
+        catch (CAManagement.Pkcs11.Pkcs11Exception e) when (e.ReturnValue == CK_RV.CKR_USER_NOT_LOGGED_IN)
+        {
+            throw new CardLoginLostException("the card refused the operation as not logged in", e);
+        }
+        catch (Exception e) when (e is not EnvelopeRangeUnsupportedException)
+        {
+            ApiClientSettings.Logger.LogDebug("The card declined to open the envelope's content key: {Reason}", e.Message);
+            return null;
+        }
+    }
+
+    private sealed class CardEnvelopeKey(
+        X509Certificate2 certificate, Func<byte[], byte[]> decrypt, Func<byte[], byte[]> derive) : IEnvelopeKey
+    {
+        public X509Certificate2 Certificate { get; } = certificate;
+
+        public void Unlock()
+        {
+            // The logged-in session is held by CardSession.
+        }
+
+        public byte[] Decrypt(byte[] encryptedKey, RSAEncryptionPadding padding) => decrypt(encryptedKey);
+
+        public byte[] Agree(byte[] originatorPoint) => derive(originatorPoint);
     }
 
     private static byte[]? Unwrap(

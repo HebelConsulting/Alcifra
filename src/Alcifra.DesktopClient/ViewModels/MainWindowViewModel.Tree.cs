@@ -138,9 +138,10 @@ public sealed partial class MainWindowViewModel
         // The tree shows folders only — real child folders plus references whose target is a folder (a
         // shortcut node whose Id is the target folder, so it expands the target's subtree). See ADR
         // "Referenced folder in the tree".
-        // Folders are always sorted alphabetically in the tree (issue #339) — the children endpoint orders by
-        // creation for its cursor, so re-sort by name here (all pages are loaded).
-        var children = await _api!.Documents.GetChildrenAsync(node.Href("children"));
+        // Folders-only projection (#2907): the server drops document rows in SQL, so a large folder's tree costs
+        // one lightweight request instead of every row serialized and discarded. Folders are always sorted
+        // alphabetically in the tree (issue #339), so all folder pages are loaded and re-sorted by name here.
+        var children = await _api!.Documents.GetFolderChildrenAsync(node.Href("children"));
         var folderNodes = children
             .Where(c => c.IsFolder)
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)

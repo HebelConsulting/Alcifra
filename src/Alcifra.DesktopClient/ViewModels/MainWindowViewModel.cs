@@ -520,12 +520,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
                         ? stored
                         : throw new InvalidOperationException($"No advertised address for folder '{folderId}' (ADR 0543).");
             _currentFolderLinks = links;
-            // The folder's persisted default contents order (ADR "Per-folder contents sort order") arrives with
-            // the contents; opening a fresh folder resets any ephemeral column-header sort back to that default.
-            (var children, var sortOrder, CanCreateFolder) = await _api.Documents.GetFolderContentsAsync(links.Href("children")!);
+            // The folder's persisted default contents order arrives with the first page; opening resets any
+            // ephemeral column-header sort back to that default (#2907: up to 200 rows per page).
+            var children = await LoadFirstContentsPageAsync(links.Href("children")!);
             var references = await _api.References.GetReferencesAsync(links.Href("references")!);
-            _folderSortOrder = sortOrder;
-            _headerSortActive = false;
             OnPropertyChanged(nameof(DetailSortText));
             OnPropertyChanged(nameof(DetailIsFolder));
             // A same-folder reload (a legal hold, an upload) builds NEW rows, so the selected one leaves the list and
@@ -536,39 +534,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
             Items.Clear();
             foreach (var child in children)
             {
-                Items.Add(new NodeViewModel
-                {
-                    Links = child.Links,
-                    CanDelete = child.CanDelete,
-                    CanEditIndexData = child.CanEditIndexData,
-                    CanMove = child.CanMove,
-                    CanManagePermissions = child.CanManagePermissions,
-                    CanCreateChildren = child.CanCreateChildren,
-                    Id = child.Id,
-                    Name = child.Name,
-                    HasChildren = child.HasChildren,
-                    HasVersions = child.HasVersions,
-                    Folder = child.IsFolder,
-                    HasReferences = child.HasReferences,
-                    OnLegalHold = child.OnLegalHold,
-                    EncryptedFor = child.EncryptedFor,
-                    HasCode = child.HasCode,
-                    HasPasskey = child.HasPasskey,
-                    CheckedOut = child.CheckedOut,
-                    CheckedOutByMe = child.CheckedOutByMe,
-                    CheckedOutByName = child.CheckedOutByName,
-                    DocumentType = child.DocumentType,
-                    DocumentDate = child.DocumentDate,
-                    DocumentTime = child.DocumentTime,
-                    SizeBytes = child.SizeBytes,
-                    Tags = child.Tags ?? [],
-                    CreatedBy = child.CreatedBy,
-                    SensitivityLabelName = child.SensitivityLabelName,
-                    SensitivityLabelColor = child.SensitivityLabelColor,
-                    VersionCount = child.VersionCount,
-                    VersionCreatedAt = child.VersionCreatedAt,
-                    MaskIconToken = child.Icon,
-                });
+                Items.Add(ToNodeViewModel(child));
             }
 
             // References (shortcuts) filed in this folder, rendered with a shortcut icon — see ADR "Desktop

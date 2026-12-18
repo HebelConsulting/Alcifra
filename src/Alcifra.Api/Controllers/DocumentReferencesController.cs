@@ -138,7 +138,8 @@ public class DocumentReferencesController : ControllerBase
     // ascending, Id ascending as tiebreaker. A reference whose target is soft-deleted is excluded (the join
     // to Documents applies the soft-delete query filter), and reappears when the target is restored.
     [HttpGet]
-    public async Task<IActionResult> List(Guid folderId, [FromQuery] string? cursor, [FromQuery] int? limit, CancellationToken cancellationToken)
+    public async Task<IActionResult> List(Guid folderId, [FromQuery] string? cursor, [FromQuery] int? limit,
+        [FromQuery] bool? foldersOnly, CancellationToken cancellationToken)
     {
         if (!await _dbContext.Documents.AnyAsync(d => d.Id == folderId, cancellationToken))
         {
@@ -151,9 +152,21 @@ public class DocumentReferencesController : ControllerBase
         }
 
         var pageSize = PageSize.Resolve(limit);
+        var rules = await _containment.ForAsync(_dbContext, _currentTenantAccessor.TenantId!.Value, cancellationToken);
 
         var query = _dbContext.DocumentReferences
             .Where(r => r.ParentFolderId == folderId && _dbContext.Documents.Any(d => d.Id == r.TargetDocumentId));
+
+        if (foldersOnly == true)
+        {
+            // The tree shows folders only (#2907): a reference whose target is a folder by its mask, not by "no
+            // version" (FolderRows), dropped in SQL before the walk so document targets cost nothing.
+            var folderMasks = rules.FolderMaskIds.ToList();
+            query = query.Where(r => _dbContext.Documents.Any(d => d.Id == r.TargetDocumentId
+                && (_dbContext.MaskVersions.Any(mv => mv.Id == d.MaskVersionId && folderMasks.Contains(mv.MaskId))
+                    || (!_dbContext.MaskVersions.Any(mv => mv.Id == d.MaskVersionId)
+                        && !_dbContext.DocumentVersions.Any(v => v.DocumentId == d.Id)))));
+        }
 
         if (Cursor.TryDecode(cursor, out var cursorCreatedAt, out var cursorId))
         {
@@ -220,12 +233,12 @@ public class DocumentReferencesController : ControllerBase
             scan = query.Where(r => r.CreatedAt > last.CreatedAt || (r.CreatedAt == last.CreatedAt && r.Id > last.ReferenceId));
         }
 
-        var links = new List<Link> { new("self", Url.Action(nameof(List), new { folderId, cursor, limit = pageSize })!, "GET") };
+        var links = new List<Link> { new("self", Url.Action(nameof(List), new { folderId, cursor, limit = pageSize, foldersOnly })!, "GET") };
 
         if (hasMore)
         {
             var nextCursor = Cursor.Encode(page[^1].CreatedAt, page[^1].ReferenceId);
-            links.Add(new Link("next", Url.Action(nameof(List), new { folderId, cursor = nextCursor, limit = pageSize })!, "GET"));
+            links.Add(new Link("next", Url.Action(nameof(List), new { folderId, cursor = nextCursor, limit = pageSize, foldersOnly })!, "GET"));
         }
 
         // The TARGETS' list-row columns, from the SAME projection a child row uses (#768). One batched query
@@ -239,7 +252,6 @@ public class DocumentReferencesController : ControllerBase
             .ToDictionary(r => r.Id);
 
         var tagsByDoc = await DocumentSummaryQueries.TagsForAsync(_dbContext, targetIds, cancellationToken);
-        var rules = await _containment.ForAsync(_dbContext, _currentTenantAccessor.TenantId!.Value, cancellationToken);
 
         var references = page.Select(row => BuildResource(folderId, row, columns.GetValueOrDefault(row.TargetId), tagsByDoc, rules)).ToList();
 

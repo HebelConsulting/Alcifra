@@ -16,10 +16,122 @@ namespace Alcifra.ApiClient;
 // (ADR 0557).
 public sealed partial class DocumentsClient
 {
+    /// <summary>The server-side filters and order of a children listing (#2907).</summary>
+    /// <param name="FoldersOnly">The tree's projection: only rows whose mask types a folder.</param>
+    /// <param name="Sort">name, type, documentdate, size, tags, owner or created; null keeps the server's default order.</param>
+    /// <param name="Order">asc or desc.</param>
+    public sealed record ChildrenQuery(
+        bool? FoldersOnly = null,
+        string? Sort = null,
+        string? Order = null,
+        string? Name = null,
+        string? Type = null,
+        string? Tags = null,
+        string? Owner = null,
+        int? Limit = null)
+    {
+        /// <summary>The query string for an advertised <c>children</c> href, always asking for the 200-row threshold page.</summary>
+        public string ToQueryString()
+        {
+            var parts = new List<string> { $"limit={Limit ?? ApiWire.MaxPageLimit}" };
+            void Add(string key, string? value)
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    parts.Add($"{key}={Uri.EscapeDataString(value.Trim())}");
+                }
+            }
+
+            if (FoldersOnly == true)
+            {
+                parts.Add("foldersOnly=true");
+            }
+
+            Add("sort", Sort);
+            Add("order", Order);
+            Add("name", Name);
+            Add("type", Type);
+            Add("tags", Tags);
+            Add("owner", Owner);
+            return string.Join('&', parts);
+        }
+    }
+
+    /// <summary>One page of a folder's children, with the envelope's per-folder facts carried on the first page.</summary>
+    public sealed record ChildrenPage(IReadOnlyList<Node> Children, string? NextHref, int SortOrder, bool CanCreateChildren);
+
+    /// <summary>A folder's paged contents loader, plus the folder facts the first page carried.</summary>
+    public sealed record FolderContentsPage(PagedLoader<Node> Children, int SortOrder, bool CanCreateChildren);
+
     // Takes the advertised href (node.Href("children")), not a folder id (ADR 0543, issue #416). Every listing
     // that can produce a row here advertises it — the children listing and the repositories listing both do.
     public Task<List<Node>> GetChildrenAsync(string childrenHref, CancellationToken cancellationToken = default) =>
         _core.LoadPagedAsync(childrenHref, "children", ParseNode, cancellationToken);
+
+    /// <summary>
+    /// One page of the folder's children (#2907): the first page carries the folder's sort order and create
+    /// permission; later pages are addressed by the server's advertised <c>next</c> link.
+    /// </summary>
+    public async Task<ChildrenPage> GetChildrenPageAsync(string childrenHref, ChildrenQuery? query = null, CancellationToken cancellationToken = default)
+    {
+        var href = AppendQuery(childrenHref, (query ?? new ChildrenQuery()).ToQueryString());
+        return await ReadChildrenPageAsync(href, cancellationToken);
+    }
+
+    /// <summary>
+    /// A paged loader for a folder's children (#2907): it loads the first page (up to 200 rows) and stops there;
+    /// the screen shows Load more while <see cref="PagedLoader{T}.HasMore"/>, never auto-following every page.
+    /// </summary>
+    public async Task<PagedLoader<Node>> OpenChildrenAsync(string childrenHref, ChildrenQuery? query = null, CancellationToken cancellationToken = default)
+    {
+        var first = await GetChildrenPageAsync(childrenHref, query, cancellationToken);
+        return Loader(first.Children, first.NextHref);
+    }
+
+    /// <summary>A folder's paged contents loader together with the sort order and create capability of its first page.</summary>
+    public async Task<FolderContentsPage> OpenFolderContentsAsync(string childrenHref, ChildrenQuery? query = null, CancellationToken cancellationToken = default)
+    {
+        var first = await GetChildrenPageAsync(childrenHref, query, cancellationToken);
+        return new FolderContentsPage(Loader(first.Children, first.NextHref), first.SortOrder, first.CanCreateChildren);
+    }
+
+    /// <summary>
+    /// Every folder row of a parent, through the server's folders-only projection (#2907): for trees and pickers
+    /// that need the folder list complete without fetching (and discarding) document rows.
+    /// </summary>
+    public async Task<IReadOnlyList<Node>> GetFolderChildrenAsync(string childrenHref, CancellationToken cancellationToken = default)
+    {
+        var loader = await OpenChildrenAsync(childrenHref, new ChildrenQuery(FoldersOnly: true), cancellationToken);
+        while (loader.HasMore)
+        {
+            await loader.LoadMoreAsync(cancellationToken);
+        }
+
+        return loader.Items;
+    }
+
+    private PagedLoader<Node> Loader(IReadOnlyList<Node> first, string? nextHref) =>
+        new(new PagedPage<Node>(first, nextHref), async (next, ct) =>
+        {
+            var page = await ReadChildrenPageAsync(next, ct);
+            return new PagedPage<Node>(page.Children, page.NextHref);
+        });
+
+    private async Task<ChildrenPage> ReadChildrenPageAsync(string href, CancellationToken cancellationToken)
+    {
+        var page = await _core.Http.GetFromJsonAsync<JsonElement>(href, cancellationToken);
+        var children = page.TryGetProperty("children", out var array)
+            ? array.EnumerateArray().Select(ParseNode).ToList()
+            : [];
+        return new ChildrenPage(children, ApiCore.FindLink(page, "next"), ReadContentsSortOrder(page),
+            page.TryGetProperty("canCreateChildren", out var c) && c.ValueKind == JsonValueKind.True);
+    }
+
+    private static string AppendQuery(string href, string query)
+    {
+        var separator = href.Contains('?') ? '&' : '?';
+        return $"{href}{separator}{query}";
+    }
 
     // The folder's persisted default contents sort order (ADR "Per-folder contents sort order") from the children
     // listing envelope — 0=Name / 1=DocumentDate / 2=Created; DocumentDate (1) when unavailable.

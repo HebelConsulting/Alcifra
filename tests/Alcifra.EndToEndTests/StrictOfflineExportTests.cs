@@ -28,7 +28,7 @@ public class StrictOfflineExportTests
 
     public StrictOfflineExportTests(E2EApiFactory factory) => _factory = factory;
 
-    private sealed record Reader(HttpClient Api, Guid DocumentId, byte[] Pkcs12);
+    private sealed record Reader(HttpClient Api, Guid DocumentId, byte[] Pkcs12, string Email);
 
     private async Task<Reader> ReaderWithADocumentAsync(string fileExtension = ".txt", byte[]? content = null)
     {
@@ -39,14 +39,15 @@ public class StrictOfflineExportTests
         await _factory.EnrolReaderCertificateAsync(tenantId, userId, pem);
         var api = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, "of-1234"));
 
-        var repository = (await TestJson.Post(api, "/api/repositories", new { name = $"repo-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
-        var documentId = (await TestJson.Post(api, $"/api/documents/{repository}/children", new { name = $"doc-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
-        await UploadAsync(api, documentId, content ?? Encoding.ASCII.GetBytes($"{Marker} on the road\n"), fileExtension);
+        var repository = (await TestJson.Post(api, "/api/repositories", new { name = $"repo-{Marker}-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        var documentId = (await TestJson.Post(api, $"/api/documents/{repository}/children", new { name = $"doc-{Marker}-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        await UploadAsync(api, documentId, content ?? Encoding.ASCII.GetBytes($"{Marker} on the road\n"), fileExtension,
+            comment: $"{Marker} comment");
         await TestJson.Post(api, $"/api/documents/{documentId}/chat", new { body = $"{Marker} in the chat" });
         var version = (await TestJson.Get(api, $"/api/documents/{documentId}/versions")).GetProperty("versions")[0].GetProperty("id").GetGuid();
         await TestJson.Post(api, $"/api/documents/{documentId}/versions/{version}/annotations",
             new { pageIndex = 0, kind = 0, positionX = 0.1, positionY = 0.2, text = $"{Marker} pinned", color = "#FFEB3B" });
-        return new Reader(api, documentId, pkcs12);
+        return new Reader(api, documentId, pkcs12, email);
     }
 
     private static (string Pem, byte[] Pkcs12) Certificate(string email)
@@ -61,11 +62,11 @@ public class StrictOfflineExportTests
         return (certificate.ExportCertificatePem(), certificate.Export(X509ContentType.Pkcs12));
     }
 
-    private static async Task UploadAsync(HttpClient api, Guid documentId, byte[] plaintext, string fileExtension = ".txt")
+    private static async Task UploadAsync(HttpClient api, Guid documentId, byte[] plaintext, string fileExtension = ".txt", string? comment = null)
     {
         var version = await TestJson.Post(api, $"/api/documents/{documentId}/versions", new { fileExtension });
         var body = plaintext;
-        object finalize = new { allowDuplicate = true };
+        object finalize = new { allowDuplicate = true, comment };
         if (version.TryGetProperty("encryption", out var encryption) && encryption.ValueKind == JsonValueKind.Object)
         {
             var dek = RandomNumberGenerator.GetBytes(32);
@@ -84,6 +85,7 @@ public class StrictOfflineExportTests
                 wrappedDek = Convert.ToBase64String(kek.Encrypt(dek, RSAEncryptionPadding.OaepSHA256)),
                 kekGeneration = encryption.GetProperty("kekGeneration").GetString()!,
                 allowDuplicate = true,
+                comment,
             };
         }
 
@@ -214,6 +216,23 @@ public class StrictOfflineExportTests
         Assert.Contains(Marker, files["tree/annotations.jsonl"], StringComparison.Ordinal);
         Assert.True(files.ContainsKey("tree/index-data.jsonl"));
         Assert.True(JsonDocument.Parse(Text(zip, "manifest.json")).RootElement.GetProperty("sealedIndexDataChatAndAnnotations").GetBoolean());
+
+        // The content-naming metadata travels in the sealed part (#2785, ADR 1215): the plaintext files keep only
+        // structural fields, and the sealed files are the full originals the merger reads once opened.
+        Assert.DoesNotContain(Marker, Text(zip, "tree/documents.jsonl"), StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"\"", Text(zip, "tree/documents.jsonl"));
+        Assert.DoesNotContain(Marker, Text(zip, "tree/versions.jsonl"), StringComparison.Ordinal);
+        Assert.Contains("\"comment\":null", Text(zip, "tree/versions.jsonl"));
+        Assert.DoesNotContain(Marker, Text(zip, "manifest.json"), StringComparison.Ordinal);
+        Assert.DoesNotContain(reader.Email, Text(zip, "principals/principals.json"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Offline", Text(zip, "principals/principals.json"), StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"\"", Text(zip, "masks/masks.json"));
+        Assert.Contains(Marker, files["tree/documents.jsonl"], StringComparison.Ordinal);
+        Assert.Contains(Marker, files["tree/versions.jsonl"], StringComparison.Ordinal);
+        Assert.Contains(Marker, files["manifest.json"], StringComparison.Ordinal);
+        Assert.Contains(reader.Email, files["principals/principals.json"], StringComparison.Ordinal);
+        Assert.True(files.ContainsKey("masks/masks.json"));
+        Assert.True(files.ContainsKey("labels/labels.json"));
     }
 
     [Fact]
@@ -244,7 +263,7 @@ public class StrictOfflineExportTests
             await UploadAsync(rig.Admin, documentId, Encoding.ASCII.GetBytes($"{Marker} on the road\n"));
             await TestJson.Post(rig.Admin, $"/api/documents/{documentId}/chat", new { body = $"{Marker} in the chat" });
 
-            using var response = await ExportAsync(new Reader(rig.Admin, documentId, pkcs12), "seal");
+            using var response = await ExportAsync(new Reader(rig.Admin, documentId, pkcs12, rig.AdminEmail), "seal");
             response.EnsureSuccessStatusCode();
             using var zip = new ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync()), ZipArchiveMode.Read);
 

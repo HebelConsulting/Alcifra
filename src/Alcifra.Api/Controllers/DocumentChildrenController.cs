@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -272,7 +273,10 @@ public partial class DocumentChildrenController : ControllerBase
     // Cursor-based pagination (?cursor=&limit=) — see ADR "Pagination for list endpoints". Sorted
     // CreatedAt ascending, Id ascending as tiebreaker.
     [HttpGet("children")]
-    public async Task<IActionResult> ListChildren(Guid documentId, [FromQuery] string? cursor, [FromQuery] int? limit, CancellationToken cancellationToken)
+    public async Task<IActionResult> ListChildren(Guid documentId, [FromQuery] string? cursor, [FromQuery] int? limit,
+        [FromQuery] bool? foldersOnly, [FromQuery] string? sort, [FromQuery] string? order,
+        [FromQuery] string? name, [FromQuery] string? type, [FromQuery] string? tags, [FromQuery] string? owner,
+        CancellationToken cancellationToken)
     {
         // Fetch the listed folder's persisted contents sort order (ADR "Per-folder contents sort order") — also
         // serves as the existence check (null = no such document).
@@ -299,15 +303,40 @@ public partial class DocumentChildrenController : ControllerBase
         }
 
         var pageSize = PageSize.Resolve(limit);
+        var rules = await _containment.ForAsync(_dbContext, _currentTenantAccessor.TenantId!.Value, cancellationToken);
 
         // Clearance enforcement (ADR "Sensitivity clearance enforcement"): drop children labelled above the
         // caller's clearance so they're hidden from listings entirely. No-op unless the tenant enforces it.
         var clearance = await _clearanceScope.ResolveAsync(cancellationToken);
         var query = clearance.Filter(_dbContext.Documents.Where(d => d.ParentId == documentId));
 
-        if (Cursor.TryDecode(cursor, out var cursorCreatedAt, out var cursorId))
+        var nameFilter = CleanFilter(name);
+        var typeFilter = CleanFilter(type);
+        var tagsFilter = CleanFilter(tags);
+        var ownerFilter = CleanFilter(owner);
+        var (childSort, descending, explicitSort) = ParseSort(sort, order, (int)folderSortOrder);
+        var hasFilters = nameFilter is not null || typeFilter is not null || tagsFilter is not null || ownerFilter is not null;
+        var pagedBySort = explicitSort || hasFilters;
+
+        if (nameFilter is { } nameTerm)
         {
-            query = query.Where(d => d.CreatedAt > cursorCreatedAt || (d.CreatedAt == cursorCreatedAt && d.Id > cursorId));
+            var lowered = nameTerm.ToLower();
+            query = query.Where(d => d.Name.ToLower().Contains(lowered));
+        }
+
+        if (tagsFilter is { } tagTerm)
+        {
+            var lowered = tagTerm.ToLower();
+            query = query.Where(d => _dbContext.DocumentTags.Any(t => t.DocumentId == d.Id && t.Tag.ToLower().Contains(lowered)));
+        }
+
+        if (foldersOnly == true)
+        {
+            // The tree shows folders only (#2907): drop documents in SQL before the walk.
+            var folderMasks = rules.FolderMaskIds.ToList();
+            query = query.Where(d => _dbContext.MaskVersions.Any(mv => mv.Id == d.MaskVersionId && folderMasks.Contains(mv.MaskId))
+                || (!_dbContext.MaskVersions.Any(mv => mv.Id == d.MaskVersionId)
+                    && !_dbContext.DocumentVersions.Any(v => v.DocumentId == d.Id)));
         }
 
         // Per-row visibility (ADR 0765): a child the caller cannot SEE is not listed — a name is data too,
@@ -321,52 +350,203 @@ public partial class DocumentChildrenController : ControllerBase
         var page = new List<DocumentSummaryRow>(pageSize);
         var rightsByRow = new Dictionary<Guid, Application.Abstractions.EffectiveRights>(pageSize);
         var hasMore = false;
-        var scan = query;
-        while (true)
+        string? nextCursor = null;
+
+        if (pagedBySort)
         {
-            var batch = await scan
-                .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id)
-                .Take(pageSize + 1)
-                .AsSummaryRows(_dbContext)
-                .ToListAsync(cancellationToken);
-            if (batch.Count == 0)
+            // Sorted / filtered listing (#2907): the ordering and the filters live in the document query (so EF
+            // translates them to SQL and only the page's rows are projected), and an offset cursor follows the
+            // DISPLAYED order.
+            var folderMasks = rules.FolderMaskIds.ToList();
+            Expression<Func<Document, bool>> isFolder = d =>
+                _dbContext.MaskVersions.Any(mv => mv.Id == d.MaskVersionId && folderMasks.Contains(mv.MaskId))
+                || (!_dbContext.MaskVersions.Any(mv => mv.Id == d.MaskVersionId)
+                    && !_dbContext.DocumentVersions.Any(v => v.DocumentId == d.Id));
+            Expression<Func<Document, string>> maskName = d =>
+                _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => mv.Name).FirstOrDefault() ?? string.Empty;
+            Expression<Func<Document, string>> ownerName = d =>
+                _dbContext.Users
+                    .Where(u => u.Id == ((d.CurrentVersionId != null
+                        ? _dbContext.DocumentVersions.Where(v => v.Id == d.CurrentVersionId && v.DocumentId == d.Id).Select(v => (Guid?)v.CreatedByUserId).FirstOrDefault()
+                        : _dbContext.DocumentVersions.Where(v => v.DocumentId == d.Id && v.Status == DocumentVersionStatus.Confirmed).OrderByDescending(v => v.VersionNumber).Select(v => (Guid?)v.CreatedByUserId).FirstOrDefault())
+                        ?? d.CreatedByUserId))
+                    .Select(u => u.DisplayName).FirstOrDefault() ?? string.Empty;
+            Expression<Func<Document, DateOnly>> documentDate = d =>
+                (d.CurrentVersionId != null
+                    ? _dbContext.DocumentVersions.Where(v => v.Id == d.CurrentVersionId && v.DocumentId == d.Id).Select(v => (DateOnly?)v.DocumentDate).FirstOrDefault()
+                    : _dbContext.DocumentVersions.Where(v => v.DocumentId == d.Id && v.Status == DocumentVersionStatus.Confirmed).OrderByDescending(v => v.VersionNumber).Select(v => (DateOnly?)v.DocumentDate).FirstOrDefault())
+                ?? DateOnly.MinValue;
+            Expression<Func<Document, TimeOnly>> documentTime = d =>
+                (d.CurrentVersionId != null
+                    ? _dbContext.DocumentVersions.Where(v => v.Id == d.CurrentVersionId && v.DocumentId == d.Id).Select(v => (TimeOnly?)v.DocumentTime).FirstOrDefault()
+                    : _dbContext.DocumentVersions.Where(v => v.DocumentId == d.Id && v.Status == DocumentVersionStatus.Confirmed).OrderByDescending(v => v.VersionNumber).Select(v => (TimeOnly?)v.DocumentTime).FirstOrDefault())
+                ?? TimeOnly.MinValue;
+            Expression<Func<Document, long>> sizeBytes = d =>
+                (d.CurrentVersionId != null
+                    ? _dbContext.DocumentVersions.Where(v => v.Id == d.CurrentVersionId && v.DocumentId == d.Id).Select(v => (long?)v.SizeBytes).FirstOrDefault()
+                    : _dbContext.DocumentVersions.Where(v => v.DocumentId == d.Id && v.Status == DocumentVersionStatus.Confirmed).OrderByDescending(v => v.VersionNumber).Select(v => (long?)v.SizeBytes).FirstOrDefault())
+                ?? -1;
+            Expression<Func<Document, DateTimeOffset>> filedAt = d =>
+                (d.CurrentVersionId != null
+                    ? _dbContext.DocumentVersions.Where(v => v.Id == d.CurrentVersionId && v.DocumentId == d.Id).Select(v => (DateTimeOffset?)v.CreatedAt).FirstOrDefault()
+                    : _dbContext.DocumentVersions.Where(v => v.DocumentId == d.Id && v.Status == DocumentVersionStatus.Confirmed).OrderByDescending(v => v.VersionNumber).Select(v => (DateTimeOffset?)v.CreatedAt).FirstOrDefault())
+                ?? DateTimeOffset.MinValue;
+            Expression<Func<Document, string>> firstTag = d =>
+                _dbContext.DocumentTags.Where(t => t.DocumentId == d.Id).OrderBy(t => t.Tag).Select(t => t.Tag).FirstOrDefault() ?? string.Empty;
+
+            if (typeFilter is { } typeTerm)
             {
-                break;
+                var lowered = typeTerm.ToLower();
+                query = query.Where(d => (_dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => mv.Name).FirstOrDefault() ?? string.Empty).ToLower().Contains(lowered));
             }
 
-            var batchRights = await _access.GetCallerRightsForManyAsync([.. batch.Select(b => b.Id)], cancellationToken);
-            foreach (var row in batch)
+            if (ownerFilter is { } ownerTerm)
             {
-                if (!batchRights.TryGetValue(row.Id, out var r) || !r.CanSee)
-                {
-                    continue;
-                }
+                var lowered = ownerTerm.ToLower();
+                query = query.Where(d => (_dbContext.Users
+                    .Where(u => u.Id == ((d.CurrentVersionId != null
+                        ? _dbContext.DocumentVersions.Where(v => v.Id == d.CurrentVersionId && v.DocumentId == d.Id).Select(v => (Guid?)v.CreatedByUserId).FirstOrDefault()
+                        : _dbContext.DocumentVersions.Where(v => v.DocumentId == d.Id && v.Status == DocumentVersionStatus.Confirmed).OrderByDescending(v => v.VersionNumber).Select(v => (Guid?)v.CreatedByUserId).FirstOrDefault())
+                        ?? d.CreatedByUserId))
+                    .Select(u => u.DisplayName).FirstOrDefault() ?? string.Empty).ToLower().Contains(lowered));
+            }
 
-                if (page.Count == pageSize)
+            var ordered = query.OrderByDescending(isFolder);
+            IOrderedQueryable<Document> sorted = childSort switch
+            {
+                ChildSort.Name => descending
+                    ? ordered.ThenByDescending(d => d.Name.ToLower()).ThenBy(d => d.Name).ThenBy(d => d.Id)
+                    : ordered.ThenBy(d => d.Name.ToLower()).ThenBy(d => d.Name).ThenBy(d => d.Id),
+                ChildSort.Type => descending
+                    ? ordered.ThenByDescending(maskName).ThenBy(d => d.Name).ThenBy(d => d.Id)
+                    : ordered.ThenBy(maskName).ThenBy(d => d.Name).ThenBy(d => d.Id),
+                ChildSort.DocumentDate => descending
+                    ? ordered.ThenByDescending(documentDate).ThenByDescending(documentTime).ThenBy(d => d.Name).ThenBy(d => d.Id)
+                    : ordered.ThenBy(documentDate).ThenBy(documentTime).ThenBy(d => d.Name).ThenBy(d => d.Id),
+                ChildSort.Size => descending
+                    ? ordered.ThenByDescending(sizeBytes).ThenBy(d => d.Name).ThenBy(d => d.Id)
+                    : ordered.ThenBy(sizeBytes).ThenBy(d => d.Name).ThenBy(d => d.Id),
+                ChildSort.Owner => descending
+                    ? ordered.ThenByDescending(ownerName).ThenBy(d => d.Name).ThenBy(d => d.Id)
+                    : ordered.ThenBy(ownerName).ThenBy(d => d.Name).ThenBy(d => d.Id),
+                ChildSort.Tags => descending
+                    ? ordered.ThenByDescending(firstTag).ThenBy(d => d.Name).ThenBy(d => d.Id)
+                    : ordered.ThenBy(firstTag).ThenBy(d => d.Name).ThenBy(d => d.Id),
+                _ => descending
+                    ? ordered.ThenByDescending(filedAt).ThenBy(d => d.Name).ThenBy(d => d.Id)
+                    : ordered.ThenBy(filedAt).ThenBy(d => d.Name).ThenBy(d => d.Id),
+            };
+
+            var rawOffset = int.TryParse(cursor, out var parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+            while (true)
+            {
+                var batch = await sorted.Skip(rawOffset).Take(pageSize + 1).AsSummaryRows(_dbContext).ToListAsync(cancellationToken);
+                if (batch.Count == 0)
                 {
-                    hasMore = true;
                     break;
                 }
 
-                page.Add(row);
-                rightsByRow[row.Id] = r;
-            }
+                var batchStart = rawOffset;
+                rawOffset += batch.Count;
+                var batchRights = await _access.GetCallerRightsForManyAsync([.. batch.Select(b => b.Id)], cancellationToken);
+                for (var i = 0; i < batch.Count; i++)
+                {
+                    var row = batch[i];
+                    if (!batchRights.TryGetValue(row.Id, out var r) || !r.CanSee)
+                    {
+                        continue;
+                    }
 
-            if (hasMore || batch.Count <= pageSize)
+                    if (page.Count == pageSize)
+                    {
+                        hasMore = true;
+                        nextCursor = (batchStart + i).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        break;
+                    }
+
+                    page.Add(row);
+                    rightsByRow[row.Id] = r;
+                }
+
+                if (hasMore || batch.Count <= pageSize)
+                {
+                    break;
+                }
+            }
+        }
+        else
+        {
+            if (Cursor.TryDecode(cursor, out var cursorCreatedAt, out var cursorId))
             {
-                break; // the page is proven full, or the folder is exhausted
+                query = query.Where(d => d.CreatedAt > cursorCreatedAt || (d.CreatedAt == cursorCreatedAt && d.Id > cursorId));
             }
 
-            var last = batch[^1];
-            scan = query.Where(d => d.CreatedAt > last.CreatedAt || (d.CreatedAt == last.CreatedAt && d.Id > last.Id));
+            var scan = query;
+            while (true)
+            {
+                var batch = await scan
+                    .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id)
+                    .Take(pageSize + 1)
+                    .AsSummaryRows(_dbContext)
+                    .ToListAsync(cancellationToken);
+                if (batch.Count == 0)
+                {
+                    break;
+                }
+
+                var batchRights = await _access.GetCallerRightsForManyAsync([.. batch.Select(b => b.Id)], cancellationToken);
+                foreach (var row in batch)
+                {
+                    if (!batchRights.TryGetValue(row.Id, out var r) || !r.CanSee)
+                    {
+                        continue;
+                    }
+
+                    if (page.Count == pageSize)
+                    {
+                        hasMore = true;
+                        break;
+                    }
+
+                    page.Add(row);
+                    rightsByRow[row.Id] = r;
+                }
+
+                if (hasMore || batch.Count <= pageSize)
+                {
+                    break; // the page is proven full, or the folder is exhausted
+                }
+
+                var last = batch[^1];
+                scan = query.Where(d => d.CreatedAt > last.CreatedAt || (d.CreatedAt == last.CreatedAt && d.Id > last.Id));
+            }
+
+            if (hasMore)
+            {
+                nextCursor = Cursor.Encode(page[^1].CreatedAt, page[^1].Id);
+            }
         }
 
         // Tags per row (ADR "List-row columns and sorting") — a single batched query over the page's ids.
         var tagsByDoc = await DocumentSummaryQueries.TagsForAsync(_dbContext, page.Select(p => p.Id).ToList(), cancellationToken);
 
+        string Href(string? at) => Url.Action(nameof(ListChildren), new
+        {
+            documentId,
+            cursor = at,
+            limit = pageSize,
+            foldersOnly = foldersOnly == true ? true : (bool?)null,
+            sort = CleanFilter(sort),
+            order = CleanFilter(order),
+            name = nameFilter,
+            type = typeFilter,
+            tags = tagsFilter,
+            owner = ownerFilter,
+        })!;
+
         var links = new List<Link>
         {
-            new("self", Url.Action(nameof(ListChildren), new { documentId, cursor, limit = pageSize })!, "GET"),
+            new("self", Href(cursor), "GET"),
         };
 
         // `create-child` was advertised here UNCONDITIONALLY, which is the same bug the row-level rel was added
@@ -378,16 +558,11 @@ public partial class DocumentChildrenController : ControllerBase
         // otherwise get the opposite answer to the same question — which is precisely the drift that having one
         // rel for one create is meant to remove (ADR 0637).
 
-        if (hasMore)
+        if (hasMore && nextCursor is not null)
         {
-            var nextCursor = Cursor.Encode(page[^1].CreatedAt, page[^1].Id);
-            links.Add(new Link("next", Url.Action(nameof(ListChildren), new { documentId, cursor = nextCursor, limit = pageSize })!, "GET"));
+            links.Add(new Link("next", Href(nextCursor), "GET"));
         }
 
-        // Loaded ONCE for the whole page, not per row: the provider caches per request, so this is one query
-        // however many rows the page holds — and the same object the invariant will consult if any of these
-        // creates is actually attempted.
-        var rules = await _containment.ForAsync(_dbContext, _currentTenantAccessor.TenantId!.Value, cancellationToken);
         // Once for the page, beside the rules, for the same reason they are: a per-row resolution would mean
         // an activation query per listed folder (ADR 0557 — one read, many follows).
         var nameVocabularies = await Documents.ModuleVocabularies.NamesForTenantAsync(
@@ -494,6 +669,44 @@ public partial class DocumentChildrenController : ControllerBase
                 && ChildCreationPolicy.AdmitsPlainChild(folder.MaskId, folder.IsPersonalRoot),
             Links = links,
         });
+    }
+
+    private enum ChildSort
+    {
+        Created,
+        Name,
+        Type,
+        DocumentDate,
+        Size,
+        Tags,
+        Owner,
+    }
+
+    private static string? CleanFilter(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static (ChildSort Sort, bool Descending, bool ExplicitSort) ParseSort(string? sort, string? order, int folderContentsSortOrder)
+    {
+        var explicitSort = !string.IsNullOrWhiteSpace(sort);
+        var parsed = (sort ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "stored" => folderContentsSortOrder switch
+            {
+                0 => ChildSort.Name,
+                1 => ChildSort.DocumentDate,
+                _ => ChildSort.Created,
+            },
+            "name" => ChildSort.Name,
+            "type" => ChildSort.Type,
+            "documentdate" or "date" => ChildSort.DocumentDate,
+            "size" => ChildSort.Size,
+            "tags" => ChildSort.Tags,
+            "owner" => ChildSort.Owner,
+            "created" => ChildSort.Created,
+            _ => ChildSort.Created,
+        };
+        var descending = string.Equals(order?.Trim(), "desc", StringComparison.OrdinalIgnoreCase);
+        return (parsed, descending, explicitSort);
     }
 
     /// <summary>The addresses a listed row carries — see the call site for which rels belong here and why.</summary>

@@ -376,6 +376,27 @@ public sealed partial class MessengerThreadViewModel : ObservableObject
 
         try
         {
+            // A video or sound on unwrapped ranged storage plays a chunk at a time (#2316): never the whole file opened
+            // first. Anything else — or a tenant serving the file whole — takes the whole-file path below.
+            var opening = FileOpening.Of(Array.Empty<byte>(), file.File.Name, file.File.ContentType, Conversation.FilesStayInApp);
+            if (opening.ShownIn is FileShownIn.Player && MediaPlayback.Available
+                && await _session.OpenFileRangeAsync(file.Bubble.Row.Message, file.Index) is { } range)
+            {
+                if (MessengerFileViewModel.TryOpenStreamed(range, file.File, opening, _dialogs, _status, () => _host.ShowFile(null)) is { } streamed)
+                {
+                    if (!IsClosed)
+                    {
+                        _host.ShowFile(streamed);
+                    }
+                    else
+                    {
+                        streamed.Discard();
+                    }
+
+                    return;
+                }
+            }
+
             var content = await _session.OpenFileAsync(file.Bubble.Row.Message, file.Index);
             if (!IsClosed)
             {

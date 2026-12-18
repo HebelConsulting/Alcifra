@@ -33,7 +33,7 @@ namespace Alcifra.DesktopClient.Services;
 /// lets the list fall through cleanly while a real failure still reaches the user with its reason.
 /// </para>
 /// </remarks>
-public static class EnvelopeOpener
+public static partial class EnvelopeOpener
 {
     /// <summary>One way of opening an envelope: the document and its type, or null to decline.</summary>
     /// <param name="enveloped">The CMS envelope as it arrived.</param>

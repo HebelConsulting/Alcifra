@@ -7,9 +7,9 @@ namespace Alcifra.Presentation;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A CLOSED LIST, deliberately — not a templating engine. Only the tokens named here ever resolve; anything else,
-/// including a user's text that merely looks like a token, renders literally. That keeps old and future data safe and
-/// the list auditable (a new system comment is one constant and one localization key).
+/// A CLOSED LIST, deliberately — not a templating engine. The version-comment tokens are members of
+/// <see cref="SystemText"/>'s one closed list (ADR 1213); only the comment tokens accepted here resolve, and anything
+/// else — including a user's text that merely looks like one — renders literally.
 /// </para>
 /// <para>
 /// The ESCAPE (owner's decision): a comment beginning with a DOUBLED opening brace is the user meaning the literal —
@@ -20,23 +20,23 @@ namespace Alcifra.Presentation;
 public static class VersionComments
 {
     /// <summary>The comment an "Embed annotations" bake files: the marks drawn into the page as flat content.</summary>
-    public const string AnnotationsEmbeddedToken = "{documentversion.annotations-embedded}";
+    public const string AnnotationsEmbeddedToken = SystemText.AnnotationsEmbeddedComment;
 
     /// <summary>The comment a SIGNING closure files — the same bake, but the version closes a signing session (#2454's
     /// gate), which the comment distinguishes for the history's reader.</summary>
-    public const string SignaturesCompletedToken = "{documentversion.signatures-completed}";
+    public const string SignaturesCompletedToken = SystemText.SignaturesCompletedComment;
 
     /// <summary>The note a CORRECTED issuing date leaves on the version (#2472): its date (or time) was changed after
     /// filing, and the versions surfaces say so beside the uploader's own comment — which is why it has a column of
     /// its own (<c>DocumentVersion.SystemComment</c>) rather than overwriting it (ADR 1110).</summary>
-    public const string DateCorrectedToken = "{documentversion.date-corrected}";
+    public const string DateCorrectedToken = SystemText.DateCorrectedComment;
 
-    // The closed list: token → the localization key whose sentence it shows.
-    private static readonly IReadOnlyDictionary<string, string> Tokens = new Dictionary<string, string>(StringComparer.Ordinal)
+    // The comment tokens this surface accepts: the version-comment members of the one closed list in SystemText.
+    private static readonly IReadOnlySet<string> CommentTokens = new HashSet<string>(StringComparer.Ordinal)
     {
-        [AnnotationsEmbeddedToken] = "VersionCommentAnnotationsEmbedded",
-        [SignaturesCompletedToken] = "VersionCommentSignaturesCompleted",
-        [DateCorrectedToken] = "VersionCommentDateCorrected",
+        AnnotationsEmbeddedToken,
+        SignaturesCompletedToken,
+        DateCorrectedToken,
     };
 
     /// <summary>
@@ -48,14 +48,14 @@ public static class VersionComments
     /// <returns>Null when there is nothing to show (no text, no kind).</returns>
     public static string? Display(string? comment, int? kind, Func<string, string> translate) => kind switch
     {
-        1 => translate("VersionCommentSearchablePdf"),
-        2 => translate("VersionCommentResealed"),
+        1 => SystemText.Resolve(SystemText.SearchablePdfGeneratedComment, null, translate),
+        2 => SystemText.Resolve(SystemText.ResealedAfterAccessChangeComment, null, translate),
         _ => Resolve(comment, translate) is { } resolved && !string.IsNullOrWhiteSpace(resolved) ? resolved : null,
     };
 
     /// <summary>Whether the comment is one of the listed tokens (ignoring the escape).</summary>
     public static bool IsSystemComment(string? comment) =>
-        comment is not null && Tokens.ContainsKey(comment.Trim());
+        comment is not null && CommentTokens.Contains(comment.Trim());
 
     /// <summary>
     /// The comment as the READER should see it: a listed token becomes its sentence in the reader's language (through
@@ -85,6 +85,6 @@ public static class VersionComments
             return comment.Length == trimmed.Length ? escaped : comment.Replace(trimmed, escaped, StringComparison.Ordinal);
         }
 
-        return Tokens.TryGetValue(trimmed, out var key) ? translate(key) : comment;
+        return CommentTokens.Contains(trimmed) ? SystemText.Resolve(trimmed, null, translate) ?? comment : comment;
     }
 }

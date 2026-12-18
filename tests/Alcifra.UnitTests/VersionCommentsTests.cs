@@ -23,6 +23,20 @@ public sealed class VersionCommentsTests
     }
 
     [Fact]
+    public void The_version_comment_tokens_are_members_of_the_one_system_text_list()
+    {
+        Assert.True(SystemText.IsToken(VersionComments.AnnotationsEmbeddedToken));
+        Assert.True(SystemText.IsToken(VersionComments.DateCorrectedToken));
+        Assert.Equal("Resealed after an access change",
+            SystemText.Resolve(SystemText.ResealedAfterAccessChangeComment, null, TranslateKinds));
+        Assert.Equal("Searchable PDF generated for the document",
+            SystemText.Resolve(SystemText.SearchablePdfGeneratedComment, null, TranslateKinds));
+        // A notification token is not a version comment: user text that looks like one stays literal.
+        Assert.False(VersionComments.IsSystemComment(SystemText.ReviewRequestedTitle));
+        Assert.Equal(SystemText.ReviewRequestedTitle, VersionComments.Resolve(SystemText.ReviewRequestedTitle, Translate));
+    }
+
+    [Fact]
     public void A_doubled_opening_brace_is_the_escape_and_stays_literal()
     {
         Assert.Equal("{documentversion.annotations-embedded}", VersionComments.Resolve("{{documentversion.annotations-embedded}}", Translate));

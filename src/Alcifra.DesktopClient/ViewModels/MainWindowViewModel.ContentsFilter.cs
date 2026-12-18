@@ -23,10 +23,10 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string _contentsFilterTags = string.Empty;
     [ObservableProperty] private string _contentsFilterOwner = string.Empty;
 
-    partial void OnContentsFilterNameChanged(string value) => RebuildVisibleItems();
-    partial void OnContentsFilterTypeChanged(string value) => RebuildVisibleItems();
-    partial void OnContentsFilterTagsChanged(string value) => RebuildVisibleItems();
-    partial void OnContentsFilterOwnerChanged(string value) => RebuildVisibleItems();
+    partial void OnContentsFilterNameChanged(string value) { RebuildVisibleItems(); ReloadFilteredContentsIfPaged(); }
+    partial void OnContentsFilterTypeChanged(string value) { RebuildVisibleItems(); ReloadFilteredContentsIfPaged(); }
+    partial void OnContentsFilterTagsChanged(string value) { RebuildVisibleItems(); ReloadFilteredContentsIfPaged(); }
+    partial void OnContentsFilterOwnerChanged(string value) { RebuildVisibleItems(); ReloadFilteredContentsIfPaged(); }
 
     /// <summary>True while any column filter narrows the list — the view shows a hint so "where did my rows go?" has an answer.</summary>
     public bool ContentsFilterActive =>

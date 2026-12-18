@@ -90,12 +90,12 @@
                 <span></span>
             </div>
             <div class="wb-cfilters">
-                <MudTextField T="string" @bind-Value="_filterName" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                <MudTextField T="string" @bind-Value="_filterType" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                <MudTextField T="string" Value="_filterName" ValueChanged="@(v => FilterChanged(0, v))" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                <MudTextField T="string" Value="_filterType" ValueChanged="@(v => FilterChanged(1, v))" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
                 <span></span>
                 <span></span>
-                <MudTextField T="string" @bind-Value="_filterTags" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                <MudTextField T="string" @bind-Value="_filterOwner" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                <MudTextField T="string" Value="_filterTags" ValueChanged="@(v => FilterChanged(2, v))" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                <MudTextField T="string" Value="_filterOwner" ValueChanged="@(v => FilterChanged(3, v))" Immediate="true" Placeholder="@Strings.Get("FilterHint")" Margin="Margin.Dense" Variant="Variant.Outlined" />
                 <span></span>
             </div>
         </div>
@@ -175,6 +175,13 @@
                 </div>
             </div>
         }
+        @if (HasMore)
+        {
+            @* #2907: the server's next-children link is an explicit Load more, never auto-followed. *@
+            <div class="pa-2" data-testid="contents-load-more">
+                <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@LoadingMore" OnClick="() => LoadMore.InvokeAsync()">@Strings.Get("LoadMore")</MudButton>
+            </div>
+        }
     }
 </div>
 
@@ -205,6 +212,18 @@
 
     /// <summary>Raised on Esc in this pane. The SHELL decides what it means; the pane only reports the gesture.</summary>
     [Parameter, EditorRequired] public EventCallback EscapePressed { get; set; }
+
+    /// <summary>Whether the server advertised another page of children (#2907).</summary>
+    [Parameter] public bool HasMore { get; set; }
+
+    /// <summary>Whether the next page is being fetched.</summary>
+    [Parameter] public bool LoadingMore { get; set; }
+
+    /// <summary>Raised when the user presses Load more.</summary>
+    [Parameter] public EventCallback LoadMore { get; set; }
+
+    /// <summary>Raised with the server-side query string when a filter or the column sort changes (#2907).</summary>
+    [Parameter] public EventCallback<string> QueryChanged { get; set; }
 
     // No preventDefault: Escape has nothing worth suppressing, and suppressing keys wholesale in a pane is what
     // broke text entry elsewhere in this workbench.
@@ -245,6 +264,7 @@
     private ContentSort _contentSort = ContentSort.Name;
     private bool _contentSortAsc = true;
     private bool _headerSortActive;
+    private bool _serverQueryActive;
 
     private string _filterName = string.Empty;
     private string _filterType = string.Empty;
@@ -260,6 +280,7 @@
     public void ResetHeaderSort()
     {
         _headerSortActive = false;
+        _serverQueryActive = false;
         _filterName = _filterType = _filterTags = _filterOwner = string.Empty;
         // Called from OUTSIDE (the shell, via @ref) — Blazor does not re-render for an external method call,
         // so without this the cleared filter still SHOWS its old text while no longer filtering anything:
@@ -285,6 +306,80 @@
             _contentSortAsc = true;
             _headerSortActive = true; // an ephemeral override, until the next folder is opened
         }
+
+        _ = NotifyQueryChangedAsync();
+    }
+
+    private void FilterChanged(int which, string value)
+    {
+        switch (which)
+        {
+            case 0: _filterName = value ?? string.Empty; break;
+            case 1: _filterType = value ?? string.Empty; break;
+            case 2: _filterTags = value ?? string.Empty; break;
+            default: _filterOwner = value ?? string.Empty; break;
+        }
+
+        _ = NotifyQueryChangedAsync();
+    }
+
+    private Task NotifyQueryChangedAsync()
+    {
+        // Small folders stay client-side (below the 200-row threshold); a paged folder uses the server query until
+        // the next folder resets the pane (#2907).
+        if (!HasMore && !_serverQueryActive)
+        {
+            return Task.CompletedTask;
+        }
+
+        _serverQueryActive = true;
+        return QueryChanged.HasDelegate ? QueryChanged.InvokeAsync(ServerQuery()) : Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The server-side query (#2907): sort from the active header override or the folder's persisted order, plus
+    /// the column filters, always asking for the 200-row threshold page.
+    /// </summary>
+    public string ServerQuery()
+    {
+        var parts = new List<string> { $"limit={Alcifra.ApiClient.ApiWire.MaxPageLimit}" };
+        void Add(string key, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                parts.Add($"{key}={Uri.EscapeDataString(value.Trim())}");
+            }
+        }
+
+        if (_headerSortActive)
+        {
+            Add("sort", _contentSort switch
+            {
+                ContentSort.Type => "type",
+                ContentSort.Date => "documentdate",
+                ContentSort.Size => "size",
+                ContentSort.Tags => "tags",
+                ContentSort.Owner => "owner",
+                _ => "name",
+            });
+            Add("order", _contentSortAsc ? "asc" : "desc");
+        }
+        else
+        {
+            Add("sort", FolderSortOrder switch
+            {
+                FolderContentsSortOrder.Name => "name",
+                FolderContentsSortOrder.Created => "created",
+                _ => "documentdate",
+            });
+            Add("order", "asc");
+        }
+
+        Add("name", _filterName);
+        Add("type", _filterType);
+        Add("tags", _filterTags);
+        Add("owner", _filterOwner);
+        return string.Join('&', parts);
     }
 
     private string SortArrow(ContentSort col) => _headerSortActive && _contentSort == col ? (_contentSortAsc ? "▲" : "▼") : "";

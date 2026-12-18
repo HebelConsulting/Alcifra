@@ -77,6 +77,32 @@ public class DesktopContentsFilterResetTests
     }
 
     [Fact]
+    public void Logging_out_sweeps_the_native_open_temp_folder_and_clears_the_override()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "alcifra-logout-sweep-" + Guid.NewGuid().ToString("N"));
+        var staged = Path.Combine(temp, "staged.pdf");
+        var previous = NativeFileOpener.TempDirectoryOverride;
+        Directory.CreateDirectory(temp);
+        File.WriteAllText(staged, "cleartext copy");
+        NativeFileOpener.TempDirectoryOverride = temp;
+        try
+        {
+            new MainWindowViewModel().LogoutCommand.Execute(null);
+
+            Assert.False(File.Exists(staged));
+            Assert.Null(NativeFileOpener.TempDirectoryOverride);
+        }
+        finally
+        {
+            NativeFileOpener.TempDirectoryOverride = previous;
+            if (Directory.Exists(temp))
+            {
+                Directory.Delete(temp, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void The_hint_reports_how_much_of_the_folder_is_on_screen()
     {
         // The hint is what makes a narrowed list distinguishable from a short one. It was DECLARED for exactly

@@ -378,6 +378,32 @@ public sealed partial class PreviewViewModel : ObservableObject
                 return;
             }
         }
+        else if (MediaPlayback.Available
+            && string.Equals(preview.FileExtension, Alcifra.ApiClient.SealedDocument.FileExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            // A sealed video or sound (#2316, option 1): opened from ranged storage a chunk at a time rather than whole.
+            // Its inner type is inside the envelope, so a non-media sealed document simply falls through below.
+            try
+            {
+                if (await MediaPlayback.SealedStreamedAsync(preview) is { } sealedStreamed)
+                {
+                    Reset(null);
+                    Media = sealedStreamed;
+                    return;
+                }
+            }
+            catch (Exception e) when (SealedContent.OutcomeOf(e) is { } outcome)
+            {
+                DesktopLog.Debug("The sealed media stays sealed ({State}): {Reason}", outcome.State, e.Message);
+                ShowSealed(outcome);
+                return;
+            }
+            catch (Exception e) when (e is Alcifra.Keys.Envelopes.EnvelopeRangeUnsupportedException)
+            {
+                // Framing the range reader does not support: the whole-file path below handles it as before.
+                DesktopLog.Debug("The sealed media cannot be read by ranges: {Reason}", e.Message);
+            }
+        }
 
         // Over the limit a version waits for Open, and only the click on this very preview lets it through (ADR 1048).
         if (Alcifra.Presentation.LargePreview.Waits(preview.SizeBytes) && !ReferenceEquals(_openedLarge, preview))
@@ -552,6 +578,23 @@ public sealed partial class PreviewViewModel : ObservableObject
         return shown;
     }
 
+    /// <summary>Shows a video or sound read from a ranged source (a Messages file opened for range decryption, #2316).</summary>
+    /// <returns>False when the type is not one the player plays, and nothing is shown.</returns>
+    public bool ShowMedia(IMediaBytes content, string contentType)
+    {
+        LastRendered = null;
+        (PreviewConverted, _annotationsUrl, AddNoteMode) = (false, null, false);
+        if (MediaPlayback.From(content, contentType) is not { } media)
+        {
+            return false;
+        }
+
+        Reset(null);
+        Media = media;
+        ContentWasEnveloped = true;   // opened with the reader's key: what the card's removal discards
+        return true;
+    }
+
     // The one rendering of fetched bytes, for a document's preview and for content held in memory alike.
     private async Task<bool> ShowBytesAsync(byte[] bytes, string contentType, string? textLayoutUrl)
     {
@@ -667,7 +710,13 @@ public sealed partial class PreviewViewModel : ObservableObject
         PreviewPages.Clear();
         HasPreviewPages = false;
         PreviewText = null;
+        var previousMedia = Media;
         Media = null;
+        if (previousMedia?.Bytes is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+
         ClosePasswordEntry();
         CloseCiCdEntry();
         Card = null;

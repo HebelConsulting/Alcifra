@@ -147,49 +147,128 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
         {
             var page = await http.GetFromJsonAsync<DocumentChildrenResponse>(url);
             order ??= page?.ContentsSortOrder;
-            foreach (var c in page?.Children ?? [])
+            if (page?.Children is { } children)
             {
-                nodes.Add(new BrowseNode(c.Id, c.Name, c.HasChildren, c.HasVersions, c.HasSubfolders, c.HasReferences, RepositoryId: repositoryId,
-                CanDelete: c.CanDelete, CanEditIndexData: c.CanEditIndexData, CanMove: c.CanMove, CanManagePermissions: c.CanManagePermissions, CanCreateChildren: c.CanCreateChildren,
-                FileExtension: c.FileExtension, OnLegalHold: c.OnLegalHold,
-                    CheckedOut: c.CheckedOut, CheckedOutByMe: c.CheckedOutByMe, CheckedOutByName: c.CheckedOutByName,
-                    DocumentType: c.DocumentType, DocumentDate: c.DocumentDate, DocumentTime: c.DocumentTime, SizeBytes: c.SizeBytes, Tags: c.Tags, CreatedBy: c.CreatedBy, SensitivityLabelName: c.SensitivityLabelName, SensitivityLabelColor: c.SensitivityLabelColor, VersionCount: c.VersionCount, VersionCreatedAt: c.VersionCreatedAt,
-                    ChatHref: Links.Href(c.Links, "chat"),
-                    Links: Links.RelMap(c.Links),
-                    Admits: c.Admits,
-                    Icon: c.Icon,
-                    Folder: c.IsFolder,
-                    EncryptedForCaller: c.EncryptedForCaller,
-                    HasCode: c.HasCode,
-                    HasPasskey: c.HasPasskey));
+                nodes.AddRange(children.Select(c => ToNode(c, repositoryId)));
             }
             url = Links.Href(page?.Links, "next") is { } next ? ApiWire.WithMaxPageLimit(next) : null;
         }
 
-        var refUrl = referencesHref is null ? null : ApiWire.WithMaxPageLimit(referencesHref);
-        while (refUrl is not null)
+        if (referencesHref is not null)
         {
-            var page = await http.GetFromJsonAsync<ReferenceListResponse>(refUrl);
-            foreach (var r in page?.References ?? [])
-            {
-                // The TARGET's list-row columns travel with the reference (#768). Omitting them here was the
-                // client half of blank Type / Doc date / Size / Tags cells on every referenced row — the pane
-                // rendered exactly what it was given, which was nothing.
-                nodes.Add(new BrowseNode(r.Id, r.Name, r.HasChildren, r.HasVersions, r.HasSubfolders, r.HasReferences, true, r.ReferenceId, r.RealParentId, repositoryId,
-                    FileExtension: r.FileExtension,
-                    DocumentType: r.DocumentType, DocumentDate: r.DocumentDate, DocumentTime: r.DocumentTime, SizeBytes: r.SizeBytes, Tags: r.Tags, CreatedBy: r.CreatedBy,
-                    SensitivityLabelName: r.SensitivityLabelName, SensitivityLabelColor: r.SensitivityLabelColor,
-                    VersionCount: r.VersionCount, VersionCreatedAt: r.VersionCreatedAt,
-                    ChatHref: Links.Href(r.Links, "chat"), // reference rows now carry the target's sub-resources
-                    Links: Links.RelMap(r.Links),
-                    Icon: r.Icon,
-                    Folder: r.IsFolder));
-            }
-            refUrl = Links.Href(page?.Links, "next") is { } nextRef ? ApiWire.WithMaxPageLimit(nextRef) : null;
+            nodes.AddRange(await LoadReferencesAsync(referencesHref, repositoryId));
         }
 
         return new FolderContents(nodes, order);
     }
+
+    /// <summary>
+    /// The first page of a folder's contents (#2907): up to 200 children (the threshold page), the folder's
+    /// persisted order and the server's next-children link; references travel whole alongside. The caller shows a
+    /// Load more button while the next link exists and never auto-follows every page.
+    /// </summary>
+    public async Task<FolderContentsPage> LoadContentsPageAsync(Guid folderId, Guid repositoryId, string? childrenHref = null, string? referencesHref = null, string? query = null)
+    {
+        if (childrenHref is null || referencesHref is null)
+        {
+            var doc = await FetchAsync(folderId);
+            childrenHref ??= Links.Href(doc?.Links, "children")
+                ?? throw new InvalidOperationException($"Document {folderId} advertised no 'children' rel (ADR 0543).");
+            referencesHref ??= Links.Href(doc?.Links, "references");
+        }
+
+        var childrenUrl = query is null ? ApiWire.WithMaxPageLimit(childrenHref) : AppendQuery(childrenHref, query);
+        var page = await http.GetFromJsonAsync<DocumentChildrenResponse>(childrenUrl);
+        var nodes = (page?.Children ?? []).Select(c => ToNode(c, repositoryId)).ToList();
+        if (referencesHref is not null)
+        {
+            nodes.AddRange(await LoadReferencesAsync(referencesHref, repositoryId));
+        }
+
+        return new FolderContentsPage(nodes, page?.ContentsSortOrder, page?.Links is not null ? Links.Href(page.Links, "next") : null);
+    }
+
+    /// <summary>Loads the next children page addressed by the server's next link (#2907).</summary>
+    public async Task<FolderContentsPage> LoadMoreChildrenAsync(string nextHref, Guid repositoryId)
+    {
+        var page = await http.GetFromJsonAsync<DocumentChildrenResponse>(nextHref);
+        var children = page?.Children is { } rows ? rows.Select(c => ToNode(c, repositoryId)).ToList() : [];
+        return new FolderContentsPage(children, page?.ContentsSortOrder, page?.Links is not null ? Links.Href(page.Links, "next") : null);
+    }
+
+    /// <summary>
+    /// The tree's folders-only projection (#2907): the server filters folder rows before paging, so expanding a
+    /// folder holding hundreds of documents no longer fetches and discards every document row. Folder references
+    /// are likewise filtered by the server.
+    /// </summary>
+    public async Task<IReadOnlyList<BrowseNode>> LoadFolderNodesAsync(Guid folderId, Guid repositoryId, string? childrenHref = null, string? referencesHref = null)
+    {
+        if (childrenHref is null || referencesHref is null)
+        {
+            var doc = await FetchAsync(folderId);
+            childrenHref ??= Links.Href(doc?.Links, "children")
+                ?? throw new InvalidOperationException($"Document {folderId} advertised no 'children' rel (ADR 0543).");
+            referencesHref ??= Links.Href(doc?.Links, "references");
+        }
+
+        var nodes = new List<BrowseNode>();
+        var url = AppendQuery(childrenHref, "foldersOnly=true&limit=200");
+        while (url is not null)
+        {
+            var page = await http.GetFromJsonAsync<DocumentChildrenResponse>(url);
+            if (page?.Children is { } children)
+            {
+                nodes.AddRange(children.Select(c => ToNode(c, repositoryId)));
+            }
+            url = Links.Href(page?.Links, "next");
+        }
+
+        if (referencesHref is not null)
+        {
+            nodes.AddRange(await LoadReferencesAsync(AppendQuery(referencesHref, "foldersOnly=true"), repositoryId));
+        }
+
+        return nodes;
+    }
+
+    private async Task<IReadOnlyList<BrowseNode>> LoadReferencesAsync(string referencesHref, Guid repositoryId)
+    {
+        var references = new List<BrowseNode>();
+        var refUrl = ApiWire.WithMaxPageLimit(referencesHref);
+        while (refUrl is not null)
+        {
+            var page = await http.GetFromJsonAsync<ReferenceListResponse>(refUrl);
+            if (page?.References is { } rows)
+            {
+                references.AddRange(rows.Select(r => ToNode(r, repositoryId)));
+            }
+            refUrl = Links.Href(page?.Links, "next") is { } nextRef ? ApiWire.WithMaxPageLimit(nextRef) : null;
+        }
+
+        return references;
+    }
+
+    private static BrowseNode ToNode(DocumentSummary c, Guid repositoryId) => new(
+        c.Id, c.Name, c.HasChildren, c.HasVersions, c.HasSubfolders, c.HasReferences, RepositoryId: repositoryId,
+        CanDelete: c.CanDelete, CanEditIndexData: c.CanEditIndexData, CanMove: c.CanMove, CanManagePermissions: c.CanManagePermissions, CanCreateChildren: c.CanCreateChildren,
+        FileExtension: c.FileExtension, OnLegalHold: c.OnLegalHold,
+        CheckedOut: c.CheckedOut, CheckedOutByMe: c.CheckedOutByMe, CheckedOutByName: c.CheckedOutByName,
+        DocumentType: c.DocumentType, DocumentDate: c.DocumentDate, DocumentTime: c.DocumentTime, SizeBytes: c.SizeBytes, Tags: c.Tags, CreatedBy: c.CreatedBy,
+        SensitivityLabelName: c.SensitivityLabelName, SensitivityLabelColor: c.SensitivityLabelColor, VersionCount: c.VersionCount, VersionCreatedAt: c.VersionCreatedAt,
+        ChatHref: Links.Href(c.Links, "chat"), Links: Links.RelMap(c.Links), Admits: c.Admits, Icon: c.Icon, Folder: c.IsFolder,
+        EncryptedForCaller: c.EncryptedForCaller, HasCode: c.HasCode, HasPasskey: c.HasPasskey);
+
+    // The TARGET's list-row columns travel with the reference (#768): a reference is another appearance of a document.
+    private static BrowseNode ToNode(ReferenceSummary r, Guid repositoryId) => new(
+        r.Id, r.Name, r.HasChildren, r.HasVersions, r.HasSubfolders, r.HasReferences, true, r.ReferenceId, r.RealParentId, repositoryId,
+        FileExtension: r.FileExtension,
+        DocumentType: r.DocumentType, DocumentDate: r.DocumentDate, DocumentTime: r.DocumentTime, SizeBytes: r.SizeBytes, Tags: r.Tags, CreatedBy: r.CreatedBy,
+        SensitivityLabelName: r.SensitivityLabelName, SensitivityLabelColor: r.SensitivityLabelColor,
+        VersionCount: r.VersionCount, VersionCreatedAt: r.VersionCreatedAt,
+        ChatHref: Links.Href(r.Links, "chat"), Links: Links.RelMap(r.Links), Icon: r.Icon, Folder: r.IsFolder);
+
+    private static string AppendQuery(string href, string query) =>
+        $"{href}{(href.Contains('?') ? '&' : '?')}{query}";
 
     /// <summary>
     /// Get-or-create the current user's personal repository. <c>null</c> on failure (e.g. a not-yet-ready
@@ -318,3 +397,6 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
 /// returned no page at all).
 /// </summary>
 public sealed record FolderContents(List<BrowseNode> Nodes, FolderContentsSortOrder? SortOrder);
+
+/// <summary>One page of a folder's contents plus the server's next-children link (#2907).</summary>
+public sealed record FolderContentsPage(List<BrowseNode> Nodes, FolderContentsSortOrder? SortOrder, string? NextChildrenHref);

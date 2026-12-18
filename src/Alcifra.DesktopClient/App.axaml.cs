@@ -72,6 +72,7 @@ public partial class App : Application
             // developer whose own client is set to Dark cannot make --screenshot render dark and quietly change
             // every figure in the user manual.
             Services.ThemeModeService.Apply(Services.ThemeModeService.Load());
+            desktop.Exit += (_, _) => Services.NativeFileOpener.SweepTemp();
 
             ShowLogon(desktop);
         }

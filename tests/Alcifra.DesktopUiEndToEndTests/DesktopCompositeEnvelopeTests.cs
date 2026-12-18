@@ -6,6 +6,8 @@ using MimeKit;
 using MimeKit.Cryptography;
 using Alcifra.ApiClient;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Keys.Envelopes;
+using EnvelopeOpener = Alcifra.DesktopClient.Services.EnvelopeOpener;
 
 namespace Alcifra.UiEndToEndTests;
 
@@ -74,6 +76,37 @@ public class DesktopCompositeEnvelopeTests : IDisposable
         var thrown = await Assert.ThrowsAsync<EnvelopeStaysSealedException>(() =>
             EnvelopeOpener.OpenAsync(envelope, "application/pkcs7-mime"));
         Assert.Equal(SealedContentState.Sealed, thrown.Outcome.State);
+    }
+
+    // A stored envelope addressed to the composite key is range-decrypted through the same key (#2316, option 1): the
+    // KEM arm opens the content key once, then only the requested range is fetched and decrypted.
+    [Fact]
+    public async Task A_stored_composite_envelope_is_range_decrypted_with_the_composite_key()
+    {
+        using var key = SoftwareCompositeKey.Generate();
+        using var certificate = CompositeCertificate(key);
+        key.AttachCertificate(certificate.ExportCertificatePem());
+        EnvelopeOpener.Keys = () => [];
+        EnvelopeOpener.CardCertificatesSeen = () => [];
+        EnvelopeOpener.CompositeKeys = () => [key];
+        EnvelopeOpener.SignedIn = _ => Task.FromResult(new EnrolledKeysAnswer([EnrolledKey.Of(certificate, "Office key")]));
+        var payload = new byte[64 * 1024];
+        Random.Shared.NextBytes(payload);
+        var envelope = Alcifra.Messenger.Client.ConversationKeys.SealTo(payload, [certificate]);
+
+        using var reader = await EnvelopeOpener.OpenRangeAsync(new MemoryEnvelopeSource(envelope), EnvelopePayloadKind.Raw);
+
+        Assert.NotNull(reader);
+        Assert.Equal(payload.LongLength, reader!.Length);
+        Assert.Equal(payload.AsSpan(20_000, 4096).ToArray(), await reader.ReadAsync(20_000, 4096));
+    }
+
+    private sealed class MemoryEnvelopeSource(byte[] content) : IRandomAccessSource
+    {
+        public long Length => content.LongLength;
+
+        public Task<byte[]> ReadAsync(long offset, int length, CancellationToken cancellationToken = default) =>
+            Task.FromResult(content.AsSpan((int)offset, length).ToArray());
     }
 
     [Fact]

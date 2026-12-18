@@ -228,6 +228,9 @@ public sealed class MaskContainmentRules
     /// <summary>Whether this mask types a folder, as the tenant's own model says (ADR 0653).</summary>
     public bool IsFolderMask(Guid maskId) => _folderMasks.Contains(maskId);
 
+    /// <summary>Every mask that types a folder — the set a listing filters on in SQL (#2907).</summary>
+    public IReadOnlyCollection<Guid> FolderMaskIds => (IReadOnlyCollection<Guid>)_folderMasks;
+
     /// <summary>The mask's name on its current version — what a menu entry and a refusal both read.</summary>
     public string NameOf(Guid maskId) => _names.TryGetValue(maskId, out var name) ? name : maskId.ToString();
 

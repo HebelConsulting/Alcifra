@@ -333,13 +333,16 @@ public sealed class RepositoryExporter
 
         // 9. Write the archive.
         using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        // When the sealed part exists (#2785, ADR 1215), content-naming metadata goes inside it and the plaintext
+        // files carry only the structural fields; SealedExport.WithOpened overlays the full files on read.
+        var sealedMetadata = audience?.Seal is not null ? new OfflineSealedMetadata() : null;
 
         // Sensitivity-label catalog (referenced definitions, matched by name on import).
-        await WriteJsonAsync(archive, "labels/labels.json", labelsById.Values
+        await WriteSealableJsonAsync(archive, "labels/labels.json", sealedMetadata, labelsById.Values
             .OrderBy(l => l.Rank).ThenBy(l => l.Name)
             .Select(l => new { name = l.Name, rank = l.Rank, color = l.Color, watermark = l.Watermark }), cancellationToken);
 
-        await WriteJsonAsync(archive, "masks/masks.json", maskVersions.Select(mv => new
+        await WriteSealableJsonAsync(archive, "masks/masks.json", sealedMetadata, maskVersions.Select(mv => new
         {
             maskId = mv.MaskId,
             wellKnown = IsWellKnown(mv.MaskId),
@@ -358,7 +361,7 @@ public sealed class RepositoryExporter
             }),
         }), cancellationToken);
 
-        await WriteJsonAsync(archive, "principals/principals.json", new
+        await WriteSealableJsonAsync(archive, "principals/principals.json", sealedMetadata, new
         {
             // clearanceRank travels only with permissions (ADR "Classification in export/import") — it's an
             // access-control attribute; applied max-never-lower on import. Serialized as null when not included so
@@ -400,7 +403,7 @@ public sealed class RepositoryExporter
                 ? pinnedVersion
                 : latestConfirmedByDocument.GetValueOrDefault(d.Id))?.SizeBytes;
 
-        await WriteJsonLinesAsync(archive, "tree/documents.jsonl", includedDocuments.Select(d => (object)new
+        await WriteSealableJsonLinesAsync(archive, "tree/documents.jsonl", sealedMetadata, includedDocuments.Select(d => (object)new
         {
             id = d.Id,
             parentId = d.ParentId,
@@ -427,7 +430,7 @@ public sealed class RepositoryExporter
             }
         }
 
-        await WriteJsonLinesAsync(archive, "tree/versions.jsonl", exportedVersions.Select(v => (object)new
+        await WriteSealableJsonLinesAsync(archive, "tree/versions.jsonl", sealedMetadata, exportedVersions.Select(v => (object)new
         {
             id = v.Id,
             documentId = v.DocumentId,
@@ -494,21 +497,9 @@ public sealed class RepositoryExporter
 
         // With the module's "seal index data and chat" (ADR 0928) those files travel inside one artefact sealed to the
         // caller; a merger opens it with the caller's key and reads the files from it as they would be here. The
-        // annotations go with them: the text a person pinned to a page is as much content as the thread beside it, and
-        // on a tenant that seals one it must not travel in the clear with the other (#2785).
-        if (audience?.Seal is { } seal)
-        {
-            var sealedPart = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
-            {
-                ["tree/index-data.jsonl"] = Lines(indexRows),
-                ["tree/chat.jsonl"] = Lines(chatRows),
-                ["tree/annotations.jsonl"] = Lines(annotationRows),
-            }, Json);
-            var entry = archive.CreateEntry("tree/sealed.p7m", CompressionLevel.NoCompression);
-            await using var stream = entry.Open();
-            await stream.WriteAsync(seal(sealedPart), cancellationToken);
-        }
-        else
+        // annotations go with them, and so does the content-naming metadata (#2785, ADR 1215). The sealed part is
+        // assembled after every file has been built (below) so the redacted plaintext copies are already in hand.
+        if (audience?.Seal is null)
         {
             await WriteJsonLinesAsync(archive, "tree/index-data.jsonl", indexRows, cancellationToken);
             await WriteJsonLinesAsync(archive, "tree/chat.jsonl", chatRows, cancellationToken);
@@ -518,7 +509,7 @@ public sealed class RepositoryExporter
 
         if (followed is null)
         {
-            await WriteJsonLinesAsync(archive, "tree/references.jsonl", references.Select(r => (object)new
+            await WriteSealableJsonLinesAsync(archive, "tree/references.jsonl", sealedMetadata, references.Select(r => (object)new
             {
                 id = r.Id,
                 parentFolderId = r.ParentFolderId,
@@ -533,7 +524,7 @@ public sealed class RepositoryExporter
             // The offline export's rows add what the copy needs to list a reference whose target it does not hold
             // (ADR 0959): the target's name and whether it is a folder. A reference whose target the caller
             // may not see is not listed at all, as online (ADR 0765).
-            await WriteJsonLinesAsync(archive, "tree/references.jsonl", followedReferences.Select(f => (object)new
+            await WriteSealableJsonLinesAsync(archive, "tree/references.jsonl", sealedMetadata, followedReferences.Select(f => (object)new
             {
                 id = f.Reference.Id,
                 parentFolderId = f.Reference.ParentFolderId,
@@ -668,7 +659,7 @@ public sealed class RepositoryExporter
             }
         }
 
-        await WriteJsonAsync(archive, "manifest.json", new
+        await WriteSealableJsonAsync(archive, "manifest.json", sealedMetadata, new
         {
             formatVersion = FormatVersion,
             exportedAt = DateTimeOffset.UtcNow,
@@ -716,6 +707,25 @@ public sealed class RepositoryExporter
                 labels = labelsById.Count,
             },
         }, cancellationToken);
+
+        if (audience?.Seal is { } seal)
+        {
+            var sealedFiles = new Dictionary<string, string>
+            {
+                ["tree/index-data.jsonl"] = Lines(indexRows),
+                ["tree/chat.jsonl"] = Lines(chatRows),
+                ["tree/annotations.jsonl"] = Lines(annotationRows),
+            };
+            foreach (var (path, content) in sealedMetadata!.Files)
+            {
+                sealedFiles[path] = content;
+            }
+
+            var sealedPart = JsonSerializer.SerializeToUtf8Bytes(sealedFiles, Json);
+            var entry = archive.CreateEntry("tree/sealed.p7m", CompressionLevel.NoCompression);
+            await using var stream = entry.Open();
+            await stream.WriteAsync(seal(sealedPart), cancellationToken);
+        }
     }
 
     // The anchor's ancestors, nearest first, up to its repository.
@@ -903,6 +913,36 @@ public sealed class RepositoryExporter
     // known. The imported documents then wore a duplicate mask with a different id, invisible to every
     // WellKnownMaskIds check: containment, the IMAP projection, the clients' type column.
     private static bool IsWellKnown(Guid maskId) => WellKnownMaskIds.All.Contains(maskId);
+
+    private static async Task WriteSealableJsonAsync(ZipArchive archive, string name, OfflineSealedMetadata? sealedMetadata, object payload, CancellationToken cancellationToken)
+    {
+        if (sealedMetadata is null)
+        {
+            await WriteJsonAsync(archive, name, payload, cancellationToken);
+            return;
+        }
+
+        await WriteRawAsync(archive, name, sealedMetadata.Store(name, JsonSerializer.Serialize(payload, Json)), cancellationToken);
+    }
+
+    private static async Task WriteSealableJsonLinesAsync(ZipArchive archive, string name, OfflineSealedMetadata? sealedMetadata, IEnumerable<object> rows, CancellationToken cancellationToken)
+    {
+        if (sealedMetadata is null)
+        {
+            await WriteJsonLinesAsync(archive, name, rows, cancellationToken);
+            return;
+        }
+
+        await WriteRawAsync(archive, name, sealedMetadata.Store(name, Lines(rows)), cancellationToken);
+    }
+
+    private static async Task WriteRawAsync(ZipArchive archive, string name, string content, CancellationToken cancellationToken)
+    {
+        var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
+        await using var stream = entry.Open();
+        await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        await writer.WriteAsync(content.AsMemory(), cancellationToken);
+    }
 
     private static async Task WriteJsonAsync(ZipArchive archive, string name, object payload, CancellationToken cancellationToken)
     {

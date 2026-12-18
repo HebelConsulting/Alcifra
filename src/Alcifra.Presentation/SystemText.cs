@@ -4,8 +4,9 @@ namespace Alcifra.Presentation;
 
 /// <summary>
 /// System-written, reader-facing text stored as a CLOSED-LIST token and resolved per reader (#2472; ADR 1209,
-/// generalising ADR 1108 beyond version comments). Only tokens listed here resolve; unknown text renders literally.
-/// Core mints tokens; tenant- and module-authored text never resolves.
+/// generalising ADR 1108 beyond version comments; the version-comment tokens live in this one list since ADR 1213).
+/// Only tokens listed here resolve; unknown text renders literally. Core mints tokens; tenant- and module-authored
+/// text never resolves.
 /// </summary>
 public static class SystemText
 {
@@ -133,6 +134,16 @@ public static class SystemText
     public const string CertificateRevokedBody = "{notification.certificate-revoked.body}";
     /// <summary>The closed token <c>{notification.certificate-revoked.body-by-admin}</c> (NotifCertificateRevokedByAdminBody).</summary>
     public const string CertificateRevokedByAdminBody = "{notification.certificate-revoked.body-by-admin}";
+    /// <summary>The closed token <c>{documentversion.annotations-embedded}</c> (VersionCommentAnnotationsEmbedded).</summary>
+    public const string AnnotationsEmbeddedComment = "{documentversion.annotations-embedded}";
+    /// <summary>The closed token <c>{documentversion.signatures-completed}</c> (VersionCommentSignaturesCompleted).</summary>
+    public const string SignaturesCompletedComment = "{documentversion.signatures-completed}";
+    /// <summary>The closed token <c>{documentversion.date-corrected}</c> (VersionCommentDateCorrected).</summary>
+    public const string DateCorrectedComment = "{documentversion.date-corrected}";
+    /// <summary>The closed token <c>{documentversion.searchable-pdf}</c> (VersionCommentSearchablePdf), named for the wire kind.</summary>
+    public const string SearchablePdfGeneratedComment = "{documentversion.searchable-pdf}";
+    /// <summary>The closed token <c>{documentversion.resealed}</c> (VersionCommentResealed), named for the wire kind.</summary>
+    public const string ResealedAfterAccessChangeComment = "{documentversion.resealed}";
 
     // The closed list: token → its localization key and ordered arguments (the positional format arguments of the sentence).
     private static readonly IReadOnlyDictionary<string, Token> Tokens = new Dictionary<string, Token>(StringComparer.Ordinal)
@@ -193,6 +204,11 @@ public static class SystemText
         [CertificateRevokedTitle] = new("NotifCertificateRevoked", [("keyLabel", ArgumentKind.Text)]),
         [CertificateRevokedBody] = new("NotifCertificateRevokedBody", [("revokedBy", ArgumentKind.Text), ("reason", ArgumentKind.RevocationReason)]),
         [CertificateRevokedByAdminBody] = new("NotifCertificateRevokedByAdminBody", [("reason", ArgumentKind.RevocationReason)]),
+        [AnnotationsEmbeddedComment] = new("VersionCommentAnnotationsEmbedded", []),
+        [SignaturesCompletedComment] = new("VersionCommentSignaturesCompleted", []),
+        [DateCorrectedComment] = new("VersionCommentDateCorrected", []),
+        [SearchablePdfGeneratedComment] = new("VersionCommentSearchablePdf", []),
+        [ResealedAfterAccessChangeComment] = new("VersionCommentResealed", []),
     };
 
     /// <summary>Whether <paramref name="token"/> is one of the closed-list tokens.</summary>

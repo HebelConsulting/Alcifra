@@ -25,6 +25,32 @@ public sealed class SearchClient(ApiCore core)
     public async Task<List<SearchResult>> SearchWithFiltersAsync(string queryString, CancellationToken cancellationToken = default) =>
         await _core.LoadPagedAsync($"{await _core.RootHrefAsync("search", cancellationToken)}?{queryString}", "results", ParseSearchResult, cancellationToken);
 
+    /// <summary>
+    /// One page of search results (#2907): the reusable paged contract — up to 200 hits and the server's next link.
+    /// The screen shows Load more while that link exists instead of following every page.
+    /// </summary>
+    public async Task<PagedPage<SearchResult>> SearchPageAsync(string queryString, CancellationToken cancellationToken = default)
+    {
+        var url = ApiWire.WithMaxPageLimit($"{await _core.RootHrefAsync("search", cancellationToken)}?{queryString}");
+        return await ReadSearchPageAsync(url, cancellationToken);
+    }
+
+    /// <summary>A paged search-result loader (the same <see cref="PagedLoader{T}"/> as folder contents).</summary>
+    public async Task<PagedLoader<SearchResult>> SearchPagedAsync(string queryString, CancellationToken cancellationToken = default)
+    {
+        var first = await SearchPageAsync(queryString, cancellationToken);
+        return new PagedLoader<SearchResult>(first, ReadSearchPageAsync);
+    }
+
+    private async Task<PagedPage<SearchResult>> ReadSearchPageAsync(string url, CancellationToken cancellationToken)
+    {
+        var page = await _core.Http.GetFromJsonAsync<JsonElement>(url, cancellationToken);
+        var results = page.TryGetProperty("results", out var array)
+            ? array.EnumerateArray().Select(ParseSearchResult).ToList()
+            : [];
+        return new PagedPage<SearchResult>(results, ApiCore.FindLink(page, "next"));
+    }
+
     // Search facets (ADR "Search facets") — document type / created-by / year counts to drill down by.
     public sealed record SearchFacetBucket(string Value, long Count);
     public sealed record SearchFieldFacet(string Name, IReadOnlyList<SearchFacetBucket> Buckets);

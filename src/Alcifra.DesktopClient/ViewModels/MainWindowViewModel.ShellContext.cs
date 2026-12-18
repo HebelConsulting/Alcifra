@@ -263,6 +263,9 @@ public sealed partial class MainWindowViewModel
     /// </remarks>
     private void EndSession()
     {
+        // Staged copies do not outlive the session (#2785, ADR 1212).
+        NativeFileOpener.SweepTemp();
+        NativeFileOpener.TempDirectoryOverride = null;
         _ = _api?.Core.RevokeSessionAsync();
         _api = null;
         SetPreviewApi(null);

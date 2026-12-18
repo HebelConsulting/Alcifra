@@ -47,10 +47,9 @@ public partial class Home
     {
         try
         {
-            var contents = await Browse.LoadContentsAsync(folder.Id, folder.RepositoryId, BrowseService.ChildrenHrefOf(folder), BrowseService.ReferencesHrefOf(folder));
-            _folderSortOrder = contents.SortOrder ?? _folderSortOrder;
+            var contents = await LoadFirstContentsPageAsync(folder);
             _listPane?.ResetHeaderSort();
-            return contents.Nodes;
+            return contents;
         }
         catch (HttpRequestException)
         {
@@ -90,7 +89,7 @@ public partial class Home
         _listPane?.ResetHeaderSort();
         try
         {
-            _folderContents = folder is null ? [] : (await Browse.LoadContentsAsync(folder.Id, folder.RepositoryId, BrowseService.ChildrenHrefOf(folder), BrowseService.ReferencesHrefOf(folder))).Nodes;
+            _folderContents = folder is null ? [] : await LoadFirstContentsPageAsync(folder);
         }
         catch (HttpRequestException)
         {
@@ -222,8 +221,7 @@ public partial class Home
                 return; // the user navigated on while we fetched; their view wins (#784)
             }
 
-            _folderContents = (await Browse.LoadContentsAsync(folder.Id, folder.RepositoryId,
-                BrowseService.ChildrenHrefOf(folder), BrowseService.ReferencesHrefOf(folder))).Nodes;
+            _folderContents = await LoadFirstContentsPageAsync(folder);
             StateHasChanged();
         }
         catch (HttpRequestException e)
@@ -602,8 +600,7 @@ public partial class Home
         // node IS the open folder, its listed children moved too.
         if (_selectedFolder is { } open && open.Id == item.Id)
         {
-            _folderContents = (await Browse.LoadContentsAsync(open.Id, open.RepositoryId,
-                BrowseService.ChildrenHrefOf(open), BrowseService.ReferencesHrefOf(open))).Nodes;
+            _folderContents = await LoadFirstContentsPageAsync(open);
         }
 
         await LoadDetailForAsync(item);
@@ -646,8 +643,7 @@ public partial class Home
             if (action.Rel is { } rel && rel.StartsWith("machine-auto-refresh:", StringComparison.Ordinal)
                 && _selectedFolder is { } openFolder)
             {
-                _folderContents = (await Browse.LoadContentsAsync(openFolder.Id, openFolder.RepositoryId,
-                    BrowseService.ChildrenHrefOf(openFolder), BrowseService.ReferencesHrefOf(openFolder))).Nodes;
+                _folderContents = await LoadFirstContentsPageAsync(openFolder);
                 StateHasChanged();
                 return;
             }

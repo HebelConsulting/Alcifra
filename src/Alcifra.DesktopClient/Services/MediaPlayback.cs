@@ -33,13 +33,20 @@ public static class MediaPlayback
     public static PlayableMedia? Of(byte[] content, string contentType)
     {
         ArgumentNullException.ThrowIfNull(content);
+        return From(new MemoryMediaBytes(content), contentType);
+    }
+
+    /// <summary>The same for bytes supplied from somewhere other than a byte array (a ranged or range-decrypted source).</summary>
+    public static PlayableMedia? From(IMediaBytes content, string contentType)
+    {
+        ArgumentNullException.ThrowIfNull(content);
         if (!Available)
         {
             return null;
         }
 
         var type = contentType.Split(';')[0].Trim().ToLowerInvariant();
-        return MediaTypes.IdentifierOf(type) is { } identifier ? new PlayableMedia(new MemoryMediaBytes(content), identifier) : null;
+        return MediaTypes.IdentifierOf(type) is { } identifier ? new PlayableMedia(content, identifier) : null;
     }
 
     /// <summary>The content type a version's extension names, for storage that serves every version as octet-stream.</summary>
@@ -59,5 +66,33 @@ public static class MediaPlayback
         }
 
         return await RangedMediaBytes.OpenAsync(url, cancellationToken) is { } ranged ? new PlayableMedia(ranged, identifier) : null;
+    }
+
+    /// <summary>
+    /// A sealed document whose inner content plays as video or sound, read from its stored envelope a range at a time
+    /// (#2316, option 1). Null where it is not such an envelope, its inner type does not play, or its address is not
+    /// unwrapped ranged storage (strict / at-rest encrypted stays whole-file). A key refusal propagates so the pane
+    /// shows its sealed state.
+    /// </summary>
+    public static async Task<PlayableMedia?> SealedStreamedAsync(Preview preview, CancellationToken cancellationToken = default)
+    {
+        if (!Available || preview.DownloadUrl is not { } url)
+        {
+            return null;
+        }
+
+        if (await RangeEnvelopeMedia.OpenAsync(url, Alcifra.Keys.Envelopes.EnvelopePayloadKind.MimeBase64, cancellationToken).ConfigureAwait(false)
+            is not { } media)
+        {
+            return null;
+        }
+
+        if (media.MimeContentType is { } inner && MediaTypes.IdentifierOf(inner) is { } identifier)
+        {
+            return new PlayableMedia(media, identifier);
+        }
+
+        media.Dispose();
+        return null;
     }
 }

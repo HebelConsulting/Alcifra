@@ -160,7 +160,7 @@ public sealed partial class FolderPickerViewModel : ObservableObject
 
     private async Task<IEnumerable<TreeNodeViewModel>> LoadChildrenAsync(TreeNodeViewModel node)
     {
-        var children = await _api.Documents.GetChildrenAsync(node.Href("children"));
+        var children = await _api.Documents.GetFolderChildrenAsync(node.Href("children"));
         return children
             .Where(c => c.IsFolder) // folders only, by mask (#1708)
                                     // canCreateChildren must be carried explicitly (#854). While it was the `create-child` REL it rode

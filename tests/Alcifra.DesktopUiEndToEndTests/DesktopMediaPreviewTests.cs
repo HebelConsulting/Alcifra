@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Alcifra.ApiClient;
 using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;
@@ -113,5 +116,76 @@ public class DesktopMediaStreamingTests(SelfHostedAppFixture app)
         {
             MediaPlayback.Available = was;
         }
+    }
+}
+
+// A SEALED video (a Sealed document whose inner part is video/mp4) is range-decrypted straight from its stored envelope
+// (#2316, option 1): the stored object is the CMS envelope, the content key is unwrapped once from the signed-in user's
+// admitted key, and a range read fetches a slice of the envelope rather than the whole file. Against the real stack,
+// with the envelope written by the product's own sealer.
+[Collection(UiCollection.Name)]
+public class DesktopSealedMediaStreamingTests(SelfHostedAppFixture app) : IDisposable
+{
+    private readonly Func<X509Certificate2Collection> _keys = EnvelopeOpener.Keys;
+    private readonly Func<IReadOnlyList<SoftwareCompositeKey>> _composite = EnvelopeOpener.CompositeKeys;
+    private readonly Func<CancellationToken, Task<EnrolledKeysAnswer>> _signedIn = EnvelopeOpener.SignedIn;
+    private readonly string _apiRoot = DesktopClientOptions.ApiBaseUrl;
+
+    public void Dispose()
+    {
+        EnvelopeOpener.Keys = _keys;
+        EnvelopeOpener.CompositeKeys = _composite;
+        EnvelopeOpener.SignedIn = _signedIn;
+        DesktopClientOptions.ApiBaseUrl = _apiRoot;
+    }
+
+    [Fact]
+    public async Task A_sealed_video_document_plays_from_ranges_of_its_stored_envelope()
+    {
+        DesktopClientOptions.ApiBaseUrl = app.BaseUrl;
+        var api = new AlcifraApiClient(await Ui.GetUserTokenAsync(app.BaseUrl));
+        var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
+        var video = new byte[2 * 1024 * 1024 + 17];
+        Random.Shared.NextBytes(video);
+        "\0\0\0\x18ftypisom"u8.CopyTo(video);
+        using var readerKey = NewCertificate();
+        using var publicKey = X509CertificateLoader.LoadCertificate(readerKey.RawData);
+        var envelope = SealedDocument.Seal(video, "video/mp4", [publicKey], "clip.mp4");
+        var id = await api.Documents.UploadSealedDocumentAsync(repo.Href("children"), $"clip-{Guid.NewGuid():N}.p7m", envelope);
+        var row = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Id == id);
+        var preview = await api.Documents.GetPreviewAsync(row.Href("versions"));
+        EnvelopeOpener.Keys = () => [readerKey];
+        EnvelopeOpener.CompositeKeys = () => [];
+        var enrolled = EnrolledKey.Of(publicKey, "Office key");
+        EnvelopeOpener.SignedIn = _ => Task.FromResult(new EnrolledKeysAnswer([enrolled]));
+
+        var was = MediaPlayback.Available;
+        MediaPlayback.Available = true;
+        try
+        {
+            var vm = new PreviewViewModel(new TestShell()) { Api = api };
+            await vm.RenderAsync(preview);
+
+            var media = Assert.IsType<PlayableMedia>(vm.Media);
+            Assert.Equal("public.mpeg-4", media.Identifier);
+            var ranged = Assert.IsType<RangeEnvelopeMedia>(media.Bytes);
+            Assert.Equal("video/mp4", ranged.MimeContentType);
+            Assert.Equal(video.LongLength, ranged.Length);
+            Assert.Equal(video.AsSpan(1024 * 1024, 4096).ToArray(),
+                await ranged.ReadAsync(1024 * 1024, 4096, CancellationToken.None));
+            Assert.Null(vm.PreviewPlaceholder);
+        }
+        finally
+        {
+            MediaPlayback.Available = was;
+        }
+    }
+
+    private static X509Certificate2 NewCertificate()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest($"CN=sealed-video-{Guid.NewGuid():N}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12, "t"), "t", X509KeyStorageFlags.Exportable);
     }
 }

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
+using Alcifra.Keys.Envelopes;
 using Alcifra.Messenger.Client;
 
 namespace Alcifra.DesktopClient.Services;
@@ -12,6 +13,10 @@ namespace Alcifra.DesktopClient.Services;
 /// </summary>
 internal sealed class ConversationKeyOpener : IConversationKeyOpener
 {
+    /// <summary>Opens a Messages file envelope for range decryption (#2316), or null for the whole-file path.</summary>
+    public Task<EnvelopeRangeReader?> OpenRangeAsync(IRandomAccessSource envelope, CancellationToken cancellationToken = default) =>
+        EnvelopeOpener.OpenRangeAsync(envelope, EnvelopePayloadKind.Raw, cancellationToken);
+
     public async Task<byte[]> OpenAsync(byte[] wrappedKey, CancellationToken cancellationToken = default)
     {
         var recipients = EnvelopeRecipients.Of(wrappedKey);

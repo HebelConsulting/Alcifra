@@ -62,6 +62,16 @@ public sealed class ReferencesClient(ApiCore core)
     public Task<List<Reference>> GetReferencesAsync(string referencesHref, CancellationToken cancellationToken = default) =>
         _core.LoadPagedAsync(referencesHref, "references", ParseReference, cancellationToken);
 
+    /// <summary>The folder-target references only — the tree's projection (#2907), filtered by the server.</summary>
+    public Task<List<Reference>> GetFolderReferencesAsync(string referencesHref, CancellationToken cancellationToken = default) =>
+        _core.LoadPagedAsync(AppendFoldersOnly(referencesHref), "references", ParseReference, cancellationToken);
+
+    private static string AppendFoldersOnly(string href)
+    {
+        var separator = href.Contains('?') ? '&' : '?';
+        return $"{href}{separator}foldersOnly=true";
+    }
+
     // The folders that reference a given item (with full paths) — see ADR "References-of-an-item list".
     public async Task<List<ReferencingFolder>> GetReferencingFoldersAsync(string referencingFoldersHref, CancellationToken cancellationToken = default) =>
         await _core.LoadPagedAsync(referencingFoldersHref, "folders", ParseReferencingFolder, cancellationToken);

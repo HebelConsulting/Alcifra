@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Keys.Envelopes;
 using Alcifra.Localization;
 using Alcifra.Messenger.Client;
 using Alcifra.Messenger.Client.Display;
@@ -21,6 +22,7 @@ public sealed partial class MessengerFileViewModel : ObservableObject
     private readonly IStatusReporter _status;
     private readonly Action _close;
     private byte[] _content;
+    private RangeEnvelopeMedia? _streamed;
 
     private MessengerFileViewModel(byte[] content, SentFile file, FileOpening opening, MessengerDialogs dialogs, IStatusReporter status, Action close)
     {
@@ -48,6 +50,26 @@ public sealed partial class MessengerFileViewModel : ObservableObject
             }
         }
 
+        return opened;
+    }
+
+    /// <summary>
+    /// Opens a sent video or sound from a range-decrypted envelope (#2316): played a chunk at a time, nothing decrypted
+    /// whole until the user deliberately hands it on. Null when the type is not one this build's player plays (the
+    /// caller falls back to the whole-file open).
+    /// </summary>
+    public static MessengerFileViewModel? TryOpenStreamed(
+        EnvelopeRangeReader range, SentFile file, FileOpening opening, MessengerDialogs dialogs, IStatusReporter status, Action close)
+    {
+        var media = new RangeEnvelopeMedia(range);
+        var opened = new MessengerFileViewModel([], file, opening, dialogs, status, close) { _streamed = media };
+        if (!opened.Preview.ShowMedia(media, opening.ContentType))
+        {
+            media.Dispose();
+            return null;
+        }
+
+        opened.Shown = true;
         return opened;
     }
 
@@ -81,7 +103,7 @@ public sealed partial class MessengerFileViewModel : ObservableObject
 
         try
         {
-            await NativeFileOpener.OpenBytesAsync(_content, Name);
+            await NativeFileOpener.OpenBytesAsync(await ContentAsync(), Name);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -100,9 +122,10 @@ public sealed partial class MessengerFileViewModel : ObservableObject
 
         try
         {
+            var content = await ContentAsync();
             await using (stream)
             {
-                await stream.WriteAsync(_content);
+                await stream.WriteAsync(content);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -110,6 +133,11 @@ public sealed partial class MessengerFileViewModel : ObservableObject
             _status.Report(string.Format(CultureInfo.CurrentCulture, Strings.Get("MsgFileOpenFailed"), e.Message));
         }
     }
+
+    private async Task<byte[]> ContentAsync() =>
+        _content.Length > 0 || _streamed is null
+            ? _content
+            : _content = await _streamed.ReadAllAsync().ConfigureAwait(false);
 
     private Task<bool> WarnedAsync() =>
         _dialogs.ConfirmAsync(ViewText.Get("HandOnTitle"), ViewText.Get("HandOnWarning"), ViewText.Get("Continue"));
@@ -124,6 +152,8 @@ public sealed partial class MessengerFileViewModel : ObservableObject
         Array.Clear(_content);
         _content = [];
         Preview.Reset(null);
+        _streamed?.Dispose();
+        _streamed = null;
         Shown = false;
     }
 }

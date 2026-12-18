@@ -39,6 +39,51 @@ public static class NativeFileOpener
         return path;
     }
 
+    /// <summary>
+    /// Sweeps the fallback temp folder and every per-user temp folder — the start-up and exit sweep of #2785 (ADR 1212):
+    /// an opened document's cleartext copy must not outlive the app that staged it.
+    /// </summary>
+    public static void SweepAllTemps()
+    {
+        SweepDirectory(DesktopPaths.Temp);
+        foreach (var directory in LocalFolders.TempDirectories())
+        {
+            SweepDirectory(directory);
+        }
+    }
+
+    /// <summary>Deletes the staged copies of the current session: the override folder, else the fallback.</summary>
+    public static void SweepTemp() => SweepDirectory(TempDirectoryOverride ?? DesktopPaths.Temp);
+
+    /// <summary>Deletes every file staged for native open in <paramref name="directory"/>; best effort per file.</summary>
+    public static void SweepDirectory(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A file another application still holds (Windows) stays: logged so the leftover is explainable.
+                    DesktopLog.Warn(e, "Could not remove staged copy {Path} on sweep", file);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            DesktopLog.Warn(e, "Could not list staged copies in {Directory}", directory);
+        }
+    }
+
     private static string TempDirectory()
     {
         var directory = TempDirectoryOverride ?? DesktopPaths.Temp;

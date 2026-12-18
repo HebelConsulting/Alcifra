@@ -59,7 +59,17 @@ public static class EnvelopeRecipients
         // the phone it did worse, decoding an envelope sealed to THREE recipients while listing only ONE, so the
         // recipient list lied about whom a file is addressed to and the sender could not reopen their own file
         // (Mobile #461 walk, 2026-12-12). One reader for every arm, on every platform.
-        [.. RawRecipients(cmsBytes)
+        Named(RawRecipients(cmsBytes));
+
+    /// <summary>
+    /// The same, for a recipientInfos SET already isolated from the envelope (range reading from a prefix, #2316):
+    /// the platform's reader cannot walk a large BER envelope whose content is not in hand, while the SET is whole.
+    /// </summary>
+    public static IReadOnlyList<(string Issuer, string Serial)> OfRecipientSet(byte[] recipientInfos) =>
+        Named(RawRecipientsOfSet(recipientInfos));
+
+    private static IReadOnlyList<(string Issuer, string Serial)> Named(IReadOnlyList<RawRecipient> raw) =>
+        [.. raw
             .Where(r => r.Issuer is not null && r.Serial is not null)
             .Select(r => (Issuer: r.Issuer!, Serial: r.Serial!))];
 
@@ -97,27 +107,7 @@ public static class EnvelopeRecipients
                 enveloped.ReadEncodedValue();     // originatorInfo
             }
 
-            var infos = enveloped.ReadSetOf();
-            while (infos.HasData)
-            {
-                var arm = infos.PeekTag();
-                if (arm.TagClass == TagClass.Universal && arm.TagValue == (int)UniversalTagNumber.Sequence)
-                {
-                    KeyTransport(infos, recipients);
-                }
-                else if (arm.TagClass == TagClass.ContextSpecific && arm.TagValue == 1)
-                {
-                    KeyAgreement(infos, recipients);
-                }
-                else if (arm.TagClass == TagClass.ContextSpecific && arm.TagValue == 4)
-                {
-                    Kem(infos, recipients);
-                }
-                else
-                {
-                    infos.ReadEncodedValue();     // an arm the product never writes: says nothing about who this is for
-                }
-            }
+            ReadArms(enveloped.ReadSetOf(), recipients);
         }
         catch (Exception e) when (e is AsnContentException or ArgumentException or CryptographicException or InvalidOperationException)
         {
@@ -125,6 +115,45 @@ public static class EnvelopeRecipients
         }
 
         return recipients;
+    }
+
+    internal static IReadOnlyList<RawRecipient> RawRecipientsOfSet(byte[] recipientInfos)
+    {
+        var recipients = new List<RawRecipient>();
+        try
+        {
+            ReadArms(new AsnReader(recipientInfos, AsnEncodingRules.BER).ReadSetOf(), recipients);
+        }
+        catch (Exception e) when (e is AsnContentException or ArgumentException or CryptographicException or InvalidOperationException)
+        {
+            // As with a whole envelope: a malformed tail keeps what was read.
+        }
+
+        return recipients;
+    }
+
+    private static void ReadArms(AsnReader infos, List<RawRecipient> recipients)
+    {
+        while (infos.HasData)
+        {
+            var arm = infos.PeekTag();
+            if (arm.TagClass == TagClass.Universal && arm.TagValue == (int)UniversalTagNumber.Sequence)
+            {
+                KeyTransport(infos, recipients);
+            }
+            else if (arm.TagClass == TagClass.ContextSpecific && arm.TagValue == 1)
+            {
+                KeyAgreement(infos, recipients);
+            }
+            else if (arm.TagClass == TagClass.ContextSpecific && arm.TagValue == 4)
+            {
+                Kem(infos, recipients);
+            }
+            else
+            {
+                infos.ReadEncodedValue();     // an arm the product never writes: says nothing about who this is for
+            }
+        }
     }
 
     // KeyTransRecipientInfo: version, rid { issuerAndSerialNumber | [0] subjectKeyIdentifier }, algorithm, key.

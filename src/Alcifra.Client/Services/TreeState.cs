@@ -271,9 +271,9 @@ public sealed class TreeState(HttpClient http, ApiRoot apiRoot, BrowseService br
 
     public async Task<IReadOnlyCollection<TreeItemData<BrowseNode>>> LoadChildrenAsync(BrowseNode node)
     {
-        // Folders are always sorted alphabetically in the tree (issue #339); the contents load orders for its list
-        // default, so re-sort the folder nodes by name here.
-        var children = (await browse.LoadContentsAsync(node.Id, node.RepositoryId, BrowseService.ChildrenHrefOf(node), BrowseService.ReferencesHrefOf(node))).Nodes
+        // Folders-only server projection (#2907): a folder with hundreds of documents no longer fetches and
+        // discards every document row; folders are always sorted alphabetically in the tree (issue #339).
+        var children = (await browse.LoadFolderNodesAsync(node.Id, node.RepositoryId, BrowseService.ChildrenHrefOf(node), BrowseService.ReferencesHrefOf(node)))
             .Where(c => c.IsFolder)   // the tree shows folders, by mask (#1708)
             .OrderBy(c => c.DisplayName, StringComparer.OrdinalIgnoreCase).Select(BrowseService.ToTreeItem).ToList();
 

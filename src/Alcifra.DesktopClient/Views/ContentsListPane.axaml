@@ -108,6 +108,12 @@
     <TextBlock DockPanel.Dock="Top" IsVisible="{Binding ContentsFilterActive}" Text="{Binding ContentsFilterActiveHint}"
                Margin="8,0,0,2" FontSize="11" Foreground="{DynamicResource WbMuted}"
                AutomationProperties.AutomationId="contents-filter-hint" />
+    <!-- #2907: a folder with more than the 200-row page shows the server's next link as an explicit Load more. -->
+    <Button DockPanel.Dock="Bottom" IsVisible="{Binding HasMoreContents}" IsEnabled="{Binding !LoadingMoreContents}"
+            Command="{Binding LoadMoreContentsCommand}" HorizontalAlignment="Center" Margin="0,4,0,4" Padding="12,4"
+            AutomationProperties.AutomationId="contents-load-more">
+        <TextBlock Text="{loc:Tr LoadMore}" FontSize="12" />
+    </Button>
     <ScrollViewer x:Name="ContentsBodyScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AllowAutoHide="False"
                   SizeChanged="OnContentsPaneSizeChanged" ScrollChanged="OnContentsBodyScroll">
     <ListBox x:Name="ContentsList" Width="{Binding ContentsTotalWidth}" HorizontalAlignment="Left" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="tour:pane-list" DragDrop.AllowDrop="True" SelectionMode="Multiple"

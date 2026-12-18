@@ -1,4 +1,8 @@
+using Alcifra.ApiClient;
+using Alcifra.Localization;
 using Alcifra.Presentation;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
@@ -7,6 +11,17 @@ namespace Alcifra.DesktopClient.ViewModels;
 // ephemeral column-header override. Document rows can order by (DocumentDate, DocumentTime) since ADR 0758.
 public partial class MainWindowViewModel
 {
+    private DocumentsClient.FolderContentsPage? _contentsPage;
+    private int _contentsLoadedChildren;
+    private bool _contentsServerFiltered;
+    private CancellationTokenSource? _contentsFilterReload;
+
+    /// <summary>Whether the loaded folder has another page behind the server's <c>next</c> link (#2907).</summary>
+    [ObservableProperty] private bool _hasMoreContents;
+
+    /// <summary>Whether Load more is fetching.</summary>
+    [ObservableProperty] private bool _loadingMoreContents;
+
     private void ApplyContentSort()
     {
         if (Items.Count < 2)
@@ -41,4 +56,158 @@ public partial class MainWindowViewModel
         };
         return _contentSortAscending ? ordered : ordered.Reverse();
     }
+
+    // The first page of a folder's contents (#2907): up to 200 children, sorted and filtered server-side. The
+    // folder's persisted order rides the response, so the first request asks for "stored" (the server's word for it).
+    private async Task<List<Node>> LoadFirstContentsPageAsync(string childrenHref)
+    {
+        _headerSortActive = false;
+        var query = CurrentChildrenQuery();
+        _contentsServerFiltered = query.Name is not null || query.Type is not null || query.Tags is not null || query.Owner is not null;
+        _contentsPage = await _api!.Documents.OpenFolderContentsAsync(childrenHref, query);
+        _contentsLoadedChildren = _contentsPage.Children.Items.Count;
+        _folderSortOrder = _contentsPage.SortOrder;
+        CanCreateFolder = _contentsPage.CanCreateChildren;
+        HasMoreContents = _contentsPage.Children.HasMore;
+        return [.. _contentsPage.Children.Items];
+    }
+
+    /// <summary>Loads the next page of the open folder's contents (the Load more button when it exists).</summary>
+    [RelayCommand]
+    private async Task LoadMoreContentsAsync()
+    {
+        if (_contentsPage is not { Children.HasMore: true } page || LoadingMoreContents)
+        {
+            return;
+        }
+
+        LoadingMoreContents = true;
+        try
+        {
+            if (!await page.Children.LoadMoreAsync())
+            {
+                return;
+            }
+
+            var children = page.Children.Items;
+            for (var i = _contentsLoadedChildren; i < children.Count; i++)
+            {
+                Items.Add(ToNodeViewModel(children[i]));
+            }
+
+            _contentsLoadedChildren = children.Count;
+            ApplyContentSort();
+            RebuildVisibleItems();
+            Status = string.Format(Strings.Get("StItems"), Items.Count);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            ReportError(string.Format(Strings.Get("StErrLoad"), e.Message));
+        }
+        finally
+        {
+            LoadingMoreContents = false;
+            HasMoreContents = page.Children.HasMore;
+        }
+    }
+
+    private DocumentsClient.ChildrenQuery CurrentChildrenQuery()
+    {
+        var (sort, order) = CurrentServerSort();
+        return new DocumentsClient.ChildrenQuery(
+            Sort: sort,
+            Order: order,
+            Name: EmptyToNull(ContentsFilterName),
+            Type: EmptyToNull(ContentsFilterType),
+            Tags: EmptyToNull(ContentsFilterTags),
+            Owner: EmptyToNull(ContentsFilterOwner));
+    }
+
+    private (string Sort, string Order) CurrentServerSort()
+    {
+        if (_headerSortActive)
+        {
+            return (_contentSortColumn switch
+            {
+                "type" => "type",
+                "date" => "documentdate",
+                "size" => "size",
+                "tags" => "tags",
+                "owner" => "owner",
+                _ => "name",
+            }, _contentSortAscending ? "asc" : "desc");
+        }
+
+        return ("stored", "asc");
+    }
+
+    private static string? EmptyToNull(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    // A filter changed: when the folder is paged, reload the FIRST page with the server-side filter (#2907) after a
+    // short pause, so typing does not send a request per keystroke. Small folders stay local-only and instant.
+    private void ReloadFilteredContentsIfPaged()
+    {
+        if (_api is null || _currentFolderId is not { } folderId
+            || _contentsPage is not { } page || (!page.Children.HasMore && !_contentsServerFiltered))
+        {
+            return;
+        }
+
+        _contentsFilterReload?.Cancel();
+        var cts = new CancellationTokenSource();
+        _contentsFilterReload = cts;
+        _ = ReloadFilteredContentsAsync(folderId, cts);
+    }
+
+    private async Task ReloadFilteredContentsAsync(Guid folderId, CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(250, cts.Token);
+            if (cts.IsCancellationRequested || _currentFolderId != folderId)
+            {
+                return;
+            }
+
+            await LoadFolderContentsAsync(folderId);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer keystroke superseded this reload.
+        }
+    }
+
+    private static NodeViewModel ToNodeViewModel(Node child) => new()
+    {
+        Links = child.Links,
+        CanDelete = child.CanDelete,
+        CanEditIndexData = child.CanEditIndexData,
+        CanMove = child.CanMove,
+        CanManagePermissions = child.CanManagePermissions,
+        CanCreateChildren = child.CanCreateChildren,
+        Id = child.Id,
+        Name = child.Name,
+        HasChildren = child.HasChildren,
+        HasVersions = child.HasVersions,
+        Folder = child.IsFolder,
+        HasReferences = child.HasReferences,
+        OnLegalHold = child.OnLegalHold,
+        EncryptedFor = child.EncryptedFor,
+        HasCode = child.HasCode,
+        HasPasskey = child.HasPasskey,
+        CheckedOut = child.CheckedOut,
+        CheckedOutByMe = child.CheckedOutByMe,
+        CheckedOutByName = child.CheckedOutByName,
+        DocumentType = child.DocumentType,
+        DocumentDate = child.DocumentDate,
+        DocumentTime = child.DocumentTime,
+        SizeBytes = child.SizeBytes,
+        Tags = child.Tags ?? [],
+        CreatedBy = child.CreatedBy,
+        SensitivityLabelName = child.SensitivityLabelName,
+        SensitivityLabelColor = child.SensitivityLabelColor,
+        VersionCount = child.VersionCount,
+        VersionCreatedAt = child.VersionCreatedAt,
+        MaskIconToken = child.Icon,
+    };
 }
