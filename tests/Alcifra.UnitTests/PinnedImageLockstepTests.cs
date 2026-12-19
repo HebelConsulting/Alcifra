@@ -117,6 +117,7 @@ public partial class PinnedImageLockstepTests
             ("charts/…/hooks/storage-init.yaml", Path.Combine(root, "charts", "alcifra", "templates", "hooks", "storage-init.yaml"), false),
             ("charts/…/reset-cronjob.yaml", Path.Combine(root, "charts", "alcifra", "templates", "reset-cronjob.yaml"), false),
             ("E2EApiFactory.cs", Path.Combine(root, "tests", "Alcifra.EndToEndTests", "E2EApiFactory.cs"), true),
+            ("OpenBaoSecretsTests.cs", Path.Combine(root, "tests", "Alcifra.EndToEndTests", "OpenBaoSecretsTests.cs"), true),
             ("SelfHostedApp.cs", Path.Combine(root, "tests", "Alcifra.SelfHosting", "SelfHostedApp.cs"), true),
         };
 

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Combined in-pod OpenBao entrypoint for the kiosk (ADR 0485): start the server on the file backend, init once +
+# Combined in-pod OpenBao entrypoint for the kiosk (ADR 0485): migrate a 2.6 file-backed volume once, start the
+# server on pebbledb, init once +
 # auto-unseal on every start, then PROVISION everything the app needs (KV secrets, the Postgres dynamic + static
 # credential engine, transit for MFA-secret encryption, the AppRole, and the OpenIddict PKI certs) — idempotently.
 # Merges scripts/openbao-entrypoint.sh + the compose openbao-init provisioning into ONE script, since a k8s RWO PVC
@@ -9,6 +10,30 @@ set -e
 export BAO_ADDR="http://127.0.0.1:8200"
 KEYS="/openbao/init.json"
 PG_HOST="${PG_HOST:-postgres}"
+
+# OpenBao 2.7 removed the file storage backend (#1732). An existing volume last written by 2.6 still holds
+# /openbao/file; copy it once into pebbledb before the server opens the store. The legacy directory is kept
+# for a rollback. The copy goes to a temporary directory first and is moved into place only on success, so an
+# interrupted migration leaves the old state and any previous pebbledb untouched and retries on the next start.
+STORAGE="/openbao"
+MIGRATED="$STORAGE/.pebbledb-migrated"
+if [ -d "$STORAGE/file" ] && [ ! -f "$MIGRATED" ]; then
+  if [ ! -d "$STORAGE/pebbledb" ]; then
+    echo 'migrating OpenBao storage from file to pebbledb (one-time)...'
+    cat > /tmp/openbao-migrate.hcl <<'HCL'
+storage_source "file" {
+  path = "/openbao/file"
+}
+storage_destination "pebbledb" {
+  path = "/openbao/pebbledb.tmp"
+}
+HCL
+    rm -rf "$STORAGE/pebbledb.tmp"
+    bao operator migrate -config=/tmp/openbao-migrate.hcl
+    mv "$STORAGE/pebbledb.tmp" "$STORAGE/pebbledb"
+  fi
+  touch "$MIGRATED"
+fi
 
 bao server -config=/etc/openbao/openbao.hcl &
 PID=$!

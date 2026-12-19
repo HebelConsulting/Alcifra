@@ -493,15 +493,14 @@ services:
     ports:
       - "5050:80"
 
-  # OpenBao (dev server) — the secret store the Api reads its DB / object-storage / SMTP / bootstrap credentials from
-  # (ADR "Secrets management with OpenBao"). Dev mode = in-memory, auto-unsealed, fixed root token; NOT for
-  # production (a real deployment runs a sealed HA server with persistent storage + auto-unseal). If this
-  # container restarts it comes up EMPTY — re-run `docker compose up openbao-init` (or `down`/`up`) to
-  # re-provision; a still-running Api keeps working on the secrets it read at startup.
-  # Persistent dev OpenBao (ADR "Persist the dev OpenBao"): a file storage backend + a named volume + an
+  # OpenBao — the secret store the Api reads its DB / object-storage / SMTP / bootstrap credentials from
+  # (ADR "Secrets management with OpenBao"). NOT for production (a real deployment runs a sealed HA server with
+  # persistent storage + auto-unseal).
+  # Persistent dev OpenBao (ADR "Persist the dev OpenBao"): a pebbledb storage backend + a named volume + an
   # auto-init/unseal entrypoint, so secrets survive container restarts (machine sleep, Docker restart). The old
   # in-memory `-dev` mode lost everything on restart while Postgres kept the rotated passwords → the recurring
-  # `alcifra` `28P01` credential drift. Runs as root so it can write the /openbao data volume (dev only).
+  # `alcifra` `28P01` credential drift. OpenBao 2.7 removed the file backend (#1732); the entrypoint migrates a
+  # 2.6 volume once. Runs as root so it can write the /openbao-state data volume (dev only).
   openbao:
     image: openbao/openbao:${OPENBAO_TAG:-2.7.3}
     restart: unless-stopped
@@ -511,7 +510,7 @@ services:
     ports:
       - "8200:8200"
     volumes:
-      - openbao-data:/openbao-state   # never /openbao: the image's VOLUME /openbao/file would shadow it (#1642)
+      - openbao-data:/openbao-state   # never /openbao: the 2.6 image's VOLUME /openbao/file would shadow it (#1642)
       - ./scripts/openbao.hcl:/etc/openbao/openbao.hcl:ro
       - ./scripts/openbao-entrypoint.sh:/usr/local/bin/openbao-entrypoint.sh:ro
     entrypoint: ["/bin/sh", "/usr/local/bin/openbao-entrypoint.sh"]
@@ -544,7 +543,7 @@ services:
         # the generated root token from that file.
         until [ -f /openbao-state/init.json ] && bao status >/dev/null 2>&1; do echo 'waiting for openbao (unsealed)...'; sleep 1; done
         export BAO_TOKEN=$$(sed -n 's/.*"root_token": *"\([^"]*\)".*/\1/p' /openbao-state/init.json)
-        # Enable the KV v2 engine at secret/ — dev mode auto-mounted this, but the persistent file backend
+        # Enable the KV v2 engine at secret/ — dev mode auto-mounted this, but the persistent backend
         # (ADR "Persist the dev OpenBao") does not, so provision it explicitly (idempotent on a re-run).
         bao secrets enable -path=secret -version=2 kv 2>/dev/null || true
         # Static KV secrets.

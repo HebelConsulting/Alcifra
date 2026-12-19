@@ -24,7 +24,7 @@ public class OpenBaoSecretsTests : IAsyncLifetime
         _network = new NetworkBuilder().Build();
 
         _postgres = new PostgreSqlBuilder()
-            .WithImage("postgres:16-alpine")
+            .WithImage(Alcifra.SelfHosting.ImagePins.Image("postgres", "POSTGRES_TAG"))
             .WithUsername("postgres")
             .WithPassword("postgres")
             .WithDatabase("alcifra")
@@ -33,7 +33,7 @@ public class OpenBaoSecretsTests : IAsyncLifetime
             .Build();
 
         _openBao = new ContainerBuilder()
-            .WithImage("openbao/openbao:latest")
+            .WithImage(Alcifra.SelfHosting.ImagePins.Image("openbao/openbao", "OPENBAO_TAG"))
             .WithNetwork(_network)
             .WithEnvironment("BAO_ADDR", "http://127.0.0.1:8200")
             .WithEnvironment("BAO_TOKEN", "root")
