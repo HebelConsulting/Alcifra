@@ -16,12 +16,26 @@ using Alcifra.ManualCapture;
 //   --lang <code>  the app's language: en (default) or de, for the German manual's figures (ADR 1011)
 //   --only <name>  capture just one screen (e.g. --only strict-passwords), for iterating on a figure
 //   --variant <id> the brand's palette variant to capture in (#2319), for that variant's manual
+//   --serve-strict-phone <file>  boot the local strict stack for the phone manual's figures (#2590), write its
+//                     connection details to <file>, and serve until SIGTERM/SIGINT
 //
 // Its progress goes through the shared plain logger to stderr (ADRs 0906/0911); it has no data output — the
 // result is the PNGs. The factory is disposed before exit so the console logger's background writer flushes.
 
 using var logging = PlainConsoleLogging.CreateFactory();
 var log = logging.CreateLogger("manual-capture");
+
+var servePhoneIndex = Array.IndexOf(args, "--serve-strict-phone");
+if (servePhoneIndex >= 0)
+{
+    if (servePhoneIndex + 1 >= args.Length)
+    {
+        throw new ArgumentException("--serve-strict-phone needs the ready-file path.");
+    }
+
+    await StrictPhoneCaptureServer.RunAsync(args[servePhoneIndex + 1], log);
+    return;
+}
 
 var desktopLive = args.Contains("--desktop-live");
 // `--desktop` is a prefix of `--desktop-live`, so ask for the exact flag: Contains on the array is an exact

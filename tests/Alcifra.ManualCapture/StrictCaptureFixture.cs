@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Alcifra.ApiClient;
 using Alcifra.ApiClient.PasswordStore;
 using Alcifra.ModuleAbi;
@@ -42,6 +43,11 @@ public static class StrictCaptureFixture
     /// <summary>The single repository the strict capture tenant files its document in.</summary>
     public const string RepositoryName = "Strict Repository";
 
+    /// <summary>The folder the phone/tablet figures open the document in — the repository root also carries the
+    /// tenant's provisioning folders (the core's container, the licence), which the tablet's folder pane would
+    /// otherwise show beside the invoice (#2590).</summary>
+    public const string PhoneFolderName = "Invoices";
+
     /// <summary>The document both strict desktop figures select (its name is the stem of the uploaded PDF's file name).</summary>
     public const string DocumentName = "Strict invoice AG-2026-031";
 
@@ -68,11 +74,105 @@ public static class StrictCaptureFixture
     public sealed record Setup(
         string AdminToken, string AdminEmail, string AdminPassword, string KeyFilePath, string KeyDirectory);
 
+    /// <summary>What the phone capture needs to sign in to the strict capture tenant (#2590): the administrator's
+    /// credentials; the phone enrols its own key through the product's self-service route.</summary>
+    public sealed record PhoneSetup(string AdminEmail, string AdminPassword);
+
+    private sealed record TenantContext(
+        Guid TenantId, Guid AdminId, string AdminEmail, string AdminPassword, string Token,
+        ApiCore Core, DocumentsClient Documents, JsonElement Repository, string RepositoryChildren)
+    {
+        public Guid RepositoryId => Repository.GetProperty("id").GetGuid();
+    }
+
     /// <summary>
     /// Boots the strict capture tenant on <paramref name="baseUrl"/>: provisions it, activates the TestModule, enrols
     /// the invented reader key, files the PDF, and writes the throwaway PFX for the desktop capture process.
     /// </summary>
     public static async Task<Setup> EnsureAsync(string baseUrl, ECDsa vendorKey, ILogger log)
+    {
+        var context = await CreateTenantAsync(baseUrl, vendorKey, log);
+        var (adminId, adminEmail, password, token, core, documents, repositoryChildren) =
+            (context.AdminId, context.AdminEmail, context.AdminPassword, context.Token,
+                context.Core, context.Documents, context.RepositoryChildren);
+
+        var principalId = (await (await core.Http.GetAsync("api/service-accounts")).Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("serviceAccounts").EnumerateArray()
+            .Single(account => account.GetProperty("name").GetString() == "Module: Test Module")
+            .GetProperty("id").GetGuid();
+        var certificateFolder = (await (await core.Http.PostAsJsonAsync("api/repositories",
+                new { name = "Reader certificates" }))
+            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await core.Http.PutAsJsonAsync($"api/documents/{certificateFolder}/acl-entries/service-accounts/{principalId}",
+            new { canSee = true, canReadContent = true, canEditContent = true, canEditIndexData = true, canCreateSubItems = true }))
+            .EnsureSuccessStatusCode();
+
+        var (pem, pkcs12) = NewReaderKey(adminEmail);
+        using var enrolledResponse = await core.Http.PostAsJsonAsync(
+            $"api/test-module/reader-certificates?parentId={certificateFolder}",
+            new { userId = adminId, certificatePem = pem });
+        enrolledResponse.EnsureSuccessStatusCode();
+        var certificateId = (await enrolledResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var certificateLinks = await documents.GetDocumentLinksAsync($"/api/documents/{certificateId}");
+        await documents.RenameAsync(
+            certificateLinks.Href("self") ?? throw new InvalidOperationException("The enrolled certificate advertises no self rel."),
+            KeyLabel);
+
+        // The password-store entry the strict password figure opens (#2590). My Passwords is the caller's own store:
+        // its entries seal on the client to the reader certificates the server names — here the invented Office key.
+        var passwords = new PasswordStoreClient(core);
+        var myPasswords = await passwords.EnsureMyPasswordsAsync();
+        if (!myPasswords.CanCreateEntries)
+        {
+            throw new InvalidOperationException(
+                $"the strict capture tenant's My Passwords offers no new entries — its readers have no certificate the "
+                + "store can seal to (StrictCaptureFixture enrolled Office key before creating it).");
+        }
+
+        await passwords.CreateEntryAsync(myPasswords, PasswordEntryName, new PasswordEntryContent(
+            "Strict-Capture-Pass-2026!",
+            [
+                new PasswordEntryField(PasswordEntryFieldNames.Url, "https://intranet.strict.example/login"),
+                new PasswordEntryField(PasswordEntryFieldNames.UserName, "strict.admin"),
+                new PasswordEntryField(PasswordEntryFieldNames.Notes, "Sealed in the strict capture tenant."),
+            ]));
+
+        await UploadSampleAsync(documents, repositoryChildren);
+
+        var keyDirectory = Directory.CreateTempSubdirectory("alcifra-capture-key-").FullName;
+        var keyFilePath = Path.Combine(keyDirectory, "reader.pfx");
+        await File.WriteAllBytesAsync(keyFilePath, pkcs12);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(keyDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(keyFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        log.LogInformation("[strict-capture] {Tenant} ready: reader key '{Label}', document '{Document}'",
+            TenantName, KeyLabel, DocumentName);
+        return new Setup(token, adminEmail, password, keyFilePath, keyDirectory);
+    }
+
+    /// <summary>
+    /// Boots the strict capture tenant for the phone figures (#2590): the same disposable tenant and PDF, but with
+    /// certificate self-service open, the possession binding (an emulator key's certificate carries no e-mail address)
+    /// and the unattested-hardware switch on, so the phone's own keystore key can enrol and read the document through
+    /// an envelope. The core registry answers reader certificates when the staged TestModule licenses enrolment.
+    /// </summary>
+    public static async Task<PhoneSetup> EnsurePhoneAsync(string baseUrl, ECDsa vendorKey, ILogger log)
+    {
+        var context = await CreateTenantAsync(baseUrl, vendorKey, log);
+        await AllowPhoneEnrolmentAsync(context.Core, context.RepositoryId);
+        var folderChildren = await CreateFolderAsync(context.Core, context.Documents, context.RepositoryChildren, PhoneFolderName);
+        await UploadSampleAsync(context.Documents, folderChildren);
+
+        log.LogInformation(
+            "[strict-capture] {Tenant} ready for the phone: certificate self-service open, unattested/emulator keys admitted, document '{Document}'",
+            TenantName, DocumentName);
+        return new PhoneSetup(context.AdminEmail, context.AdminPassword);
+    }
+
+    private static async Task<TenantContext> CreateTenantAsync(string baseUrl, ECDsa vendorKey, ILogger log)
     {
         ApiClientSettings.ApiRootUrl = baseUrl;
         var (clientId, clientSecret) = (PlatformAdminClientId, PlatformAdminClientSecret);
@@ -119,8 +219,8 @@ public static class StrictCaptureFixture
         var repository = await RepositoryAsync(core, RepositoryName);
         var repositoryChildren = Href(repository, "children");
 
-        // The staged TestModule is the tenant's reader-certificate source (ADR 0890): file a signed licence, activate
-        // it, and let its principal into the folder its certificates live in.
+        // The staged TestModule is the tenant's reader-certificate source (ADR 0890): file a signed licence and
+        // activate it.
         var licence = JsonSerializer.Serialize(
             new TenantLicense(["test-module"], tenantId, DateOnly.FromDateTime(DateTime.UtcNow.AddYears(1)),
                 ModuleAbiVersion.Major, string.Empty).Sign(vendorKey),
@@ -130,64 +230,81 @@ public static class StrictCaptureFixture
         (await core.Http.PutAsJsonAsync("api/modules/test-module/license", new { licenseDocumentId = licenceId }))
             .EnsureSuccessStatusCode();
 
-        var principalId = (await (await core.Http.GetAsync("api/service-accounts")).Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("serviceAccounts").EnumerateArray()
-            .Single(account => account.GetProperty("name").GetString() == "Module: Test Module")
-            .GetProperty("id").GetGuid();
-        var certificateFolder = (await (await core.Http.PostAsJsonAsync("api/repositories",
-                new { name = "Reader certificates" }))
-            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        (await core.Http.PutAsJsonAsync($"api/documents/{certificateFolder}/acl-entries/service-accounts/{principalId}",
-            new { canSee = true, canReadContent = true, canEditContent = true, canEditIndexData = true, canCreateSubItems = true }))
-            .EnsureSuccessStatusCode();
+        return new TenantContext(tenantId, adminId, adminEmail, password, token, core, documents, repository, repositoryChildren);
+    }
 
-        var (pem, pkcs12) = NewReaderKey(adminEmail);
-        using var enrolledResponse = await core.Http.PostAsJsonAsync(
-            $"api/test-module/reader-certificates?parentId={certificateFolder}",
-            new { userId = adminId, certificatePem = pem });
-        enrolledResponse.EnsureSuccessStatusCode();
-        var certificateId = (await enrolledResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        var certificateLinks = await documents.GetDocumentLinksAsync($"/api/documents/{certificateId}");
-        await documents.RenameAsync(
-            certificateLinks.Href("self") ?? throw new InvalidOperationException("The enrolled certificate advertises no self rel."),
-            KeyLabel);
+    private static async Task AllowPhoneEnrolmentAsync(ApiCore core, Guid repositoryId)
+    {
+        using (var read = await core.Http.GetAsync("/api/certificate-settings"))
+        {
+            read.EnsureSuccessStatusCode();
+            using var put = new HttpRequestMessage(HttpMethod.Put, "/api/certificate-settings")
+            {
+                Content = JsonContent.Create(new
+                {
+                    selfServiceEnabled = true,
+                    parentFolderId = repositoryId,
+                    unattestedAllowed = true,
+                }),
+            };
+            put.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag?.Tag);
+            using var saved = await core.Http.SendAsync(put);
+            if (!saved.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException(
+                    $"the strict phone capture fixture could not open certificate self-service: "
+                    + $"{(int)saved.StatusCode} {await saved.Content.ReadAsStringAsync()}");
+            }
+        }
 
-        // The password-store entry the strict password figure opens (#2590). My Passwords is the caller's own store:
-        // its entries seal on the client to the reader certificates the server names — here the invented Office key.
-        var passwords = new PasswordStoreClient(core);
-        var myPasswords = await passwords.EnsureMyPasswordsAsync();
-        if (!myPasswords.CanCreateEntries)
+        using (var read = await core.Http.GetAsync("/api/certificate-policy"))
+        {
+            read.EnsureSuccessStatusCode();
+            var node = JsonNode.Parse(await read.Content.ReadAsStringAsync())!.AsObject();
+            node["binding"] = "possession";
+            node["sanMustMatchAccount"] = false;
+            node["phoneKeyAuthentication"] = "none";
+            node["phoneKeyAuthenticationSource"] = "core";
+            node["phoneKeySoftwareAllowed"] = false;
+            node["issuerTrustedAllowed"] = false;
+            using var put = new HttpRequestMessage(HttpMethod.Put, "/api/certificate-policy")
+            {
+                Content = new StringContent(node.ToJsonString(), Encoding.UTF8, "application/json"),
+            };
+            put.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag?.Tag);
+            using var saved = await core.Http.SendAsync(put);
+            if (!saved.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException(
+                    $"the strict phone capture fixture could not set the certificate policy: "
+                    + $"{(int)saved.StatusCode} {await saved.Content.ReadAsStringAsync()}");
+            }
+        }
+    }
+
+    private static async Task<string> CreateFolderAsync(
+        ApiCore core, DocumentsClient documents, string childrenHref, string name)
+    {
+        using var created = await core.Http.PostAsJsonAsync(childrenHref, new { name });
+        if (!created.IsSuccessStatusCode)
         {
             throw new InvalidOperationException(
-                $"the strict capture tenant's My Passwords offers no new entries — its readers have no certificate the "
-                + "store can seal to (StrictCaptureFixture enrolled Office key before creating it).");
+                $"the strict capture fixture could not create folder '{name}': "
+                + $"{(int)created.StatusCode} {await created.Content.ReadAsStringAsync()}");
         }
 
-        await passwords.CreateEntryAsync(myPasswords, PasswordEntryName, new PasswordEntryContent(
-            "Strict-Capture-Pass-2026!",
-            [
-                new PasswordEntryField(PasswordEntryFieldNames.Url, "https://intranet.strict.example/login"),
-                new PasswordEntryField(PasswordEntryFieldNames.UserName, "strict.admin"),
-                new PasswordEntryField(PasswordEntryFieldNames.Notes, "Sealed in the strict capture tenant."),
-            ]));
+        var folderId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var links = await documents.GetDocumentLinksAsync($"/api/documents/{folderId}");
+        return links.Href("children")
+            ?? throw new InvalidOperationException($"The folder '{name}' advertises no children rel.");
+    }
 
-        // The document both strict figures select. UploadFileAsync encrypts the bytes when the tenant instructs it
-        // (ADR 0818/B2), so the uploader is the real client path a strict tenant requires.
+    private static async Task UploadSampleAsync(DocumentsClient documents, string repositoryChildren)
+    {
+        // UploadFileAsync encrypts the bytes when the tenant instructs it (ADR 0818/B2), so the uploader is the real
+        // client path a strict tenant requires.
         var sample = Path.Combine(Paths.RepoRoot(), "src", "Alcifra.Api", "DemoData", "manual", "alpenglas-invoice.pdf");
         await documents.UploadFileAsync(repositoryChildren, $"{DocumentName}.pdf", await File.ReadAllBytesAsync(sample));
-
-        var keyDirectory = Directory.CreateTempSubdirectory("alcifra-capture-key-").FullName;
-        var keyFilePath = Path.Combine(keyDirectory, "reader.pfx");
-        await File.WriteAllBytesAsync(keyFilePath, pkcs12);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(keyDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            File.SetUnixFileMode(keyFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-
-        log.LogInformation("[strict-capture] {Tenant} ready: reader key '{Label}', document '{Document}'",
-            TenantName, KeyLabel, DocumentName);
-        return new Setup(token, adminEmail, password, keyFilePath, keyDirectory);
     }
 
     /// <summary>Removes the throwaway key file and its directory once the captures have finished.</summary>

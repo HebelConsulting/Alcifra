@@ -190,17 +190,7 @@ public sealed class EncryptionServiceStub : IAsyncDisposable
                 plaintext = [.. System.Text.Encoding.ASCII.GetBytes(headers.ToString()), .. plaintext];
             }
 
-            var envelope = new System.Security.Cryptography.Pkcs.EnvelopedCms(
-                new System.Security.Cryptography.Pkcs.ContentInfo(plaintext));
-            var recipients = new System.Security.Cryptography.Pkcs.CmsRecipientCollection();
-            foreach (var pem in pems)
-            {
-                recipients.Add(new System.Security.Cryptography.Pkcs.CmsRecipient(
-                    System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem)));
-            }
-
-            envelope.Encrypt(recipients);
-            var encoded = envelope.Encode();
+            var encoded = EnvelopeTo(plaintext, pems);
 
             context.Response.StatusCode = (int)HttpStatusCode.OK;
             context.Response.ContentType = "application/pkcs7-mime";
@@ -209,6 +199,72 @@ public sealed class EncryptionServiceStub : IAsyncDisposable
         }
 
         context.Response.StatusCode = (int)HttpStatusCode.NotFound;
+    }
+
+    // CMS EnvelopedData to every certificate named: RSA by key transport (the platform's EnvelopedCms, unchanged
+    // for every existing strict test), and EC P-256 by key agreement in the real service's shape (BouncyCastle,
+    // because .NET's EnvelopedCms refuses an EC certificate — as a phone's own keystore key is).
+    internal static byte[] EnvelopeTo(byte[] plaintext, IReadOnlyList<string> pems)
+    {
+        var certificates = pems
+            .Select(pem => System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem))
+            .ToList();
+        try
+        {
+            if (certificates.All(c => c.PublicKey.Oid.Value != "1.2.840.10045.2.1"))
+            {
+                var envelope = new System.Security.Cryptography.Pkcs.EnvelopedCms(
+                    new System.Security.Cryptography.Pkcs.ContentInfo(plaintext));
+                var recipients = new System.Security.Cryptography.Pkcs.CmsRecipientCollection();
+                foreach (var certificate in certificates)
+                {
+                    recipients.Add(new System.Security.Cryptography.Pkcs.CmsRecipient(certificate));
+                }
+
+                envelope.Encrypt(recipients);
+                return envelope.Encode();
+            }
+
+            var generator = new Org.BouncyCastle.Cms.CmsEnvelopedDataGenerator();
+            var random = new Org.BouncyCastle.Security.SecureRandom();
+            foreach (var certificate in certificates)
+            {
+                var recipient = new Org.BouncyCastle.X509.X509CertificateParser().ReadCertificate(certificate.RawData);
+                var publicKey = recipient.GetPublicKey();
+                if (publicKey is Org.BouncyCastle.Crypto.Parameters.ECPublicKeyParameters ec)
+                {
+                    var ephemeral = new Org.BouncyCastle.Crypto.Generators.ECKeyPairGenerator();
+                    ephemeral.Init(new Org.BouncyCastle.Crypto.Parameters.ECKeyGenerationParameters(ec.Parameters, random));
+                    var pair = ephemeral.GenerateKeyPair();
+                    generator.AddKeyAgreementRecipient(
+                        Org.BouncyCastle.Cms.CmsEnvelopedGenerator.ECDHSha256Kdf,
+                        pair.Private,
+                        pair.Public,
+                        recipient,
+                        Org.BouncyCastle.Cms.CmsEnvelopedGenerator.Aes256Wrap);
+                }
+                else if (publicKey is Org.BouncyCastle.Crypto.Parameters.RsaKeyParameters)
+                {
+                    generator.AddKeyTransRecipient(recipient);
+                }
+                else
+                {
+                    throw new NotSupportedException(
+                        $"The encryption-service stub cannot envelope to {certificate.PublicKey.Oid.FriendlyName ?? certificate.PublicKey.Oid.Value}.");
+                }
+            }
+
+            return generator.Generate(
+                new Org.BouncyCastle.Cms.CmsProcessableByteArray(plaintext),
+                new Org.BouncyCastle.Asn1.DerObjectIdentifier("2.16.840.1.101.3.4.1.42")).GetEncoded();
+        }
+        finally
+        {
+            foreach (var certificate in certificates)
+            {
+                certificate.Dispose();
+            }
+        }
     }
 
     private static async Task WriteJsonAsync(HttpListenerContext context, object payload)

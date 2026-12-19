@@ -22,6 +22,9 @@
          Referenced here rather than reached through the product: this stub stands in for a separate
          product, and borrowing the core's own enveloper would make the two agree by construction. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <!-- The same stub's key-agreement recipients (an EC P-256 reader key, as the phone holds): the platform's
+         EnvelopedCms refuses an EC certificate, so the stub writes that envelope with BouncyCastle directly. -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.0.0" />
     <!-- Boot-time readiness only: the engine waits for the seed's search-index backlog to drain before it hands
          the app over, and the outbox table is the one place that says so (#660). Same version the two UI test
@@ -36,6 +39,11 @@
     <!-- The engine's progress lines go through an ILogger the caller supplies (ADR 0906); the abstractions only,
          since which console (if any) shows them is the caller's choice. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The stub's envelope writer is asserted by name against the phone's shared opener (EncryptionServiceStubTests). -->
+    <InternalsVisibleTo Include="Alcifra.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>
