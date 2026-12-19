@@ -15,9 +15,9 @@ namespace Alcifra.ManualCapture;
 // Docker-free render smoke; this is what the published manual uses.
 public static class LiveDesktopCapture
 {
-    public static async Task RunAsync(string outDir, ILogger log, string lang = "en")
+    public static async Task RunAsync(string outDir, ILogger log, string lang = "en", string? only = null)
     {
-        var live = Screens.Desktop.Where(s => s.Capture == Capture.Live).ToList();
+        var live = Screens.Desktop.Where(s => s.Capture == Capture.Live && (only is null || s.Name == only)).ToList();
         if (live.Count == 0)
         {
             log.LogInformation("[desktop-live] no screens are classified Capture.Live — nothing to do.");

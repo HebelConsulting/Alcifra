@@ -153,6 +153,9 @@ internal static class ScreenshotRenderer
             "strict-sealed" => (viewModel.PopulateStrictDocumentFromLiveAppAsync(accessToken),
                 () => viewModel.LiveShotStrictSealedArrived,
                 $"the sealed preview for '{MainWindowViewModel.LiveShotStrictDocument}' with no reader key"),
+            "strict-passwords" => (viewModel.PopulateStrictPasswordsFromLiveAppAsync(accessToken),
+                () => viewModel.LiveShotStrictPasswordsArrived,
+                $"the strict tenant's password entry '{MainWindowViewModel.LiveShotStrictPasswordEntry}' opened with the capture key"),
             _ => throw new ArgumentException(
                 $"No live capture is defined for the screen '{screen}'. A screen classified Capture.Live in "
                 + "Screens.cs needs its navigate/ready pair here — the classification and this switch move "

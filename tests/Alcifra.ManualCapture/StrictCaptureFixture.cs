@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.PasswordStore;
 using Alcifra.ModuleAbi;
 using Alcifra.SelfHosting;
 using Microsoft.Extensions.Logging;
@@ -46,6 +47,9 @@ public static class StrictCaptureFixture
 
     /// <summary>The invented reader key's label shown in the sealed-state figure.</summary>
     public const string KeyLabel = "Office key";
+
+    /// <summary>The password-store entry the strict password figure opens (#2590).</summary>
+    public const string PasswordEntryName = "Intranet login";
 
     /// <summary>The capture-only platform administrator bootstrap credentials for the local stack.</summary>
     public const string PlatformAdminClientId = "manual-strict-capture-platform-admin";
@@ -143,6 +147,25 @@ public static class StrictCaptureFixture
         await documents.RenameAsync(
             certificateLinks.Href("self") ?? throw new InvalidOperationException("The enrolled certificate advertises no self rel."),
             KeyLabel);
+
+        // The password-store entry the strict password figure opens (#2590). My Passwords is the caller's own store:
+        // its entries seal on the client to the reader certificates the server names — here the invented Office key.
+        var passwords = new PasswordStoreClient(core);
+        var myPasswords = await passwords.EnsureMyPasswordsAsync();
+        if (!myPasswords.CanCreateEntries)
+        {
+            throw new InvalidOperationException(
+                $"the strict capture tenant's My Passwords offers no new entries — its readers have no certificate the "
+                + "store can seal to (StrictCaptureFixture enrolled Office key before creating it).");
+        }
+
+        await passwords.CreateEntryAsync(myPasswords, PasswordEntryName, new PasswordEntryContent(
+            "Strict-Capture-Pass-2026!",
+            [
+                new PasswordEntryField(PasswordEntryFieldNames.Url, "https://intranet.strict.example/login"),
+                new PasswordEntryField(PasswordEntryFieldNames.UserName, "strict.admin"),
+                new PasswordEntryField(PasswordEntryFieldNames.Notes, "Sealed in the strict capture tenant."),
+            ]));
 
         // The document both strict figures select. UploadFileAsync encrypts the bytes when the tenant instructs it
         // (ADR 0818/B2), so the uploader is the real client path a strict tenant requires.

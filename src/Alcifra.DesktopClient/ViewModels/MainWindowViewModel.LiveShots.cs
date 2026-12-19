@@ -249,6 +249,24 @@ public partial class MainWindowViewModel
         && Preview.SealedState == SealedContentState.Sealed
         && Preview.CanOpenSealed;
 
+    /// <summary>The password-store entry the strict password figure opens (#2590), as the capture harness files it.</summary>
+    internal const string LiveShotStrictPasswordEntry = "Intranet login";
+
+    /// <summary>Signs in to the strict capture tenant and opens its sealed password-store entry with the capture key.</summary>
+    internal async Task PopulateStrictPasswordsFromLiveAppAsync(string accessToken)
+    {
+        await SignInForLiveShotAsync(accessToken);
+        await PasswordsTab.OpenEntryForCaptureAsync(LiveShotStrictPasswordEntry);
+        SetLiveShotTab(PasswordsTabIndex);
+    }
+
+    /// <summary>Whether the strict password entry has been opened by the capture key and is on show.</summary>
+    internal bool LiveShotStrictPasswordsArrived =>
+        PasswordsTab.EntryOpen
+        && PasswordsTab.Preview.ContentWasEnveloped
+        && PasswordsTab.Preview.PasswordEntry is { Name: var name }
+        && name == LiveShotStrictPasswordEntry;
+
     // ---- The second slice: the four screens whose data the seed already holds (#1358) -------------------
     // SIBLINGS, NOT PARAMETERS — as the workbench method above says: these screens differ by which TAB and
     // which ROW, which is navigation rather than configuration, and a single method with a switch in it would

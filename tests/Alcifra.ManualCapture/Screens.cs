@@ -126,6 +126,10 @@ public static class Screens
             Account: CaptureAccount.StrictCapture, ReaderKey: CaptureReaderKey.Reader),
         new("strict-sealed", ["--sealed", "insert-key", "--fullscreen"], Capture: Capture.Live,
             Account: CaptureAccount.StrictCapture, ReaderKey: CaptureReaderKey.None),
+        // The password-store entry opened with the invented reader key on the strict capture tenant (#2590). LIVE:
+        // the entry is sealed to that key in My Passwords; the fixture pass renders the desk's demo entry as its twin.
+        new("strict-passwords", ["--passwords"], Capture: Capture.Live,
+            Account: CaptureAccount.StrictCapture, ReaderKey: CaptureReaderKey.Reader),
         // The PIN prompt is a card dialog; the capture stack has no reader. It renders with an invented card whose
         // label matches the sealed-state figure ("Office key"), like the sealed-audience figures show invented keys
         // (ADR 1099).

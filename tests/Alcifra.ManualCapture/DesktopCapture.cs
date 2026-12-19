@@ -9,12 +9,12 @@ namespace Alcifra.ManualCapture;
 // gate (ADR 0502).
 public static class DesktopCapture
 {
-    public static async Task RunAsync(string outDir, ILogger log, string lang = "en")
+    public static async Task RunAsync(string outDir, ILogger log, string lang = "en", string? only = null)
     {
         var repoRoot = Paths.RepoRoot();
         var desktopCsproj = Path.Combine(repoRoot, "src", "Alcifra.DesktopClient", "Alcifra.DesktopClient.csproj");
 
-        foreach (var screen in Screens.Desktop)
+        foreach (var screen in Screens.Desktop.Where(s => only is null || s.Name == only))
         {
             var outPath = Path.Combine(outDir, $"desktop-{screen.Name}.png");
             if (File.Exists(outPath))

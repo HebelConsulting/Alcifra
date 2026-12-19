@@ -1526,6 +1526,15 @@ again:
 #shot("screenshots/desktop-strict-sealed.png",
   [When no enrolled key that could open it is at hand, the preview names the key to insert and offers *Open with my key*.])
 
+*The password store follows the same line.* On the strict level a password entry is sealed to your enrolled keys as
+well, and the desktop's *Passwords* tab opens it with your key: the store and its entries stay listed by name, and
+the fields appear once the key has opened the envelope. The web client still lists the store and its entries and
+opens nothing.
+
+#shot("screenshots/desktop-strict-passwords.png",
+  [On the strict level the desktop opens a password-store entry with your key; the Passwords tab shows its fields,
+   secrets hidden.])
+
 A document that arrived damaged, or could not be fetched, says so plainly in the same place.
 
 Preparing a card in the first place — putting a key on it, getting a certificate onto it, and registering that

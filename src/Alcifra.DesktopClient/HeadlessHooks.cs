@@ -932,22 +932,24 @@ internal static class HeadlessHooks
 
         Services.EnvelopeOpener.Openers = Services.EnvelopeOpener.SoftwareOpeners;
         Services.EnvelopeOpener.CompositeKeys = static () => Array.Empty<Alcifra.ApiClient.SoftwareCompositeKey>();
-        if (!string.IsNullOrEmpty(keyFile))
-        {
-            var keys = new Lazy<System.Security.Cryptography.X509Certificates.X509Certificate2Collection>(() =>
+        var keys = !string.IsNullOrEmpty(keyFile)
+            ? new Lazy<System.Security.Cryptography.X509Certificates.X509Certificate2Collection>(() =>
             {
                 var collection = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
                 collection.Add(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
                     File.ReadAllBytes(keyFile), password: null,
                     System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.Exportable));
                 return collection;
-            });
-            Services.EnvelopeOpener.Keys = () => keys.Value;
-        }
-        else
-        {
-            Services.EnvelopeOpener.Keys = static () =>
-                new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
-        }
+            })
+            : new Lazy<System.Security.Cryptography.X509Certificates.X509Certificate2Collection>(
+                static () => []);
+        Services.EnvelopeOpener.Keys = () => keys.Value;
+
+        // The capture's password-store figure (#2590) opens its entry with the same throwaway reader key. Normally
+        // the Passwords tab opens entries with the card alone (ADR 0968); this changes that ONLY inside the
+        // headless live-screenshot process the harness started with its capture variables, never a normal launch.
+        Services.PasswordKeyOpener.Openers = Services.EnvelopeOpener.SoftwareOpeners;
+        Services.PasswordKeyOpener.Present = () => [.. keys.Value.Cast<System.Security.Cryptography.X509Certificates.X509Certificate2>()];
+        Services.PasswordKeyOpener.Declined = static () => false;
     }
 }

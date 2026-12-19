@@ -31,6 +31,10 @@ public sealed partial class PasswordsTabViewModel : ObservableObject
     // two interleaved loads would drop the second one's selection silently.
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    // Set only while the live manual capture navigates: stops the selection property from starting its own
+    // fire-and-forget folder load beside the one the capture awaits (#2590).
+    private bool _selectingForCapture;
+
     /// <param name="api">The signed-in client, read when needed: the tab is built before sign-in.</param>
     /// <param name="services">The window's clipboards, screen protection and clock for a secret field (ADR 0730: the
     /// shell's, so a constructor argument).</param>
@@ -307,7 +311,7 @@ public sealed partial class PasswordsTabViewModel : ObservableObject
         OnPropertyChanged(nameof(NewEntryHint));
         OnPropertyChanged(nameof(CanReseal));
         OnPropertyChanged(nameof(HasAudience));
-        if (value is not null)
+        if (value is not null && !_selectingForCapture)
         {
             Safe.Fire(() => ShowFolderAsync(value));
         }
@@ -386,6 +390,50 @@ public sealed partial class PasswordsTabViewModel : ObservableObject
         if (value is { IsFolder: false } row)
         {
             Safe.Fire(() => OpenAsync(row));
+        }
+    }
+
+    /// <summary>
+    /// The live manual capture's navigation (#2590): loads the stores, selects the personal store and selects
+    /// <paramref name="entryName"/> so its real open runs. The capture's readiness predicate waits for that open; this
+    /// method only puts the PASSWORDS tab in front of the row the ordinary click would start.
+    /// </summary>
+    internal async Task OpenEntryForCaptureAsync(string entryName)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (Work is null)
+            {
+                await DiscoverAsync();
+            }
+
+            if (Work is null)
+            {
+                throw new InvalidOperationException(
+                    "The installation does not offer the password store, so the strict password figure cannot be captured.");
+            }
+
+            _selectingForCapture = true;
+            await LoadCoreAsync();
+            var node = SelectedNode ?? throw new InvalidOperationException(
+                "The password store lists no store, so the strict password figure has nothing to show.");
+            if (await ReadAsync(node) is null)
+            {
+                throw new InvalidOperationException($"The password store '{node.Name}' could not be read for the capture.");
+            }
+
+            await ShowFolderAsync(node);
+            SelectedItem = Items.FirstOrDefault(i => !i.IsFolder && i.Name == entryName)
+                ?? throw new InvalidOperationException(
+                    $"'{entryName}' is not in '{node.Name}' in the live app, so the strict password figure has no entry to "
+                    + "open. The capture harness creates it (StrictCaptureFixture) — either it did not run or the two "
+                    + $"names drifted. Listed: {string.Join(", ", Items.Where(i => !i.IsFolder).Select(i => i.Name))}.");
+        }
+        finally
+        {
+            _selectingForCapture = false;
+            _gate.Release();
         }
     }
 

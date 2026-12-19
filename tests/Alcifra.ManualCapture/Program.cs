@@ -14,6 +14,7 @@ using Alcifra.ManualCapture;
 //   (neither)   capture both
 //   --out <dir> output directory (default: manual/screenshots, or manual/screenshots/<lang> for another language)
 //   --lang <code>  the app's language: en (default) or de, for the German manual's figures (ADR 1011)
+//   --only <name>  capture just one screen (e.g. --only strict-passwords), for iterating on a figure
 //   --variant <id> the brand's palette variant to capture in (#2319), for that variant's manual
 //
 // Its progress goes through the shared plain logger to stderr (ADRs 0906/0911); it has no data output — the
@@ -45,6 +46,10 @@ if (variantIndex >= 0 && variantIndex + 1 < args.Length)
     Environment.SetEnvironmentVariable("Branding__Variant", args[variantIndex + 1]);
 }
 
+// A single screen name, for iterating on one figure without running the whole live half (#2590).
+var onlyIndex = Array.IndexOf(args, "--only");
+var only = onlyIndex >= 0 && onlyIndex + 1 < args.Length ? args[onlyIndex + 1] : null;
+
 var outIndex = Array.IndexOf(args, "--out");
 var outDir = outIndex >= 0 && outIndex + 1 < args.Length
     ? Path.GetFullPath(args[outIndex + 1])
@@ -56,14 +61,14 @@ log.LogInformation("[manual-capture] {Lang} output → {OutDir}", lang, outDir);
 
 if (desktop)
 {
-    await DesktopCapture.RunAsync(outDir, log, lang);
+    await DesktopCapture.RunAsync(outDir, log, lang, only);
 }
 
 // AFTER the fixture pass, deliberately: where both run, the live figure is the one that must survive, and the
 // published manual's screens are the live ones.
 if (desktopLive)
 {
-    await LiveDesktopCapture.RunAsync(outDir, log, lang);
+    await LiveDesktopCapture.RunAsync(outDir, log, lang, only);
 }
 
 if (web)

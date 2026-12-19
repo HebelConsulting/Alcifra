@@ -1578,6 +1578,15 @@ zu versuchen:
   [Ist kein eingetragener Schlüssel, der es öffnen könnte, zur Hand, nennt die Vorschau den einzusteckenden Schlüssel und bietet
    *Mit meinem Schlüssel öffnen* an.])
 
+*Der Passwortspeicher folgt derselben Linie.* Auf der strikten Stufe sind auch Passwort-Einträge für Ihre eingetragenen
+Schlüssel versiegelt, und der Reiter *Passwörter* des Desktops öffnet sie mit Ihrem Schlüssel: Speicher und Einträge
+bleiben bei Namen aufgeführt, und die Felder erscheinen, sobald der Schlüssel den Umschlag geöffnet hat. Der
+Web-Client listet Speicher und Einträge weiterhin und öffnet nichts.
+
+#shot("screenshots/de/desktop-strict-passwords.png",
+  [Auf der strikten Stufe öffnet der Desktop einen Passwort-Eintrag mit Ihrem Schlüssel; der Reiter Passwörter zeigt
+   seine Felder mit verborgenen Geheimnissen.])
+
 Ein Dokument, das beschädigt ankam oder nicht abgerufen werden konnte, sagt das an derselben Stelle offen.
 
 Wie Sie eine Karte überhaupt vorbereiten — einen Schlüssel darauf erzeugen, ein Zertifikat darauf bringen und dieses
