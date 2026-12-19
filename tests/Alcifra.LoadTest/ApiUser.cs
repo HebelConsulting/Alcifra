@@ -26,9 +26,26 @@ public sealed class ApiUser(
     private readonly Random _think = new(user * 7919);
     private DocumentsClient? _documents;
     private SearchClient? _search;
+    private ApiCore? _core;
 
     private Task ThinkAsync(CancellationToken cancellationToken) =>
         Task.Delay(pacing.Next(_think), cancellationToken);
+
+    // Tags every API request of this action with a fresh X-Correlation-ID so the server logs can be joined to
+    // the exact sample (the server echoes the header and pushes it into Serilog's LogContext).
+    private Task<ActionSample> TimeAsync(string action, CancellationToken cancellationToken, Func<ActionTrace, Task> body) =>
+        log.TimeAsync(action, kind, user, async trace =>
+        {
+            var correlationId = $"{kind}-{user}-{Guid.NewGuid():N}";
+            trace.CorrelationId = correlationId;
+            if (_core is not null)
+            {
+                _core.Http.DefaultRequestHeaders.Remove("X-Correlation-ID");
+                _core.Http.DefaultRequestHeaders.Add("X-Correlation-ID", correlationId);
+            }
+
+            await body(trace);
+        }, cancellationToken);
 
     private static readonly string[] SearchTerms = ["invoice", "contract", "report", "demo", "concert"];
 
@@ -48,6 +65,7 @@ public sealed class ApiUser(
             store.Set(baseUrl, new TokenSession(session.AccessToken, session.RefreshToken, session.ExpiresAt, clientId));
             var core = ApiCore.Bound(baseUrl, store)
                 ?? throw new InvalidOperationException("The store held no session straight after sign-in.");
+            _core = core;
             _documents = new DocumentsClient(core, () => throw new InvalidOperationException("the load harness uses no reminders"));
             _search = new SearchClient(core);
         });
@@ -69,12 +87,14 @@ public sealed class ApiUser(
         string? documentHref = null;
         string? versionsHref = null;
 
-        await log.TimeAsync("open repository", kind, user, async () =>
+        await TimeAsync("open repository", cancellationToken, async trace =>
         {
             var repositories = await documents.GetRepositoriesAsync(cancellationToken);
+            trace.Mark("repositories");
             var repository = BenchRepository.Pick(repositories);
             childrenHref = repository.Href("children");
             var (children, _, _) = await documents.GetFolderContentsAsync(childrenHref, cancellationToken);
+            trace.Mark("contents");
 
             // A row with a version, so "open document" has something to preview — a folder would time a cheaper
             // action and flatter the result (the browser user makes the same choice).
@@ -85,11 +105,11 @@ public sealed class ApiUser(
                 ?? throw new InvalidOperationException("the repository listing carried no document with a versions rel");
             documentHref = document.Links!.Href("self") ?? document.Links!.Href("document");
             versionsHref = document.Links!.Href("versions");
-        }, cancellationToken);
+        });
 
         await ThinkAsync(pauseToken);
 
-        await log.TimeAsync("open document", kind, user, async () =>
+        await TimeAsync("open document", cancellationToken, async trace =>
         {
             if (documentHref is null || versionsHref is null)
             {
@@ -98,33 +118,39 @@ public sealed class ApiUser(
 
             // The detail read the desktop's pane and the phone's Details tab make…
             await documents.GetDocumentDetailAsync(documentHref, cancellationToken);
+            trace.Mark("detail");
 
             // …and the preview fetch the pane makes right after it. The download address is a presigned object-store
             // URL, so this also loads the storage side, exactly as the browser's preview pane does.
             var preview = await documents.GetPreviewAsync(versionsHref, cancellationToken);
+            trace.Mark("preview");
             var download = preview.DownloadUrl
                 ?? throw new InvalidOperationException("the version advertised no download rel to fetch");
             _ = await ApiCore.ReadContentAsync(download, cancellationToken);
-        }, cancellationToken);
+            trace.Mark("content");
+        });
 
         await ThinkAsync(pauseToken);
 
-        await log.TimeAsync("search", kind, user, async () =>
+        await TimeAsync("search", cancellationToken, async trace =>
         {
             _ = await search.SearchAsync(SearchTerms[iteration % SearchTerms.Length], cancellationToken);
-        }, cancellationToken);
+            trace.Mark("search");
+        });
 
         if (iteration % 4 == 3)
         {
             await ThinkAsync(pauseToken);
 
-            await log.TimeAsync("upload", kind, user, async () =>
+            await TimeAsync("upload", cancellationToken, async trace =>
             {
                 // Uploads go to the dedicated load folder, never the repository root (#2815): opening the root
                 // measures a fixed folder instead of one the load itself grows page by page.
                 await documents.UploadFileAsync(uploadFolderHref, $"load-{Guid.NewGuid():N}.txt",
-                    System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken);
-            }, cancellationToken);
+                    System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken,
+                    trace: trace.Record);
+                trace.Mark("returned");
+            });
         }
 
         await ThinkAsync(pauseToken);

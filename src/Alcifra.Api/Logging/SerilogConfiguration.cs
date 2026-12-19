@@ -1,5 +1,8 @@
+using System.Globalization;
 using Serilog;
+using Serilog.Formatting;
 using Serilog.Formatting.Compact;
+using Serilog.Formatting.Display;
 
 namespace Alcifra.Api.Logging;
 
@@ -12,11 +15,24 @@ namespace Alcifra.Api.Logging;
 /// </summary>
 public static class SerilogConfiguration
 {
+    /// <summary>
+    /// Configuration key that appends every Development event's structured properties as JSON (#2916, ADR 1216).
+    /// Off by default so a dev's console stays terse; the public kiosk turns it on because its captured API logs
+    /// are joined to slow database commands and request summaries by <c>CorrelationId</c>, <c>UserId</c>,
+    /// <c>TenantId</c>, <c>Elapsed</c> and <c>SlowRequest</c>.
+    /// </summary>
+    public const string DevelopmentConsolePropertiesKey = "Diagnostics:DevelopmentConsoleProperties";
+
     // Development console: timestamp, 3-letter level, message, exception — deliberately terse (no property bag)
     // so a dev's console stays readable. Structured properties still ride on every event and appear in the JSON
     // sink used outside Development.
     private const string DevelopmentTemplate =
         "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}";
+
+    public static ITextFormatter DevelopmentFormatter(IConfiguration configuration) =>
+        configuration.GetValue<bool>(DevelopmentConsolePropertiesKey)
+            ? new DevelopmentConsoleFormatter()
+            : new MessageTemplateTextFormatter(DevelopmentTemplate, CultureInfo.InvariantCulture);
 
     public static void Configure(LoggerConfiguration logger, IConfiguration configuration, IHostEnvironment environment, IServiceProvider services)
     {
@@ -34,7 +50,7 @@ public static class SerilogConfiguration
 
         if (environment.IsDevelopment())
         {
-            logger.WriteTo.Console(outputTemplate: DevelopmentTemplate);
+            logger.WriteTo.Console(DevelopmentFormatter(configuration));
         }
         else
         {

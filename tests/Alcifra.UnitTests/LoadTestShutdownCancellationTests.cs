@@ -106,4 +106,17 @@ public sealed class LoadTestShutdownCancellationTests
         Assert.Contains("failed,canceled,error", csv, StringComparison.Ordinal);
         Assert.Contains(",0,1,\"canceled at shutdown\"", csv, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_samples_csv_carries_phase_timings_and_correlation_id()
+    {
+        var csv = Report.Csv(
+        [
+            new ActionSample("upload", "desktop", 2, DateTimeOffset.UtcNow, TimeSpan.FromMilliseconds(120),
+                Failed: false, Phases: "create_document=10;finalize=80", CorrelationId: "desktop-2-abc"),
+        ]);
+
+        Assert.Contains("phases_ms,correlation_id", csv, StringComparison.Ordinal);
+        Assert.Contains("\"create_document=10;finalize=80\",desktop-2-abc", csv, StringComparison.Ordinal);
+    }
 }

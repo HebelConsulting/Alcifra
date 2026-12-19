@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Alcifra.LoadTest;
 
@@ -31,7 +32,63 @@ namespace Alcifra.LoadTest;
 /// </remarks>
 public sealed record ActionSample(
     string Action, string Kind, int User, DateTimeOffset StartedAt, TimeSpan Duration, bool Failed, string? Error = null,
-    bool Canceled = false);
+    bool Canceled = false, string? Phases = null, string? CorrelationId = null);
+
+/// <summary>
+/// Sub-step timings and the correlation id of one timed action (#2916 T2). Steps are recorded in order as
+/// <c>name=ms;name=ms</c> — small enough for a CSV cell, no quoting, and read by the next morning's analysis.
+/// </summary>
+public sealed class ActionTrace
+{
+    private readonly List<(string Name, double Ms)> _phases = [];
+    private readonly Lock _gate = new();
+    private Stopwatch? _clock;
+    private TimeSpan _last;
+
+    /// <summary>The X-Correlation-ID sent with this action's API requests, so the server logs can be joined.</summary>
+    public string? CorrelationId { get; set; }
+
+    internal void Start()
+    {
+        _clock = Stopwatch.StartNew();
+        _last = TimeSpan.Zero;
+    }
+
+    /// <summary>Ends the current phase and starts the next; called at each step boundary.</summary>
+    public void Mark(string name)
+    {
+        if (_clock is null)
+        {
+            return;
+        }
+
+        var now = _clock.Elapsed;
+        Record(name, now - _last);
+        _last = now;
+    }
+
+    /// <summary>Records a phase the caller timed itself (e.g. a step inside ApiClient).</summary>
+    public void Record(string name, TimeSpan duration)
+    {
+        lock (_gate)
+        {
+            _phases.Add((name, Math.Round(duration.TotalMilliseconds, 1)));
+        }
+    }
+
+    public string? PhasesText
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _phases.Count == 0
+                    ? null
+                    : string.Join(';', _phases.Select(p => $"{p.Name}={p.Ms.ToString(CultureInfo.InvariantCulture)}"));
+            }
+        }
+    }
+}
 
 /// <summary>
 /// Times workload actions. It never fails one.
@@ -71,17 +128,23 @@ public sealed class ActionLog
     /// <see cref="OperationCanceledException"/> count as canceled at shutdown; a cancellation the harness did not
     /// trigger (a client timeout, an HTTP 499, a request the server dropped) stays a failure (#2850).
     /// </param>
+    public Task<ActionSample> TimeAsync(
+        string name, string kind, int user, Func<Task> action, CancellationToken shutdownToken = default) =>
+        TimeAsync(name, kind, user, _ => action(), shutdownToken);
+
     public async Task<ActionSample> TimeAsync(
-        string name, string kind, int user, Func<Task> action, CancellationToken shutdownToken = default)
+        string name, string kind, int user, Func<ActionTrace, Task> action, CancellationToken shutdownToken = default)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = Stopwatch.StartNew();
+        var trace = new ActionTrace();
+        trace.Start();
         string? error = null;
         var canceled = false;
 
         try
         {
-            await action();
+            await action(trace);
         }
         catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
         {
@@ -97,7 +160,8 @@ public sealed class ActionLog
         }
 
         stopwatch.Stop();
-        var sample = new ActionSample(name, kind, user, startedAt, stopwatch.Elapsed, error is not null && !canceled, error, canceled);
+        var sample = new ActionSample(name, kind, user, startedAt, stopwatch.Elapsed, error is not null && !canceled, error, canceled,
+            trace.PhasesText, trace.CorrelationId);
         lock (_gate)
         {
             _samples.Add(sample);

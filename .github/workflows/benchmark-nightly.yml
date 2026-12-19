@@ -74,7 +74,14 @@ jobs:
           [ -n "$label" ] || label="$(date +%F)"
           flags=()
           if [ "${{ inputs.rehearsal }}" != "true" ]; then flags+=(--require-night-window); fi
+          # Host/DB/container sampler (ADR 1216, #2916 T3): the 2026-12-19 night showed clustered 3 s database
+          # stalls with nothing recording why. It lands inside kiosk-logs/ so the existing artifact carries it.
+          mkdir -p "$RUNNER_TEMP/kiosk-logs"
+          scripts/benchmark-sampler.sh "$RUNNER_TEMP/kiosk-logs/samples-system.csv" 5 &
+          sampler_pid=$!
           caffeinate -dimsu scripts/benchmark-kiosk.sh --label "$label" "${flags[@]}" || rc=$?
+          kill "$sampler_pid" 2>/dev/null || true
+          wait "$sampler_pid" 2>/dev/null || true
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
       # samples.csv is NOT committed per night (hundreds of kilobytes a night, hundreds of megabytes a year —

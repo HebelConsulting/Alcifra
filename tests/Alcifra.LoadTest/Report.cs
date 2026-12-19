@@ -247,12 +247,14 @@ public static class Report
     {
         // `user` is here so a reader can tell an outage from one stuck browser — see ActionSample.User; `kind` so a
         // failure is attributable to the client that met it.
-        var sb = new StringBuilder("started_at,kind,user,action,duration_ms,failed,canceled,error\n");
+        var sb = new StringBuilder("started_at,kind,user,action,duration_ms,failed,canceled,error,phases_ms,correlation_id\n");
         foreach (var s in samples)
         {
             var error = (s.Error ?? string.Empty).Replace('"', '\'').Replace(',', ';');
+            var phases = (s.Phases ?? string.Empty).Replace('"', '\'');
+            var correlation = (s.CorrelationId ?? string.Empty).Replace('"', '\'');
             sb.AppendLine(CultureInfo.InvariantCulture,
-                $"{s.StartedAt:O},{s.Kind},{s.User},{s.Action},{s.Duration.TotalMilliseconds:F0},{(s.Failed ? 1 : 0)},{(s.Canceled ? 1 : 0)},\"{error}\"");
+                $"{s.StartedAt:O},{s.Kind},{s.User},{s.Action},{s.Duration.TotalMilliseconds:F0},{(s.Failed ? 1 : 0)},{(s.Canceled ? 1 : 0)},\"{error}\",\"{phases}\",{correlation}");
         }
 
         return sb.ToString();

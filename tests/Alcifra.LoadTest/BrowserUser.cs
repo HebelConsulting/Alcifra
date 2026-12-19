@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
@@ -25,6 +26,10 @@ public sealed class BrowserUser(
 {
     private IPage? _page;
     private readonly Random _think = new(user * 7919);
+
+    // Last few browser-side signals for a failed step (#2916 T1): console errors, page errors and failed/large
+    // HTTP responses on this page. Bounded and query-stripped — presigned object-store URLs carry tokens.
+    private readonly ConcurrentQueue<string> _trail = new();
 
     /// <summary>
     /// How long a simulated person looks at what they just opened, before doing the next thing.
@@ -69,6 +74,21 @@ public sealed class BrowserUser(
 
             _page = await context.NewPageAsync();
             _page.SetDefaultTimeout(TimeoutMs);
+            _page.Console += (_, msg) => { if (msg.Type is "error" or "warning") Remember($"console.{msg.Type}: {FirstLineOf(msg.Text)}"); };
+            _page.PageError += (_, err) => Remember($"pageerror: {FirstLineOf(err)}");
+            _page.RequestFailed += (_, req) => Remember($"request failed {req.Method} {PathOnly(req.Url)}: {FirstLineOf(req.Failure ?? string.Empty)}");
+            _page.Response += (_, resp) =>
+            {
+                var path = PathOnly(resp.Url);
+                if (path.StartsWith("/api/", StringComparison.Ordinal) || path.StartsWith("/connect/", StringComparison.Ordinal))
+                {
+                    Remember($"api {resp.Status} {resp.Request.Method} {path}");
+                }
+                else if (resp.Status >= 400)
+                {
+                    Remember($"http {resp.Status} {resp.Request.Method} {path}");
+                }
+            };
 
             await _page.GotoAsync(baseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
             await _page.GetByText(global::Alcifra.Localization.Strings.ProductName).First.WaitForAsync();
@@ -105,12 +125,17 @@ public sealed class BrowserUser(
             return;
         }
 
-        await log.TimeAsync("open repository", "browser", user, () => OpenRepositoryRootAsync(page), cancellationToken);
+        await log.TimeAsync("open repository", "browser", user, async trace =>
+        {
+            await SetCorrelationAsync(page, trace, "open-repository");
+            await OpenRepositoryRootAsync(page, trace);
+        }, cancellationToken);
 
         await ThinkAsync(pauseToken);
 
-        await log.TimeAsync("open document", "browser", user, async () =>
+        await log.TimeAsync("open document", "browser", user, async trace =>
         {
+            await SetCorrelationAsync(page, trace, "open-document");
             // A DOCUMENT row, not merely the first row: the Benchmark repository root has folders too (the core's
             // "Alcifra" container sorts first), and clicking one opens a folder rather than a document — the
             // 2026-12-18 steady30 failure read "the row 'Alcifra' WAS clicked" against an empty index pane.
@@ -118,6 +143,7 @@ public sealed class BrowserUser(
             var documentRows = page.Locator("[data-pane='list'] .wb-list-row")
                 .Filter(new() { HasNot = page.Locator(".wb-glyph-folder, .wb-glyph-empty") });
             await StepAsync("open document: wait for a document row in the repository root", () => documentRows.First.WaitForAsync());
+            trace.Mark("row_wait");
             var firstDocument = documentRows.First;
             var name = (await firstDocument.Locator(".wb-cname").First.GetAttributeAsync("title") ?? string.Empty).Trim();
             if (name.Length == 0)
@@ -166,6 +192,7 @@ public sealed class BrowserUser(
                 // the old runs spent their time on: eight timeouts per user filled the window and starved the
                 // measurement of the iterations it was there to take.
                 await row.ClickAsync(new() { Timeout = ClickTimeoutMs });
+                trace.Mark("click");
             }
             catch (TimeoutException timeout)
             {
@@ -178,6 +205,7 @@ public sealed class BrowserUser(
             try
             {
                 await page.Locator("[data-pane='index']").Filter(new() { HasText = name }).First.WaitForAsync();
+                trace.Mark("index_wait");
             }
             // System.TimeoutException — VERIFIED, not reasoned. Microsoft.Playwright defines no TimeoutException
             // of its own, from which it is tempting to conclude that the name binds to a type Playwright never
@@ -202,23 +230,28 @@ public sealed class BrowserUser(
 
         await ThinkAsync(pauseToken);
 
-        await log.TimeAsync("search", "browser", user, async () =>
+        await log.TimeAsync("search", "browser", user, async trace =>
         {
+            await SetCorrelationAsync(page, trace, "search");
             await page.Locator(".wb-tab[aria-label='Search']").First.ClickAsync();
+            trace.Mark("tab");
             var field = page.Locator("[data-tour='search-field'] input, .wb-search input").First;
             await field.FillAsync(SearchTerms[iteration % SearchTerms.Length]);
             await field.PressAsync("Enter");
+            trace.Mark("enter");
             await page.WaitForTimeoutAsync(250); // let the request start; the wait below is what is timed
             await page.Locator(".wb-search-results, [data-pane='list']").First.WaitForAsync();
+            trace.Mark("results");
         }, cancellationToken);
 
         if (iteration % 4 == 3)
         {
             await ThinkAsync(pauseToken);
 
-            await log.TimeAsync("upload", "browser", user, async () =>
+            await log.TimeAsync("upload", "browser", user, async trace =>
             {
-                await OpenRepositoryRootAsync(page);
+                await SetCorrelationAsync(page, trace, "upload");
+                await OpenRepositoryRootAsync(page, trace);
 
                 // Open the browser-uploads container, then THIS account's own small folder (#2815, ADR 1201).
                 // The navigation is a DOUBLE CLICK: a single click on a list row only SELECTS it and never
@@ -226,13 +259,14 @@ public sealed class BrowserUser(
                 // closed and put every browser upload into the repository root — which grew to 355 rows and
                 // made open repository walk eight pages again. Each wait below keys on a marker document that
                 // exists ONLY in the folder being opened, so it cannot be satisfied by the previous listing.
-                await OpenFolderRowAsync(page, LoadFolder.BrowserContainerName, LoadFolder.ContainerMarkerStem);
+                await OpenFolderRowAsync(page, LoadFolder.BrowserContainerName, LoadFolder.ContainerMarkerStem, trace, "container_");
                 var folderName = LoadFolder.BrowserFolderName(accountIndex);
-                await OpenFolderRowAsync(page, folderName, LoadFolder.BrowserMarkerStem(accountIndex));
+                await OpenFolderRowAsync(page, folderName, LoadFolder.BrowserMarkerStem(accountIndex), trace, "folder_");
 
                 var chooser = await StepAsync($"upload: open the file chooser in '{folderName}'", async () =>
                     await page.RunAndWaitForFileChooserAsync(async () =>
                         await page.Locator(".wb-ribbon [aria-label='Upload']").First.ClickAsync(new() { Timeout = ClickTimeoutMs })));
+                trace.Mark("file_chooser");
 
                 // The STEM is what identifies the row: the client names an uploaded document with
                 // Path.GetFileNameWithoutExtension (Home.razor), so the list shows "load-<guid>" and never
@@ -250,12 +284,14 @@ public sealed class BrowserUser(
                     // behind for the 04:00 reset to clear.
                     Buffer = System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"),
                 });
+                trace.Mark("set_files");
 
                 // THIS file's row. Waiting for `.wb-list-row` waited for a list that was already rendered by the
                 // navigation two lines above — so the upload reported 0.13 s against a remote host, for a round
                 // trip it never waited on. The GUID stem cannot match anything that existed before the upload,
                 // which is the property a wait needs: satisfiable only by the new state.
                 await WaitForRowNamedAsync(page, stem, $"upload: the new document '{stem}' did not appear in '{folderName}'");
+                trace.Mark("upload_row");
             }, cancellationToken);
         }
 
@@ -266,30 +302,43 @@ public sealed class BrowserUser(
     // screen by waiting for a row only the root carries. The tree is targeted inside [data-pane='tree'] rather
     // than through a page-wide GetByText: the repository name can appear in the tree, the breadcrumb, or a detail
     // heading, and `.First` then depends on DOM order and the previous selection.
-    private async Task OpenRepositoryRootAsync(IPage page)
+    private async Task OpenRepositoryRootAsync(IPage page, ActionTrace? trace = null)
     {
         await StepAsync("open repository: select the Repositories tab", () =>
             page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync(new() { Timeout = ClickTimeoutMs }));
+        trace?.Mark("tab");
 
         var root = page.Locator("[data-pane='tree'] .wb-tree-row")
             .Filter(new() { HasTextRegex = Exact(repositoryName) }).First;
         await StepAsync($"open repository: click the tree row '{repositoryName}'",
             () => root.ClickAsync(new() { Timeout = ClickTimeoutMs }));
+        trace?.Mark("tree_root");
 
         // A row only the ROOT carries, proving the root's listing is on screen. `.wb-list-row` first was
         // already satisfied by the folder the previous action left open (the per-account upload folder after
         // an upload), so it timed nothing and let the next action read a stale list.
         await WaitForRowNamedAsync(page, LoadFolder.Name, $"open repository: the root row '{LoadFolder.Name}' did not appear");
+        trace?.Mark("root_row");
     }
 
     // Drills into a folder row and waits for a marker document that exists ONLY inside it.
-    private async Task OpenFolderRowAsync(IPage page, string folderName, string markerStem)
+    private async Task OpenFolderRowAsync(IPage page, string folderName, string markerStem, ActionTrace? trace = null, string phasePrefix = "")
     {
         var row = RowNamed(page, folderName);
         await WaitForRowNamedAsync(page, folderName, $"open folder: the row '{folderName}' did not appear");
+        trace?.Mark($"{phasePrefix}row_present");
         await StepAsync($"open folder: double-click the row '{folderName}'",
             () => row.DblClickAsync(new() { Timeout = ClickTimeoutMs }));
+        trace?.Mark($"{phasePrefix}dblclick");
         await WaitForRowNamedAsync(page, markerStem, $"open folder: the marker '{markerStem}' of '{folderName}' did not appear");
+        trace?.Mark($"{phasePrefix}marker");
+    }
+
+    private async Task SetCorrelationAsync(IPage page, ActionTrace trace, string action)
+    {
+        var correlationId = $"bench-browser-{user}-{action}-{Guid.NewGuid():N}";
+        trace.CorrelationId = correlationId;
+        await page.SetExtraHTTPHeadersAsync(new Dictionary<string, string> { ["X-Correlation-ID"] = correlationId });
     }
 
     private ILocator RowNamed(IPage page, string name) =>
@@ -306,11 +355,11 @@ public sealed class BrowserUser(
         catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
         {
             throw new InvalidOperationException(
-                $"{what}: {FirstLine(exception)}; list shows {await DescribeRowsAsync(page)}", exception);
+                $"{what}: {FirstLine(exception)}; list shows {await DescribeRowsAsync(page)}; browser trail: {Trail()}", exception);
         }
     }
 
-    private static async Task<T> StepAsync<T>(string what, Func<Task<T>> action)
+    private async Task<T> StepAsync<T>(string what, Func<Task<T>> action)
     {
         try
         {
@@ -318,11 +367,11 @@ public sealed class BrowserUser(
         }
         catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
         {
-            throw new InvalidOperationException($"{what}: {FirstLine(exception)}", exception);
+            throw new InvalidOperationException($"{what}: {FirstLine(exception)}; browser trail: {Trail()}", exception);
         }
     }
 
-    private static async Task StepAsync(string what, Func<Task> action)
+    private async Task StepAsync(string what, Func<Task> action)
     {
         try
         {
@@ -330,9 +379,27 @@ public sealed class BrowserUser(
         }
         catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
         {
-            throw new InvalidOperationException($"{what}: {FirstLine(exception)}", exception);
+            throw new InvalidOperationException($"{what}: {FirstLine(exception)}; browser trail: {Trail()}", exception);
         }
     }
+
+    private void Remember(string entry)
+    {
+        _trail.Enqueue(entry);
+        while (_trail.Count > 20)
+        {
+            _trail.TryDequeue(out _);
+        }
+    }
+
+    private string Trail() =>
+        _trail.IsEmpty ? "(none)" : string.Join(" | ", _trail);
+
+    private static string PathOnly(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Path) : url;
+
+    private static string FirstLineOf(string text) =>
+        text.Split('\n')[0].Trim();
 
     private static Regex Exact(string name) => new($"^\\s*{Regex.Escape(name)}\\s*$");
 

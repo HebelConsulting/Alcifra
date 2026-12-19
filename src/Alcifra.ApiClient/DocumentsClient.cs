@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -594,8 +595,11 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     /// <param name="maskId">The mask the new document is given once filed (a picker filing a thumbnail, #2214), through its
     /// own <c>mask</c> rel: a create names only a folder's mask, and finalize classifies an item first. Null keeps finalize's
     /// classification, as before.</param>
-    public async Task<Guid> UploadFileAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null)
+    public async Task<Guid> UploadFileAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null)
     {
+        var phase = Stopwatch.StartNew();
+        void Mark(string name) { if (trace is null) return; trace(name, phase.Elapsed); phase.Restart(); }
+
         // Document.Name is the stem (no extension); the extension rides on the version's object key (ADR
         // "Extension off Document.Name, derived from the object key").
         var name = Path.GetFileNameWithoutExtension(fileName);
@@ -617,6 +621,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         // the id here is what used to force the next two steps to rebuild paths from it (ADR 0543, issue #416).
         var created = await createResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         var documentId = created.GetProperty("id").GetGuid();
+        Mark("create_document");
 
         // The filing comment is the first version's "why this revision" note (ADR 0528) — set on the version,
         // not posted to the chat feed as it used to be.
@@ -624,6 +629,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         using var versionResponse = await _core.Http.PostAsJsonAsync(ApiCore.RequireRel(created, "versions", "The created document"), new { fileExtension = extension, comment = versionComment }, cancellationToken);
         versionResponse.EnsureSuccessStatusCode();
         var version = await versionResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        Mark("create_version");
         var uploadUrl = version.GetProperty("uploadUrl").GetString()!;
 
         // Encryption-gated tenants instruct the client to encrypt before the presigned PUT (ADR 0818/B2).
@@ -632,6 +638,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         uploadContent.Headers.ContentType = new MediaTypeHeaderValue(GuessContentType(fileName));
         using var uploadResponse = await ApiCore.Anonymous.PutAsync(uploadUrl, uploadContent, cancellationToken);
         uploadResponse.EnsureSuccessStatusCode();
+        Mark("storage_put");
 
         // Finalize is a PUT to the version's OWN address, which the create response just advertised as `self`.
         // An encrypted upload declares its wrapped DEK here so the server attaches it before anything reads.
@@ -639,6 +646,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
             ApiCore.RequireRel(version, "self", "The pending version"),
             new { wrappedDek = encrypted?.WrappedDek, kekGeneration = encrypted?.KekGeneration, requireDuplicateConfirmation, allowDuplicate }, cancellationToken);
         finalizeResponse.EnsureSuccessStatusCode();
+        Mark("finalize");
 
         // The server assigns the mask at finalize (eMail for .eml/.msg, else Basic Entry) — ADR "Email
         // auto-classification"; the client no longer classifies, unless it was told which mask the file is (#2214).
@@ -648,6 +656,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
             var filed = await _core.Http.GetFromJsonAsync<JsonElement>(ApiCore.RequireRel(created, "self", "The created document"), cancellationToken);
             using var maskResponse = await _core.Http.PutAsJsonAsync(ApiCore.RequireRel(filed, "mask", "The filed document"), new { maskId = assigned }, cancellationToken);
             await ApiCore.ThrowIfProblemAsync(maskResponse, "The file was filed, but its kind could not be set.", cancellationToken);
+            Mark("mask");
         }
 
         return documentId;
