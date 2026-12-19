@@ -156,6 +156,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
     // while a legacy prefix is configured; NoSuchBucket is a miss too, for a tenant whose bucket is not there yet.
     private async Task<T> ReadThroughAsync<T>(string objectKey, Func<string, Task<T>> read)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         try
         {
             return await read(BucketFor(objectKey));
@@ -549,6 +550,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
     public async Task<bool> TryPutIfMatchAsync(string objectKey, string eTag, Stream content, string contentType,
         CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         await MoveAcrossFirstAsync(objectKey, cancellationToken);
         try
         {
@@ -585,6 +587,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
     public async Task<bool> TryPutIfAbsentAsync(string objectKey, Stream content, string contentType,
         CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         _logger.LogDebug("Claiming object {ObjectKey} with a conditional write.", objectKey);
 
         // Absent means absent from BOTH buckets while a migration runs (ADR 1000): a claim still in the legacy bucket
@@ -623,6 +626,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
     public async Task PutObjectAsync(string objectKey, Stream content, string contentType,
         IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         _logger.LogDebug("Putting object {ObjectKey} ({ContentType}) to storage.", objectKey, contentType);
         var request = new PutObjectRequest
         {
@@ -642,6 +646,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task<IReadOnlyList<StoredObjectVersion>> ListObjectVersionsAsync(string prefix, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         var versions = await ListObjectVersionsAsync(BucketFor(prefix), prefix, cancellationToken);
         if (LegacyBucketFor(prefix) is not { } legacy)
         {
@@ -720,6 +725,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task SetObjectMetadataAsync(string objectKey, IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         // A self-COPY with REPLACE is S3's way to change metadata in place; the Content-Type must be
         // restated or the REPLACE resets it.
         await MoveAcrossFirstAsync(objectKey, cancellationToken);
@@ -744,6 +750,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task<IReadOnlyList<StorageObject>> ListObjectsAsync(string prefix, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         var objects = await ListObjectsAsync(BucketFor(prefix), prefix, cancellationToken);
         if (LegacyBucketFor(prefix) is not { } legacy)
         {
@@ -792,6 +799,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task CopyObjectAsync(string sourceKey, string destinationKey, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         _logger.LogDebug("Copying object {SourceKey} to {DestinationKey} in storage.", sourceKey, destinationKey);
         await _internalClient.CopyObjectAsync(
             new CopyObjectRequest
@@ -806,6 +814,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task DeleteObjectAsync(string objectKey, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         _logger.LogDebug("Deleting object {ObjectKey} from storage.", objectKey);
         await _internalClient.DeleteObjectAsync(BucketFor(objectKey), objectKey, cancellationToken);
 
@@ -818,6 +827,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task DeleteObjectForGoodAsync(string objectKey, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         await TenantBucketMigration.DeleteAllVersionsAsync(_internalClient, BucketFor(objectKey), objectKey, cancellationToken);
         if (LegacyBucketFor(objectKey) is { } legacy)
         {
@@ -844,6 +854,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task SetRetentionAsync(string objectKey, DateTimeOffset retainUntil, Alcifra.Domain.Tenants.WormLockMode mode, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         await MoveAcrossFirstAsync(objectKey, cancellationToken);
         await _internalClient.PutObjectRetentionAsync(new PutObjectRetentionRequest
         {
@@ -861,6 +872,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task SetLegalHoldAsync(string objectKey, bool held, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         await MoveAcrossFirstAsync(objectKey, cancellationToken);
         await _internalClient.PutObjectLegalHoldAsync(new PutObjectLegalHoldRequest
         {
@@ -875,6 +887,7 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     public async Task<ObjectLockStatus> GetLockStatusAsync(string objectKey, CancellationToken cancellationToken = default)
     {
+        using var storageTiming = Alcifra.Application.Abstractions.RequestPhaseTrace.MeasureStorage();
         // "No lock configuration" and "no such object" arrive as the SAME 404, and answering the second one
         // "unlocked" is the most consequential sentence this class can get wrong (ADR 0702). The stores disagree
         // about which shape they use — some send NoSuchObjectLockConfiguration, some a bare 404 — so the status

@@ -20,6 +20,7 @@
 #   scripts/load-test.sh --scenario steady --users 30            # against the kiosk, thirds across client kinds
 #   scripts/load-test.sh --scenario steady --users 6 --mix 2,2,2 --local   # self-host one and prove the harness
 #   scripts/load-test.sh --scenario steady --target https://…    # needs --i-know-what-im-doing
+#   scripts/load-test.sh --scenario upload --users 6 --mix 0,3,3 --local  # upload-only calibration (#2916 T4)
 #
 # Credentials: ALCIFRA_LOAD_EMAIL and ALCIFRA_LOAD_PASSWORD in the environment select the account (the nightly runs
 # the dedicated Benchmark tenant, ADR 1202); without them a kiosk run falls back to the README's demo login.

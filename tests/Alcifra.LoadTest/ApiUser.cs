@@ -21,7 +21,7 @@ namespace Alcifra.LoadTest;
 /// </remarks>
 public sealed class ApiUser(
     string baseUrl, string clientId, string redirectUri, ActionLog log, string kind, int user, string email,
-    string password, Pacing pacing, string uploadFolderHref)
+    string password, Pacing pacing, string uploadFolderHref, bool uploadOnly = false)
 {
     private readonly Random _think = new(user * 7919);
     private DocumentsClient? _documents;
@@ -87,58 +87,61 @@ public sealed class ApiUser(
         string? documentHref = null;
         string? versionsHref = null;
 
-        await TimeAsync("open repository", cancellationToken, async trace =>
+        if (!uploadOnly)
         {
-            var repositories = await documents.GetRepositoriesAsync(cancellationToken);
-            trace.Mark("repositories");
-            var repository = BenchRepository.Pick(repositories);
-            childrenHref = repository.Href("children");
-            var (children, _, _) = await documents.GetFolderContentsAsync(childrenHref, cancellationToken);
-            trace.Mark("contents");
-
-            // A row with a version, so "open document" has something to preview — a folder would time a cheaper
-            // action and flatter the result (the browser user makes the same choice).
-            var document = children.FirstOrDefault(child =>
-                !child.IsFolder
-                && (child.Links?.Href("self") ?? child.Links?.Href("document")) is not null
-                && child.Links?.Href("versions") is not null)
-                ?? throw new InvalidOperationException("the repository listing carried no document with a versions rel");
-            documentHref = document.Links!.Href("self") ?? document.Links!.Href("document");
-            versionsHref = document.Links!.Href("versions");
-        });
-
-        await ThinkAsync(pauseToken);
-
-        await TimeAsync("open document", cancellationToken, async trace =>
-        {
-            if (documentHref is null || versionsHref is null)
+            await TimeAsync("open repository", cancellationToken, async trace =>
             {
-                throw new InvalidOperationException("open document had no address: the repository pass failed");
-            }
+                var repositories = await documents.GetRepositoriesAsync(cancellationToken);
+                trace.Mark("repositories");
+                var repository = BenchRepository.Pick(repositories);
+                childrenHref = repository.Href("children");
+                var (children, _, _) = await documents.GetFolderContentsAsync(childrenHref, cancellationToken);
+                trace.Mark("contents");
 
-            // The detail read the desktop's pane and the phone's Details tab make…
-            await documents.GetDocumentDetailAsync(documentHref, cancellationToken);
-            trace.Mark("detail");
+                // A row with a version, so "open document" has something to preview — a folder would time a cheaper
+                // action and flatter the result (the browser user makes the same choice).
+                var document = children.FirstOrDefault(child =>
+                    !child.IsFolder
+                    && (child.Links?.Href("self") ?? child.Links?.Href("document")) is not null
+                    && child.Links?.Href("versions") is not null)
+                    ?? throw new InvalidOperationException("the repository listing carried no document with a versions rel");
+                documentHref = document.Links!.Href("self") ?? document.Links!.Href("document");
+                versionsHref = document.Links!.Href("versions");
+            });
 
-            // …and the preview fetch the pane makes right after it. The download address is a presigned object-store
-            // URL, so this also loads the storage side, exactly as the browser's preview pane does.
-            var preview = await documents.GetPreviewAsync(versionsHref, cancellationToken);
-            trace.Mark("preview");
-            var download = preview.DownloadUrl
-                ?? throw new InvalidOperationException("the version advertised no download rel to fetch");
-            _ = await ApiCore.ReadContentAsync(download, cancellationToken);
-            trace.Mark("content");
-        });
+            await ThinkAsync(pauseToken);
 
-        await ThinkAsync(pauseToken);
+            await TimeAsync("open document", cancellationToken, async trace =>
+            {
+                if (documentHref is null || versionsHref is null)
+                {
+                    throw new InvalidOperationException("open document had no address: the repository pass failed");
+                }
 
-        await TimeAsync("search", cancellationToken, async trace =>
-        {
-            _ = await search.SearchAsync(SearchTerms[iteration % SearchTerms.Length], cancellationToken);
-            trace.Mark("search");
-        });
+                // The detail read the desktop's pane and the phone's Details tab make…
+                await documents.GetDocumentDetailAsync(documentHref, cancellationToken);
+                trace.Mark("detail");
 
-        if (iteration % 4 == 3)
+                // …and the preview fetch the pane makes right after it. The download address is a presigned object-store
+                // URL, so this also loads the storage side, exactly as the browser's preview pane does.
+                var preview = await documents.GetPreviewAsync(versionsHref, cancellationToken);
+                trace.Mark("preview");
+                var download = preview.DownloadUrl
+                    ?? throw new InvalidOperationException("the version advertised no download rel to fetch");
+                _ = await ApiCore.ReadContentAsync(download, cancellationToken);
+                trace.Mark("content");
+            });
+
+            await ThinkAsync(pauseToken);
+
+            await TimeAsync("search", cancellationToken, async trace =>
+            {
+                _ = await search.SearchAsync(SearchTerms[iteration % SearchTerms.Length], cancellationToken);
+                trace.Mark("search");
+            });
+        }
+
+        if (uploadOnly || iteration % 4 == 3)
         {
             await ThinkAsync(pauseToken);
 
@@ -150,6 +153,8 @@ public sealed class ApiUser(
                     System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken,
                     trace: trace.Record);
                 trace.Mark("returned");
+                _ = await documents.GetFolderContentsAsync(uploadFolderHref, cancellationToken);
+                trace.Mark("relist");
             });
         }
 

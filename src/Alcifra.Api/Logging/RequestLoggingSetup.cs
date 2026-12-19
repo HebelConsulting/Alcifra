@@ -31,6 +31,46 @@ public static class RequestLoggingSetup
                     RequestTiming.SlowRequestPropertyName, new Serilog.Events.ScalarValue(true)));
             }
 
+            // Where the request's time went (#2916 T3). Only phases that occurred are emitted, so a plain
+            // metadata request does not grow properties it never measured.
+            if (Alcifra.Application.Abstractions.RequestPhaseTrace.Current is { } phases)
+            {
+                void AddNumber(string name, double value)
+                {
+                    properties.Add(new Serilog.Events.LogEventProperty(
+                        name, new Serilog.Events.ScalarValue(Math.Round(value, 1))));
+                }
+
+                if (phases.DbCommands > 0)
+                {
+                    AddNumber("DbMs", phases.DbMs);
+                    AddNumber("DbCommands", phases.DbCommands);
+                }
+
+                if (phases.DbConnections > 0)
+                {
+                    AddNumber("DbConnectionMs", phases.DbConnectionMs);
+                    AddNumber("DbConnections", phases.DbConnections);
+                }
+
+                if (phases.StorageCalls > 0)
+                {
+                    AddNumber("StorageMs", phases.StorageMs);
+                    AddNumber("StorageCalls", phases.StorageCalls);
+                }
+
+                if (phases.FinalizePasses > 0)
+                {
+                    AddNumber("FinalizeMs", phases.FinalizeMs);
+                    AddNumber("FinalizePasses", phases.FinalizePasses);
+                    AddNumber("FinalizeHashMs", phases.FinalizeHashMs);
+                    AddNumber("SearchEnqueueMs", phases.SearchEnqueueMs);
+                    properties.Add(new Serilog.Events.LogEventProperty(
+                        "FinalizeStages",
+                        new Serilog.Events.ScalarValue(string.Join(" | ", phases.FinalizeStages))));
+                }
+            }
+
             return properties;
         };
         options.EnrichDiagnosticContext = (diagnostic, httpContext) =>

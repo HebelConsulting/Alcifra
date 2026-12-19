@@ -37,6 +37,7 @@ internal sealed class FinalizeStageTimings(
     public void Log()
     {
         var total = _stopwatch.Elapsed;
+        Alcifra.Application.Abstractions.RequestPhaseTrace.Current?.AddFinalize(total, _stages);
         (string Name, TimeSpan Elapsed) dominant = _stages.Count > 0 ? _stages.MaxBy(s => s.Elapsed) : ("none", TimeSpan.Zero);
         var dominantName = dominant.Name;
         var dominantElapsed = dominant.Elapsed;

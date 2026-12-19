@@ -71,6 +71,7 @@ public sealed class DatabaseConnectionTimingInterceptor(DatabaseTimingOptions op
 
         _starts.Remove(connection);
         var elapsed = Stopwatch.GetElapsedTime(started.Value);
+        Alcifra.Application.Abstractions.RequestPhaseTrace.Current?.AddDbConnection(elapsed);
         if (elapsed >= options.SlowConnectionOpenWarning)
         {
             logger.LogWarning(

@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
@@ -22,14 +25,30 @@ namespace Alcifra.LoadTest;
 /// </remarks>
 public sealed class BrowserUser(
     IBrowserContext context, string baseUrl, ActionLog log, string email, string password, int user,
-    Pacing pacing, int accountIndex, string repositoryName)
+    Pacing pacing, int accountIndex, string repositoryName, string? evidenceDir = null, bool uploadOnly = false)
 {
     private IPage? _page;
     private readonly Random _think = new(user * 7919);
+    private string _lastStep = "login";
 
     // Last few browser-side signals for a failed step (#2916 T1): console errors, page errors and failed/large
     // HTTP responses on this page. Bounded and query-stripped — presigned object-store URLs carry tokens.
     private readonly ConcurrentQueue<string> _trail = new();
+
+    private static readonly JsonSerializerOptions EvidenceJson = new() { WriteIndented = true };
+
+    private sealed record FailureEvidence(
+        DateTimeOffset Timestamp,
+        string Kind,
+        int User,
+        string Action,
+        string LastStep,
+        string Error,
+        string? Phases,
+        string? CorrelationId,
+        string Rows,
+        IReadOnlyList<string> Trail,
+        string? Screenshot);
 
     /// <summary>
     /// How long a simulated person looks at what they just opened, before doing the next thing.
@@ -65,7 +84,7 @@ public sealed class BrowserUser(
     /// <summary>Signs in. Its duration is the first thing a degrading server makes visible.</summary>
     public async Task<bool> LoginAsync()
     {
-        var sample = await log.TimeAsync("login", "browser", user, async () =>
+        var sample = await TimeAsync("login", async _ =>
         {
             // The desktop-client promo modal would sit over everything on a fresh profile, and every later step
             // would time out against its overlay — measuring a modal rather than a server.
@@ -125,15 +144,17 @@ public sealed class BrowserUser(
             return;
         }
 
-        await log.TimeAsync("open repository", "browser", user, async trace =>
+        if (!uploadOnly)
         {
-            await SetCorrelationAsync(page, trace, "open-repository");
-            await OpenRepositoryRootAsync(page, trace);
-        }, cancellationToken);
+            await TimeAsync("open repository", async trace =>
+            {
+                await SetCorrelationAsync(page, trace, "open-repository");
+                await OpenRepositoryRootAsync(page, trace);
+            }, cancellationToken);
 
-        await ThinkAsync(pauseToken);
+            await ThinkAsync(pauseToken);
 
-        await log.TimeAsync("open document", "browser", user, async trace =>
+            await TimeAsync("open document", async trace =>
         {
             await SetCorrelationAsync(page, trace, "open-document");
             // A DOCUMENT row, not merely the first row: the Benchmark repository root has folders too (the core's
@@ -144,6 +165,7 @@ public sealed class BrowserUser(
                 .Filter(new() { HasNot = page.Locator(".wb-glyph-folder, .wb-glyph-empty") });
             await StepAsync("open document: wait for a document row in the repository root", () => documentRows.First.WaitForAsync());
             trace.Mark("row_wait");
+            _lastStep = "open document: read the first document row's name";
             var firstDocument = documentRows.First;
             var name = (await firstDocument.Locator(".wb-cname").First.GetAttributeAsync("title") ?? string.Empty).Trim();
             if (name.Length == 0)
@@ -182,6 +204,7 @@ public sealed class BrowserUser(
             // workbench. The pane was fine: clicking that folder updates it immediately, verified by hand in a
             // real browser. It was the CLICK that never completed, so the pane was still showing the previous
             // selection exactly as it should. A message that names the wrong step is worse than none.
+            _lastStep = $"open document: click the row '{name}'";
             try
             {
                 // BOUNDED, and much shorter than the default. Playwright will not click an element until it is
@@ -202,6 +225,7 @@ public sealed class BrowserUser(
                     + $"for a click. First row is now '{await DescribeFirstRowAsync(page)}'.");
             }
 
+            _lastStep = $"open document: wait for the index pane to show '{name}'";
             try
             {
                 await page.Locator("[data-pane='index']").Filter(new() { HasText = name }).First.WaitForAsync();
@@ -228,27 +252,31 @@ public sealed class BrowserUser(
             }
         }, cancellationToken);
 
-        await ThinkAsync(pauseToken);
+            await ThinkAsync(pauseToken);
 
-        await log.TimeAsync("search", "browser", user, async trace =>
-        {
-            await SetCorrelationAsync(page, trace, "search");
-            await page.Locator(".wb-tab[aria-label='Search']").First.ClickAsync();
-            trace.Mark("tab");
-            var field = page.Locator("[data-tour='search-field'] input, .wb-search input").First;
-            await field.FillAsync(SearchTerms[iteration % SearchTerms.Length]);
-            await field.PressAsync("Enter");
-            trace.Mark("enter");
-            await page.WaitForTimeoutAsync(250); // let the request start; the wait below is what is timed
-            await page.Locator(".wb-search-results, [data-pane='list']").First.WaitForAsync();
-            trace.Mark("results");
-        }, cancellationToken);
+            await TimeAsync("search", async trace =>
+            {
+                await SetCorrelationAsync(page, trace, "search");
+                _lastStep = "search: select the Search tab";
+                await page.Locator(".wb-tab[aria-label='Search']").First.ClickAsync();
+                trace.Mark("tab");
+                _lastStep = "search: enter the term";
+                var field = page.Locator("[data-tour='search-field'] input, .wb-search input").First;
+                await field.FillAsync(SearchTerms[iteration % SearchTerms.Length]);
+                await field.PressAsync("Enter");
+                trace.Mark("enter");
+                await page.WaitForTimeoutAsync(250); // let the request start; the wait below is what is timed
+                _lastStep = "search: wait for the results";
+                await page.Locator(".wb-search-results, [data-pane='list']").First.WaitForAsync();
+                trace.Mark("results");
+            }, cancellationToken);
+        }
 
-        if (iteration % 4 == 3)
+        if (uploadOnly || iteration % 4 == 3)
         {
             await ThinkAsync(pauseToken);
 
-            await log.TimeAsync("upload", "browser", user, async trace =>
+            await TimeAsync("upload", async trace =>
             {
                 await SetCorrelationAsync(page, trace, "upload");
                 await OpenRepositoryRootAsync(page, trace);
@@ -275,28 +303,136 @@ public sealed class BrowserUser(
                 // strict screams, a wait that is already satisfied reports a flatteringly fast action.
                 var stem = $"load-{Guid.NewGuid():N}";
                 var fileName = $"{stem}.txt";
-                await chooser.SetFilesAsync(new FilePayload
+                var uploadClock = new Stopwatch();
+                var uploadLast = TimeSpan.Zero;
+                var uploadGate = new Lock();
+                var uploadSeen = new HashSet<string>(StringComparer.Ordinal);
+                void OnUploadResponse(object? _, IResponse response)
                 {
-                    Name = fileName,
-                    MimeType = "text/plain",
-                    // Small on purpose: this measures the round trip — presign, PUT, finalize, classify,
-                    // re-list — not the network's throughput, and a night window should not leave a gigabyte
-                    // behind for the 04:00 reset to clear.
-                    Buffer = System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"),
-                });
-                trace.Mark("set_files");
+                    var phase = UploadPhaseOf(response.Request.Method, response.Url);
+                    if (phase is null)
+                    {
+                        return;
+                    }
 
-                // THIS file's row. Waiting for `.wb-list-row` waited for a list that was already rendered by the
-                // navigation two lines above — so the upload reported 0.13 s against a remote host, for a round
-                // trip it never waited on. The GUID stem cannot match anything that existed before the upload,
-                // which is the property a wait needs: satisfiable only by the new state.
-                await WaitForRowNamedAsync(page, stem, $"upload: the new document '{stem}' did not appear in '{folderName}'");
-                trace.Mark("upload_row");
+                    lock (uploadGate)
+                    {
+                        // The workbench re-lists the folder more than once after an upload; time the first of
+                        // each phase so the CSV carries one clean create/presign/put/finalize/relist split.
+                        if (!uploadSeen.Add(phase))
+                        {
+                            return;
+                        }
+
+                        var now = uploadClock.Elapsed;
+                        trace.Record(phase, now - uploadLast);
+                        uploadLast = now;
+                    }
+                }
+
+                page.Response += OnUploadResponse;
+                uploadClock.Restart();
+                try
+                {
+                    _lastStep = "upload: set the file in the chooser";
+                    await chooser.SetFilesAsync(new FilePayload
+                    {
+                        Name = fileName,
+                        MimeType = "text/plain",
+                        // Small on purpose: this measures the round trip — presign, PUT, finalize, classify,
+                        // re-list — not the network's throughput, and a night window should not leave a gigabyte
+                        // behind for the 04:00 reset to clear.
+                        Buffer = System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"),
+                    });
+                    trace.Mark("set_files");
+
+                    // THIS file's row. Waiting for `.wb-list-row` waited for a list that was already rendered by the
+                    // navigation two lines above — so the upload reported 0.13 s against a remote host, for a round
+                    // trip it never waited on. The GUID stem cannot match anything that existed before the upload,
+                    // which is the property a wait needs: satisfiable only by the new state.
+                    await WaitForRowNamedAsync(page, stem, $"upload: the new document '{stem}' did not appear in '{folderName}'");
+                    trace.Mark("upload_row");
+                }
+                finally
+                {
+                    page.Response -= OnUploadResponse;
+                }
             }, cancellationToken);
         }
 
         await ThinkAsync(pauseToken);
     }
+
+    // Every browser action goes through one failure wrapper (#2916 T1): the sample's error line names the step in
+    // flight, the list rows on screen, the bounded browser trail and the evidence files written for this failure.
+    private Task<ActionSample> TimeAsync(
+        string action, Func<ActionTrace, Task> body, CancellationToken shutdownToken = default) =>
+        log.TimeAsync(action, "browser", user, async trace =>
+        {
+            _lastStep = action;
+            try
+            {
+                await body(trace);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !shutdownToken.IsCancellationRequested)
+            {
+                throw new InvalidOperationException(await DescribeFailureAsync(action, trace, exception), exception);
+            }
+        }, shutdownToken);
+
+    private async Task<string> DescribeFailureAsync(string action, ActionTrace trace, Exception exception)
+    {
+        var rows = _page is { IsClosed: false } page ? SingleLine(await DescribeRowsAsync(page)) : "(no page)";
+        var trail = SingleLine(Trail());
+        var evidence = await SaveFailureEvidenceAsync(action, trace, exception, rows, trail);
+        var phases = string.IsNullOrEmpty(trace.PhasesText) ? string.Empty : $"; phases so far: {trace.PhasesText}";
+        var evidencePart = evidence is null ? string.Empty : $"; evidence: {evidence}";
+        return SingleLine(
+            $"{action}: last sub-step '{_lastStep}': {FirstLine(exception)}; list shows {rows}; "
+            + $"browser trail: {trail}{phases}{evidencePart}");
+    }
+
+    private async Task<string?> SaveFailureEvidenceAsync(
+        string action, ActionTrace trace, Exception exception, string rows, string trail)
+    {
+        if (_page is not { IsClosed: false } page || evidenceDir is not { Length: > 0 } dir)
+        {
+            return null;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture);
+            var slug = Regex.Replace(action, "[^a-zA-Z0-9]+", "-").Trim('-').ToLowerInvariant();
+            var baseName = $"{stamp}-u{user}-{slug}";
+            string? screenshot = null;
+            try
+            {
+                var pngName = $"{baseName}.png";
+                await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(dir, pngName), Timeout = 5000, FullPage = true });
+                screenshot = pngName;
+            }
+            catch (Exception)
+            {
+                // A wedged browser may not produce a screenshot either; the JSON sidecar still carries the trail.
+            }
+
+            var jsonName = $"{baseName}.json";
+            var evidence = new FailureEvidence(
+                DateTimeOffset.UtcNow, "browser", user, action, _lastStep, FirstLine(exception), trace.PhasesText,
+                trace.CorrelationId, rows, [.. _trail], screenshot);
+            await File.WriteAllTextAsync(Path.Combine(dir, jsonName), JsonSerializer.Serialize(evidence, EvidenceJson));
+            return screenshot is null ? jsonName : $"{jsonName}, {screenshot}";
+        }
+        catch (Exception)
+        {
+            // Evidence collection must never replace the failure it is documenting.
+            return null;
+        }
+    }
+
+    private static string SingleLine(string text) => text.ReplaceLineEndings(" ").Trim();
 
     // Opens the repository root from wherever the previous action left the workbench, and proves the root is on
     // screen by waiting for a row only the root carries. The tree is targeted inside [data-pane='tree'] rather
@@ -327,11 +463,41 @@ public sealed class BrowserUser(
         var row = RowNamed(page, folderName);
         await WaitForRowNamedAsync(page, folderName, $"open folder: the row '{folderName}' did not appear");
         trace?.Mark($"{phasePrefix}row_present");
-        await StepAsync($"open folder: double-click the row '{folderName}'",
-            () => row.DblClickAsync(new() { Timeout = ClickTimeoutMs }));
-        trace?.Mark($"{phasePrefix}dblclick");
-        await WaitForRowNamedAsync(page, markerStem, $"open folder: the marker '{markerStem}' of '{folderName}' did not appear");
-        trace?.Mark($"{phasePrefix}marker");
+
+        // Time the folder-open children GET beside the click and the marker wait (#2916 T2): the marker proves
+        // the listing rendered, this says how long the server took to answer it.
+        var folderClock = Stopwatch.StartNew();
+        var recordedGet = 0;
+        void OnChildrenResponse(object? _, IResponse response) => RecordChildrenGet(response);
+        void RecordChildrenGet(IResponse response)
+        {
+            if (trace is null || Volatile.Read(ref recordedGet) != 0)
+            {
+                return;
+            }
+
+            if (response.Request.Method == "GET"
+                && Uri.TryCreate(response.Url, UriKind.Absolute, out var uri)
+                && uri.AbsolutePath.EndsWith("/children", StringComparison.OrdinalIgnoreCase)
+                && Interlocked.Exchange(ref recordedGet, 1) == 0)
+            {
+                trace.Record($"{phasePrefix}children_get", folderClock.Elapsed);
+            }
+        }
+
+        page.Response += OnChildrenResponse;
+        try
+        {
+            await StepAsync($"open folder: double-click the row '{folderName}'",
+                () => row.DblClickAsync(new() { Timeout = ClickTimeoutMs }));
+            trace?.Mark($"{phasePrefix}dblclick");
+            await WaitForRowNamedAsync(page, markerStem, $"open folder: the marker '{markerStem}' of '{folderName}' did not appear");
+            trace?.Mark($"{phasePrefix}marker");
+        }
+        finally
+        {
+            page.Response -= OnChildrenResponse;
+        }
     }
 
     private async Task SetCorrelationAsync(IPage page, ActionTrace trace, string action)
@@ -346,41 +512,44 @@ public sealed class BrowserUser(
             .Filter(new() { Has = page.Locator(".wb-cname", new() { HasTextRegex = Exact(name) }) })
             .First;
 
+    // Recognizes the browser's own upload round-trip calls (#2916 T2): create document, presign (create the
+    // pending version), the direct object-store PUT, finalize, and the list refresh that shows the new row.
+    private static string? UploadPhaseOf(string method, string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        var path = uri.AbsolutePath;
+        return method switch
+        {
+            "POST" when path.EndsWith("/children", StringComparison.OrdinalIgnoreCase) => "create_document",
+            "POST" when path.Contains("/versions", StringComparison.OrdinalIgnoreCase) => "presign",
+            "PUT" when !path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                && !path.StartsWith("/connect/", StringComparison.OrdinalIgnoreCase) => "storage_put",
+            "PUT" when path.Contains("/versions/", StringComparison.OrdinalIgnoreCase) => "finalize",
+            "GET" when path.EndsWith("/children", StringComparison.OrdinalIgnoreCase) => "relist",
+            _ => null,
+        };
+    }
+
     private async Task WaitForRowNamedAsync(IPage page, string name, string what)
     {
-        try
-        {
-            await RowNamed(page, name).WaitForAsync();
-        }
-        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
-        {
-            throw new InvalidOperationException(
-                $"{what}: {FirstLine(exception)}; list shows {await DescribeRowsAsync(page)}; browser trail: {Trail()}", exception);
-        }
+        _lastStep = what;
+        await RowNamed(page, name).WaitForAsync();
     }
 
     private async Task<T> StepAsync<T>(string what, Func<Task<T>> action)
     {
-        try
-        {
-            return await action();
-        }
-        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
-        {
-            throw new InvalidOperationException($"{what}: {FirstLine(exception)}; browser trail: {Trail()}", exception);
-        }
+        _lastStep = what;
+        return await action();
     }
 
     private async Task StepAsync(string what, Func<Task> action)
     {
-        try
-        {
-            await action();
-        }
-        catch (Exception exception) when (exception is TimeoutException or PlaywrightException)
-        {
-            throw new InvalidOperationException($"{what}: {FirstLine(exception)}; browser trail: {Trail()}", exception);
-        }
+        _lastStep = what;
+        await action();
     }
 
     private void Remember(string entry)

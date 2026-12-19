@@ -58,6 +58,7 @@ public sealed class DatabaseCommandTimingInterceptor(DatabaseTimingOptions optio
 
     private void Observe(DbCommand command, TimeSpan duration)
     {
+        Alcifra.Application.Abstractions.RequestPhaseTrace.Current?.AddDbCommand(duration);
         if (duration >= options.SlowCommandWarning)
         {
             logger.LogWarning(

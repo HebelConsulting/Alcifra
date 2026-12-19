@@ -125,6 +125,11 @@ for users in 30 60; do
   json="$(ls "$out"/"$scenario"/steady"$users"-*.json 2>/dev/null | head -1 || true)"
   [ -n "$md" ] && cp "$md" "$run_dir/$scenario/verdict.md"
   [ -n "$csv" ] && cp "$csv" "$run_dir/$scenario/samples.csv"
+  # Browser failure screenshots and JSON sidecars (#2916 T1) travel with the scenario's evidence.
+  if [ -d "$out/$scenario/failures" ]; then
+    rm -rf "$run_dir/$scenario/failures"
+    cp -R "$out/$scenario/failures" "$run_dir/$scenario/failures"
+  fi
   if [ -n "$json" ]; then
     cp "$json" "$run_dir/$scenario/summary.json"
     staged+=("$scenario")

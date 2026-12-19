@@ -8,14 +8,15 @@ using Alcifra.SelfHosting;
 //
 //   --target <url>        the instance to load. Omit to self-host one, which is how the harness is proved
 //                         before it is ever pointed at the kiosk.
-//   --scenario steady     the only scenario in this slice; `ramp` follows in its own.
+//   --scenario steady|upload   steady = the mixed workload; upload = upload-only calibration (#2916 T4).
 //   --users N             how many concurrent users, across all client kinds.
 //   --mix b,d,m           COUNTS per client kind — browser, desktop, mobile — adding up to --users. Default is
 //                         thirds with the browser taking the remainder (30 → 10/10/10). The native users drive the
 //                         SAME shared client the desktop and mobile apps are built on (ADR 0917) and sign in through
 //                         each app's own OIDC registration.
 //   --minutes M           steady-state duration after warm-up.
-//   --out <dir>           where the report and CSV land (default loadtest-results/).
+//   --out <dir>           where the report and CSV land (default loadtest-results/); browser failure
+//                         screenshots and JSON context land under <dir>/failures/ (#2916 T1).
 //   --aggressive          pace far harder than any real user, to drive the target to SATURATION on purpose —
 //                         how a connection-exhaustion defect was found (#750), and how to confirm afterwards
 //                         that the failure mode changed. Saturation comes from shortening the pause, not from
@@ -44,6 +45,7 @@ var scenario = Arg("--scenario") ?? "steady";
 var users = int.TryParse(Arg("--users"), out var u) ? u : 10;
 var minutes = double.TryParse(Arg("--minutes"), out var m) ? m : 15;
 var outDir = Arg("--out") ?? "loadtest-results";
+var evidenceDir = Path.Combine(outDir, "failures");
 var emailOption = Arg("--email") ?? NullIfEmpty(Environment.GetEnvironmentVariable("ALCIFRA_LOAD_EMAIL"));
 var passwordOption = Arg("--password") ?? NullIfEmpty(Environment.GetEnvironmentVariable("ALCIFRA_LOAD_PASSWORD"));
 var email = emailOption ?? SelfHostedApp.AdminEmail;
@@ -115,11 +117,13 @@ catch (ArgumentException e)
     return 2;
 }
 
-if (scenario != "steady")
+if (scenario is not ("steady" or "upload"))
 {
-    Console.Error.WriteLine($"Unknown scenario '{scenario}'. This build has: steady (with --users and --mix).");
+    Console.Error.WriteLine($"Unknown scenario '{scenario}'. This build has: steady and upload (with --users and --mix).");
     return 2;
 }
+
+var uploadOnly = scenario == "upload";
 
 // The scenario's name carries the population, so a report, a staged directory and a trend line all say which run
 // they are without a separate lookup (steady10 was the old fixed-name form of exactly this).
@@ -207,7 +211,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
     if (kind == "browser")
     {
         await using var baselineContext = await browser.NewContextAsync();
-        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, baselineMail, password, user: 0, pacing, accountIndex: 0, benchmarkRepository);
+        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, baselineMail, password, user: 0, pacing, accountIndex: 0, benchmarkRepository, evidenceDir, uploadOnly);
         if (await solo.LoginAsync())
         {
             for (var i = 0; i < 4; i++)
@@ -254,7 +258,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         {
             var context = await browser.NewContextAsync();
             contexts.Add(context);
-            var user = new BrowserUser(context, app.BaseUrl, log, Mail(userIndex + 2), password, userIndex, pacing, accountIndex: userIndex + 2, benchmarkRepository);
+            var user = new BrowserUser(context, app.BaseUrl, log, Mail(userIndex + 2), password, userIndex, pacing, accountIndex: userIndex + 2, benchmarkRepository, evidenceDir, uploadOnly);
             loops.Add(Task.Run(async () =>
             {
                 if (!await user.LoginAsync())
@@ -378,9 +382,9 @@ async Task IterateUntilStoppedAsync(Func<int, Task> iterate)
 ApiUser ApiUserFor(string kind, ActionLog actionLog, int user, string mail) => kind switch
 {
     "desktop" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri,
-        actionLog, kind, user, mail, password, pacing, uploadFolderHref),
+        actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
     "mobile" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.MobileClientId, Alcifra.Presentation.WireNames.MobileRedirectUri,
-        actionLog, kind, user, mail, password, pacing, uploadFolderHref),
+        actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
     _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
 };
 

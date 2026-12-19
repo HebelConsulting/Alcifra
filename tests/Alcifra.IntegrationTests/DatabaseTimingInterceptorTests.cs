@@ -90,6 +90,31 @@ public class DatabaseTimingInterceptorTests
         Assert.All(warnings, w => Assert.DoesNotContain("Data Source", w.Message, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Commands_and_connection_opens_accumulate_in_the_active_request_phase_trace()
+    {
+        var logger = new CapturingLogger([]);
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        var timing = new DatabaseTimingOptions(TimeSpan.MaxValue, TimeSpan.MaxValue);
+        var options = new DbContextOptionsBuilder<AlcifraDbContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(
+                new DatabaseCommandTimingInterceptor(timing, logger),
+                new DatabaseConnectionTimingInterceptor(timing, logger))
+            .Options;
+        await using var context = new AlcifraDbContext(options, new CurrentTenantAccessor());
+
+        using var scope = Alcifra.Application.Abstractions.RequestPhaseTrace.BeginScope();
+        await context.Database.OpenConnectionAsync();
+        _ = await context.Database.SqlQueryRaw<int>("SELECT 1 AS Value").ToListAsync();
+        await context.Database.CloseConnectionAsync();
+
+        Assert.True(scope.Trace.DbCommands > 0);
+        Assert.True(scope.Trace.DbMs >= 0);
+        Assert.True(scope.Trace.DbConnections > 0);
+        Assert.True(scope.Trace.DbConnectionMs >= 0);
+    }
+
     private sealed class CapturingLogger(List<(LogLevel Level, string Message)> entries) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
