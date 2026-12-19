@@ -8601,4 +8601,15 @@
   <data name="MsgArchiveReadOnly" xml:space="preserve">
     <value>Aus der Offline-Kopie: Verlauf zum Lesen, nicht zum Schreiben.</value>
   </data>
+  <data name="NotifEmailGenericSubject" xml:space="preserve">
+    <value>{Product} — neue Benachrichtigung</value>
+  </data>
+  <data name="SmtpTestSubject" xml:space="preserve">
+    <value>{Product} Testnachricht</value>
+  </data>
+  <data name="SmtpTestBody" xml:space="preserve">
+    <value>Diese Nachricht bestätigt, dass {Product} E-Mails über das konfigurierte Konto senden kann.
+
+Sie wurde über {0} als {1} übermittelt.</value>
+  </data>
 </root>

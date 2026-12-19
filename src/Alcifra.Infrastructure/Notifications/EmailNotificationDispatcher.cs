@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Alcifra.Application.Abstractions;
 using Alcifra.Infrastructure.Persistence;
@@ -45,6 +47,7 @@ public sealed class EmailNotificationDispatcher : IEmailNotificationDispatcher
     private readonly IEmailSender _emailSender;
     private readonly ILogger<EmailNotificationDispatcher> _logger;
     private readonly IAuditRecorder _audit;
+    private readonly IConfiguration? _configuration;
 
     private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _scopeFactory;
 
@@ -56,7 +59,7 @@ public sealed class EmailNotificationDispatcher : IEmailNotificationDispatcher
     public EmailNotificationDispatcher(AlcifraDbContext dbContext, IEmailSender emailSender,
         ILogger<EmailNotificationDispatcher> logger, IAuditRecorder audit,
         Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopeFactory,
-        CurrentTenantAccessor? ambientTenant = null)
+        CurrentTenantAccessor? ambientTenant = null, IConfiguration? configuration = null)
     {
         _dbContext = dbContext;
         _emailSender = emailSender;
@@ -64,6 +67,7 @@ public sealed class EmailNotificationDispatcher : IEmailNotificationDispatcher
         _audit = audit;
         _scopeFactory = scopeFactory;
         _ambientTenant = ambientTenant;
+        _configuration = configuration;
     }
 
     public async Task<int> DispatchPendingAsync(CancellationToken cancellationToken = default)
@@ -133,9 +137,19 @@ public sealed class EmailNotificationDispatcher : IEmailNotificationDispatcher
                 // encrypt) and the title moves into the encrypted body; without one, exactly yesterday's
                 // plaintext.
                 var certificates = await ReaderCertificatesForAsync(item, cancellationToken);
+                // The recipient's system text resolves in THEIR language (#2472): per-user choice, else the
+                // installation default, else English. A plain/module notification has no tokens, so its text
+                // stays exactly as written; old system rows without tokens keep their stored English fallback.
+                var language = NotificationText.LanguageFor(item.PreferredLanguage, _configuration);
+                var title = NotificationText.ResolveForLanguage(
+                    item.Title, item.SystemTitleToken, item.SystemArguments, language);
+                var bodyText = NotificationText.ResolveForLanguage(
+                    item.Body, item.SystemBodyToken, item.SystemArguments, language);
+                var culture = CultureInfo.GetCultureInfo(language);
                 var (subject, body) = certificates.Count == 0
-                    ? (item.Title, item.Body)
-                    : ($"{Alcifra.Localization.Strings.ProductName} — new notification", $"{item.Title}\n\n{item.Body}");
+                    ? (title, bodyText)
+                    : (Alcifra.Localization.Strings.Get("NotifEmailGenericSubject", culture),
+                        $"{title}\n\n{bodyText}");
                 await SendAsTenantAsync(item.TenantId,
                     () => _emailSender.SendAsync(item.Email, item.DisplayName, subject, body, certificates, cancellationToken));
 
@@ -271,8 +285,12 @@ public sealed class EmailNotificationDispatcher : IEmailNotificationDispatcher
                 n.Type,
                 n.Title,
                 n.Body,
+                n.SystemTitleToken,
+                n.SystemBodyToken,
+                n.SystemArguments,
                 u.Email,
                 u.DisplayName,
+                u.PreferredLanguage,
                 t.Name))
             .ToListAsync(cancellationToken);
     }
@@ -402,7 +420,11 @@ public sealed class EmailNotificationDispatcher : IEmailNotificationDispatcher
         Domain.Notifications.NotificationType Type,
         string Title,
         string Body,
+        string? SystemTitleToken,
+        string? SystemBodyToken,
+        string? SystemArguments,
         string Email,
         string DisplayName,
+        string? PreferredLanguage,
         string TenantName);
 }

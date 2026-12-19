@@ -8601,4 +8601,15 @@
   <data name="MsgArchiveReadOnly" xml:space="preserve">
     <value>De la copia sin conexión: historial para leer, no para escribir.</value>
   </data>
+  <data name="NotifEmailGenericSubject" xml:space="preserve">
+    <value>{Product} — nueva notificación</value>
+  </data>
+  <data name="SmtpTestSubject" xml:space="preserve">
+    <value>{Product} mensaje de prueba</value>
+  </data>
+  <data name="SmtpTestBody" xml:space="preserve">
+    <value>Este mensaje confirma que {Product} puede enviar correo a través de la cuenta configurada.
+
+Se envió a través de {0}, como {1}.</value>
+  </data>
 </root>

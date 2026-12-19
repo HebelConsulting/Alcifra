@@ -3350,6 +3350,10 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 
+                    b.Property<string>("PreferredLanguage")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<bool>("RotateIntrayUploads")
                         .HasColumnType("boolean");
 

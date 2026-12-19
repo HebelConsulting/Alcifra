@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using Microsoft.Extensions.Configuration;
 using System.Xml.Serialization;
 using Alcifra.Api.Controllers;
 using Alcifra.ApiClient;
@@ -74,6 +75,54 @@ public sealed class NotificationSystemTextTests
                 Assert.DoesNotContain("{", resolved!, StringComparison.Ordinal);
                 // A missing translation would return the key itself; a translated sentence never equals the key.
                 Assert.NotEqual(key, resolved);
+            }
+        }
+    }
+
+    [Fact]
+    public void The_outbound_email_language_is_the_users_choice_then_the_configured_default_then_english()
+    {
+        static IConfiguration Configured(string? code) => new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Localization:DefaultLanguage"] = code })
+            .Build();
+
+        Assert.Equal("de", NotificationText.LanguageFor("DE", null));
+        Assert.Equal("it", NotificationText.LanguageFor(null, Configured("it")));
+        Assert.Equal("it", NotificationText.LanguageFor("fr", Configured("it")));
+        Assert.Equal("en", NotificationText.LanguageFor(null, new ConfigurationBuilder().Build()));
+        Assert.Equal("en", NotificationText.LanguageFor("fr", Configured("xx")));
+    }
+
+    [Fact]
+    public void Resolving_for_language_uses_that_language_and_falls_back_to_the_stored_text()
+    {
+        var arguments = "{\"documentName\":\"Vertrag\"}";
+        var german = CultureInfo.GetCultureInfo("de");
+
+        var resolved = NotificationText.ResolveForLanguage(
+            "Fallback body", SystemText.ReviewRequestedBody, arguments, "de");
+
+        Assert.Equal(
+            string.Format(german, Strings.Get("NotifReviewRequestedBody", german), "Vertrag"),
+            resolved);
+        Assert.Equal("Fallback body",
+            NotificationText.ResolveForLanguage("Fallback body", "{notification.not-listed}", arguments, "de"));
+        Assert.Equal("Fallback body",
+            NotificationText.ResolveForLanguage("Fallback body", SystemText.ReviewRequestedBody, null, "de"));
+    }
+
+    [Fact]
+    public void Every_outbound_email_sentence_is_translated_in_all_four_languages()
+    {
+        foreach (var key in new[] { "NotifEmailGenericSubject", "SmtpTestSubject", "SmtpTestBody" })
+        {
+            var english = Strings.Get(key, CultureInfo.InvariantCulture);
+            Assert.NotEqual(key, english);
+            foreach (var culture in Cultures.Skip(1))
+            {
+                var translated = Strings.Get(key, culture);
+                Assert.NotEqual(key, translated);
+                Assert.NotEqual(english, translated);
             }
         }
     }

@@ -12,7 +12,14 @@ public static class Languages
     public static IReadOnlyList<LanguageOption> Supported { get; } =
         [new("English", "en"), new("Deutsch", "de"), new("Italiano", "it"), new("Español", "es")];
 
+    /// <summary>The installation default when neither the user nor the server configuration names a supported language.</summary>
+    public const string DefaultCode = "en";
+
+    /// <summary>The canonical lowercase code of a supported language, or null when the value is not one.</summary>
+    public static string? KnownCode(string? code) =>
+        Supported.FirstOrDefault(l => string.Equals(l.Code, code?.Trim(), StringComparison.OrdinalIgnoreCase))?.Code;
+
     /// <summary>The supported language matching a culture's two-letter code, or English.</summary>
     public static LanguageOption ForCode(string? code) =>
-        Supported.FirstOrDefault(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase)) ?? Supported[0];
+        Supported.FirstOrDefault(l => string.Equals(l.Code, code?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? Supported[0];
 }

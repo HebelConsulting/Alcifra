@@ -8601,4 +8601,15 @@
   <data name="MsgArchiveReadOnly" xml:space="preserve">
     <value>From the offline copy: history to read, not written.</value>
   </data>
+  <data name="NotifEmailGenericSubject" xml:space="preserve">
+    <value>{Product} — new notification</value>
+  </data>
+  <data name="SmtpTestSubject" xml:space="preserve">
+    <value>{Product} test message</value>
+  </data>
+  <data name="SmtpTestBody" xml:space="preserve">
+    <value>This message confirms that {Product} can send mail through the configured account.
+
+It was submitted through {0}, as {1}.</value>
+  </data>
 </root>

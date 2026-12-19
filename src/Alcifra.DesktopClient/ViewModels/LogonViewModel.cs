@@ -55,6 +55,20 @@ public sealed partial class LogonViewModel : ObservableObject
     private LanguageOption? _selectedLanguage;
     [ObservableProperty] private string _status = string.Empty;
 
+    private bool _languageInitialised;
+    private bool _languageChosen;
+
+    /// <summary>True when the user changed the language picker on this logon window (#2472).</summary>
+    public bool LanguageChosen => _languageChosen;
+
+    partial void OnSelectedLanguageChanged(LanguageOption? value)
+    {
+        if (_languageInitialised && value is not null)
+        {
+            _languageChosen = true;
+        }
+    }
+
     /// <summary>
     /// An <c>.alcifra</c> the app was launched with (a file association hands it as an argument): OFFERED here, never
     /// opened by itself — the logon window stays usable, so the language can be chosen before the PIN prompt (owner's
@@ -184,6 +198,7 @@ public sealed partial class LogonViewModel : ObservableObject
 
         SelectedProfile = ServerProfileStore.LastSelectedProfile(_config);
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code == _config.LastLanguage) ?? Languages[0];
+        _languageInitialised = true;
     }
 
     // Reloads the profile picker from the store after a profile dialog or the manager closed (the logon window's

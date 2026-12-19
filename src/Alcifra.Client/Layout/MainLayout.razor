@@ -313,6 +313,20 @@
     // the culture is set at startup in Program.cs, so there's no live switch.
     private async Task SetLanguageAsync(string code)
     {
+        // Persist the choice server-side for system-written e-mail (#2472), best-effort: a server that does not
+        // advertise the rel (an older build) or a failed write must not stop the local language switch.
+        try
+        {
+            if (await ApiRoot.MeHrefAsync("language") is not null)
+            {
+                using var response = await ApiRoot.SendMeAsync("language", new { language = code });
+            }
+        }
+        catch (Exception)
+        {
+            // The local switch is the user's immediate act; an e-mail language preference can be retried next time.
+        }
+
         await JsRuntime.InvokeVoidAsync("simplArchiveLang.set", code);
         Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
     }

@@ -67,7 +67,9 @@ public sealed class DesktopLogonTests : IDisposable
             Assert.Equal("Local · http://localhost:8080", vm.SelectedProfileServerText);
             Assert.Equal(Strings.Get("LogonNoUsername"), vm.SelectedProfileUsernameText);
             vm.SelectedProfile!.Username = "user@example.com";
+            Assert.False(vm.LanguageChosen);
             vm.SelectedLanguage = vm.Languages.First(l => l.Code == "de");
+            Assert.True(vm.LanguageChosen);
             vm.ReachabilityCheck = (_, _) => Task.FromResult(true);
             string? passedHint = null;
             vm.Authenticate = (hint, _) =>
@@ -95,6 +97,7 @@ public sealed class DesktopLogonTests : IDisposable
             Assert.Equal("Local", reopened.SelectedProfile!.Name);
             Assert.Equal("user@example.com", reopened.SelectedProfileUsernameText);
             Assert.Equal("de", reopened.SelectedLanguage!.Code);
+            Assert.False(reopened.LanguageChosen);
         }
         finally
         {

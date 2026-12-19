@@ -1,5 +1,7 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Notifications;
@@ -7,6 +9,8 @@ using Alcifra.Domain.Tenants;
 using Alcifra.Domain.Users;
 using Alcifra.Infrastructure.Notifications;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Localization;
+using Alcifra.Presentation;
 
 namespace Alcifra.IntegrationTests;
 
@@ -227,6 +231,84 @@ public class EmailNotificationDispatcherTests
             Assert.NotNull((await read.Notifications.IgnoreQueryFilters().SingleAsync(n => n.Id == goodNote.Id)).EmailedAt); // stamped
             Assert.Null((await read.Notifications.IgnoreQueryFilters().SingleAsync(n => n.Id == badNote.Id)).EmailedAt);       // retryable
         }
+    }
+
+    [Fact]
+    public async Task A_recipient_gets_system_email_text_in_their_own_language_or_the_configured_default()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using (var setup = CreateContext(connection)) await setup.Database.EnsureCreatedAsync();
+
+        var arguments = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["documentName"] = "Vertrag",
+        });
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme", CreatedAt = DateTimeOffset.UtcNow };
+        var german = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenant.Id,
+            Email = "de@acme.test",
+            DisplayName = "Deutsch",
+            PreferredLanguage = "de",
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        var fallback = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenant.Id,
+            Email = "it@acme.test",
+            DisplayName = "Default",
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        Notification SystemNote(Guid recipient) => new()
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenant.Id,
+            RecipientUserId = recipient,
+            Type = NotificationType.ReviewAssigned,
+            Title = "Review requested",
+            Body = "You've been asked to review 'Vertrag'.",
+            SystemTitleToken = SystemText.ReviewRequestedTitle,
+            SystemBodyToken = SystemText.ReviewRequestedBody,
+            SystemArguments = arguments,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        using (var seed = CreateContext(connection))
+        {
+            seed.Tenants.Add(tenant);
+            seed.Users.AddRange(german, fallback);
+            seed.Notifications.AddRange(SystemNote(german.Id), SystemNote(fallback.Id));
+            await seed.SaveChangesAsync();
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Localization:DefaultLanguage"] = "it" })
+            .Build();
+        var sender = new RecordingEmailSender();
+        using (var act = CreateContext(connection))
+        {
+            var dispatcher = new EmailNotificationDispatcher(act, sender,
+                NullLogger<EmailNotificationDispatcher>.Instance, NoOpAuditRecorder.Instance,
+                new NoModuleScopeFactory(act), configuration: configuration);
+            Assert.Equal(2, await dispatcher.DispatchPendingAsync());
+        }
+
+        var de = Assert.Single(sender.Sent, e => e.Address == "de@acme.test");
+        var germanCulture = CultureInfo.GetCultureInfo("de");
+        Assert.Equal(Strings.Get("NotifReviewRequested", germanCulture), de.Subject);
+        Assert.Equal(
+            string.Format(germanCulture, Strings.Get("NotifReviewRequestedBody", germanCulture), "Vertrag"),
+            de.Body);
+
+        var it = Assert.Single(sender.Sent, e => e.Address == "it@acme.test");
+        var italianCulture = CultureInfo.GetCultureInfo("it");
+        Assert.Equal(Strings.Get("NotifReviewRequested", italianCulture), it.Subject);
+        Assert.Equal(
+            string.Format(italianCulture, Strings.Get("NotifReviewRequestedBody", italianCulture), "Vertrag"),
+            it.Body);
+        Assert.NotEqual(de.Body, it.Body);
     }
 
     /// <summary>

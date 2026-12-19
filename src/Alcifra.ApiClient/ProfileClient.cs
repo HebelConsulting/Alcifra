@@ -27,6 +27,7 @@ public sealed class ProfileClient(ApiCore core)
     private LinkMap? _meLinks;
     private string? _myEmail;
     private string? _myTimeZoneId;
+    private string? _myPreferredLanguage;
     private IReadOnlyList<EnrolledKey>? _myEnrolledKeys;
     private readonly SemaphoreSlim _meGate = new(1, 1);
 
@@ -79,6 +80,24 @@ public sealed class ProfileClient(ApiCore core)
         // until the next sign-in.
         _myTimeZoneId = string.IsNullOrWhiteSpace(ianaId) ? null : ianaId.Trim();
         SessionTimeZone.Set(_myTimeZoneId);
+    }
+
+    /// <summary>
+    /// The language this user chose for system-written e-mail (#2472), or <c>null</c> for the installation
+    /// default — from the same "me" read as the email and the rels.
+    /// </summary>
+    public async Task<string?> MyPreferredLanguageAsync(CancellationToken cancellationToken = default)
+    {
+        await MeHrefAsync("self", cancellationToken);
+        return _myPreferredLanguage;
+    }
+
+    /// <summary>Stores the caller's outbound-e-mail language; a blank code clears it to the installation default (#2472).</summary>
+    public async Task SetMyPreferredLanguageAsync(string? language, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendMeAsync("language", new { language }, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        _myPreferredLanguage = string.IsNullOrWhiteSpace(language) ? null : language.Trim().ToLowerInvariant();
     }
 
     /// <summary>
@@ -245,6 +264,11 @@ public sealed class ProfileClient(ApiCore core)
                     // is a real answer here — it means "follow my device", which only this side can resolve.
                     _myTimeZoneId = me.TryGetProperty("displayTimeZoneId", out var zone) && zone.ValueKind is JsonValueKind.String
                         ? zone.GetString()
+                        : null;
+
+                    // The outbound-e-mail language rides in the same response (#2472); null means the installation default.
+                    _myPreferredLanguage = me.TryGetProperty("preferredLanguage", out var language) && language.ValueKind is JsonValueKind.String
+                        ? language.GetString()
                         : null;
 
                     // The caller's own enrolled keys ride along too (#1943): absent on an older installation, which the

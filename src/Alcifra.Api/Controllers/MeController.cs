@@ -83,6 +83,12 @@ public class MeController : ControllerBase
         public string? DisplayTimeZoneId { get; set; }
 
         /// <summary>
+        /// The language this user chose for system-written e-mail (#2472), or <c>null</c> to follow the
+        /// installation's <c>Localization:DefaultLanguage</c>.
+        /// </summary>
+        public string? PreferredLanguage { get; set; }
+
+        /// <summary>
         /// Whether crooked scans arriving in this user's intray are straightened automatically (#491).
         /// </summary>
         /// <remarks>
@@ -161,7 +167,7 @@ public class MeController : ControllerBase
         // screen asking "who am I" should not cost a full entity load.
         var me = await _dbContext.Users
             .Where(u => u.Id == userId)
-            .Select(u => new { u.Email, u.DeskewIntrayUploads, u.CutIntrayUploadsAtPatchCodes, u.RotateIntrayUploads, u.DisplayTimeZoneId })
+            .Select(u => new { u.Email, u.DeskewIntrayUploads, u.CutIntrayUploadsAtPatchCodes, u.RotateIntrayUploads, u.DisplayTimeZoneId, u.PreferredLanguage })
             .FirstOrDefaultAsync(cancellationToken);
 
         return Ok(new MeResource
@@ -175,6 +181,7 @@ public class MeController : ControllerBase
             // server must not substitute its own zone here (#1254). Doing so would make every user inherit
             // whatever zone the container happens to run in.
             DisplayTimeZoneId = me?.DisplayTimeZoneId,
+            PreferredLanguage = me?.PreferredLanguage,
             EnrolledKeys = [.. (await _enrolment.OwnAsync(userId, cancellationToken))
                 .Select(k => new EnrolledKeyResource { Issuer = k.Issuer, Serial = k.Serial, Label = k.Label })],
             Links =
@@ -201,6 +208,8 @@ public class MeController : ControllerBase
                 // compose the address — an endpoint no resource links to is unreachable by a conforming
                 // client, and therefore unfinished (ADR 0543).
                 new Link("timeZone", "/api/me/time-zone", "PUT"),
+                // The outbound-e-mail language preference (#2472): the same self-service shape as the zone.
+                new Link("language", "/api/me/language", "PUT"),
                 // What this person may enrol for THEMSELVES, declared by the tenant's modules (ADR 0864,
                 // #1502). Conditional, because a missing rel means "not available to you, here, now": an
                 // installation whose modules declare no such surface would otherwise hand every client an
@@ -276,6 +285,28 @@ public class MeController : ControllerBase
     public class TimeZoneRequest
     {
         public string? TimeZoneId { get; set; }
+    }
+
+    /// <summary>The outbound-e-mail language this user chooses (#2472); null or empty clears it back to the default.</summary>
+    public class LanguageRequest
+    {
+        public string? Language { get; set; }
+    }
+
+    /// <summary>Stores the caller's preferred outbound-e-mail language; a blank code clears it to the installation default.</summary>
+    [HttpPut("language")]
+    public Task<IActionResult> SetPreferredLanguage(
+        [FromBody] LanguageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var requested = string.IsNullOrWhiteSpace(request.Language) ? null : request.Language.Trim();
+        var language = requested is null ? null : Alcifra.Localization.Languages.KnownCode(requested);
+        if (requested is not null && language is null)
+        {
+            throw new Errors.Exceptions.Principals.UnknownLanguageException(requested);
+        }
+
+        return SetPreferenceAsync((user, code) => user.PreferredLanguage = code, language, cancellationToken);
     }
 
     // Which setting differs; nothing else does. Passed as a lambda at the call site so the difference and the

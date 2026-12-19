@@ -62,5 +62,9 @@ internal sealed class LegacySchemaContext(
             .Ignore(n => n.SystemTitleToken)
             .Ignore(n => n.SystemBodyToken)
             .Ignore(n => n.SystemArguments);
+
+        // Preferred outbound-e-mail language (#2472): an additive Users column like the rest; ignored by fixtures
+        // written at a revision that predates it.
+        modelBuilder.Entity<User>().Ignore(u => u.PreferredLanguage);
     }
 }

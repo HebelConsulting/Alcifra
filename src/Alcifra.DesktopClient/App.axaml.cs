@@ -214,6 +214,24 @@ public partial class App : Application
         logonVm.LoginSucceeded += (api, email) =>
         {
             Alcifra.Localization.Culture.Apply(logonVm.SelectedLanguage?.Code);
+
+            // Persist a language the user explicitly chose on this logon window for system-written e-mail (#2472).
+            // An unchanged picker does not overwrite a preference set on another client.
+            if (logonVm.LanguageChosen && logonVm.SelectedLanguage?.Code is { } chosenLanguage)
+            {
+                Services.Safe.Fire(async () =>
+                {
+                    try
+                    {
+                        await api.Profile.SetMyPreferredLanguageAsync(chosenLanguage);
+                    }
+                    catch (Exception e)
+                    {
+                        Services.DesktopLog.Warn("Could not save preferred e-mail language: {Error}", e.Message);
+                    }
+                });
+            }
+
             var viewModel = new MainWindowViewModel();
             // The environment strip (#501) comes from the profile the user just logged into — the same source
             // as its style, decided at the same moment.

@@ -1,3 +1,7 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
 namespace Alcifra.EndToEndTests;
 
 // The caller's own account resource (#416 created it; #464 gave it the email).
@@ -32,10 +36,32 @@ public class MeResourceTests
         // runtime — the client simply stops offering the affordance (ADR 0543).
         var rels = me.GetProperty("links").EnumerateArray()
             .Select(l => l.GetProperty("rel").GetString()).ToHashSet();
-        foreach (var rel in new[] { "self", "changePassword", "photo", "mfa", "passkeys", "protocolDevices", "personalRepository", "notificationPreferences" })
+        foreach (var rel in new[] { "self", "changePassword", "photo", "mfa", "passkeys", "protocolDevices", "personalRepository", "notificationPreferences", "language" })
         {
             Assert.Contains(rel, rels);
         }
+    }
+
+    [Fact]
+    public async Task Preferred_language_round_trips_is_validated_and_can_be_cleared()
+    {
+        var (_, _, tenantId) = await _factory.SeedServiceAccountAsync(canManageRepositories: false);
+        var email = $"lang-{Guid.NewGuid():N}@e2e.local";
+        await _factory.SeedUserAsync(tenantId, email, "u-1234", "Lang");
+        using var user = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, "u-1234"));
+
+        var me = await TestJson.Get(user, "/api/me");
+        Assert.Equal(JsonValueKind.Null, me.GetProperty("preferredLanguage").ValueKind);
+
+        (await user.PutAsJsonAsync("/api/me/language", new { language = "DE" })).EnsureSuccessStatusCode();
+        Assert.Equal("de", (await TestJson.Get(user, "/api/me")).GetProperty("preferredLanguage").GetString());
+
+        var bad = await user.PutAsJsonAsync("/api/me/language", new { language = "fr" });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Contains("UNKNOWN_LANGUAGE", await bad.Content.ReadAsStringAsync());
+
+        (await user.PutAsJsonAsync("/api/me/language", new { language = (string?)null })).EnsureSuccessStatusCode();
+        Assert.Equal(JsonValueKind.Null, (await TestJson.Get(user, "/api/me")).GetProperty("preferredLanguage").ValueKind);
     }
 
     [Fact]

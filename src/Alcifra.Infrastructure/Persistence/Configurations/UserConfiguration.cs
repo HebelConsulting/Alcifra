@@ -19,6 +19,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         // nothing.
         builder.Property(u => u.DisplayTimeZoneId).HasMaxLength(64);
 
+        // A supported two-letter language code ("en", "de", "it", "es"); null means the installation's
+        // Localization:DefaultLanguage (#2472).
+        builder.Property(u => u.PreferredLanguage).HasMaxLength(8);
+
         builder.HasIndex(u => new { u.TenantId, u.NormalizedEmail }).IsUnique();
 
         // Defense-in-depth backstop rejecting blank/space-only display names — see ADR "User DisplayName

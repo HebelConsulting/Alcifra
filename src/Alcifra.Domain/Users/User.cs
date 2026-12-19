@@ -178,6 +178,13 @@ public class User : ITenantScoped, IConcurrencyTracked
     public string? DisplayTimeZoneId { get; set; }
 
     /// <summary>
+    /// The language this user chose for system-written e-mail, or <c>null</c> to follow the installation's
+    /// <c>Localization:DefaultLanguage</c> (#2472). One of the shared <c>Alcifra.Localization.Languages</c> codes;
+    /// the API validates it before storing.
+    /// </summary>
+    public string? PreferredLanguage { get; set; }
+
+    /// <summary>
     /// This user's own client-log level, overriding the tenant's (#2684, ADR 1146). Null = inherit; Off = this user's
     /// clients send nothing even when the tenant collects.
     /// </summary>

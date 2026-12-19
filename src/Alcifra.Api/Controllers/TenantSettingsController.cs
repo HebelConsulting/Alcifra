@@ -784,9 +784,10 @@ public class TenantSettingsController : ControllerBase
         {
             await _emailSender.SendAsync(
                 user.Email, user.DisplayName,
-                $"{Alcifra.Localization.Strings.ProductName} test message",
-                $"This message confirms that {Alcifra.Localization.Strings.ProductName} can send mail through the configured account.\n\n"
-                + $"It was submitted through {account.Source}, as {account.FromAddress}.",
+                Alcifra.Localization.Strings.Get("SmtpTestSubject", System.Globalization.CultureInfo.CurrentUICulture),
+                string.Format(System.Globalization.CultureInfo.CurrentUICulture,
+                    Alcifra.Localization.Strings.Get("SmtpTestBody", System.Globalization.CultureInfo.CurrentUICulture),
+                    account.Source, account.FromAddress),
                 cancellationToken);
 
             return Ok(new TestOutboundMailResponse
