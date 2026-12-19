@@ -63,6 +63,12 @@ internal static class ScreenshotRenderer
             return;
         }
 
+        if (screen == "strict-files-refused")
+        {
+            RenderStrictFilesRefusedLive(path, baseUrl, accessToken);
+            return;
+        }
+
         var window = OpenLive(baseUrl, accessToken, screen);
         var frame = window.CaptureRenderedFrame()
             ?? throw new InvalidOperationException(
@@ -198,6 +204,34 @@ internal static class ScreenshotRenderer
     }
 
     /// <summary>
+    /// Renders the strict tenant's device dialog (#2590, ADR 0829): the server's own <c>FilesAvailable</c> answer
+    /// decides whether the files switch is locked, so the figure shows the refusal only where the server refuses it.
+    /// </summary>
+    private static void RenderStrictFilesRefusedLive(string path, string baseUrl, string accessToken)
+    {
+        AppBuilder.Configure<App>()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .UseSkia()
+            .WithBrandFont()
+            .SetupWithoutStarting();
+
+        DesktopClientOptions.ApiBaseUrl = baseUrl.TrimEnd('/');
+        var loading = new AlcifraApiClient(accessToken).Devices.GetAsync();
+        PumpUntil(loading, TimeSpan.FromMinutes(1), "the strict tenant's device list");
+        var list = loading.GetAwaiter().GetResult();
+        if (list.FilesAvailable)
+        {
+            throw new InvalidOperationException(
+                "The strict capture tenant offers the files door, so the refusal figure would show no refusal. "
+                + "A strict tenant must refuse plaintext doors (ADR 0829) — check the capture tenant's mode.");
+        }
+
+        var dialog = new DeviceEditDialog(null, list.EncryptMailLocked, _ => Task.CompletedTask,
+            filesLocked: !list.FilesAvailable);
+        CaptureDialog(dialog, path);
+    }
+
+    /// <summary>
     /// Renders one of the sealed document's two dialogs from the LIVE app (#2314): the audience it is encrypted for,
     /// or what its content is sealed to. Both read through the details pane's own loaders, so the figure shows what the
     /// product would show a user who opened the dialog.
@@ -234,9 +268,14 @@ internal static class ScreenshotRenderer
         if (dialog.GetVisualDescendants().OfType<Expander>().FirstOrDefault() is { } first)
         {
             first.IsExpanded = true;
-            // The expander opens through a transition: advance the render timer so the frame shows it open.
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick(60);
-            Dispatcher.UIThread.RunJobs();
+            // The expander opens through a transition: advance the render timer far enough for the animation to
+            // settle, or the chevron glyphs are captured mid-flight and two runs differ by a few antialiased pixels.
+            for (var i = 0; i < 10; i++)
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(60);
+                Dispatcher.UIThread.RunJobs();
+            }
+
             dialog.UpdateLayout();
         }
 

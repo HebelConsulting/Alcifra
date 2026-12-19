@@ -322,6 +322,9 @@ remount it.
 Where your installation delivers content strictly (only as envelopes sealed to your keys), *WebDAV is not offered at
 all*: the mount controls say so, and the web or desktop app is how you open and save documents.
 
+#shot("screenshots/desktop-strict-files-refused.png",
+  [On the strict level the device dialog locks the *Files* switch and says why: WebDAV is not offered.])
+
 *The tab buttons open where you already are.*#idx("WebDAV deep link") The *Intray* and *Check-out* tabs each have their
 own button, and each mounts the drive (asking for a device's password the first time) and opens *its own* folder
 inside it rather than the top of the archive:
@@ -1464,6 +1467,10 @@ of which only one addresses documents to you. @selfenrolment sets out which.
 store your private key lives in, so on such an installation reading documents is work for the desktop client.
 The web client's preview says _This document is sealed. Open it in the desktop or phone app._ and stays fully
 usable for everything that is not content — browsing, index data, search results, workflow, administration.
+
+#shot("screenshots/web-strict-sealed.png",
+  [The web client's preview on the strict level: the document's envelope stays sealed in the browser, which names the
+   desktop or phone app instead.])
 
 *Find-in-document follows the same line, and for the same reason.* Highlighting your search words on the page
 needs the words and their positions, and on such an installation the server does not have them — it holds only

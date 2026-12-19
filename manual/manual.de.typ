@@ -324,6 +324,9 @@ Laufwerk wird geöffnet; wurde es zuletzt mit einem anderen Gerät verbunden, wi
 Liefert Ihre Installation Inhalte strikt (nur als für Ihre Schlüssel versiegelte Umschläge), *wird WebDAV gar nicht
 angeboten*: Die Einbindungs-Schaltflächen sagen es, und Dokumente öffnen und speichern Sie in der Web- oder Desktop-App.
 
+#shot("screenshots/de/desktop-strict-files-refused.png",
+  [Auf der strikten Stufe sperrt der Dialog *Gerät anmelden* den Schalter *Dateien* und sagt, warum: WebDAV wird nicht angeboten.])
+
 *Die Register-Schaltflächen öffnen dort, wo Sie gerade sind.*#idx("WebDAV-Direktlink") Die Register *Eingangskorb* und
 *Ausgecheckt* haben je eine eigene Schaltfläche; jede bindet das Laufwerk ein (beim ersten Mal wird nach dem Passwort
 eines Geräts gefragt) und öffnet *ihren eigenen* Ordner darin statt der obersten Ebene des Archivs:
@@ -1515,6 +1518,10 @@ von denen nur einer Dokumente an Sie adressiert. @selfenrolment erläutert, welc
 in dem Ihr privater Schlüssel liegt, daher ist das Lesen von Dokumenten auf einer solchen Installation Sache des Desktop-Clients.
 Die Vorschau des Web-Clients meldet _Dieses Dokument ist versiegelt. Öffnen Sie es in der Desktop- oder Smartphone-App._ und bleibt für alles
 voll nutzbar, was nicht Inhalt ist — Navigieren, Indexdaten, Suchergebnisse, Workflow, Administration.
+
+#shot("screenshots/de/web-strict-sealed.png",
+  [Die Vorschau des Web-Clients auf der strikten Stufe: Der Umschlag des Dokuments bleibt im Browser versiegelt, der
+   stattdessen auf die Desktop- oder Smartphone-App verweist.])
 
 *Die Suche im Dokument folgt derselben Linie, aus demselben Grund.* Um Ihre Suchbegriffe auf der Seite hervorzuheben,
 braucht es die Wörter und ihre Positionen, und auf einer solchen Installation hat der Server sie nicht — er hält nur

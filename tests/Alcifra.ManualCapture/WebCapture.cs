@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -47,11 +48,15 @@ public static partial class WebCapture
     private static Task ChooseLanguageAsync(IBrowserContext context) =>
         context.AddInitScriptAsync($"try {{ localStorage.setItem('alcifra.lang', '{Lang}'); }} catch (e) {{ }}");
 
-    public static async Task RunAsync(string outDir, ILogger log, string lang = "en")
+    public static async Task RunAsync(string outDir, ILogger log, string lang = "en", string? only = null)
     {
         Lang = lang;
         Log = log;
         Skipped.Clear();
+
+        // The vendor key the staged TestModule verifies its licence with (#2590): generated per run, its private half
+        // signing the strict capture tenant's licence — the same pair the desktop live capture generates.
+        using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         // Freeze the app's demo clock so the audit / tasks / my-work screens are byte-stable run-to-run (ADR 0510).
         // Matches the desktop capture's fixed clock (MainWindowViewModel.ScreenshotClock) so both halves of the
         // manual read the same date.
@@ -66,6 +71,13 @@ public static partial class WebCapture
             // The sealed-audience figures (#2314) enrol invented, unattested certificates; the demo tenant admits
             // them only when this is set, which no other deployment of the seed does.
             ExtraEnvironment = new Dictionary<string, string> { ["Demo__Certificates__UnattestedAllowed"] = "true" },
+            // The strict capture tenant (#2590): a capture-only strict tenant, the staged TestModule answering its
+            // reader certificates, and the bootstrapped platform administrator that provisions it. Its web figure is
+            // the browser's metadata-only side of the same document (the desktop figures read the envelope).
+            StrictTenantName = StrictCaptureFixture.TenantName,
+            PlatformAdminClientId = StrictCaptureFixture.PlatformAdminClientId,
+            PlatformAdminClientSecret = StrictCaptureFixture.PlatformAdminClientSecret,
+            TestModuleVerifyKeyPem = vendorKey.ExportSubjectPublicKeyInfoPem(),
         };
         Log.LogInformation("[web] booting the self-hosted app (Postgres + SeaweedFS + OpenSearch + Tika + Gotenberg + API)…");
         await app.StartAsync();
@@ -91,6 +103,14 @@ public static partial class WebCapture
                 "--disable-partial-raster", "--disable-skia-runtime-opts", "--force-device-scale-factor=1",
             ],
         });
+        if (only == "strict-sealed")
+        {
+            // Iterating on the one strict web figure: boot the app, boot the strict tenant and shoot it, without
+            // re-driving the thirty demo figures this run exists for.
+            await CaptureStrictWebAsync(browser, app.BaseUrl, vendorKey, outDir);
+            return;
+        }
+
         var context = await browser.NewContextAsync(new BrowserNewContextOptions
         {
             Locale = Locale,
@@ -168,6 +188,7 @@ public static partial class WebCapture
         await CaptureWebDavAsync(page, outDir);
         await CaptureExternalLinksAsync(context, page, outDir);
         await CaptureMobileTiersAsync(context, app.BaseUrl, outDir);
+        await CaptureStrictWebAsync(browser, app.BaseUrl, vendorKey, outDir);
 
         // Named together, at the end, where they cannot be lost among the hundreds of lines above. A skipped
         // figure is a STALE figure — the previous PNG is still on disk and still ships.
@@ -778,17 +799,84 @@ public static partial class WebCapture
             }
         }");
 
-    private static async Task LoginAsync(IPage page)
+    // The strict tenant's document in the WEB client (#2590): the browser cannot open the envelope, so the preview
+    // says so and the rest of the workbench stays usable — the metadata-only side of the desktop strict-read figure.
+    // Bespoke like the sealed dialogs: it logs in as the strict tenant's own administrator, not the demo admin.
+    private static async Task CaptureStrictWebAsync(IBrowser browser, string baseUrl, ECDsa vendorKey, string outDir)
+    {
+        StrictCaptureFixture.Setup? strict = null;
+        try
+        {
+            strict = await StrictCaptureFixture.EnsureAsync(baseUrl, vendorKey, Log);
+
+            await using var context = await browser.NewContextAsync(new BrowserNewContextOptions
+            {
+                Locale = Locale,
+                ViewportSize = new ViewportSize { Width = ViewportWidth, Height = ViewportHeight },
+                ColorScheme = ColorScheme.Light,
+                TimezoneId = "UTC",
+            });
+            await context.AddInitScriptAsync("try { localStorage.setItem('sa.desktopClientNoticeDismissed', '1'); } catch (e) { }");
+            await ChooseLanguageAsync(context);
+            var page = await context.NewPageAsync();
+            page.SetDefaultTimeout(60000);
+            page.Console += (_, msg) => { if (msg.Type == "error") Log.LogWarning("[web] strict console error: {Text}", msg.Text); };
+            page.PageError += (_, err) => Log.LogWarning("[web] strict page error: {Text}", err);
+
+            await page.GotoAsync(baseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GetByText(global::Alcifra.Localization.Strings.ProductName).First.WaitForAsync();
+            await page.GetByText(LoginRegex()).First.WaitForAsync();
+            await LoginAndSettleBadgeAsync(page, strict.AdminEmail, strict.AdminPassword, StrictCaptureFixture.AdminDisplayName);
+
+            await page.Locator(".wb-tabs").First.WaitForAsync();
+            await page.Locator($".wb-tab[aria-label='{L("TabRepositories")}']").First.ClickAsync();
+            await page.WaitForTimeoutAsync(800);
+
+            var repository = page.Locator("[data-pane='tree'] .mud-treeview-item-content")
+                .Filter(new() { HasText = StrictCaptureFixture.RepositoryName }).First;
+            await repository.WaitForAsync(new() { Timeout = 15000 });
+            await repository.ClickAsync();
+
+            var row = page.Locator("[data-pane='list'] .wb-list-row")
+                .Filter(new() { HasText = StrictCaptureFixture.DocumentName }).First;
+            await row.WaitForAsync(new() { Timeout = 15000 });
+            await row.ClickAsync();
+
+            // The preview's sealed state is the subject; wait for the worded refusal, not for a pause. Shot as the
+            // PANE, like the chat figure: the workbench's details and chat beside it carry the capture run's real
+            // clock and would churn on every regeneration, while the sealed message is the whole point.
+            await page.GetByText(L("PreviewEnvelopedUseDesktop")).First.WaitForAsync(new() { Timeout = 30000 });
+            await page.WaitForTimeoutAsync(500);
+            await ShotDialogAsync(page, page.Locator("[data-pane='preview']").First, outDir, "strict-sealed");
+        }
+        catch (Exception ex)
+        {
+            Skipped.Add("strict-sealed");
+            Log.LogWarning("[web] strict-sealed skipped: {Reason}", ex.Message.Split('\n')[0]);
+        }
+        finally
+        {
+            if (strict is not null)
+            {
+                StrictCaptureFixture.Cleanup(strict);
+            }
+        }
+    }
+
+    private static async Task LoginAsync(IPage page) =>
+        await LoginAsync(page, SelfHostedApp.AdminEmail, SelfHostedApp.AdminPassword, SelfHostedApp.AdminDisplayName);
+
+    private static async Task LoginAsync(IPage page, string email, string password, string displayName)
     {
         await page.GetByText(LoginRegex()).First.ClickAsync();
         await page.WaitForSelectorAsync("input[name='Email'], input[type='email']");
-        await page.FillAsync("input[name='Email'], input[type='email']", SelfHostedApp.AdminEmail);
-        await page.FillAsync("input[name='Password'], input[type='password']", SelfHostedApp.AdminPassword);
+        await page.FillAsync("input[name='Email'], input[type='email']", email);
+        await page.FillAsync("input[name='Password'], input[type='password']", password);
         await page.ClickAsync("button[type='submit'], input[type='submit']");
         // Back in the SPA, authenticated — the display name shows in the app bar.
-        await page.Locator(".wb-appbar").GetByText(SelfHostedApp.AdminDisplayName).WaitForAsync();
+        await page.Locator(".wb-appbar").GetByText(displayName).WaitForAsync();
 
-        // Every logged-in page — main, touch tiers — renders motion-free (#832).
+        // Every logged-in page — main, touch tiers — renders motion-free (#832) (and the strict web figure).
         await FreezeMotionAsync(page);
     }
 
@@ -798,13 +886,16 @@ public static partial class WebCapture
     /// bell without a badge and one taken after produced a bell with one — the same figure, two bytes, no code
     /// change between them. Both responsive and desktop passes go through here so neither can drift alone.
     /// </remarks>
-    private static async Task LoginAndSettleBadgeAsync(IPage page)
+    private static async Task LoginAndSettleBadgeAsync(IPage page) =>
+        await LoginAndSettleBadgeAsync(page, SelfHostedApp.AdminEmail, SelfHostedApp.AdminPassword, SelfHostedApp.AdminDisplayName);
+
+    private static async Task LoginAndSettleBadgeAsync(IPage page, string email, string password, string displayName)
     {
         var unreadCount = page.WaitForResponseAsync(
             r => r.Url.Contains("/api/notifications/unread-count", StringComparison.Ordinal),
             new PageWaitForResponseOptions { Timeout = 15000 });
 
-        await LoginAsync(page);
+        await LoginAsync(page, email, password, displayName);
 
         try
         {

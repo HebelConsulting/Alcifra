@@ -66,6 +66,7 @@ public enum DesktopWindow
     AudienceDialog, // --audience-screenshot <out> --rows — who a sealed document is encrypted for (#2314)
     SealDialog,     // --seal-screenshot <out> — what a sealed document's content is sealed to (#2314)
     CardPin,        // --card-screenshot <out> --pin --rows — the card PIN prompt (#2590)
+    DeviceDialog,   // --device-screenshot <out> --files-locked — device enrolment with the files door refused (#2590)
 }
 
 // A web screen: after login, click the bottom tab whose label is the app's string `Tab` (a key in Strings.resx, so the
@@ -136,6 +137,11 @@ public static class Screens
         new("strict-pin", [], DesktopWindow.CardPin, WhyFixture:
             "The card PIN prompt is a card dialog and the capture stack has no reader: the figure shows it with an "
             + "invented card, as the sealed-audience figures show invented keys (ADR 1099)."),
+        // The strict tenant refuses plaintext doors (#2590, ADR 0829): the device dialog shows the files switch
+        // LOCKED with the reason (#2311). LIVE, because the server's FilesAvailable decides the lock; the fixture
+        // pass draws the same locked switch for the PR gate.
+        new("strict-files-refused", [], DesktopWindow.DeviceDialog, Capture: Capture.Live,
+            Account: CaptureAccount.StrictCapture, ReaderKey: CaptureReaderKey.None),
         // The structured contact editor with the "Advanced: the stored item" disclosure OPEN. Its own window,
         // because neither of the two tabs above can show it — and the disclosure is the part of this feature a
         // reader is least likely to guess at, since its whole point is the properties the form does not show.

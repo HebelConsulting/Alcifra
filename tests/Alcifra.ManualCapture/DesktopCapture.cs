@@ -35,6 +35,7 @@ public static class DesktopCapture
                 DesktopWindow.AudienceDialog => ["--audience-screenshot", outPath, "--rows"],
                 DesktopWindow.SealDialog => ["--seal-screenshot", outPath],
                 DesktopWindow.CardPin => ["--card-screenshot", outPath, "--pin", "--rows"],
+                DesktopWindow.DeviceDialog => ["--device-screenshot", outPath, "--files-locked"],
                 _ => ["--screenshot", outPath, "--demo", .. screen.Flags, .. pdfArg],
             };
 

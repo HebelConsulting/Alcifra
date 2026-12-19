@@ -73,7 +73,7 @@ if (desktopLive)
 
 if (web)
 {
-    await WebCapture.RunAsync(outDir, log, lang);
+    await WebCapture.RunAsync(outDir, log, lang, only);
 }
 
 log.LogInformation("[manual-capture] done.");

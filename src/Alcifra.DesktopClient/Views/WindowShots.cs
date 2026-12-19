@@ -179,6 +179,33 @@ public static class WindowShots
             return true;
         }
 
+        // Headless render of the device dialog with the files switch locked (#2590, ADR 0829, #2311): the tenant
+        // refuses plaintext doors, so the switch is shown locked with the reason. `--device-screenshot <out.png>
+        // [--files-locked]`. The live strict capture overwrites this with the server's own answer (Screens.cs).
+        var deviceShotIndex = Array.IndexOf(args, "--device-screenshot");
+        if (deviceShotIndex >= 0 && deviceShotIndex + 1 < args.Length)
+        {
+            var deviceLangIndex = Array.IndexOf(args, "--lang");
+            if (deviceLangIndex >= 0 && deviceLangIndex + 1 < args.Length)
+            {
+                Alcifra.Localization.Culture.Apply(args[deviceLangIndex + 1]);
+            }
+
+            AppBuilder.Configure<App>()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .UseSkia()
+                .WithBrandFont()
+                .SetupWithoutStarting();
+
+            var deviceDialog = new Views.DeviceEditDialog(null, encryptLocked: false, _ => Task.CompletedTask,
+                filesLocked: args.Contains("--files-locked"));
+            deviceDialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            deviceDialog.UpdateLayout();
+            deviceDialog.CaptureRenderedFrame()?.Save(args[deviceShotIndex + 1]);
+            return true;
+        }
+
         // Headless render of "Enrol a certificate" again (#1398, ADR 0831; inline token list #2843):
         // `--card-screenshot <out.png>`. `--rows` injects synthetic token rows so the populated layout — a checked
         // enrolled certificate, a selectable one with an amber concern line — can be checked without a card;

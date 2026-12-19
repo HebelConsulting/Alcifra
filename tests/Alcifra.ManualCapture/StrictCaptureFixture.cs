@@ -55,14 +55,18 @@ public static class StrictCaptureFixture
     public const string PlatformAdminClientId = "manual-strict-capture-platform-admin";
     public const string PlatformAdminClientSecret = "manual-strict-capture-platform-secret";
 
+    /// <summary>The capture tenant administrator's display name, shown in the web app bar.</summary>
+    public const string AdminDisplayName = "Strict Capture";
+
     /// <summary>The environment variable naming the throwaway PFX file for the headless desktop hook.</summary>
     public const string KeyFileEnvironmentVariable = "ALCIFRA_CAPTURE_KEY_FILE";
 
     /// <summary>The environment variable asking the headless desktop hook to use no software key at all.</summary>
     public const string NoSoftwareKeysEnvironmentVariable = "ALCIFRA_CAPTURE_NO_SOFTWARE_KEYS";
 
-    /// <summary>What the capture needs to sign in and to render the two strict figures.</summary>
-    public sealed record Setup(string AdminToken, string KeyFilePath, string KeyDirectory);
+    /// <summary>What the capture needs to sign in, to render the desktop strict figures, and to log the web figure in.</summary>
+    public sealed record Setup(
+        string AdminToken, string AdminEmail, string AdminPassword, string KeyFilePath, string KeyDirectory);
 
     /// <summary>
     /// Boots the strict capture tenant on <paramref name="baseUrl"/>: provisions it, activates the TestModule, enrols
@@ -92,7 +96,7 @@ public static class StrictCaptureFixture
         {
             name = TenantName,
             administratorEmail = email,
-            administratorDisplayName = "Strict Capture",
+            administratorDisplayName = AdminDisplayName,
             repositoryName = RepositoryName,
         });
         if (!created.IsSuccessStatusCode)
@@ -183,7 +187,7 @@ public static class StrictCaptureFixture
 
         log.LogInformation("[strict-capture] {Tenant} ready: reader key '{Label}', document '{Document}'",
             TenantName, KeyLabel, DocumentName);
-        return new Setup(token, keyFilePath, keyDirectory);
+        return new Setup(token, adminEmail, password, keyFilePath, keyDirectory);
     }
 
     /// <summary>Removes the throwaway key file and its directory once the captures have finished.</summary>
