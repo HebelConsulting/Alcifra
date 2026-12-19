@@ -279,15 +279,21 @@ public class S3ObjectStorageClient : IObjectStorageClient, IStoredMetadataProbe,
 
     private static IAmazonS3 CreateClient(string serviceUrl, ObjectStorageOptions options, ILogger logger)
     {
+        var config = new AmazonS3Config
+        {
+            ServiceURL = serviceUrl,
+            AuthenticationRegion = options.Region,
+            ForcePathStyle = true,
+            UseHttp = serviceUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase),
+        };
+        if (options.MaxErrorRetry is { } maxErrorRetry)
+        {
+            config.MaxErrorRetry = maxErrorRetry;
+        }
+
         return new TracedAmazonS3Client(
             new BasicAWSCredentials(options.AccessKey, options.SecretKey),
-            new AmazonS3Config
-            {
-                ServiceURL = serviceUrl,
-                AuthenticationRegion = options.Region,
-                ForcePathStyle = true,
-                UseHttp = serviceUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase),
-            },
+            config,
             logger);
     }
 

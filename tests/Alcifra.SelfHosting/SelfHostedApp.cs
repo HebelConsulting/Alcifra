@@ -362,6 +362,10 @@ public sealed class SelfHostedApp : IAsyncDisposable
             ["ObjectStorage__BucketName"] = Bucket,
             ["ObjectStorage__AccessKey"] = StorageUser,
             ["ObjectStorage__SecretKey"] = StoragePassword,
+            // SeaweedFS on a slow hosted runner answers 500 for a few seconds while it creates a bucket's first
+            // volume (2026-12-18): let the SDK's own retries outlast that rather than failing the demo seed or a
+            // capture's certificate enrolment.
+            ["ObjectStorage__MaxErrorRetry"] = "10",
             ["OpenSearch__Url"] = _openSearchUrl,
             ["Tika__Url"] = _tikaUrl,
             ["Gotenberg__Url"] = _gotenbergUrl,

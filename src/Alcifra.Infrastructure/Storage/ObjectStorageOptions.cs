@@ -38,4 +38,9 @@ public class ObjectStorageOptions
     public required string AccessKey { get; set; }
 
     public required string SecretKey { get; set; }
+
+    // How many times the AWS SDK retries a transient S3 answer (5xx / throttling) before surfacing it. Unset keeps
+    // the SDK's default; the test harness sets a higher count because SeaweedFS on a slow hosted runner can answer
+    // 500 for a few seconds while it creates a bucket's first volume (2026-12-18, manual capture flake).
+    public int? MaxErrorRetry { get; set; }
 }
