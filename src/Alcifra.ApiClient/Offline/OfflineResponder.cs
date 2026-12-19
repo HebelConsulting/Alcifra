@@ -96,13 +96,19 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             ["offline", "documents", var id, "children"] => Guid.TryParse(id, out var f) && archive.Document(f) is not null
                 ? Json(new
                 {
-                    children = archive.Children(f).OrderByDescending(c => archive.IsFolder(c.Id)).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).Select(Row),
+                    children = BrowsableChildren(f).OrderByDescending(c => archive.IsFolder(c.Id)).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).Select(Row),
                     contentsSortOrder = 1,
                     links = new[] { Link("self", $"/offline/documents/{f}/children") },
                 })
                 : NotFound(),
             ["offline", "documents", var id, "references"] => Guid.TryParse(id, out var rf) && archive.Document(rf) is not null
-                ? Json(new { references = archive.References(rf).Select(Reference), links = new[] { Link("self", $"/offline/documents/{rf}/references") } })
+                ? Json(new
+                {
+                    references = archive.References(rf)
+                        .Where(r => archive.Document(r.TargetId) is not { } target || !IsMessageObject(target))
+                        .Select(Reference),
+                    links = new[] { Link("self", $"/offline/documents/{rf}/references") },
+                })
                 : NotFound(),
             ["offline", "documents", var id, "versions"] => Guid.TryParse(id, out var v) && archive.Document(v) is not null
                 ? Json(new { versions = archive.Versions(v).Select(Version), links = new[] { Link("self", $"/offline/documents/{v}/versions") } })
@@ -448,6 +454,11 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
         var hits = new List<(OfflineArchive.ArchivedDocument Document, string? Snippet)>();
         foreach (var d in archive.AllDocuments())
         {
+            if (IsMessageObject(d))
+            {
+                continue;   // read through the conversation, never as a repository document (#2646)
+            }
+
             if (tree is not null && !MatchesFilter(tree, d))
             {
                 continue;
@@ -621,7 +632,17 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
     private const string PasswordFolderMask = "Password Folder";
     private const string PasswordEntryMask = "Password Entry";
 
+    // The Messenger's file attachments (#2646): their conversations are read from the sealed messages section, so the
+    // raw Message Object documents must not appear as stray files in the offline repository browse.
+    private const string MessageObjectMask = "Message Object";
+
     private bool WearsMask(Guid id, string mask) => archive.Document(id) is { } d && archive.MaskName(d) == mask;
+
+    private bool IsMessageObject(OfflineArchive.ArchivedDocument d) =>
+        string.Equals(archive.MaskName(d), MessageObjectMask, StringComparison.Ordinal);
+
+    private IEnumerable<OfflineArchive.ArchivedDocument> BrowsableChildren(Guid id) =>
+        archive.Children(id).Where(c => !IsMessageObject(c));
 
     private bool DescendsFrom(Guid id, Guid ancestor)
     {
@@ -782,9 +803,9 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             id = d.Id,
             name = d.Name,
             isFolder = folder,
-            // Anything filed here, a reference too (core #376).
-            hasChildren = archive.Children(d.Id).Any() || archive.References(d.Id).Count > 0,
-            hasSubfolders = archive.Children(d.Id).Any(c => archive.IsFolder(c.Id)),
+            // Anything filed here, a reference too (core #376); Message Object rows are read through their conversation (#2646).
+            hasChildren = BrowsableChildren(d.Id).Any() || archive.References(d.Id).Any(),
+            hasSubfolders = BrowsableChildren(d.Id).Any(c => archive.IsFolder(c.Id)),
             hasVersions = !folder,
             versionCount = archive.Versions(d.Id).Count,
             documentType = archive.MaskName(d),
@@ -820,8 +841,8 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                 name = target.Name,
                 isReference = true,
                 isFolder = folder,
-                hasChildren = archive.Children(target.Id).Any() || archive.References(target.Id).Count > 0,
-                hasSubfolders = archive.Children(target.Id).Any(c => archive.IsFolder(c.Id)),
+                hasChildren = BrowsableChildren(target.Id).Any() || archive.References(target.Id).Any(),
+                hasSubfolders = BrowsableChildren(target.Id).Any(c => archive.IsFolder(c.Id)),
                 hasVersions = !folder,
                 realParentId = target.ParentId,
                 versionCount = archive.Versions(target.Id).Count,

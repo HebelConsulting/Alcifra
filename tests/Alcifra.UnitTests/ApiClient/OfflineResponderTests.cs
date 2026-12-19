@@ -266,6 +266,58 @@ public sealed class OfflineResponderTests
     }
 
     [Fact]
+    public async Task Message_Object_documents_stay_out_of_offline_browse_search_and_child_counts()
+    {
+        var folder = Guid.NewGuid();
+        var messageObject = Guid.NewGuid();
+        var report = Guid.NewGuid();
+        var messageMask = Guid.NewGuid();
+        var reportMask = Guid.NewGuid();
+        var messageSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("sealed")));
+        var reportSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("report")));
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Entry(string path, string text) { using var w = new StreamWriter(zip.CreateEntry(path).Open()); w.Write(text); }
+            void Blob(string sha, string text) { using var w = zip.CreateEntry($"blobs/{sha}").Open(); w.Write(Encoding.UTF8.GetBytes(text)); }
+
+            Entry("manifest.json", JsonSerializer.Serialize(new { formatVersion = 2, root = new { documentId = Root, name = "Archive" } }));
+            Entry("masks/masks.json", JsonSerializer.Serialize(new[]
+            {
+                new { maskId = Guid.NewGuid(), version = new { maskVersionId = messageMask, name = "Message Object" }, fields = Array.Empty<object>() },
+                new { maskId = Guid.NewGuid(), version = new { maskVersionId = reportMask, name = "Report" }, fields = Array.Empty<object>() },
+            }));
+            Entry("tree/documents.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = Root, name = "Archive" }),
+                JsonSerializer.Serialize(new { id = folder, parentId = Root, name = "Messages" }),
+                JsonSerializer.Serialize(new { id = messageObject, parentId = folder, name = "Stray attachment", maskVersionId = messageMask }),
+                JsonSerializer.Serialize(new { id = report, parentId = Root, name = "Report", maskVersionId = reportMask })));
+            Entry("tree/versions.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = Guid.NewGuid(), documentId = messageObject, versionNumber = 1, filedAt = DateTimeOffset.UtcNow, sha256 = messageSha, blobRef = messageSha, fileExtension = ".p7m" }),
+                JsonSerializer.Serialize(new { id = Guid.NewGuid(), documentId = report, versionNumber = 1, filedAt = DateTimeOffset.UtcNow, sha256 = reportSha, blobRef = reportSha, fileExtension = ".txt" })));
+            Blob(messageSha, "sealed");
+            Blob(reportSha, "report");
+        }
+
+        var client = await ClientAsync(buffer.ToArray());
+
+        var rootChildren = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{Root}/children");
+        var rootRows = rootChildren.GetProperty("children").EnumerateArray().ToList();
+        Assert.Equal(["Messages", "Report"], rootRows.Select(r => r.GetProperty("name").GetString()));
+        var messagesRow = Assert.Single(rootRows, r => r.GetProperty("name").GetString() == "Messages");
+        Assert.False(messagesRow.GetProperty("hasChildren").GetBoolean());   // its only child is a Message Object
+
+        var folderChildren = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{folder}/children");
+        Assert.Empty(folderChildren.GetProperty("children").EnumerateArray());
+
+        var search = await client.GetFromJsonAsync<JsonElement>("offline/search?q=Stray");
+        Assert.Empty(search.GetProperty("results").EnumerateArray());
+
+        var reportSearch = await client.GetFromJsonAsync<JsonElement>("offline/search?q=Report");
+        Assert.Equal("Report", Assert.Single(reportSearch.GetProperty("results").EnumerateArray()).GetProperty("name").GetString());
+    }
+
+    [Fact]
     public void The_archives_field_types_are_the_domains_names_in_its_order() =>
         Assert.Equal(Enum.GetNames<FieldDataType>(), OfflineArchiveFieldTypes.Names);
 
