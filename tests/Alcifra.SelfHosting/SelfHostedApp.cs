@@ -134,7 +134,12 @@ public sealed class SelfHostedApp : IAsyncDisposable
             // volume"). Each bucket takes several volumes and the old cap of 500 sat right at the suite's peak — raised
             // well above it for headroom. Volumes are created on demand, so a high slot cap costs nothing. (Same fix
             // as E2EApiFactory.)
-            .WithCommand("server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/s3.json", "-volume.max=5000")
+            .WithCommand("server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/s3.json", "-volume.max=5000",
+            // -volume.minFreeSpace: the default (1% of the disk) on a nearly full hosted runner (543 MB free of 73 GB
+            // in the 2026-12-20 manual capture) marks every volume ReadOnly, so no data node is writable and the S3
+            // layer answers 500 InternalError on the first PutObject (#2935). The container is discarded with the job
+            // and its data is a few MB, so 100 MiB is ample headroom on a disk that has any room at all.
+            "-volume.minFreeSpace=100MiB")
             .WithPortBinding(8333, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("S3 API Server"))
             .Build());

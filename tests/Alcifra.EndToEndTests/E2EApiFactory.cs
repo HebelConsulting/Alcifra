@@ -62,7 +62,12 @@ public sealed partial class E2EApiFactory : WebApplicationFactory<Program>, IAsy
         // at the old cap of 500 (a single new test file tipped it over); this is raised well above the suite's
         // peak so it has real headroom to grow. Volumes are created on demand (memory/disk scale with USED volumes,
         // not the cap), so a high slot cap costs nothing until volumes are actually written.
-        .WithCommand("server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/s3.json", "-volume.max=5000")
+        .WithCommand("server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/s3.json", "-volume.max=5000",
+            // -volume.minFreeSpace: the default (1% of the disk) on a nearly full hosted runner (543 MB free of 73 GB
+            // in the 2026-12-20 manual capture) marks every volume ReadOnly, so no data node is writable and the S3
+            // layer answers 500 InternalError on the first PutObject (#2935). The container is discarded with the job
+            // and its data is a few MB, so 100 MiB is ample headroom on a disk that has any room at all.
+            "-volume.minFreeSpace=100MiB")
         .WithPortBinding(8333, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("S3 API Server"))
         .Build();

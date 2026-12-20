@@ -180,8 +180,19 @@ jobs:
                 -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false \
                 -p:Version="$version" -o "$out"
               [ -f "$out/$binary" ] || { echo "::error::$project did not publish $out/$binary."; exit 1; }
-              codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$out/$binary"
+              # The hardened runtime needs its JIT exceptions, or the signed binary dies before main (#2939).
+              # A backfill of a tag before this file existed (e.g. v0.79.0) falls back to Alcifra.entitlements,
+              # which carries the same three exceptions.
+              entitlements=scripts/macos/ConsoleTool.entitlements
+              [ -f "$entitlements" ] || entitlements=scripts/macos/Alcifra.entitlements
+              codesign --force --options runtime --timestamp --entitlements "$entitlements" \
+                --sign "$MACOS_SIGN_IDENTITY" "$out/$binary"
               codesign --verify --strict --verbose=2 "$out/$binary"
+              # Exit status, never wording: prove the SIGNED binary actually starts before it is notarized and
+              # shipped. An entitlement-less signature passed every check here and failed on every user's Mac.
+              if [ "$rid" = osx-arm64 ]; then
+                "$out/$binary" --version
+              fi
               tar -czf "dist/$binary-tool-$version-$rid.tar.gz" -C "$out" "$binary" -C "$GITHUB_WORKSPACE" LICENSE
             done
           done

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The hardened runtime's exceptions the console tools (alcifra, apass) need, and nothing else (#2939). Signing them
+  with --options runtime and no entitlements made every macOS tarball and Homebrew binary die at launch with
+  "Failed to create CoreCLR, HRESULT: 0x80070008" (exit 137) — the runtime could not map executable memory.
+
+  - allow-jit, allow-unsigned-executable-memory: the .NET runtime compiles IL to native code at run time and
+    writes it into executable memory.
+  - disable-library-validation: the tools load a smartcard middleware's PKCS#11 library from the SYSTEM, signed by
+    its vendor rather than by us; library validation would refuse it.
+
+  Same set as Alcifra.entitlements (ADR 0896); kept separate so the desktop's list and the tools' list can each
+  say what it is for.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key><true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict>
+</plist>
