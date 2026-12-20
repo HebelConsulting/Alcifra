@@ -19,6 +19,8 @@
     <ProjectReference Include="..\..\src\Alcifra.Localization\Alcifra.Localization.csproj" />
     <!-- Progress through the shared plain stderr logger (ADRs 0906/0911); the harness has no data output. -->
     <ProjectReference Include="..\..\src\Alcifra.ConsoleLogging\Alcifra.ConsoleLogging.csproj" />
+    <!-- The shared exit-code vocabulary (ADR 1130): an unknown mode flag is a usage error (exit 2), never a silent default capture. -->
+    <ProjectReference Include="..\..\src\Alcifra.ExitCodes\Alcifra.ExitCodes.csproj" />
     <!-- The UI-free API client the fixtures drive the REAL app with (#2314): the sealed-audience fixture enrols its
          invented keys and files its sealed document through the same client the desktop and phone use, not by hand. -->
     <ProjectReference Include="..\..\src\Alcifra.ApiClient\Alcifra.ApiClient.csproj" />

@@ -27,6 +27,15 @@ using Alcifra.ManualCapture;
 using var logging = PlainConsoleLogging.CreateFactory();
 var log = logging.CreateLogger("manual-capture");
 
+// Unknown or incomplete flags are a usage error (#2929): silently falling through to "capture both" ran a full
+// default capture when a typo or a renamed flag was given, overwriting the committed figures.
+var usageError = ValidateArgs(args);
+if (usageError is not null)
+{
+    log.LogError("[manual-capture] {Error}", usageError);
+    return Alcifra.ExitCodes.Usage;
+}
+
 var servePhoneIndex = Array.IndexOf(args, "--serve-strict-phone");
 if (servePhoneIndex >= 0)
 {
@@ -36,7 +45,7 @@ if (servePhoneIndex >= 0)
     }
 
     await StrictPhoneCaptureServer.RunAsync(args[servePhoneIndex + 1], log);
-    return;
+    return Alcifra.ExitCodes.Success;
 }
 
 var mobileExtraIndex = Array.IndexOf(args, "--serve-mobile-extra");
@@ -48,7 +57,7 @@ if (mobileExtraIndex >= 0)
     }
 
     await MobileExtraCaptureServer.RunAsync(args[mobileExtraIndex + 1], args[mobileExtraIndex + 2], log);
-    return;
+    return Alcifra.ExitCodes.Success;
 }
 
 var desktopLive = args.Contains("--desktop-live");
@@ -105,3 +114,42 @@ if (web)
 }
 
 log.LogInformation("[manual-capture] done.");
+return Alcifra.ExitCodes.Success;
+
+static string? ValidateArgs(string[] args)
+{
+    for (var i = 0; i < args.Length; i++)
+    {
+        switch (args[i])
+        {
+            case "--desktop":
+            case "--desktop-live":
+            case "--web":
+                break;
+            case "--out":
+            case "--lang":
+            case "--only":
+            case "--variant":
+            case "--serve-strict-phone":
+                if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                {
+                    return $"{args[i]} needs a value.";
+                }
+
+                i++;
+                break;
+            case "--serve-mobile-extra":
+                if (i + 2 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal) || args[i + 2].StartsWith("--", StringComparison.Ordinal))
+                {
+                    return "--serve-mobile-extra needs the ready-file and done-file paths.";
+                }
+
+                i += 2;
+                break;
+            default:
+                return $"unknown argument '{args[i]}'. Known flags: --desktop, --desktop-live, --web, --out, --lang, --only, --variant, --serve-strict-phone, --serve-mobile-extra.";
+        }
+    }
+
+    return null;
+}
