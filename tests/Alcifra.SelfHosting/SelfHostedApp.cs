@@ -477,7 +477,8 @@ public sealed class SelfHostedApp : IAsyncDisposable
         {
             if (_api.HasExited)
             {
-                throw new InvalidOperationException($"API exited early (code {_api.ExitCode}):\n{ApiLog()}");
+                throw new InvalidOperationException(
+                    $"API exited early (code {_api.ExitCode}):\n{ApiLog()}\n{await BootFailureDiagnosticsAsync()}");
             }
 
             try
@@ -496,7 +497,42 @@ public sealed class SelfHostedApp : IAsyncDisposable
             await Task.Delay(1000);
         }
 
-        throw new InvalidOperationException($"API did not become ready within 150s:\n{ApiLog()}");
+        throw new InvalidOperationException(
+            $"API did not become ready within 150s:\n{ApiLog()}\n{await BootFailureDiagnosticsAsync()}");
+    }
+
+    /// <summary>
+    /// What a boot failure needs beside the API's own log: the storage container's log and the host's disk
+    /// headroom. SeaweedFS answers an S3 500 with a generic message and no reason — the reason lives in its own
+    /// log — and each new bucket/volume needs a volume file on a hosted runner that already sits nearly full.
+    /// </summary>
+    private async Task<string> BootFailureDiagnosticsAsync()
+    {
+        var parts = new List<string>();
+        try
+        {
+            var (stdout, stderr) = await _storage.Value.GetLogsAsync(
+                DateTime.UtcNow.AddMinutes(-15), DateTime.UtcNow, timestampsEnabled: true);
+            var lines = (stdout + "\n" + stderr).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            parts.Add($"--- storage log (last {Math.Min(80, lines.Length)} of {lines.Length} lines) ---\n"
+                + string.Join('\n', lines.TakeLast(80)));
+        }
+        catch (Exception e)
+        {
+            parts.Add($"--- storage log unavailable: {e.GetType().Name}: {e.Message} ---");
+        }
+
+        try
+        {
+            var root = new DriveInfo(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/");
+            parts.Add($"--- disk {root.Name}: {root.AvailableFreeSpace / (1024 * 1024)} MB free of {root.TotalSize / (1024 * 1024)} MB ---");
+        }
+        catch (Exception e)
+        {
+            parts.Add($"--- disk unavailable: {e.GetType().Name}: {e.Message} ---");
+        }
+
+        return string.Join("\n", parts);
     }
 
     /// <summary>
