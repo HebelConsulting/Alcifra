@@ -263,11 +263,24 @@ public sealed class BrowserUser(
                 _lastStep = "search: enter the term";
                 var field = page.Locator("[data-tour='search-field'] input, .wb-search input").First;
                 await field.FillAsync(SearchTerms[iteration % SearchTerms.Length]);
+                // Wait on the search RESPONSE, not on a DOM class: `.wb-search-results` is rendered as soon as the
+                // tab is, and the old `.wb-search-results, [data-pane='list']` wait matched the always-present list
+                // pane, so the sample ended after a 250 ms sleep while `/api/search` was still running (2026-12-20:
+                // a 7.1 s search sampled as 298 ms) and the next action overlapped it (2026-12-20 morning analysis, T7).
+                _lastStep = "search: wait for the results";
+                var searchResponse = page.WaitForResponseAsync(
+                    r => r.Request.Method == "GET"
+                        && Uri.TryCreate(r.Url, UriKind.Absolute, out var uri)
+                        && uri.AbsolutePath.EndsWith("/api/search", StringComparison.OrdinalIgnoreCase),
+                    new PageWaitForResponseOptions { Timeout = TimeoutMs });
                 await field.PressAsync("Enter");
                 trace.Mark("enter");
-                await page.WaitForTimeoutAsync(250); // let the request start; the wait below is what is timed
-                _lastStep = "search: wait for the results";
-                await page.Locator(".wb-search-results, [data-pane='list']").First.WaitForAsync();
+                var response = await searchResponse;
+                if (!response.Ok)
+                {
+                    throw new InvalidOperationException($"search: the server answered {(int)response.Status} {response.StatusText}");
+                }
+
                 trace.Mark("results");
             }, cancellationToken);
         }
