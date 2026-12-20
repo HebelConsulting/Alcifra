@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -117,6 +118,94 @@ public sealed class SoftwareCompositeKey : IEnvelopeKeyKem, IEnvelopeKeyP256, IE
 
         _certificate?.Dispose();
         _certificate = certificate;
+    }
+
+    /// <summary>
+    /// Attaches a self-issued certificate naming <paramref name="holder"/> as CN and e-mail address (for a demo or
+    /// capture key the tenant admits without attestation; the CA is the production issuer). The certificate's SPKI is
+    /// this key's composite point, signed by a throwaway P-256 key — as the mobile app's software key files one — and
+    /// the core's possession-binding door still proves possession by opening its CMS challenge with this key.
+    /// </summary>
+    public string SelfIssue(string holder)
+    {
+        using var signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var name = SelfIssuedName(holder);
+
+        var tbs = new AsnWriter(AsnEncodingRules.DER);
+        using (tbs.PushSequence())
+        {
+            using (tbs.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true)))
+            {
+                tbs.WriteInteger(2);
+            }
+
+            tbs.WriteInteger(RandomNumberGenerator.GetInt32(1, int.MaxValue));
+            WriteEcdsaAlgorithm(tbs);
+            tbs.WriteEncodedValue(name);
+            using (tbs.PushSequence())
+            {
+                tbs.WriteUtcTime(DateTimeOffset.UtcNow.AddMinutes(-5));
+                tbs.WriteUtcTime(DateTimeOffset.UtcNow.AddYears(1));
+            }
+
+            tbs.WriteEncodedValue(name);
+            using (tbs.PushSequence())
+            {
+                using (tbs.PushSequence())
+                {
+                    tbs.WriteObjectIdentifier(AlgorithmOid);
+                }
+
+                tbs.WriteBitString(RawPublicKey);
+            }
+        }
+
+        var tbsBytes = tbs.Encode();
+        var signature = signingKey.SignData(tbsBytes, HashAlgorithmName.SHA256);
+        var certificate = new AsnWriter(AsnEncodingRules.DER);
+        using (certificate.PushSequence())
+        {
+            certificate.WriteEncodedValue(tbsBytes);
+            WriteEcdsaAlgorithm(certificate);
+            certificate.WriteBitString(signature);
+        }
+
+        using var loaded = X509CertificateLoader.LoadCertificate(certificate.Encode());
+        var pem = loaded.ExportCertificatePem();
+        AttachCertificate(pem);
+        return pem;
+    }
+
+    private static void WriteEcdsaAlgorithm(AsnWriter writer)
+    {
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier("1.2.840.10045.4.3.2");
+        }
+    }
+
+    private static byte[] SelfIssuedName(string holder)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            using (writer.PushSetOf())
+            {
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier("2.5.4.3");
+                    writer.WriteCharacterString(UniversalTagNumber.UTF8String, holder);
+                }
+
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier("1.2.840.113549.1.9.1");
+                    writer.WriteCharacterString(UniversalTagNumber.IA5String, holder);
+                }
+            }
+        }
+
+        return writer.Encode();
     }
 
     /// <summary>Writes the key to <paramref name="path"/> as a typed JSON document with owner-only permissions.</summary>

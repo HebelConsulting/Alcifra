@@ -241,11 +241,17 @@ public static class CliApp
 
             config.AddBranch("messenger", messenger =>
             {
-                messenger.SetDescription("The Messenger: back up your conversations, restore them here (core #1813).");
+                messenger.SetDescription("The Messenger: back up your conversations, restore them here (core #1813), and seed a chat (core #1860).");
                 messenger.AddCommand<MessengerBackupCommand>("backup")
                     .WithDescription("Write your conversations to one sealed file; nothing is decrypted.");
                 messenger.AddCommand<MessengerRestoreCommand>("restore")
                     .WithDescription("Restore your backup here as read-only history; restoring twice changes nothing.");
+                messenger.AddCommand<MessengerDirectCommand>("direct")
+                    .WithDescription("Open your one-to-one chat with a person (created on first use); prints its id.");
+                messenger.AddCommand<MessengerGroupCommand>("group")
+                    .WithDescription("Open a named group (an existing one is returned); prints its id.");
+                messenger.AddCommand<MessengerSendCommand>("send")
+                    .WithDescription("Send one sealed text message to a conversation.");
             });
             config.AddBranch("user", user =>
             {

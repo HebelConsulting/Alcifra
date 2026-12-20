@@ -17,7 +17,7 @@ public sealed class CertificateEnrolSettings : TenantSessionSettings
     public string? File { get; init; }
 
     [CommandOption("--kem-key <file>")]
-    [Description("A software composite key (ML-KEM-768 + P-256, from `alcifra certificates kem-keygen`): the authority issues its reader certificate against a possession challenge, stores the certificate back into the file, and the enrolment proceeds. Needs --ca, --ca-secret-env and --holder.")]
+    [Description("A software composite key (ML-KEM-768 + P-256, from `alcifra certificates kem-keygen`): with --ca the authority issues its certificate against a possession challenge (the certificate is stored back into the file); a key generated with --holder already carries a self-issued certificate and enrolls as unattested where the tenant admits it. Needs --holder.")]
     public string? KemKey { get; init; }
 
     [CommandOption("--ca <url>")]
@@ -94,9 +94,9 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
         string pem;
         if (settings.KemKey is { Length: > 0 } kemKeyFile)
         {
-            if (settings.CertificateAuthority is not { Length: > 0 } authority || settings.CertificateAuthoritySecretVariable is not { Length: > 0 } variable)
+            if (!File.Exists(kemKeyFile))
             {
-                throw new CliException("A composite key needs --ca <url> and --ca-secret-env <variable>: the authority that issues it.");
+                throw new CliException($"No such file: {kemKeyFile}");
             }
 
             if (settings.Holder is not { Length: > 0 } holder)
@@ -104,21 +104,42 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
                 throw new CliException("A composite key needs --holder: the address the certificate is issued to.");
             }
 
-            var secret = Environment.GetEnvironmentVariable(variable);
-            if (string.IsNullOrEmpty(secret))
-            {
-                throw new CliException($"{variable} is not set.");
-            }
-
             compositeKey = SoftwareCompositeKey.Load(kemKeyFile);
-            var tenantId = await TenantIdAsync(api, hypermedia, cancellationToken);
-            using var ca = CaSigning.Client(secret);
-            var (issuedPem, kemSerial) = await CaSigning.IssueKemAsync(
-                ca, new Uri(authority.TrimEnd('/') + "/"), tenantId, holder, compositeKey, cancellationToken);
-            logger.LogInformation("The certificate authority issued the composite key: serial {Serial}.", kemSerial);
-            compositeKey.AttachCertificate(issuedPem);
-            compositeKey.Save(kemKeyFile);
-            pem = issuedPem;
+            var authority = settings.CertificateAuthority;
+            var secretVariable = settings.CertificateAuthoritySecretVariable;
+            if (authority is { Length: > 0 } || secretVariable is { Length: > 0 })
+            {
+                if (authority is not { Length: > 0 } || secretVariable is not { Length: > 0 })
+                {
+                    throw new CliException("A certificate authority needs both --ca <url> and --ca-secret-env <variable>.");
+                }
+
+                var secret = Environment.GetEnvironmentVariable(secretVariable);
+                if (string.IsNullOrEmpty(secret))
+                {
+                    throw new CliException($"{secretVariable} is not set.");
+                }
+
+                var tenantId = await TenantIdAsync(api, hypermedia, cancellationToken);
+                using var ca = CaSigning.Client(secret);
+                var (issuedPem, kemSerial) = await CaSigning.IssueKemAsync(
+                    ca, new Uri(authority.TrimEnd('/') + "/"), tenantId, holder, compositeKey, cancellationToken);
+                logger.LogInformation("The certificate authority issued the composite key: serial {Serial}.", kemSerial);
+                compositeKey.AttachCertificate(issuedPem);
+                compositeKey.Save(kemKeyFile);
+                pem = issuedPem;
+            }
+            else if (compositeKey is { HasCertificate: true })
+            {
+                pem = compositeKey.CertificatePem!;
+                logger.LogInformation("Using the key's self-issued certificate for {Holder} (unattested).", holder);
+            }
+            else
+            {
+                throw new CliException(
+                    "A composite key needs --ca <url> and --ca-secret-env <variable>, unless it already carries a certificate "
+                    + "(generate it with `certificates kem-keygen --holder <email>`).");
+            }
         }
         else if (!File.Exists(settings.File))
         {

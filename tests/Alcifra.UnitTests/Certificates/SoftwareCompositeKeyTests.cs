@@ -70,6 +70,23 @@ public class SoftwareCompositeKeyTests
     }
 
     [Fact]
+    public void A_self_issued_certificate_names_the_holder_and_opens_with_its_key()
+    {
+        using var key = SoftwareCompositeKey.Generate();
+        var pem = key.SelfIssue("petra@manual.alcifra.dev");
+
+        Assert.True(key.HasCertificate);
+        using var certificate = X509Certificate2.CreateFromPem(pem);
+        Assert.Equal("petra@manual.alcifra.dev", certificate.GetNameInfo(X509NameType.EmailName, forIssuer: false));
+        Assert.Equal("petra@manual.alcifra.dev", certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false));
+
+        var contentKey = RandomNumberGenerator.GetBytes(32);
+        var envelope = Alcifra.Messenger.Client.ConversationKeys.SealTo(contentKey, [certificate]);
+        var opened = Alcifra.Keys.Envelopes.EnvelopeOpener.Open(envelope, key);
+        Assert.Equal(contentKey, opened.Content);
+    }
+
+    [Fact]
     public void A_certificate_for_another_key_is_refused()
     {
         using var key = SoftwareCompositeKey.Generate();

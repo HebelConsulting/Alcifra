@@ -11,6 +11,10 @@ public sealed class CertificateKemKeygenSettings : CommandSettings
     [CommandOption("--out <file>")]
     [Description("Where to write the key. It holds the private halves: the file is created owner-only and nothing about it is printed.")]
     public required string Out { get; init; }
+
+    [CommandOption("--holder <email>")]
+    [Description("Attach a self-issued certificate naming this holder, for a demo or capture key a tenant admits without attestation — enrol it with `certificates enrol --kem-key`. Without it, the authority issues the certificate with --ca.")]
+    public string? Holder { get; init; }
 }
 
 /// <summary>
@@ -34,10 +38,18 @@ public sealed class CertificateKemKeygenCommand(ILogger<CertificateKemKeygenComm
         }
 
         using var key = SoftwareCompositeKey.Generate();
+        if (settings.Holder is { Length: > 0 } holder)
+        {
+            key.SelfIssue(holder);
+            logger.LogInformation(
+                "Attached a self-issued certificate for {Holder} (unattested; only a tenant that admits certificates without attestation accepts it).",
+                holder);
+        }
+
         key.Save(path);
         logger.LogInformation(
-            "Wrote a composite reader key to {Path} (ML-KEM-768 + P-256). Next: alcifra certificates enrol --kem-key {Path} --ca <url> --ca-secret-env <variable> --holder <email>.",
-            path, path);
+            "Wrote a composite reader key to {Path} (ML-KEM-768 + P-256). Next: alcifra certificates enrol --kem-key {Path} --holder <email>{Ca}.",
+            path, path, settings.Holder is { Length: > 0 } ? string.Empty : " --ca <url> --ca-secret-env <variable>");
         logger.LogInformation("Its SubjectPublicKeyInfo (public): {Spki}", Convert.ToBase64String(key.SpkiDer));
         return 0;
     }

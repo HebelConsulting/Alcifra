@@ -13,7 +13,7 @@ namespace Alcifra.Cli.Commands;
 public abstract class MessengerSettings : TenantSessionSettings
 {
     [CommandOption("--as <EMAIL>")]
-    [Description("Act as this user (impersonation, which you must be allowed): how an administrator moves a user's conversations. The backup stays sealed to THEIR keys.")]
+    [Description("Act as this user (impersonation, which you must be allowed): an administrator can act for them — e.g. move their conversations or seed a chat. A backup stays sealed to THEIR keys.")]
     public string? As { get; init; }
 }
 
