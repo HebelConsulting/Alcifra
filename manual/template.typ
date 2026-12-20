@@ -236,6 +236,20 @@
   caption: caption,
 )]
 
+// A phone + tablet pair, side by side, sharing one caption — the responsive web tiers of one screen (ADR 1224, #2927).
+// `columns` shapes the pair: a landscape tablet sits wide beside a narrow phone (1fr, 3fr); an upright tablet is
+// closer to the phone's own shape (1fr, 1.62fr), so their heights match.
+#let phone-tablet(phone, tablet, caption, columns: (1fr, 3fr)) = [#site-figure((tablet, phone), caption)#figure(
+  grid(
+    columns: columns,
+    gutter: 8pt,
+    align: bottom,
+    block(stroke: 0.5pt + luma(200), radius: 3pt, clip: true, image(phone, width: 100%)),
+    block(stroke: 0.5pt + luma(200), radius: 3pt, clip: true, image(tablet, width: 100%)),
+  ),
+  caption: caption,
+)]
+
 // A short "at a glance" callout box for key terms / tips.
 #let note(body) = block(
   fill: accent.lighten(92%),

@@ -18,6 +18,8 @@ using Alcifra.ManualCapture;
 //   --variant <id> the brand's palette variant to capture in (#2319), for that variant's manual
 //   --serve-strict-phone <file>  boot the local strict stack for the phone manual's figures (#2590), write its
 //                     connection details to <file>, and serve until SIGTERM/SIGINT
+//   --serve-mobile-extra <ready> <done>  boot the disposable Manual-shaped tenant for the mobile manual's password
+//                     and offline-archive figures (#2927), writing its connection details and then the archive
 //
 // Its progress goes through the shared plain logger to stderr (ADRs 0906/0911); it has no data output — the
 // result is the PNGs. The factory is disposed before exit so the console logger's background writer flushes.
@@ -34,6 +36,18 @@ if (servePhoneIndex >= 0)
     }
 
     await StrictPhoneCaptureServer.RunAsync(args[servePhoneIndex + 1], log);
+    return;
+}
+
+var mobileExtraIndex = Array.IndexOf(args, "--serve-mobile-extra");
+if (mobileExtraIndex >= 0)
+{
+    if (mobileExtraIndex + 2 >= args.Length)
+    {
+        throw new ArgumentException("--serve-mobile-extra needs the ready-file and done-file paths.");
+    }
+
+    await MobileExtraCaptureServer.RunAsync(args[mobileExtraIndex + 1], args[mobileExtraIndex + 2], log);
     return;
 }
 

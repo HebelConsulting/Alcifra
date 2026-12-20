@@ -38,7 +38,7 @@ public partial class ManualTranslationParityTests
     [InlineData("headings", @"(?m)^=+ ")]
     [InlineData("index markers", @"#idx\(")]
     [InlineData("notes", @"#note\[")]
-    [InlineData("figures", @"#(?:shot|pair)\(")]
+    [InlineData("figures", @"#(?:shot|pair|phone-tablet)\(")]
     [InlineData("code blocks", "```")]
     public void The_German_manual_has_as_many_of_each_element(string what, string pattern)
     {

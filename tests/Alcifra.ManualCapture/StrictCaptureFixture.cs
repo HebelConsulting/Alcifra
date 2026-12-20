@@ -233,7 +233,7 @@ public static class StrictCaptureFixture
         return new TenantContext(tenantId, adminId, adminEmail, password, token, core, documents, repository, repositoryChildren);
     }
 
-    private static async Task AllowPhoneEnrolmentAsync(ApiCore core, Guid repositoryId)
+    internal static async Task AllowPhoneEnrolmentAsync(ApiCore core, Guid repositoryId)
     {
         using (var read = await core.Http.GetAsync("/api/certificate-settings"))
         {

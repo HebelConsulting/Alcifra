@@ -54,6 +54,16 @@ public sealed class SelfHostedApp : IAsyncDisposable
     /// </summary>
     public bool StageTestModule { get; init; }
 
+    /// <summary>
+    /// Host name for <c>ObjectStorage__PublicServiceUrl</c> when a client that reaches the stack through a name of its
+    /// own must fetch presigned URLs — the mobile emulator's cleartext policy permits <c>localhost</c> and not the
+    /// container host's <c>127.0.0.1</c>. Null keeps the container host for both storage URLs.
+    /// </summary>
+    public string? StoragePublicHost { get; init; }
+
+    /// <summary>The object storage's base address once started — a local client that must reach presigned URLs needs the port.</summary>
+    public string? StorageUrl { get; private set; }
+
     /// <summary>Extra environment for the Api process — a TestModule fixture switch, say. Applied last.</summary>
     public IReadOnlyDictionary<string, string> ExtraEnvironment { get; init; } = new Dictionary<string, string>();
 
@@ -262,6 +272,7 @@ public sealed class SelfHostedApp : IAsyncDisposable
             _ocrUrl = $"http://{_ocr.Hostname}:{_ocr.GetMappedPublicPort(8080)}";
         }
         var storageUrl = $"http://{_storage.Value.Hostname}:{_storage.Value.GetMappedPublicPort(8333)}";
+        StorageUrl = $"http://{StoragePublicHost ?? _storage.Value.Hostname}:{_storage.Value.GetMappedPublicPort(8333)}";
         _openSearchUrl = $"http://{_openSearch.Value.Hostname}:{_openSearch.Value.GetMappedPublicPort(9200)}";
         _tikaUrl = $"http://{_tika.Value.Hostname}:{_tika.Value.GetMappedPublicPort(9998)}";
         _gotenbergUrl = $"http://{_gotenberg.Value.Hostname}:{_gotenberg.Value.GetMappedPublicPort(3000)}";
@@ -439,6 +450,11 @@ public sealed class SelfHostedApp : IAsyncDisposable
             File.Copy(testModuleDll, Path.Combine(modulesRoot, "test-module", Path.GetFileName(testModuleDll)));
             env["Modules__Directory"] = modulesRoot;
         }
+        if (!string.IsNullOrWhiteSpace(StoragePublicHost))
+        {
+            env["ObjectStorage__PublicServiceUrl"] = $"http://{StoragePublicHost}:{new Uri(storageUrl).Port}";
+        }
+
         foreach (var (k, v) in ExtraEnvironment)
         {
             env[k] = v;

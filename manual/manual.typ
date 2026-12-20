@@ -1,4 +1,4 @@
-#import "template.typ": product, brand, mac-app, mac-executable, conf, shot, pair, note, accent, idx, index-page, feature
+#import "template.typ": product, brand, mac-app, mac-executable, conf, shot, pair, phone-tablet, note, accent, idx, index-page, feature
 
 #show: doc => conf(doc)
 
@@ -894,7 +894,7 @@ makes or replaces a secret.
 
 == On a phone or a tablet
 
-#feature(id: "phone-tablet", title: "Phone and tablet", figure: "web-phone-list")[The same address, in the same browser, gives you a layout built for the screen you are holding. There is no
+#feature(id: "phone-tablet", title: "Phone and tablet", figure: "web-tablet-portrait")[The same address, in the same browser, gives you a layout built for the screen you are holding. There is no
 separate mobile site and nothing to install — and nothing is *taken away*: what the narrower layouts cannot show
 side by side, they show one at a time.]
 
@@ -909,14 +909,9 @@ The folder tree becomes a drawer, the folder's contents fill the screen, and a d
 its own *Preview*, *Details* and *Comments* tabs — so the panes the wide layout drops are a tap away rather than
 gone.
 
-#shot("screenshots/web-phone-list.png",
-  [A folder's contents on a phone, filling the screen. A single tap opens — there is no double-click here.], width: 45%)
-
-#shot("screenshots/web-phone-drawer.png",
-  [The tree, slid in from the left. Choosing a folder closes it again.], width: 45%)
-
-#shot("screenshots/web-phone-detail.png",
-  [A document, full screen, with its three tabs. Back returns to the list.], width: 45%)
+#phone-tablet("screenshots/web-phone-list.png", "screenshots/web-tablet-portrait.png",
+  [A folder's contents on a phone, filling the screen, and on a tablet held upright — one pane either way. A
+  single tap opens; there is no double-click here.], columns: (1fr, 1.62fr))
 
 #note[
   *A single tap navigates on a phone.* On a desktop a click selects and a double click opens, because there is a
@@ -925,22 +920,19 @@ gone.
 
 === A tablet: one pane upright, two sideways
 
-Held upright, a tablet behaves exactly as a phone does — one pane, the tree in a drawer.
+Held upright, a tablet behaves exactly as a phone does — one pane, the tree in a drawer. Turn it sideways and you
+get two of the three panes. While you are browsing, the tree sits beside the folder's contents.
 
-#shot("screenshots/web-tablet-portrait.png",
-  [Upright: one pane at a time, the same shape as a phone.], width: 75%)
-
-Turn it sideways and you get two of the three panes. While you are browsing, the tree sits beside the folder's
-contents.
-
-#shot("screenshots/web-tablet-landscape.png",
-  [Sideways, browsing: the tree beside the contents list.])
+#phone-tablet("screenshots/web-phone-drawer.png", "screenshots/web-tablet-landscape.png",
+  [The tree: slid in from the left on a phone, and beside the folder's contents on a tablet turned sideways.
+  Choosing a folder closes the drawer.])
 
 Open a document and the tree steps aside for it, so what you came *from* stays next to what you opened — and the
 tree is one tap away from the #box[≡] button whenever you want it back.
 
-#shot("screenshots/web-tablet-landscape-detail.png",
-  [Sideways, with a document open: the list beside the document. The tree is a tap away.])
+#phone-tablet("screenshots/web-phone-detail.png", "screenshots/web-tablet-landscape-detail.png",
+  [A document, full screen with its three tabs on a phone; sideways on a tablet the list stays beside the
+  document, and the tree is a tap away.])
 
 === What each width shows
 

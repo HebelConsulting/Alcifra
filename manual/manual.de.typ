@@ -1,4 +1,4 @@
-#import "template.typ": product, brand, mac-app, mac-executable, conf, shot, pair, note, accent, idx, index-page, feature
+#import "template.typ": product, brand, mac-app, mac-executable, conf, shot, pair, phone-tablet, note, accent, idx, index-page, feature
 
 #show: doc => conf(doc, lang: "de")
 
@@ -910,7 +910,7 @@ einen Wert aus oder speichert ihn; `apass cicd set` legt ein Geheimnis an oder e
 
 == Auf einem Telefon oder Tablet
 
-#feature(id: "phone-tablet", title: "Telefon und Tablet", figure: "web-phone-list")[Dieselbe Adresse im selben Browser liefert Ihnen ein Layout, das für den Bildschirm in Ihrer Hand gebaut ist. Es gibt keine
+#feature(id: "phone-tablet", title: "Telefon und Tablet", figure: "web-tablet-portrait")[Dieselbe Adresse im selben Browser liefert Ihnen ein Layout, das für den Bildschirm in Ihrer Hand gebaut ist. Es gibt keine
 separate mobile Website und nichts zu installieren – und nichts wird *weggenommen*: Was die schmaleren Layouts nicht
 nebeneinander zeigen können, zeigen sie nacheinander.]
 
@@ -925,14 +925,9 @@ Der Ordnerbaum wird zu einer Schublade, der Inhalt des Ordners füllt den Bildsc
 eigenen Tabs *Vorschau*, *Details* und *Chat* – die Bereiche, die das breite Layout weglässt, sind also nur einen Tipp entfernt statt
 verschwunden.
 
-#shot("screenshots/de/web-phone-list.png",
-  [Der Inhalt eines Ordners auf einem Telefon, bildschirmfüllend. Ein einfaches Tippen öffnet – einen Doppelklick gibt es hier nicht.], width: 45%)
-
-#shot("screenshots/de/web-phone-drawer.png",
-  [Der Baum, von links hereingeschoben. Wählen Sie einen Ordner, schliesst er sich wieder.], width: 45%)
-
-#shot("screenshots/de/web-phone-detail.png",
-  [Ein Dokument, bildschirmfüllend, mit seinen drei Tabs. Zurück führt zur Liste.], width: 45%)
+#phone-tablet("screenshots/de/web-phone-list.png", "screenshots/de/web-tablet-portrait.png",
+  [Der Inhalt eines Ordners auf einem Telefon, bildschirmfüllend, und auf einem hochkant gehaltenen Tablet – ein Bereich in beiden
+  Fällen. Ein einfaches Tippen öffnet; einen Doppelklick gibt es hier nicht.], columns: (1fr, 1.62fr))
 
 #note[
   *Auf einem Telefon navigiert ein einfaches Tippen.* Auf einem Desktop wählt ein Klick aus und ein Doppelklick öffnet, weil es einen
@@ -941,22 +936,19 @@ verschwunden.
 
 === Ein Tablet: hochkant ein Bereich, quer zwei
 
-Hochkant gehalten verhält sich ein Tablet genau wie ein Telefon – ein Bereich, der Baum in einer Schublade.
+Hochkant gehalten verhält sich ein Tablet genau wie ein Telefon – ein Bereich, der Baum in einer Schublade. Drehen Sie es quer,
+erhalten Sie zwei der drei Bereiche. Beim Blättern steht der Baum neben dem Inhalt des Ordners.
 
-#shot("screenshots/de/web-tablet-portrait.png",
-  [Hochkant: jeweils ein Bereich, dieselbe Form wie auf einem Telefon.], width: 75%)
-
-Drehen Sie es quer, erhalten Sie zwei der drei Bereiche. Beim Blättern steht der Baum neben dem Inhalt
-des Ordners.
-
-#shot("screenshots/de/web-tablet-landscape.png",
-  [Quer, beim Blättern: der Baum neben der Inhaltsliste.])
+#phone-tablet("screenshots/de/web-phone-drawer.png", "screenshots/de/web-tablet-landscape.png",
+  [Der Baum: auf einem Telefon von links hereingeschoben, auf einem quer gehaltenen Tablet neben dem Inhalt des Ordners.
+  Wählen Sie einen Ordner, schliesst er sich wieder.])
 
 Öffnen Sie ein Dokument, macht der Baum ihm Platz, sodass das, *woher* Sie kamen, neben dem bleibt, was Sie geöffnet haben – und der
 Baum ist über die Schaltfläche #box[≡] jederzeit einen Tipp entfernt, wenn Sie ihn zurückhaben möchten.
 
-#shot("screenshots/de/web-tablet-landscape-detail.png",
-  [Quer, mit geöffnetem Dokument: die Liste neben dem Dokument. Der Baum ist einen Tipp entfernt.])
+#phone-tablet("screenshots/de/web-phone-detail.png", "screenshots/de/web-tablet-landscape-detail.png",
+  [Ein Dokument, auf einem Telefon bildschirmfüllend mit seinen drei Tabs; auf einem quer gehaltenen Tablet bleibt die Liste neben
+  dem Dokument, und der Baum ist einen Tipp entfernt.])
 
 === Was jede Breite zeigt
 
