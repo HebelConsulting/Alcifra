@@ -64,12 +64,16 @@ public static class DatabasePoolCeiling
     /// <c>Database:MaxPoolSize</c>, when set. This is what a chart/installer supplies once it has done the
     /// arithmetic above.
     /// </param>
+    /// <param name="minimumConfigured">
+    /// <c>Database:MinPoolSize</c> when a deployment wants a standing pool (kept by the pool's pruning); clamped
+    /// to the ceiling. Not set by default: Npgsql's minimum is 0.
+    /// </param>
     /// <returns>
     /// The effective connection string and the pool size it carries, so the caller can log the number — an
     /// operator diagnosing saturation needs to know what the ceiling actually was, and it is otherwise invisible.
     /// </returns>
     public static (string ConnectionString, int MaxPoolSize, PoolCeilingSource Source) Apply(
-        string connectionString, int? configured)
+        string connectionString, int? configured, int? minimumConfigured = null)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
 
@@ -81,20 +85,42 @@ public static class DatabasePoolCeiling
         // "nobody said anything and Npgsql's default is 100" — which is the only question here. The untyped
         // DbConnectionStringBuilder holds exactly the keywords the string carried, and matches case-insensitively.
         var written = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = connectionString };
+        int maxPoolSize;
+        PoolCeilingSource source;
         if (written.ContainsKey(MaxPoolSizeKeyword) || written.ContainsKey("MaxPoolSize"))
         {
-            return (connectionString, builder.MaxPoolSize, PoolCeilingSource.ConnectionString);
+            maxPoolSize = builder.MaxPoolSize;
+            source = PoolCeilingSource.ConnectionString;
         }
-
-        if (configured is { } explicitSize)
+        else if (configured is { } explicitSize)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(explicitSize, 1);
-            builder.MaxPoolSize = explicitSize;
-            return (builder.ConnectionString, explicitSize, PoolCeilingSource.Configuration);
+            builder.MaxPoolSize = maxPoolSize = explicitSize;
+            source = PoolCeilingSource.Configuration;
+        }
+        else
+        {
+            builder.MaxPoolSize = maxPoolSize = DefaultMaxPoolSize;
+            source = PoolCeilingSource.Default;
         }
 
-        builder.MaxPoolSize = DefaultMaxPoolSize;
-        return (builder.ConnectionString, DefaultMaxPoolSize, PoolCeilingSource.Default);
+        if (minimumConfigured is { } minimum)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(minimum, 0);
+            if (!written.ContainsKey("Minimum Pool Size") && !written.ContainsKey("MinPoolSize"))
+            {
+                builder.MinPoolSize = Math.Min(minimum, maxPoolSize);
+            }
+        }
+
+        // Npgsql refuses a minimum above the ceiling at build time; clamping here lets an over-large operator
+        // minimum degrade to the ceiling instead of crashing startup.
+        if (builder.MinPoolSize > maxPoolSize)
+        {
+            builder.MinPoolSize = maxPoolSize;
+        }
+
+        return (builder.ConnectionString, maxPoolSize, source);
     }
 }
 

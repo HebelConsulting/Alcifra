@@ -34,6 +34,7 @@ public sealed class RequestPhaseTrace
     private int _finalizePasses;
     private long _finalizeHashTicks;
     private long _searchEnqueueTicks;
+    private readonly long _gcPauseStartTicks = GC.GetTotalPauseDuration().Ticks;
     private readonly Lock _finalizeGate = new();
     private readonly List<string> _finalizeStages = [];
 
@@ -113,6 +114,12 @@ public sealed class RequestPhaseTrace
     public double FinalizeHashMs => TimeSpan.FromTicks(Interlocked.Read(ref _finalizeHashTicks)).TotalMilliseconds;
 
     public double SearchEnqueueMs => TimeSpan.FromTicks(Interlocked.Read(ref _searchEnqueueTicks)).TotalMilliseconds;
+
+    /// <summary>
+    /// How much of this request's wall time the process spent in GC pauses (stop-the-world): a large value beside
+    /// a small <see cref="DbMs"/> names a runtime pause as the cause of a slow request rather than the database.
+    /// </summary>
+    public double GcPauseMs => Math.Max(0, GC.GetTotalPauseDuration().Ticks - _gcPauseStartTicks) / (double)TimeSpan.TicksPerMillisecond;
 
     public IReadOnlyList<string> FinalizeStages
     {

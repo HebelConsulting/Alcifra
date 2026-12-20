@@ -87,4 +87,22 @@ public class DatabasePoolCeilingTests
         // A zero pool would hang every request forever, which reads as the database being down.
         Assert.Throws<ArgumentOutOfRangeException>(() => DatabasePoolCeiling.Apply(Base, configured: 0));
     }
+
+    [Fact]
+    public void A_configured_minimum_is_kept_and_never_exceeds_the_ceiling()
+    {
+        // A standing pool (Database:MinPoolSize + DatabasePoolWarmup, #2815): the pruner keeps at least this
+        // many connections, and a minimum above the ceiling is clamped to it rather than making Npgsql refuse
+        // the connection string at boot.
+        var (connectionString, _, _) = DatabasePoolCeiling.Apply(Base, configured: 30, minimumConfigured: 20);
+        Assert.Equal(20, new NpgsqlConnectionStringBuilder(connectionString).MinPoolSize);
+
+        var (clamped, _, _) = DatabasePoolCeiling.Apply(Base, configured: 10, minimumConfigured: 50);
+        Assert.Equal(10, new NpgsqlConnectionStringBuilder(clamped).MinPoolSize);
+
+        // An explicit keyword in the connection string wins over the configuration key, as it does for the maximum.
+        var (explicitMin, _, _) = DatabasePoolCeiling.Apply(
+            $"{Base};Minimum Pool Size=7", configured: 30, minimumConfigured: 20);
+        Assert.Equal(7, new NpgsqlConnectionStringBuilder(explicitMin).MinPoolSize);
+    }
 }

@@ -101,6 +101,12 @@
          the host integration. Its six levels (Verbose/Debug/Information/Warning/Error/Fatal) are exactly the ones
          the logging principle in CLAUDE.md defines. -->
     <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+    <!-- Serilog.Sinks.Async (MIT): the console sink writes synchronously to Console.Out under one lock; when a
+         container's stdout pipe backs up under a logging burst, every request thread calling the logger blocks on
+         that lock and the process freezes (2026-12-20 night: 2-5 s silences, health/live inflated to 4.4 s,
+         in-flight DB commands 4 s while Postgres executed them fast). The async queue decouples request threads
+         from the stdout writer. -->
+    <PackageReference Include="Serilog.Sinks.Async" Version="2.2.0" />
     <!-- SignalR Valkey/Redis backplane (ADR "SignalR Valkey backplane") so real-time notifications fan out across
          API replicas. Microsoft.AspNetCore.SignalR.StackExchangeRedis + StackExchange.Redis are both MIT and speak
          the Redis protocol, so Valkey works unchanged. Only active when ConnectionStrings:Valkey is configured. -->

@@ -226,6 +226,8 @@ builder.Services.AddScoped<Alcifra.Api.ProtocolDevices.ProtocolDeviceEnrolment>(
 builder.Services.AddScoped<Alcifra.Api.ProtocolDevices.DeviceHandOvers>();
 builder.Services.AddScoped<Alcifra.Api.ProtocolDevices.DeviceCollections>();
 builder.Services.AddHostedService<Alcifra.Api.ProtocolDevices.DeviceHandOverSweepWorker>();
+// Opens the configured standing pool before the instance is ready (#2815): see DatabasePoolWarmup.
+builder.Services.AddHostedService<Alcifra.Api.Startup.DatabasePoolWarmup>();
 // The tenant mail-ingest keypair (#1335, ADR 0820) — minted lazily, decrypts enveloped inbound mail at
 // the LMTP boundary, rides generated profiles as an extra payload.
 builder.Services.AddScoped<Alcifra.Api.Encryption.TenantIngestKeyService>();

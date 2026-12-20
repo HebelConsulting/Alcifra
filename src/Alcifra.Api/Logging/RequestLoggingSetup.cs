@@ -69,6 +69,13 @@ public static class RequestLoggingSetup
                         "FinalizeStages",
                         new Serilog.Events.ScalarValue(string.Join(" | ", phases.FinalizeStages))));
                 }
+
+                // A stop-the-world GC pause inflates Elapsed without any database, storage or finalize work; the
+                // 2026-12-20 night showed whole-process stalls (health/live 4.4 s) where that distinction was missing.
+                if (phases.GcPauseMs >= 1)
+                {
+                    AddNumber("GcPauseMs", phases.GcPauseMs);
+                }
             }
 
             return properties;

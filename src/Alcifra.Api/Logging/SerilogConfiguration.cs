@@ -48,13 +48,21 @@ public static class SerilogConfiguration
             // every property of its request's events, including the host's raw-path lines (ADR 0909).
             .Enrich.With(services.GetRequiredService<PathCredentialRedactor>());
 
+        // The console sink is wrapped in the async sink: Console.Out is synchronous under one lock, so a backed-up
+        // container stdout pipe blocks every request thread that logs and freezes the whole API instead of only
+        // delaying its logs (2026-12-20 night: 2-5 s log silences, /health/live inflated to 4.4 s, in-flight DB
+        // commands 4 s while Postgres executed them fast). The bounded queue keeps a burst off the request threads;
+        // only a queue that stays full drops events (Serilog SelfLog), never a blocked process.
+        const int QueueLimit = 50_000;
         if (environment.IsDevelopment())
         {
-            logger.WriteTo.Console(DevelopmentFormatter(configuration));
+            logger.WriteTo.Async(sink => sink.Console(DevelopmentFormatter(configuration)),
+                bufferSize: QueueLimit, blockWhenFull: false);
         }
         else
         {
-            logger.WriteTo.Console(new CompactJsonFormatter());
+            logger.WriteTo.Async(sink => sink.Console(new CompactJsonFormatter()),
+                bufferSize: QueueLimit, blockWhenFull: false);
         }
     }
 
