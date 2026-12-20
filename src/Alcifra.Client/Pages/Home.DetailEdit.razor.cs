@@ -100,12 +100,10 @@ public partial class Home
             // Rebuild the tree/list so rows show the new name, then reselect the *fresh* node (the old
             // _selectedItem still carries the old name, which would otherwise reappear in the detail pane).
             await ReloadTreeAsync();
-            if (_selectedFolder is { } folder)
-            {
-                _folderContents = await OpenFolderContentsAsync(folder);
-            }
-
-            var fresh = (_folderContents ?? []).FirstOrDefault(c => c.Id == item.Id) ?? item with { Name = Detail.SysName };
+            var rows = _selectedFolder is { } folder
+                ? await ReloadFolderContentsAsync(folder)
+                : _folderContents;
+            var fresh = rows.FirstOrDefault(c => c.Id == item.Id) ?? item with { Name = Detail.SysName };
             await SelectItemAsync(fresh);
         }
         else

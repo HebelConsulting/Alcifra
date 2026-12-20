@@ -991,7 +991,7 @@
     {
         if (_selectedFolder is { } sf)
         {
-            _folderContents = await OpenFolderContentsAsync(sf);
+            await ReloadFolderContentsAsync(sf);
         }
     }
 
@@ -1486,7 +1486,7 @@
     {
         if (_selectedFolder is { } sf)
         {
-            _folderContents = await OpenFolderContentsAsync(sf);
+            await ReloadFolderContentsAsync(sf);
         }
     }
 
@@ -1591,7 +1591,7 @@
         await ReloadTreeAsync();
         if (_selectedFolder is { } folder)
         {
-            _folderContents = await OpenFolderContentsAsync(folder);
+            await ReloadFolderContentsAsync(folder);
         }
         if (_selectedItem is { } item)
         {

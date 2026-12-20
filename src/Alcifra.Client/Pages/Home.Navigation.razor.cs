@@ -40,25 +40,6 @@ public partial class Home
         _treePane?.Refresh();
     }
 
-    // Reads a folder's contents for the CONTENTS PANE: the rows, plus the folder's persisted order adopted as
-    // this listing's default (which also clears any ephemeral header sort — ADR "Per-folder contents sort
-    // order"). A tree-child load wants the rows only, and calls the service directly.
-    private async Task<List<BrowseNode>> OpenFolderContentsAsync(BrowseNode folder)
-    {
-        try
-        {
-            var contents = await LoadFirstContentsPageAsync(folder);
-            _listPane?.ResetHeaderSort();
-            return contents;
-        }
-        catch (HttpRequestException)
-        {
-            // Same window as SelectFolderAsync's catch: a refused open is a message, not a crash.
-            Snackbar.Add(Strings.Get("FolderNoAccess"), Severity.Warning);
-            return [];
-        }
-    }
-
     // Selecting a folder (tree click or drilling into a folder row) lists its contents in the middle pane.
     private async Task SelectFolderAsync(BrowseNode? folder)
     {
@@ -79,20 +60,44 @@ public partial class Home
 
         _archiveDocument = null; // leave any archive-browsing view
         var openedAt = _selectionEpoch; // read before the first await (#784)
+        var openAt = ++_folderOpenEpoch; // this open claims the listing; an older one still in flight stands down (#2931)
         var cameFrom = _selectedFolder?.Id;
         _selectedFolder = folder;
         _currentRepositoryId = folder?.RepositoryId ?? Guid.Empty;
         ClearDetail();
         // Opening ANOTHER folder ends the ephemeral header sort and the column filters (the pane's contract) —
-        // the row-drill path has always done this via OpenFolderContentsAsync; the tree-click path silently
-        // did not, so a sort or filter set in one folder kept narrowing the next one's rows.
+        // the row-drill path has always done this; the tree-click path silently did not, so a sort or filter
+        // set in one folder kept narrowing the next one's rows.
         _listPane?.ResetHeaderSort();
         try
         {
-            _folderContents = folder is null ? [] : await LoadFirstContentsPageAsync(folder);
+            var page = folder is null ? null : await LoadFirstContentsPageAsync(folder);
+            if (openAt != _folderOpenEpoch)
+            {
+                // A NEWER folder open claimed the listing while this one loaded (#2931). Its rows are on
+                // screen — or on their way — and this listing is stale: assigning it here put the older
+                // folder's rows under the newer folder's name and tree mark. The still-listed branch below
+                // is no refuge either: the selected row belongs to the newer folder and happened to match
+                // the older folder's rows too.
+                return;
+            }
+
+            if (page is null)
+            {
+                _folderContents = [];
+            }
+            else
+            {
+                AdoptFirstPage(page);
+            }
         }
         catch (HttpRequestException)
         {
+            if (openAt != _folderOpenEpoch)
+            {
+                return; // the refusal belongs to a folder the user has already left (#2931)
+            }
+
             // A 403 here is the ADR 0559 window from the server's side: the listing offered the row, and the
             // rights were gone by the click (revoked, or an inheritance break landing in between). Before
             // ADR 0765 hid unseeable rows this was a CLICK AWAY on every isolated dossier — and it threw out
@@ -165,7 +170,7 @@ public partial class Home
             // The rows have been on screen for a while, so the user may already have picked one — and this
             // tail's load would be NEWER than theirs, replacing their document with the folder. Measured: the
             // token alone left 3/60; this closed the rest (#784).
-            if (_selectionEpoch != openedAt)
+            if (_selectionEpoch != openedAt || openAt != _folderOpenEpoch)
             {
                 return;
             }
@@ -187,6 +192,11 @@ public partial class Home
     /// </summary>
     private async Task AutoRefreshOpenFolderAsync(BrowseNode folder, int openedAt)
     {
+        if (_selectedFolder?.Id != folder.Id)
+        {
+            return; // another folder was opened while this one's detail loaded (#2931)
+        }
+
         var autoRefresh = (Detail.Links ?? new Dictionary<string, string>())
             .Where(kv => kv.Key.StartsWith("machine-auto-refresh:", StringComparison.Ordinal))
             .Select(kv => kv.Value)
@@ -216,12 +226,18 @@ public partial class Home
                 return; // "current" throughout — the contents on screen are already the truth (ADR 0814)
             }
 
-            if (_selectionEpoch != openedAt)
+            if (_selectionEpoch != openedAt || _selectedFolder?.Id != folder.Id)
             {
-                return; // the user navigated on while we fetched; their view wins (#784)
+                return; // the user navigated on while we fetched; their view wins (#784, #2931)
             }
 
-            _folderContents = await LoadFirstContentsPageAsync(folder);
+            var page = await LoadFirstContentsPageAsync(folder);
+            if (_selectionEpoch != openedAt || _selectedFolder?.Id != folder.Id)
+            {
+                return; // navigated on again while the refresh loaded (#784, #2931)
+            }
+
+            AdoptFirstPage(page);
             StateHasChanged();
         }
         catch (HttpRequestException e)
@@ -600,7 +616,11 @@ public partial class Home
         // node IS the open folder, its listed children moved too.
         if (_selectedFolder is { } open && open.Id == item.Id)
         {
-            _folderContents = await LoadFirstContentsPageAsync(open);
+            var page = await LoadFirstContentsPageAsync(open);
+            if (!DetailLoad.Superseded(token) && _selectedFolder?.Id == open.Id)
+            {
+                AdoptFirstPage(page);
+            }
         }
 
         await LoadDetailForAsync(item);
@@ -643,8 +663,13 @@ public partial class Home
             if (action.Rel is { } rel && rel.StartsWith("machine-auto-refresh:", StringComparison.Ordinal)
                 && _selectedFolder is { } openFolder)
             {
-                _folderContents = await LoadFirstContentsPageAsync(openFolder);
-                StateHasChanged();
+                var page = await LoadFirstContentsPageAsync(openFolder);
+                if (_selectedFolder?.Id == openFolder.Id)
+                {
+                    AdoptFirstPage(page);
+                    StateHasChanged();
+                }
+
                 return;
             }
 
@@ -949,26 +974,6 @@ public partial class Home
         else
         {
             await NavigateToFolderAsync(hit.Id);
-        }
-    }
-
-    // Returning to the Repositories tab re-reads the folder the user left. The read is asynchronous and the
-    // tree stays clickable throughout: a tree click or row selection landing while it was in flight used to
-    // let the OLD folder's listing overwrite the newly opened one, leaving the list showing another folder's
-    // rows under the tree's mark (the 2026-12-18 benchmark's browser waits on the root row that never came).
-    private async Task RefreshReturnedFolderAsync(BrowseNode folder)
-    {
-        var openedAt = _selectionEpoch;
-        var contents = await OpenFolderContentsAsync(folder);
-        if (_activeTab != Tab.Repositories || _selectedFolder?.Id != folder.Id || _selectionEpoch != openedAt)
-        {
-            return; // the user navigated or selected while the refresh was in flight (#784's rule applied here)
-        }
-
-        _folderContents = contents;
-        if (_selectedItem is { } sel && _folderContents.FirstOrDefault(n => n.Id == sel.Id) is { } fresh)
-        {
-            await SelectItemAsync(fresh);
         }
     }
 }
