@@ -8,6 +8,12 @@ namespace Alcifra.DesktopClient.Services;
 /// </summary>
 /// <remarks>
 /// <para>
+/// <b>Two sources, one edge.</b> The OS smart-card service's change notification (PC/SC, ADR 1228) reports a card
+/// pulled from a reader at once, so what it decrypted is hidden <b>immediately</b>; the 5 s timer remains the
+/// fallback when PC/SC is unavailable or a module cannot report, and the two-reading confirmation stays on the
+/// timer only. A premature event is safe: the return half restores the document when the card reports present.
+/// </para>
+/// <para>
 /// <b>A timer is the point, not an optimisation.</b> The threat this addresses is an UNATTENDED session — the
 /// user has walked away and taken their card — and nobody is clicking, so nothing else in the client would ever
 /// notice. A check only at the next read would leave a machine showing a decrypted document for as long as it
@@ -40,13 +46,20 @@ public sealed class CardPresenceWatcher : IDisposable
     ///
     /// Two readings at a five-second interval still notices a real removal inside about ten seconds, which is
     /// well within what "somebody walked away" needs. The cost of waiting one extra tick is far smaller than the
-    /// cost of being wrong.
+    /// cost of being wrong. An <b>event</b> needs no confirmation: it is the OS service reporting the reader's
+    /// state change, and a false one is undone by the return half (ADR 1228).
     /// </remarks>
     public static int ConsecutiveAbsences { get; set; } = 2;
 
     private readonly Action _onRemoved;
     private readonly Action _onReturned;
+    private readonly ICardPresenceEvents? _injectedEvents;
     private readonly System.Timers.Timer _timer;
+    private readonly object _gate = new();
+    private ICardPresenceEvents? _events;
+    private bool _subscribed;
+    private bool _started;
+    private bool _disposed;
     private bool _sawCard;
     private int _absences;
 
@@ -54,20 +67,95 @@ public sealed class CardPresenceWatcher : IDisposable
     private bool _closed;
 
     public CardPresenceWatcher(Action onRemoved, Action? onReturned = null)
+        : this(onRemoved, onReturned, events: null)
+    {
+    }
+
+    internal CardPresenceWatcher(Action onRemoved, Action? onReturned, ICardPresenceEvents? events)
     {
         _onRemoved = onRemoved;
         _onReturned = onReturned ?? (() => { });
+        _injectedEvents = events;
         _timer = new System.Timers.Timer(Interval.TotalMilliseconds) { AutoReset = true };
         _timer.Elapsed += Tick;
     }
 
-    public void Start() => _timer.Start();
+    public void Start()
+    {
+        ICardPresenceEvents events;
+        lock (_gate)
+        {
+            if (_disposed || _started)
+            {
+                return;
+            }
 
-    public void Stop() => _timer.Stop();
+            _started = true;
+            _events ??= _injectedEvents ?? new PcscCardPresenceEvents();
+            events = _events;
+            if (!_subscribed)
+            {
+                events.CardRemoved += OnCardRemoved;
+                events.CardInserted += OnCardInserted;
+                _subscribed = true;
+            }
+        }
+
+        _timer.Start();
+        try
+        {
+            events.Start();
+        }
+        catch (Exception ex)
+        {
+            DesktopLog.Warn(ex, "Starting PC/SC card-removal events failed");
+        }
+    }
+
+    public void Stop()
+    {
+        _timer.Stop();
+        lock (_gate)
+        {
+            _started = false;
+        }
+
+        try
+        {
+            _events?.Stop();
+        }
+        catch (Exception ex)
+        {
+            DesktopLog.Warn(ex, "Stopping PC/SC card-removal events failed");
+        }
+    }
 
     public void Dispose()
     {
         _timer.Elapsed -= Tick;
+        ICardPresenceEvents? events;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _started = false;
+            events = _events;
+            if (events is not null && _subscribed)
+            {
+                events.CardRemoved -= OnCardRemoved;
+                events.CardInserted -= OnCardInserted;
+                _subscribed = false;
+            }
+
+            _events = null;
+        }
+
+        _timer.Stop();
+        events?.Dispose();
         _timer.Dispose();
     }
 
@@ -78,40 +166,84 @@ public sealed class CardPresenceWatcher : IDisposable
     /// </remarks>
     internal void Check(Func<bool> cardIsPresent)
     {
-        if (cardIsPresent())
+        lock (_gate)
         {
-            // BACK AGAIN, and only after a removal we actually acted on. The placeholder the discard leaves
-            // says "Put it back to read again", and until #1453 that was not true: the document stayed closed
-            // until the reader selected a DIFFERENT one, which is a worse state than not promising it —
-            // the client told them what to do and then ignored them doing it.
-            //
-            // Guarded by _closed rather than by _sawCard alone, so this never fires for a card that simply sat
-            // in the reader, nor on the first sighting of one.
-            var returning = _closed;
-            _closed = false;
-            _sawCard = true;
-            _absences = 0;
-
-            if (returning)
+            if (cardIsPresent())
             {
-                _onReturned();
+                ReturnedLocked();
+                return;
             }
 
-            return;
-        }
+            if (!_sawCard)
+            {
+                return;
+            }
 
-        if (!_sawCard)
+            // One absent reading is not a removal — see ConsecutiveAbsences. The counter resets on any sighting,
+            // so a blip costs a tick rather than the user's open document.
+            if (++_absences < ConsecutiveAbsences)
+            {
+                return;
+            }
+
+            RemoveLocked();
+        }
+    }
+
+    // The OS smart-card service reports the card gone: act AT ONCE, with no second reading in the way (ADR 1228).
+    private void OnCardRemoved()
+    {
+        try
         {
-            return;
-        }
+            lock (_gate)
+            {
+                if (_disposed || _closed)
+                {
+                    return;
+                }
 
-        // One absent reading is not a removal — see ConsecutiveAbsences. The counter resets on any sighting,
-        // so a blip costs a tick rather than the user's open document.
-        if (++_absences < ConsecutiveAbsences)
+                RemoveLocked();
+            }
+        }
+        catch (Exception ex)
         {
-            return;
+            DesktopLog.Warn(ex, "The card-removal event handler failed");
         }
+    }
 
+    // The card came back: the return half (#1453) runs once, without waiting for the next tick.
+    private void OnCardInserted()
+    {
+        try
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _absences = 0;
+                if (_closed)
+                {
+                    _closed = false;
+                    _sawCard = true;
+                    _onReturned();
+                }
+                else
+                {
+                    _sawCard = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            DesktopLog.Warn(ex, "The card-insertion event handler failed");
+        }
+    }
+
+    private void RemoveLocked()
+    {
         _sawCard = false;
         _absences = 0;
         _closed = true;
@@ -119,10 +251,31 @@ public sealed class CardPresenceWatcher : IDisposable
         _onRemoved();
     }
 
+    private void ReturnedLocked()
+    {
+        // BACK AGAIN, and only after a removal we actually acted on. The placeholder the discard leaves says
+        // "Put it back to read again", and until #1453 that was not true: the document stayed closed until the
+        // reader selected a DIFFERENT one, which is a worse state than not promising it — the client told them
+        // what to do and then ignored them doing it.
+        //
+        // Guarded by _closed rather than by _sawCard alone, so this never fires for a card that simply sat in the
+        // reader, nor on the first sighting of one.
+        var returning = _closed;
+        _closed = false;
+        _sawCard = true;
+        _absences = 0;
+
+        if (returning)
+        {
+            _onReturned();
+        }
+    }
+
     private void Tick(object? sender, ElapsedEventArgs e)
     {
         try
         {
+            _events?.EnsureMonitoring();
             Check(CardSession.CardIsPresent);
         }
         catch (Exception ex)

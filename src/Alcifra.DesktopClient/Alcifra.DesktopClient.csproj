@@ -100,6 +100,9 @@
          (#1398, ADR 0831). The package ships one assembly per ABI, which is why this project multi-targets —
          see the TargetFrameworks comment above. -->
     <PackageReference Include="HebelConsulting.CAManagement.Pkcs11" Version="0.9.0" />
+    <!-- PC/SC smart-card change notifications (BSD-2-Clause, danm-de/pcsc-sharp): the OS service reports a card
+         leaving the reader at once instead of waiting for the 5 s PKCS#11 poll (#1722, ADR 1228). -->
+    <PackageReference Include="PCSC" Version="7.0.1" />
     <!-- The client's own log (ADR 0613): a rolling text file beside its settings, because stderr goes nowhere in
          a packaged build. Same Serilog the server uses, so the levels mean one thing across the product. -->
     <PackageReference Include="Serilog" Version="4.4.2" />

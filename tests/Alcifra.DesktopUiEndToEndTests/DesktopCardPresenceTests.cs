@@ -69,6 +69,104 @@ public class DesktopCardPresenceTests
 
         Assert.Equal(2, removals);
     }
+
+    [Fact]
+    public void A_removal_event_hides_at_once_without_a_poll_confirmation()
+    {
+        // ADR 1228: the OS smart-card service's change notification needs no second reading. Waiting for the
+        // poll's two absences would leave the decrypted document on screen for 5-10 s after the card left.
+        var removals = 0;
+        var events = new FakeCardEvents();
+        using var watcher = new CardPresenceWatcher(() => removals++, null, events);
+        watcher.Start();
+        watcher.Check(() => true);
+
+        events.RaiseRemoved();
+
+        Assert.Equal(1, removals);
+        watcher.Check(() => false);
+        watcher.Check(() => false);
+        Assert.Equal(1, removals);
+    }
+
+    [Fact]
+    public void A_removal_event_acts_even_before_the_first_poll()
+    {
+        // The event monitor's initial state says the card is there; a quick pull before the 5 s tick must still
+        // close the document the card decrypted.
+        var removals = 0;
+        var events = new FakeCardEvents();
+        using var watcher = new CardPresenceWatcher(() => removals++, null, events);
+        watcher.Start();
+
+        events.RaiseRemoved();
+
+        Assert.Equal(1, removals);
+    }
+
+    [Fact]
+    public void An_insertion_event_returns_once_and_the_poll_does_not_repeat_it()
+    {
+        var removals = 0;
+        var returns = 0;
+        var events = new FakeCardEvents();
+        using var watcher = new CardPresenceWatcher(() => removals++, () => returns++, events);
+        watcher.Start();
+        watcher.Check(() => true);
+
+        events.RaiseRemoved();
+        events.RaiseInserted();
+        watcher.Check(() => true);
+
+        Assert.Equal(1, removals);
+        Assert.Equal(1, returns);
+    }
+
+    [Fact]
+    public void A_false_removal_event_is_undone_when_the_card_reports_present_again()
+    {
+        // The issue's trade-off: a false event costs a flicker, not a lost document — the return half puts the
+        // document back when the reader still reports the card.
+        var removals = 0;
+        var returns = 0;
+        var events = new FakeCardEvents();
+        using var watcher = new CardPresenceWatcher(() => removals++, () => returns++, events);
+        watcher.Start();
+        watcher.Check(() => true);
+
+        events.RaiseRemoved();
+        watcher.Check(() => true);
+
+        Assert.Equal(1, removals);
+        Assert.Equal(1, returns);
+    }
+
+    private sealed class FakeCardEvents : ICardPresenceEvents
+    {
+        public event Action? CardRemoved;
+
+        public event Action? CardInserted;
+
+        public void Start()
+        {
+        }
+
+        public void Stop()
+        {
+        }
+
+        public void EnsureMonitoring()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public void RaiseRemoved() => CardRemoved?.Invoke();
+
+        public void RaiseInserted() => CardInserted?.Invoke();
+    }
 }
 
 // Discarding what the card decrypted, which is what a removal actually does (#1353 decision 2, ADR 0832).
