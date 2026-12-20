@@ -102,10 +102,12 @@
     <PackageReference Include="HebelConsulting.CAManagement.Pkcs11" Version="0.9.0" />
     <!-- The client's own log (ADR 0613): a rolling text file beside its settings, because stderr goes nowhere in
          a packaged build. Same Serilog the server uses, so the levels mean one thing across the product. -->
-    <PackageReference Include="Serilog" Version="4.2.0" />
+    <PackageReference Include="Serilog" Version="4.4.2" />
     <!-- Bridges the desktop's Serilog logger to the ILogger the shared API client logs through (ADR 0917). -->
     <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.2" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
+    <!-- ADR 1227: console sinks are always asynchronous, so a backed-up stdout pipe never blocks the app. -->
+    <PackageReference Include="Serilog.Sinks.Async" Version="2.2.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
     <!-- Material Design icons for the ribbon/buttons (matches the web app's Material icons). Both packages
          MIT; the bundled Material Design Icons font is Apache-2.0. See ADR "Desktop client icon buttons". -->

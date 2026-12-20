@@ -92,7 +92,7 @@ public static class DesktopLog
         {
             System.IO.Directory.CreateDirectory(Directory);
 
-            _logger = new LoggerConfiguration()
+            var ioSinks = new LoggerConfiguration()
                 // Verbose is Serilog's Trace. The FILE takes it and the console does not unless --verbose:
                 // ADR 0626 asks that a seam be answerable at Trace, which is only true if the level exists at
                 // all — and the file is where a support conversation looks, so a trace that never reached it
@@ -101,18 +101,25 @@ public static class DesktopLog
                 .MinimumLevel.Verbose()
                 .Enrich.WithProperty("Application", "Alcifra.DesktopClient")
                 .Enrich.WithProperty("Version", typeof(DesktopLog).Assembly.GetName().Version?.ToString() ?? "unknown")
-                .WriteTo.Console(outputTemplate: Template,
-                    restrictedToMinimumLevel: level ?? (verbose ? LogEventLevel.Debug : LogEventLevel.Information))
-                .WriteTo.File(Path.Combine(Directory, "alcifra-.log"),
+                // ADR 1227: I/O sinks (console, file) are asynchronous, so a backed-up stdout pipe or a slow disk
+                // cannot block the app.
+                .WriteTo.Async(sink => sink.Console(outputTemplate: Template,
+                    restrictedToMinimumLevel: level ?? (verbose ? LogEventLevel.Debug : LogEventLevel.Information)),
+                    bufferSize: 50_000, blockWhenFull: false)
+                .WriteTo.Async(sink => sink.File(Path.Combine(Directory, "alcifra-.log"),
                     outputTemplate: Template,
                     restrictedToMinimumLevel: level ?? LogEventLevel.Verbose,
                     rollingInterval: RollingInterval.Day,
                     fileSizeLimitBytes: FileSizeLimitBytes,
                     rollOnFileSizeLimit: true,
                     retainedFileCountLimit: RetainedFiles,
-                    shared: true)
-                // The same lines in machine form (#2684 slice C, ADR 1146): buffered from process start so an error
-                // that happened BEFORE the administrator enabled collection is still there when the reporter asks.
+                    shared: true),
+                    bufferSize: 50_000, blockWhenFull: false);
+
+            // The same lines in machine form (#2684 slice C, ADR 1146): buffered from process start so an error
+            // that happened BEFORE the administrator enabled collection is still there when the reporter asks.
+            // In-memory, so synchronous by the exception in ADR 1227: it cannot block on I/O and must hold the event at once.
+            _logger = ioSinks
                 .WriteTo.Sink(new DiagnosticsBufferSink(DesktopDiagnostics.Buffer))
                 .CreateLogger();
 

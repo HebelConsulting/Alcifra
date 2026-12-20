@@ -141,7 +141,7 @@ internal static class Program
             if (e.ExceptionObject is Exception ex)
             {
                 Services.DesktopLog.Fatal(ex, "Unhandled exception on {Thread}", Environment.CurrentManagedThreadId);
-                Services.DesktopLog.Shutdown(); // the process may be going down; flush what we have
+                Services.DesktopLog.Shutdown(); // hard-crash exception (ADR 1227): disposing flushes the async sinks before the process goes down
                 Services.AppExceptions.Report(ex);
             }
         };

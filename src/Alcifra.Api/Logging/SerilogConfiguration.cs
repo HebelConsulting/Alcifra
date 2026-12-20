@@ -72,6 +72,6 @@ public static class SerilogConfiguration
         new LoggerConfiguration()
             .MinimumLevel.Information()
             .Enrich.FromLogContext()
-            .WriteTo.Console(outputTemplate: DevelopmentTemplate)
+            .WriteTo.Console(outputTemplate: DevelopmentTemplate)   // sink exception: bootstrap logger before the host exists (ADR 1227)
             .CreateBootstrapLogger();
 }
