@@ -33,4 +33,29 @@ public class CertificateListRowsTests
         Assert.Equal(60, row.AuthTimeoutSeconds);
         Assert.Contains("user presence required, valid for 60 s", CertificateListCommand.Attestation(row), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void An_offline_signing_row_carries_its_purpose_and_device()
+    {
+        var deviceId = Guid.NewGuid();
+        var json = $$"""[{"label":"Laptop","serial":"02","usable":true,"purpose":"offlineSigning","deviceId":"{{deviceId}}","deviceName":"Work laptop"}]""";
+        using var document = JsonDocument.Parse(json);
+
+        var row = Assert.Single(CertificateListCommand.Rows(document.RootElement).ToList());
+
+        Assert.Equal("offlineSigning", row.Purpose);
+        Assert.Equal(deviceId, row.DeviceId);
+        Assert.Equal("Work laptop", row.DeviceName);
+    }
+
+    [Fact]
+    public void A_row_without_a_purpose_is_a_reader()
+    {
+        using var document = JsonDocument.Parse("[" + Row + "]");
+
+        var row = Assert.Single(CertificateListCommand.Rows(document.RootElement).ToList());
+
+        Assert.Equal("reader", row.Purpose);
+        Assert.Null(row.DeviceId);
+    }
 }

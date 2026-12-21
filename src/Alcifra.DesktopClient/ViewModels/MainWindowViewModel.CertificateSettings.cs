@@ -19,6 +19,7 @@ public partial class MainWindowViewModel
     [ObservableProperty] private Guid? _tenantCertParentId;
     [ObservableProperty] private string _tenantCertParentName = string.Empty;
     [ObservableProperty] private bool _tenantCertUnattested;   // certificates without attestation admitted (ADRs 0963, 1158)
+    [ObservableProperty] private bool _tenantCertOfflineSigningSelfService;   // ADR 1230
 
     public bool IsEditingTenantCertificates => TenantEditingGroup == "certificates";
 
@@ -50,6 +51,7 @@ public partial class MainWindowViewModel
         TenantCertParentId = settings?.ParentFolderId;
         TenantCertParentName = settings?.ParentFolderName ?? Strings.Get("TenantCertParentNone");
         TenantCertUnattested = settings?.UnattestedAllowed ?? false;
+        TenantCertOfflineSigningSelfService = settings?.OfflineSigningSelfServiceEnabled ?? false;
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -79,7 +81,7 @@ public partial class MainWindowViewModel
 
         try
         {
-            await _api.CertificateSettings.SaveAsync(read with { SelfServiceEnabled = TenantCertSelfService, ParentFolderId = TenantCertParentId, UnattestedAllowed = TenantCertUnattested });
+            await _api.CertificateSettings.SaveAsync(read with { SelfServiceEnabled = TenantCertSelfService, OfflineSigningSelfServiceEnabled = TenantCertOfflineSigningSelfService, ParentFolderId = TenantCertParentId, UnattestedAllowed = TenantCertUnattested });
             await LoadTenantSettingsAsync();   // re-reads both: they share the tenant's tag
             Status = Strings.Get("StTenantSaved");
         }

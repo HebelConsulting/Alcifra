@@ -12,7 +12,8 @@ public sealed class CertificateSettingsClient(ApiCore core)
 {
     /// <summary>The settings as read, with the address and tag a save sends back.</summary>
     public sealed record CertificateSettings(
-        bool SelfServiceEnabled, Guid? ParentFolderId, string? ParentFolderName, string Href, string? ETag, bool UnattestedAllowed = false);
+        bool SelfServiceEnabled, Guid? ParentFolderId, string? ParentFolderName, string Href, string? ETag, bool UnattestedAllowed = false,
+        bool OfflineSigningSelfServiceEnabled = false);
 
     /// <summary>The settings, or null where they are not offered or not the caller's to see.</summary>
     public async Task<CertificateSettings?> GetAsync(CancellationToken cancellationToken = default)
@@ -36,6 +37,7 @@ public sealed class CertificateSettingsClient(ApiCore core)
             Content = JsonContent.Create(new
             {
                 selfServiceEnabled = settings.SelfServiceEnabled,
+                offlineSigningSelfServiceEnabled = settings.OfflineSigningSelfServiceEnabled,
                 parentFolderId = settings.ParentFolderId,
                 unattestedAllowed = settings.UnattestedAllowed,
             }),
@@ -56,5 +58,6 @@ public sealed class CertificateSettingsClient(ApiCore core)
         json.TryGetProperty("parentFolderName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null,
         href,
         etag,
-        json.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True);
+        json.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True,
+        json.TryGetProperty("offlineSigningSelfServiceEnabled", out var offlineSigning) && offlineSigning.ValueKind == JsonValueKind.True);
 }

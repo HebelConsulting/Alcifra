@@ -8612,4 +8612,52 @@
 
 It was submitted through {0}, as {1}.</value>
   </data>
+  <data name="TenantCertOfflineSigning" xml:space="preserve">
+    <value>Let people enrol an offline-signing certificate</value>
+  </data>
+  <data name="TenantCertOfflineSigningInfo" xml:space="preserve">
+    <value>Off by default and separate from reader self-service. Offline-signing keys sign write-back batches from offline archives and caches; an administrator can always enrol one for a holder.</value>
+  </data>
+  <data name="EnrolPurposeReader" xml:space="preserve">
+    <value>Reader certificate</value>
+  </data>
+  <data name="EnrolPurposeOfflineSigning" xml:space="preserve">
+    <value>Offline-signing key</value>
+  </data>
+  <data name="EnrolAlsoSigning" xml:space="preserve">
+    <value>This card also holds a signing certificate; both certificates will be enrolled.</value>
+  </data>
+  <data name="EnrolAlsoReader" xml:space="preserve">
+    <value>This card also holds a reader certificate; both certificates will be enrolled.</value>
+  </data>
+  <data name="EnrolSigningDone" xml:space="preserve">
+    <value>Enrolled for offline signing.</value>
+  </data>
+  <data name="CardConcernSigning" xml:space="preserve">
+    <value>This certificate cannot sign offline write-back batches: it needs DigitalSignature, no encryption usage, and RSA 2048+ or ECDSA P-256/P-384.</value>
+  </data>
+  <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
+    <value>The certificate purpose must be reader or offlineSigning.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceRequired" xml:space="preserve">
+    <value>An offline-signing certificate needs a device id and a device name.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceTaken" xml:space="preserve">
+    <value>This device already has an active offline-signing certificate. Revoke it before enrolling a new one.</value>
+  </data>
+  <data name="ApiErrCertificateKeyPurposeConflict" xml:space="preserve">
+    <value>This key is already enrolled for another purpose. Reader and offline-signing keys must be separate key pairs.</value>
+  </data>
+  <data name="ApiErrCertificateSigningProofInvalid" xml:space="preserve">
+    <value>That signature does not prove you hold this signing key.</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRefused" xml:space="preserve">
+    <value>Your offline-signing certificate cannot verify this batch (it is not bound to this user/device, is outside its validity, or is not trusted here).</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRevoked" xml:space="preserve">
+    <value>Your offline-signing certificate has been revoked; this batch cannot be synced.</value>
+  </data>
+  <data name="ApiErrOfflineSigningBatchInvalid" xml:space="preserve">
+    <value>The signed sync batch is invalid: its signature or selected journal entries do not match its header.</value>
+  </data>
 </root>

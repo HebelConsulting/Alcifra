@@ -72,6 +72,11 @@ public class Tenant : IConcurrencyTracked
     // decides whose key a sealed document is addressed to. Was the Encryption Module's "certificates.selfServiceEnabled".
     public bool CertificateSelfServiceEnabled { get; set; }
 
+    // Whether a person may enrol their own OFFLINE-SIGNING certificate (ADR 1230) — separate from reader self-service,
+    // because a signing key authorises write-back and a tenant may allow reader enrolment without it. Default false;
+    // an administrator can always enrol a signing certificate for a holder.
+    public bool CertificateOfflineSigningSelfServiceEnabled { get; set; }
+
     // The repository or folder the "Reader certificates" folder is created under (ADR 0936); its rights decide who sees
     // whose certificate. A plain column, not a foreign key, like the module setting it replaces: a deleted parent is
     // answered by enrolment's "nowhere to file" refusal rather than by a cascade. Null = not configured.

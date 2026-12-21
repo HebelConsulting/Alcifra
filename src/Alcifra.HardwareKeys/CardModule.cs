@@ -3,6 +3,7 @@ using CAManagement.Pkcs11.Configuration;
 using CAManagement.Pkcs11.DataStructures;
 using Microsoft.Extensions.Logging;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 
 namespace Alcifra.HardwareKeys;
 
@@ -144,6 +145,35 @@ public static class CardModule
                 return work(library.Library);
             }
             catch (Exception e)
+            {
+                ApiClientSettings.Logger.LogWarning(e, "A card operation failed for module {Path}", modulePath);
+                LastFailure = e;
+                return whenUnavailable;
+            }
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <summary>Runs <paramref name="work"/> against ONE module by its library path (inside the gate), awaiting the work.</summary>
+    public static async Task<T> UseModuleAsync<T>(string modulePath, Func<Pkcs11Library, Task<T>> work, T whenUnavailable)
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            if (LoadModule(modulePath, Path.GetFileNameWithoutExtension(modulePath)) is not { } library)
+            {
+                return whenUnavailable;
+            }
+
+            try
+            {
+                return await work(library.Library);
+            }
+            catch (Exception e) when (e is not OperationCanceledException
+                and not OfflineSigningException and not CardPinRejectedException)
             {
                 ApiClientSettings.Logger.LogWarning(e, "A card operation failed for module {Path}", modulePath);
                 LastFailure = e;

@@ -39,15 +39,16 @@ public sealed class OfflineWorkingStore
     private readonly Func<string, byte[], CancellationToken, Task<byte[]>> _open;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private sealed record StoreMetadata(int FormatVersion, string Kind, string Name, DateTimeOffset CreatedAt);
+    private sealed record StoreMetadata(int FormatVersion, string Kind, string Name, DateTimeOffset CreatedAt, Guid JournalId = default);
 
     private OfflineWorkingStore(string directory, string name, Func<string, byte[], byte[]> seal,
-        Func<string, byte[], CancellationToken, Task<byte[]>> open)
+        Func<string, byte[], CancellationToken, Task<byte[]>> open, Guid journalId)
     {
         _directory = Path.GetFullPath(directory);
         _name = name;
         _seal = seal;
         _open = open;
+        JournalId = journalId;
     }
 
     /// <summary>The store's directory.</summary>
@@ -55,6 +56,9 @@ public sealed class OfflineWorkingStore
 
     /// <summary>The name the store carries (the archive's or cache's name).</summary>
     public string Name => _name;
+
+    /// <summary>The journal id signed with every batch header (ADR 1230).</summary>
+    public Guid JournalId { get; }
 
     /// <summary>The immutable export snapshot the local edits were made against.</summary>
     public IArchiveStorage Base => new DirectoryArchiveStorage(Path.Combine(_directory, BasePrefix), OpenFor(BasePrefix));
@@ -87,7 +91,14 @@ public sealed class OfflineWorkingStore
             throw new OfflineWorkingStoreException($"The directory '{directory}' holds an unsupported working store (format {metadata.FormatVersion}).");
         }
 
-        return new OfflineWorkingStore(directory, metadata.Name, seal, open);
+        var journalId = metadata.JournalId == Guid.Empty ? Guid.NewGuid() : metadata.JournalId;
+        var store = new OfflineWorkingStore(directory, metadata.Name, seal, open, journalId);
+        if (metadata.JournalId == Guid.Empty)
+        {
+            store.WriteSealed(StoreMetadataPath, JsonSerializer.SerializeToUtf8Bytes(metadata with { JournalId = journalId }, Json));
+        }
+
+        return store;
     }
 
     /// <summary>Creates a plain (unsealed) working store from a snapshot, or opens the one already in the directory.</summary>
@@ -120,7 +131,7 @@ public sealed class OfflineWorkingStore
         }
 
         Directory.CreateDirectory(directory);
-        var store = new OfflineWorkingStore(directory, name, seal, open);
+        var store = new OfflineWorkingStore(directory, name, seal, open, Guid.NewGuid());
         var paths = await snapshot.ListAsync(string.Empty, cancellationToken);
         if (paths.Count == 0)
         {
@@ -154,7 +165,7 @@ public sealed class OfflineWorkingStore
             ? SyncJournal.ToBytes(SyncJournal.Parse(snapshotJournal))
             : SyncJournal.ToBytes([]);
         store.WriteSealed(SyncMetadata.JournalPath, journal);
-        var metadata = new StoreMetadata(FormatVersion, "working-store", name, DateTimeOffset.UtcNow);
+        var metadata = new StoreMetadata(FormatVersion, "working-store", name, DateTimeOffset.UtcNow, store.JournalId);
         store.WriteSealed(StoreMetadataPath, JsonSerializer.SerializeToUtf8Bytes(metadata, Json));
         return store;
     }

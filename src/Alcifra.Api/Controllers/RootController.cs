@@ -286,6 +286,8 @@ public class RootController : ControllerBase
             resource.Links.Add(new Link("certificatePolicy", "/api/certificate-policy", "GET"));
             resource.Links.Add(new Link("certificateSettings", "/api/certificate-settings", "GET"));
             resource.Links.Add(new Link("certificateAttestationRoots", "/api/certificate-attestation-roots", "GET"));   // ADR 0963
+            // Offline write-back batch verification (ADR 1230): the slice-3 sync resource reuses this verifier.
+            resource.Links.Add(new Link("offlineSyncVerify", "/api/offline-sync/verify", "POST"));
             foreach (var (alias, path) in new[] { ("encryption:certificates", "/api/certificates"), ("encryption:certificate-policy", "/api/certificate-policy") })
             {
                 if (resource.Links.All(l => l.Rel != alias))

@@ -47,6 +47,8 @@ public partial class SelfEnrolmentDialog : Window
     private string? _pem;
     private EnrolledCertificatesClient.KeyAttestation? _attestation;
     private bool _reEnrolling;
+    private EnrolTokenRow? _selectedRow;
+    private readonly List<CardCertificates.Found> _companions = [];
 
     // Parameterless ctor for the XAML designer/loader only.
     public SelfEnrolmentDialog() : this(null!)
@@ -73,8 +75,10 @@ public partial class SelfEnrolmentDialog : Window
 
             // THE FIRST, because the core orders them and today exactly one module declares one. A chooser
             // for a list of one is a step with no outcome; when a second module appears this becomes a
-            // selector, and the resource already carries everything such a selector would need.
-            _enrolment = offered.FirstOrDefault();
+            // selector, and the resource already carries everything such a selector would need. The core row
+            // is preferred when offline-signing self-service is on: only its endpoint enrols a signing key.
+            _enrolment = offered.FirstOrDefault(o => o.ModuleId == "core" && o.OfflineSigningSelfServiceEnabled)
+                ?? offered.FirstOrDefault();
 
             if (_enrolment is null)
             {
@@ -85,19 +89,19 @@ public partial class SelfEnrolmentDialog : Window
             }
 
             SubjectText.Text = _enrolment.Title;
-            DisabledText.IsVisible = !_enrolment.Enabled;
-            FormPanel.IsVisible = _enrolment.Enabled;
+            var canEnrol = CanEnrolReader || CanEnrolSigning;
+            DisabledText.IsVisible = !canEnrol;
+            FormPanel.IsVisible = canEnrol;
             _hasLabelField = !string.IsNullOrWhiteSpace(_enrolment.LabelField);
             KeyNameLabel.IsVisible = _hasLabelField;
             LabelBox.IsVisible = _hasLabelField;
             CompositeLabelText.IsVisible = _hasLabelField;
             CompositeLabelBox.IsVisible = _hasLabelField;
-            // The post-quantum software certificate is an UNATTESTED key: offered only where the tenant admits
-            // certificates without attestation (#2738 decision 2026-12-11, ADR 1158). The server refuses it otherwise,
-            // and an option that can only be refused is the lying affordance ADR 0543 forbids.
-            CompositePanel.IsVisible = _enrolment.UnattestedAllowed;
+            // The post-quantum software certificate is an UNATTESTED READER key: offered only where reader self-service
+            // is open and the tenant admits certificates without attestation (#2738 decision 2026-12-11, ADR 1158).
+            CompositePanel.IsVisible = CanEnrolReader && _enrolment.UnattestedAllowed;
             await LoadMineAsync();
-            if (_enrolment.Enabled)
+            if (canEnrol)
             {
                 LoadTokens();
             }
@@ -202,22 +206,35 @@ public partial class SelfEnrolmentDialog : Window
         IReadOnlyList<EnrolledCertificatesClient.Enrolled> mine,
         DateTimeOffset now)
     {
+        var use = CardCertificateUses.UseOf(one.Certificate);
         var thumbprint = Convert.ToHexString(SHA256.HashData(one.Certificate.RawData));
         var enrolled = mine.FirstOrDefault(e => e.RevokedAt is null
-            && string.Equals(e.Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(e.Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase)
+            && (use == CardCertificateUse.OfflineSigning ? !e.IsReader : e.IsReader));
         var unattested = enrolled is not null
             && string.Equals(enrolled.Attestation, "notAttested", StringComparison.OrdinalIgnoreCase);
         var prefill = one.TokenLabel.Length > 0 ? one.TokenLabel : one.TokenSerial;
+        var concern = use == CardCertificateUse.OfflineSigning
+            ? CardCertificateUses.SigningConcern(one.Certificate, now)
+            : CardCertificates.Concern(one.Certificate, now);
         return new EnrolTokenRow(
             one.Certificate.Subject,
             DeviceText(one),
-            ConcernText(CardCertificates.Concern(one.Certificate, now)),
+            ConcernText(concern, use),
             one.Pem,
             CardCertificates.EvidenceFor(all, one),
             prefill,
             enrolled?.Label ?? string.Empty,
             IsEnrolled: enrolled is not null && !unattested,
-            IsUnattestedEnrolment: unattested);
+            IsUnattestedEnrolment: unattested,
+            Card: one,
+            Use: use,
+            PurposeLabel: use switch
+            {
+                CardCertificateUse.OfflineSigning => Strings.Get("EnrolPurposeOfflineSigning"),
+                CardCertificateUse.Reader => Strings.Get("EnrolPurposeReader"),
+                _ => string.Empty,
+            });
     }
 
     private static string DeviceText(CardCertificates.Found one)
@@ -226,11 +243,11 @@ public partial class SelfEnrolmentDialog : Window
         return one.ModuleName.Length > 0 ? $"{device} ({one.ModuleName})" : device;
     }
 
-    private static string ConcernText(CardCertificates.Concerns concern) => concern switch
+    private static string ConcernText(CardCertificates.Concerns concern, CardCertificateUse use) => concern switch
     {
         CardCertificates.Concerns.Expired => Strings.Get("CardConcernExpired"),
         CardCertificates.Concerns.NotYetValid => Strings.Get("CardConcernNotYetValid"),
-        CardCertificates.Concerns.KeyUsage => Strings.Get("CardConcernKeyUsage"),
+        CardCertificates.Concerns.KeyUsage => Strings.Get(use == CardCertificateUse.OfflineSigning ? "CardConcernSigning" : "CardConcernKeyUsage"),
         _ => string.Empty,
     };
 
@@ -242,15 +259,28 @@ public partial class SelfEnrolmentDialog : Window
         _pem = null;
         _attestation = null;
         _reEnrolling = false;
+        _selectedRow = null;
+        _companions.Clear();
         TokenActionPanel.IsVisible = false;
         TokenFormPanel.IsVisible = false;
         TokenNoteText.IsVisible = false;
         TokenNoteText.Text = string.Empty;
+        AlsoText.IsVisible = false;
+        AlsoText.Text = string.Empty;
         EnrolButton.IsEnabled = false;
         ExportButton.IsEnabled = false;
 
         if (row is null)
         {
+            return;
+        }
+
+        if (row.Use == CardCertificateUse.None)
+        {
+            TokenActionPanel.IsVisible = true;
+            TokenNoteText.Text = Strings.Get("CardConcernSigning");
+            TokenNoteText.IsVisible = true;
+            StatusText.Text = string.Empty;
             return;
         }
 
@@ -265,9 +295,37 @@ public partial class SelfEnrolmentDialog : Window
             return;
         }
 
+        if (row.IsOfflineSigning ? !CanEnrolSigning : !CanEnrolReader)
+        {
+            TokenActionPanel.IsVisible = true;
+            TokenNoteText.Text = Strings.Get("EnrolDisabled");
+            TokenNoteText.IsVisible = true;
+            StatusText.Text = string.Empty;
+            return;
+        }
+
+        _selectedRow = row;
         _pem = row.Pem;
         _attestation = row.Attestation;
         _reEnrolling = row.IsUnattestedEnrolment;
+
+        // One dialog, both purposes (ADR 1230): a token carrying both a reader and a signing certificate offers the
+        // other one alongside, sent in the same action.
+        if (row.Card is { } chosen)
+        {
+            var wantUse = row.IsOfflineSigning ? CardCertificateUse.Reader : CardCertificateUse.OfflineSigning;
+            var companion = CardCertificates.Choices(_found).FirstOrDefault(candidate => !ReferenceEquals(candidate, chosen)
+                && candidate.TokenSerial == chosen.TokenSerial && candidate.TokenLabel == chosen.TokenLabel
+                && CardCertificateUses.UseOf(candidate.Certificate) == wantUse
+                && !IsEnrolled(candidate, wantUse == CardCertificateUse.OfflineSigning));
+            var companionAllowed = wantUse == CardCertificateUse.OfflineSigning ? CanEnrolSigning : CanEnrolReader;
+            if (companion is not null && companionAllowed)
+            {
+                _companions.Add(companion);
+                AlsoText.Text = Strings.Get(wantUse == CardCertificateUse.OfflineSigning ? "EnrolAlsoSigning" : "EnrolAlsoReader");
+                AlsoText.IsVisible = true;
+            }
+        }
 
         TokenActionPanel.IsVisible = true;
         TokenFormPanel.IsVisible = true;
@@ -293,6 +351,14 @@ public partial class SelfEnrolmentDialog : Window
         });
     }
 
+    private bool IsEnrolled(CardCertificates.Found candidate, bool offlineSigning)
+    {
+        var thumbprint = Convert.ToHexString(SHA256.HashData(candidate.Certificate.RawData));
+        return _mine.Any(e => e.RevokedAt is null
+            && string.Equals(e.Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase)
+            && (offlineSigning ? !e.IsReader : e.IsReader));
+    }
+
     // The saved PKCS#11 module list (#2818): the inline token list reloads after Modules… closes.
     private void OnModules(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
@@ -311,11 +377,15 @@ public partial class SelfEnrolmentDialog : Window
             await LoadMineAsync();
         }
 
-        if (_enrolment is { Enabled: true })
+        if (CanEnrolReader || CanEnrolSigning)
         {
             LoadTokens();
         }
     }
+
+    private bool CanEnrolReader => _enrolment?.Enabled == true;
+
+    private bool CanEnrolSigning => _enrolment?.OfflineSigningSelfServiceEnabled == true;
 
     /// <summary>
     /// Writes the certificate with its attestation chain — the file somebody else imports to seal a document to this key
@@ -419,21 +489,40 @@ public partial class SelfEnrolmentDialog : Window
 
     private void OnEnrol(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
-        if (_api is null || _enrolment is not { Enabled: true, EnrolHref: { Length: > 0 } } || _pem is null)
+        if (_api is null || _enrolment is not { EnrolHref: { Length: > 0 } }
+            || _selectedRow is null || _selectedRow.Card is not { } selected || _pem is null)
         {
             return;
+        }
+
+        var selectedRow = _selectedRow;
+        var selectedPem = _pem;
+        var selectedLabel = LabelBox.Text ?? string.Empty;
+        var plan = new List<(CardCertificates.Found Found, string Pem, bool OfflineSigning, EnrolledCertificatesClient.KeyAttestation? Attestation, string Label)>
+        {
+            (selected, selectedPem, selectedRow.IsOfflineSigning, _attestation, selectedLabel),
+        };
+        foreach (var companion in _companions)
+        {
+            var companionSigning = CardCertificateUses.UseOf(companion.Certificate) == CardCertificateUse.OfflineSigning;
+            var baseLabel = selectedLabel.Trim();
+            var purposeLabel = Strings.Get(companionSigning ? "EnrolPurposeOfflineSigning" : "EnrolPurposeReader");
+            var label = baseLabel.Length > 0
+                ? $"{baseLabel} ({purposeLabel})"
+                : $"{companion.TokenLabel} ({purposeLabel})";
+            plan.Add((companion, companion.Pem, companionSigning, CardCertificates.EvidenceFor(_found, companion), label));
         }
 
         // A card that carries neither key attestation nor an issuer chain is accepted only where the tenant admits
         // certificates without attestation — said BEFORE anything is sent, like the post-quantum import's refusal
         // (#2818, ADR 1158): the server would refuse it anyway, and the user needs the step, not the code.
-        if (_attestation is null && !_enrolment.UnattestedAllowed)
+        if (plan.Any(one => one.Attestation is null) && !_enrolment.UnattestedAllowed)
         {
             StatusText.Text = Strings.Get("EnrolNoEvidenceRefused");
             return;
         }
 
-        if (_attestation is { Format: CardCertificates.IssuerChainFormat }
+        if (plan.Any(one => one.Attestation is { Format: CardCertificates.IssuerChainFormat })
             && !_enrolment.UnattestedAllowed && !_enrolment.IssuerTrustedAllowed)
         {
             StatusText.Text = Strings.Get("EnrolIssuerNotAllowed");
@@ -442,36 +531,57 @@ public partial class SelfEnrolmentDialog : Window
 
         EnrolButton.IsEnabled = false;
         StatusText.Text = Strings.Get("EnrolSending");
-
-        using var certificate = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(_pem);
-        HttpResponseMessage response;
-        try
+        var (deviceId, deviceName) = plan.Any(one => one.OfflineSigning) ? OfflineDeviceIdentity.Current() : (Guid.Empty, string.Empty);
+        var enrolledSigning = false;
+        foreach (var one in plan)
         {
-            StatusText.Text = Strings.Get("EnrolSending");
-            response = await _api.Profile.EnrolAsync(_enrolment, _pem, LabelBox.Text, attestation: _attestation, proof: new HardwareKeys.CertificateProofOpener(certificate));
-        }
-        catch (Exception proofFailed) when (proofFailed is EnvelopeNotOpenedException or OperationCanceledException or HttpRequestException)
-        {
-            // The key could not answer the possession challenge (ADR 1061): nothing was enrolled, and the fix is the user's.
-            StatusText.Text = string.Format(System.Globalization.CultureInfo.CurrentCulture, Strings.Get("EnrolProofFailed"), proofFailed.Message);
-            EnrolButton.IsEnabled = true;
-            return;
-        }
-
-        using var answered = response;
-        if (response.IsSuccessStatusCode)
-        {
-            StatusText.Text = Strings.Get("EnrolDone");
-            if (await LoadMineAsync())
+            HttpResponseMessage response;
+            try
             {
-                PopulateTokens(autoSelect: false);
+                StatusText.Text = Strings.Get("EnrolSending");
+                if (one.OfflineSigning)
+                {
+                    var signingKey = new CardOfflineSigningKey(one.Found, deviceId);
+                    response = await _api.Profile.EnrolAsync(_enrolment, one.Pem, one.Label, attestation: one.Attestation,
+                        purpose: "offlineSigning", deviceId: deviceId, deviceName: deviceName, signingKey: signingKey);
+                }
+                else
+                {
+                    using var certificate = X509Certificate2.CreateFromPem(one.Pem);
+                    response = await _api.Profile.EnrolAsync(_enrolment, one.Pem, one.Label, attestation: one.Attestation,
+                        proof: new HardwareKeys.CertificateProofOpener(certificate));
+                }
+            }
+            catch (Exception proofFailed) when (proofFailed is EnvelopeNotOpenedException or Alcifra.ApiClient.Offline.OfflineSigningException
+                or OperationCanceledException or HttpRequestException)
+            {
+                // The key could not answer the possession challenge (ADR 1061, ADR 1230): the fix is the user's.
+                StatusText.Text = string.Format(System.Globalization.CultureInfo.CurrentCulture, Strings.Get("EnrolProofFailed"), proofFailed.Message);
+                EnrolButton.IsEnabled = true;
+                return;
             }
 
-            return;
+            using var answered = response;
+            if (!response.IsSuccessStatusCode)
+            {
+                StatusText.Text = await RefusalAsync(response);
+                if (await LoadMineAsync())
+                {
+                    PopulateTokens(autoSelect: false);
+                }
+
+                EnrolButton.IsEnabled = true;
+                return;
+            }
+
+            enrolledSigning |= one.OfflineSigning;
         }
 
-        StatusText.Text = await RefusalAsync(response);
-        EnrolButton.IsEnabled = true;
+        StatusText.Text = Strings.Get(enrolledSigning ? "EnrolSigningDone" : "EnrolDone");
+        if (await LoadMineAsync())
+        {
+            PopulateTokens(autoSelect: false);
+        }
     });
 
     /// <summary>

@@ -40,6 +40,17 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
         /// <summary>Android key attestation only (#2575): the <c>authTimeout</c> in seconds (0 = every use; null when
         /// not stated).</summary>
         public int? AuthTimeoutSeconds { get; init; }
+
+        /// <summary><c>reader</c> (or empty from an older installation) or <c>offlineSigning</c> (ADR 1230).</summary>
+        public string Purpose { get; init; } = "reader";
+
+        /// <summary>The device an offline-signing certificate is bound to.</summary>
+        public Guid? DeviceId { get; init; }
+
+        public string? DeviceName { get; init; }
+
+        /// <summary>Whether this certificate is an envelope reader, not an offline-signing key.</summary>
+        public bool IsReader => Purpose.Length == 0 || string.Equals(Purpose, "reader", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The caller's own enrolled certificates; empty where the installation offers no enrolment.</summary>
@@ -69,6 +80,12 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
         var items = listing.ValueKind == JsonValueKind.Array ? listing : listing.TryGetProperty("items", out var i) ? i : default;
         return items.ValueKind != JsonValueKind.Array ? [] : [.. items.EnumerateArray().Select(c =>
         {
+            string? Text(string name) => c.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            return (c, purpose: Text("purpose"));
+        }).Where(row => row.purpose is null || row.purpose.Length == 0 || string.Equals(row.purpose, "reader", StringComparison.OrdinalIgnoreCase))
+            .Select(row =>
+        {
+            var c = row.c;
             string? Text(string name) => c.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             return new Inspection.KnownCertificate(
                 Text("issuer"), Text("serial"), Text("subjectKeyIdentifier"), Text("label") ?? string.Empty,
@@ -121,7 +138,7 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
             return null;
         }
 
-        var mine = await GetMineAsync(cancellationToken);
+        var mine = (await GetMineAsync(cancellationToken)).Where(e => e.IsReader).ToList();
         return mine.All(e => e.Issuer is { Length: > 0 })
             ? [.. mine.Select(e => new EnrolledKey(e.Issuer!, e.Serial, e.Label))]
             : null;
@@ -131,6 +148,7 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
     {
         string? Text(string name) => row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         int? Int(string name) => row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
+        Guid? GuidOf(string name) => Guid.TryParse(Text(name), out var id) ? id : null;
         return new Enrolled(
             Text("label") ?? string.Empty,
             Text("serial") ?? string.Empty,
@@ -147,6 +165,9 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
             RevokeHref = ApiCore.ParseLinks(row)?.Href("revoke"),
             UserAuthType = Int("userAuthType"),
             AuthTimeoutSeconds = Int("authTimeoutSeconds"),
+            Purpose = Text("purpose") ?? "reader",
+            DeviceId = GuidOf("deviceId"),
+            DeviceName = Text("deviceName"),
         };
     }
 }

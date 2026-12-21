@@ -18,6 +18,19 @@ public static partial class WellKnownMaskIds
         public const string ExpectedDurationOfUse = "Expected duration of use (years)";
     }
 
+    /// <summary>The Certificate mask's purpose and device fields (ADR 1230): what the key is for, and which device owns it.</summary>
+    public static class CertificateFields
+    {
+        /// <summary><c>reader</c> (or absent, for every certificate enrolled before purposes) or <c>offlineSigning</c>.</summary>
+        public const string Purpose = "Purpose";
+
+        /// <summary>The stable device UUID of an offline-signing certificate, as text.</summary>
+        public const string DeviceId = "Device id";
+
+        /// <summary>The human-readable device name of an offline-signing certificate.</summary>
+        public const string DeviceName = "Device name";
+    }
+
     /// <summary>The Public keys mask's one field (ADR 1095): what the key is FOR, which is how the core finds its own.</summary>
     public static class PublicKeyFields
     {

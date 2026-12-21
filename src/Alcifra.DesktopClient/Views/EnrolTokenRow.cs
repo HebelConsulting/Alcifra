@@ -1,4 +1,5 @@
 using Alcifra.ApiClient;
+using Alcifra.HardwareKeys;
 
 namespace Alcifra.DesktopClient.Views;
 
@@ -19,8 +20,16 @@ public sealed record EnrolTokenRow(
     string KeyNamePrefill,
     string EnrolledLabel,
     bool IsEnrolled,
-    bool IsUnattestedEnrolment)
+    bool IsUnattestedEnrolment,
+    CardCertificates.Found? Card = null,
+    CardCertificateUse Use = CardCertificateUse.Reader,
+    string? PurposeLabel = null)
 {
+    /// <summary>Whether this row enrols as an offline-signing key rather than a reader certificate.</summary>
+    public bool IsOfflineSigning => Use == CardCertificateUse.OfflineSigning;
+
+    public bool HasPurpose => PurposeLabel is { Length: > 0 };
+
     /// <summary>Whether there is anything to warn about — drives the amber line's visibility.</summary>
     public bool HasConcern => Concern.Length > 0;
 

@@ -7,6 +7,7 @@ using Alcifra.Api.Controllers;
 using Alcifra.Api.Documents;
 using Alcifra.Api.Errors.Exceptions.Certificates;
 using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Certificates;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Certificates;
@@ -38,6 +39,7 @@ public sealed class CertificateEnrolment(
     IReadOnlyList<ModuleLoader.LoadedModule> modules,
     EnrolmentAttestation attestation,
     CertificatePossessionChallenge possession,
+    CertificateSigningChallenge signingChallenge,
     CertificateAppAttestChallenge appAttest,
     IConfiguration configuration,
     ILogger<CertificateEnrolment> logger)
@@ -55,7 +57,8 @@ public sealed class CertificateEnrolment(
         Guid DocumentId, string Label, string Thumbprint, string Serial, DateTimeOffset NotAfter, DateTimeOffset? RevokedAt,
         bool Usable, string? FailsPolicy, string Attestation = "notAttested", string? AttestationRoot = null, string? DeviceSerial = null,
         string? Issuer = null, string? SubjectKeyIdentifier = null, string? HolderName = null, string? HolderEmail = null,
-        string? RevocationReason = null, Guid HolderUserId = default, int? UserAuthType = null, int? AuthTimeoutSeconds = null);
+        string? RevocationReason = null, Guid HolderUserId = default, int? UserAuthType = null, int? AuthTimeoutSeconds = null,
+        CertificatePurpose Purpose = CertificatePurpose.Reader, Guid? DeviceId = null, string? DeviceName = null);
 
     private Guid TenantId => tenant.TenantId ?? throw new InvalidOperationException("Certificate enrolment needs a current tenant.");
 
@@ -165,7 +168,10 @@ public sealed class CertificateEnrolment(
                 r.RevocationReason,
                 r.UserId,
                 attestations.GetValueOrDefault(r.DocumentId)?.UserAuthType,
-                attestations.GetValueOrDefault(r.DocumentId)?.AuthTimeoutSeconds))];
+                attestations.GetValueOrDefault(r.DocumentId)?.AuthTimeoutSeconds,
+                r.Purpose,
+                r.DeviceId,
+                r.DeviceName))];
     }
 
     // What a person reads as the attestation's author: the root's name for a hardware certificate; App Attest for a
@@ -190,7 +196,7 @@ public sealed class CertificateEnrolment(
     public async Task<IReadOnlyList<OwnKey>> OwnAsync(Guid userId, CancellationToken cancellationToken)
     {
         var rows = await dbContext.EnrolledCertificates.AsNoTracking()
-            .Where(c => c.UserId == userId)
+            .Where(c => c.UserId == userId && c.Purpose == CertificatePurpose.Reader)
             .OrderBy(c => c.Label)
             .Select(c => new { c.CertificatePem, c.Serial, c.Label })
             .ToListAsync(cancellationToken);
@@ -249,11 +255,14 @@ public sealed class CertificateEnrolment(
     /// </summary>
     public async Task<(Listed Enrolled, bool Created)> EnrolAsync(
         string certificatePem, string? label, string? holder, AttestationEvidence? evidence, CancellationToken cancellationToken,
-        PossessionProof? proof = null, KeyProtection keyProtection = KeyProtection.Unspecified, AppAttestProof? appAttestProof = null)
+        PossessionProof? proof = null, KeyProtection keyProtection = KeyProtection.Unspecified, AppAttestProof? appAttestProof = null,
+        CertificatePurpose purpose = CertificatePurpose.Reader, Guid? deviceId = null, string? deviceName = null,
+        SigningPossessionProof? signingProof = null)
     {
         try
         {
-            return await EnrolCheckedAsync(certificatePem, label, holder, evidence, proof, keyProtection, appAttestProof, cancellationToken);
+            return await EnrolCheckedAsync(certificatePem, label, holder, evidence, proof, keyProtection, appAttestProof,
+                purpose, deviceId, deviceName, signingProof, cancellationToken);
         }
         catch (CertificateException refusal) when (refusal is not CertificateAlreadyEnrolledException)
         {
@@ -276,12 +285,12 @@ public sealed class CertificateEnrolment(
         }
 
         if (!await CallerAdministersAsync(cancellationToken)
-            && !await dbContext.Tenants.Where(t => t.Id == TenantId).Select(t => t.CertificateSelfServiceEnabled).SingleAsync(cancellationToken))
+            && !await SelfServiceEnabledAsync(CertificatePurpose.Reader, cancellationToken))
         {
             throw new CertificateSelfServiceDisabledException();
         }
 
-        var checkedPem = EnrolmentPolicy.Check(certificatePem);
+        var checkedPem = EnrolmentPolicy.Check(certificatePem, CertificatePurpose.Reader);
         if (!checkedPem.Ok)
         {
             throw new CertificateRefusedException(checkedPem.Refusal!);
@@ -295,15 +304,24 @@ public sealed class CertificateEnrolment(
     /// The challenge a member answers to enrol their own certificate under Possession (ADR 1061): the nonce sealed to it, and
     /// the token to return. Under the rules enrolling itself goes by; nothing is stored.
     /// </summary>
-    public async Task<(byte[] Envelope, string Token)> ChallengeAsync(string certificatePem, CancellationToken cancellationToken)
+    public async Task<(byte[] Envelope, string Token)> ChallengeAsync(string certificatePem, CancellationToken cancellationToken) =>
+        await ChallengeAsync(certificatePem, CertificatePurpose.Reader, cancellationToken);
+
+    /// <summary>The reader-envelope challenge for <paramref name="purpose"/> — reader only: a signing key cannot open one.</summary>
+    public async Task<(byte[] Envelope, string Token)> ChallengeAsync(string certificatePem, CertificatePurpose purpose, CancellationToken cancellationToken)
     {
+        if (purpose != CertificatePurpose.Reader)
+        {
+            throw new CertificateRefusedException("An offline-signing certificate cannot open an envelope challenge; use the signing challenge.");
+        }
+
         if (access.GetCallerIdentity().UserId is not { } userId)
         {
             throw new CertificateNotYoursToEnrolException();
         }
 
         if (!await CallerAdministersAsync(cancellationToken)
-            && !await dbContext.Tenants.Where(t => t.Id == TenantId).Select(t => t.CertificateSelfServiceEnabled).SingleAsync(cancellationToken))
+            && !await SelfServiceEnabledAsync(CertificatePurpose.Reader, cancellationToken))
         {
             throw new CertificateSelfServiceDisabledException();
         }
@@ -313,7 +331,7 @@ public sealed class CertificateEnrolment(
             throw new CertificateChallengeNotNeededException();
         }
 
-        var checkedPem = EnrolmentPolicy.Check(certificatePem);
+        var checkedPem = EnrolmentPolicy.Check(certificatePem, CertificatePurpose.Reader);
         if (!checkedPem.Ok)
         {
             throw new CertificateRefusedException(checkedPem.Refusal!);
@@ -323,9 +341,50 @@ public sealed class CertificateEnrolment(
         return possession.Issue(TenantId, userId, leaf);
     }
 
+    /// <summary>
+    /// The signing challenge for an OFFLINE-SIGNING certificate (ADR 1230): a random nonce the caller signs with the
+    /// signing key. Needed under Possession binding, exactly like the reader challenge.
+    /// </summary>
+    public async Task<(string Nonce, string Token)> SigningChallengeAsync(string certificatePem, CancellationToken cancellationToken)
+    {
+        if (access.GetCallerIdentity().UserId is not { } userId)
+        {
+            throw new CertificateNotYoursToEnrolException();
+        }
+
+        if (!await CallerAdministersAsync(cancellationToken)
+            && !await SelfServiceEnabledAsync(CertificatePurpose.OfflineSigning, cancellationToken))
+        {
+            throw new CertificateSelfServiceDisabledException();
+        }
+
+        if ((await CurrentPolicyAsync(cancellationToken)).EffectiveBinding != CertificateBinding.Possession)
+        {
+            throw new CertificateChallengeNotNeededException();
+        }
+
+        var checkedPem = EnrolmentPolicy.Check(certificatePem, CertificatePurpose.OfflineSigning);
+        if (!checkedPem.Ok)
+        {
+            throw new CertificateRefusedException(checkedPem.Refusal!);
+        }
+
+        using var leaf = checkedPem.Leaf!;
+        return signingChallenge.Issue(TenantId, userId, leaf);
+    }
+
+    private async Task<bool> SelfServiceEnabledAsync(CertificatePurpose purpose, CancellationToken cancellationToken) =>
+        await dbContext.Tenants
+            .Where(t => t.Id == TenantId)
+            .Select(t => purpose == CertificatePurpose.OfflineSigning
+                ? t.CertificateOfflineSigningSelfServiceEnabled
+                : t.CertificateSelfServiceEnabled)
+            .SingleAsync(cancellationToken);
+
     private async Task<(Listed Enrolled, bool Created)> EnrolCheckedAsync(
         string certificatePem, string? label, string? holder, AttestationEvidence? evidence, PossessionProof? proof,
-        KeyProtection keyProtection, AppAttestProof? appAttestProof, CancellationToken cancellationToken)
+        KeyProtection keyProtection, AppAttestProof? appAttestProof, CertificatePurpose purpose, Guid? deviceId, string? deviceName,
+        SigningPossessionProof? signingProof, CancellationToken cancellationToken)
     {
         var admin = await CallerAdministersAsync(cancellationToken);
         var forSomebodyElse = holder is { Length: > 0 };
@@ -334,28 +393,44 @@ public sealed class CertificateEnrolment(
             throw new CertificateNotYoursToEnrolException();
         }
 
-        if (!forSomebodyElse && !admin && !await dbContext.Tenants.Where(t => t.Id == TenantId).Select(t => t.CertificateSelfServiceEnabled).SingleAsync(cancellationToken))
+        if (!forSomebodyElse && !admin && !await SelfServiceEnabledAsync(purpose, cancellationToken))
         {
             throw new CertificateSelfServiceDisabledException();
+        }
+
+        if (purpose == CertificatePurpose.OfflineSigning
+            && (deviceId is not { } signedDevice || signedDevice == Guid.Empty || string.IsNullOrWhiteSpace(deviceName)))
+        {
+            throw new CertificateOfflineSigningDeviceRequiredException();
+        }
+
+        if (purpose == CertificatePurpose.OfflineSigning && deviceName!.Trim().Length > 500)
+        {
+            throw new CertificateRefusedException("An offline-signing device name may be at most 500 characters long.");
         }
 
         // Possession (ADRs 1017 and 1061): without a proof that the caller holds the key, only an administrator says whose
         // it is. The proof itself is checked below, against the certificate actually being enrolled.
         var policy = await CurrentPolicyAsync(cancellationToken);
 
+        if (purpose == CertificatePurpose.OfflineSigning && keyProtection == KeyProtection.Software)
+        {
+            throw new CertificateRefusedException("An offline-signing key must be held by the device's secure hardware or keystore; software keys are not enrolled for offline signing.");
+        }
+
         // Software keys are the ADMIN's decision (#385, ADR 1128): a key that can be exported from the device is refused
         // unless the tenant allowed it. An unspecified key is not judged — clients older than the field say nothing.
-        if (keyProtection == KeyProtection.Software && !policy.PhoneKeySoftwareAllowed)
+        if (purpose == CertificatePurpose.Reader && keyProtection == KeyProtection.Software && !policy.PhoneKeySoftwareAllowed)
         {
             throw new CertificateSoftwareKeyRefusedException();
         }
         var needsProof = policy.EffectiveBinding == CertificateBinding.Possession && !admin;
-        if (needsProof && proof is null)
+        if (needsProof && (purpose == CertificatePurpose.OfflineSigning ? signingProof is null : proof is null))
         {
             throw new CertificatePossessionNeedsAdministratorException();
         }
 
-        var checkedPem = EnrolmentPolicy.Check(certificatePem);
+        var checkedPem = EnrolmentPolicy.Check(certificatePem, purpose);
         if (!checkedPem.Ok)
         {
             throw new CertificateRefusedException(checkedPem.Refusal!);
@@ -424,7 +499,14 @@ public sealed class CertificateEnrolment(
                 throw new CertificateNotYoursToEnrolException();
             }
 
-            possession.Verify(proof!, TenantId, provingUser, leaf);
+            if (purpose == CertificatePurpose.OfflineSigning)
+            {
+                signingChallenge.Verify(signingProof!, TenantId, provingUser, leaf);
+            }
+            else
+            {
+                possession.Verify(proof!, TenantId, provingUser, leaf);
+            }
         }
 
         var holderAddress = forSomebodyElse
@@ -447,6 +529,10 @@ public sealed class CertificateEnrolment(
         // enrolled again beside it, for its holder or somebody else (owner, 2026-11-11).
         var existing = await dbContext.EnrolledCertificates.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Thumbprint == thumbprint && c.RevokedAt == null, cancellationToken);
+        if (existing is not null && existing.Purpose != purpose)
+        {
+            throw new CertificateKeyPurposeConflictException();
+        }
 
         // THE WAY BACK for a key enrolled before attestation was required (ADR 0963): the same key, enrolled again with its
         // attestation, by its holder (where self-service is on) or an administrator, gains the evidence. No new key, no new
@@ -475,6 +561,23 @@ public sealed class CertificateEnrolment(
                 + "be held by two readers; if that is genuinely the intent, the existing enrolment has to be revoked first.");
         }
 
+        // Key separation runs in BOTH directions: a reader certificate sharing its key with an enrolled signing
+        // certificate is as much dual use as the reverse.
+        if (await KeyUsedForOtherPurposeAsync(leaf, purpose, cancellationToken))
+        {
+            throw new CertificateKeyPurposeConflictException();
+        }
+
+        if (purpose == CertificatePurpose.OfflineSigning
+            && holderId is { } deviceOwner && deviceId is { } boundDevice
+            && await dbContext.EnrolledCertificates.AnyAsync(
+                c => c.UserId == deviceOwner && c.RevokedAt == null && c.Purpose == CertificatePurpose.OfflineSigning
+                    && c.DeviceId == boundDevice,
+                cancellationToken))
+        {
+            throw new CertificateOfflineSigningDeviceTakenException();
+        }
+
         await EnsureRoomAsync(holderId, cancellationToken);
 
         // A SOFTWARE key's attestation is the App Attest proof verified above (#385, ADR 1129): the hardware gate
@@ -490,20 +593,36 @@ public sealed class CertificateEnrolment(
             { DeviceSerial.Length: > 0 } => $"attestation of token {evidenceRow.DeviceSerial}",
             _ => $"attestation ({evidenceRow.Format})",
         };
+        var detail = purpose == CertificatePurpose.OfflineSigning
+            ? $"Holder {holderAddress}, thumbprint {thumbprint}, offline signing on device {deviceId} ({deviceName!.Trim()}), {evidenceText}"
+            : $"Holder {holderAddress}, thumbprint {thumbprint}, {evidenceText}";
         return (await FileEnrolmentAsync(certificatePem, leaf, thumbprint, label, holderAddress, access.GetCallerIdentity(),
-            $"Holder {holderAddress}, thumbprint {thumbprint}, {evidenceText}", cancellationToken, evidenceRow), true);
+            detail, cancellationToken, evidenceRow, purpose, deviceId, deviceName?.Trim()), true);
     }
 
-    // The core's own tier (#1970 slice 4): without a licensing module, a holder keeps at most two unrevoked certificates.
-    // A holder who is not a user yet holds none.
+    // The core's own tier (#1970 slice 4): without a licensing module, a holder keeps at most two unrevoked READER certificates.
+    // Offline-signing certificates are separate keys and not counted against that allowance (ADR 1230).
     private async Task EnsureRoomAsync(Guid? holderId, CancellationToken cancellationToken)
     {
         if (holderId is { } id
             && await CertificateEnrolmentLicence.PerUserLimitAsync(dbContext, modules, DateTimeOffset.UtcNow, cancellationToken) is { } limit
-            && await dbContext.EnrolledCertificates.CountAsync(c => c.UserId == id && c.RevokedAt == null, cancellationToken) >= limit)
+            && await dbContext.EnrolledCertificates.CountAsync(
+                c => c.UserId == id && c.RevokedAt == null && c.Purpose == CertificatePurpose.Reader, cancellationToken) >= limit)
         {
             throw new CertificateLimitReachedException(limit);
         }
+    }
+
+    // Whether this public key is enrolled unrevoked for a DIFFERENT purpose (ADR 1230): one key pair cannot be both an
+    // envelope reader and a signing key, even under two certificates and even for the same holder.
+    private async Task<bool> KeyUsedForOtherPurposeAsync(X509Certificate2 leaf, CertificatePurpose purpose, CancellationToken cancellationToken)
+    {
+        var key = leaf.PublicKey.ExportSubjectPublicKeyInfo();
+        var others = await dbContext.EnrolledCertificates.AsNoTracking()
+            .Where(c => c.Purpose != purpose && c.RevokedAt == null)
+            .Select(c => c.CertificatePem)
+            .ToListAsync(cancellationToken);
+        return others.Any(pem => SameKey(pem, key));
     }
 
     // Whether another user in the tenant holds an unrevoked enrolment of this public key. Read from the stored
@@ -565,7 +684,8 @@ public sealed class CertificateEnrolment(
     private async Task<Listed> FileEnrolmentAsync(
         string certificatePem, X509Certificate2 leaf, string thumbprint, string? label, string holderAddress,
         (Guid? UserId, Guid? ServiceAccountId) creator, string auditDetail, CancellationToken cancellationToken,
-        Domain.Certificates.CertificateAttestation? evidence = null)
+        Domain.Certificates.CertificateAttestation? evidence = null, CertificatePurpose purpose = CertificatePurpose.Reader,
+        Guid? deviceId = null, string? deviceName = null)
     {
         var notBefore = new DateTimeOffset(leaf.NotBefore.ToUniversalTime(), TimeSpan.Zero);
         var notAfter = new DateTimeOffset(leaf.NotAfter.ToUniversalTime(), TimeSpan.Zero);
@@ -579,7 +699,13 @@ public sealed class CertificateEnrolment(
             ["Serial"] = leaf.SerialNumber.ToUpperInvariant(),
             ["Valid from"] = Instant(notBefore),
             ["Valid until"] = Instant(notAfter),
+            [WellKnownMaskIds.CertificateFields.Purpose] = CertificatePurposes.Name(purpose),
         };
+        if (purpose == CertificatePurpose.OfflineSigning && deviceId is { } id)
+        {
+            fields[WellKnownMaskIds.CertificateFields.DeviceId] = id.ToString();
+            fields[WellKnownMaskIds.CertificateFields.DeviceName] = deviceName ?? string.Empty;
+        }
 
         Document document;
         var owned = dbContext.Database.CurrentTransaction is null ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;

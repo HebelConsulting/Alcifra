@@ -8612,4 +8612,52 @@
 
 È stato inviato tramite {0}, come {1}.</value>
   </data>
+  <data name="TenantCertOfflineSigning" xml:space="preserve">
+    <value>Consenti di registrare il proprio certificato di firma offline</value>
+  </data>
+  <data name="TenantCertOfflineSigningInfo" xml:space="preserve">
+    <value>Disattivato per impostazione predefinita e separato dalla registrazione dei certificati di lettura. Le chiavi di firma offline firmano i batch di sincronizzazione da archivi e cache offline; un amministratore può sempre registrarne una per un titolare.</value>
+  </data>
+  <data name="EnrolPurposeReader" xml:space="preserve">
+    <value>Certificato di lettura</value>
+  </data>
+  <data name="EnrolPurposeOfflineSigning" xml:space="preserve">
+    <value>Chiave di firma offline</value>
+  </data>
+  <data name="EnrolAlsoSigning" xml:space="preserve">
+    <value>Questa carta contiene anche un certificato di firma; verranno registrati entrambi i certificati.</value>
+  </data>
+  <data name="EnrolAlsoReader" xml:space="preserve">
+    <value>Questa carta contiene anche un certificato di lettura; verranno registrati entrambi i certificati.</value>
+  </data>
+  <data name="EnrolSigningDone" xml:space="preserve">
+    <value>Registrato per la firma offline.</value>
+  </data>
+  <data name="CardConcernSigning" xml:space="preserve">
+    <value>Questo certificato non può firmare batch di sincronizzazione offline: serve DigitalSignature, nessun uso di cifratura e RSA 2048+ oppure ECDSA P-256/P-384.</value>
+  </data>
+  <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
+    <value>Lo scopo del certificato deve essere reader o offlineSigning.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceRequired" xml:space="preserve">
+    <value>Un certificato di firma offline richiede un id dispositivo e un nome dispositivo.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceTaken" xml:space="preserve">
+    <value>Questo dispositivo ha già un certificato di firma offline attivo. Revocalo prima di registrarne uno nuovo.</value>
+  </data>
+  <data name="ApiErrCertificateKeyPurposeConflict" xml:space="preserve">
+    <value>Questa chiave è già registrata per un altro scopo. Le chiavi di lettura e di firma offline devono essere coppie di chiavi separate.</value>
+  </data>
+  <data name="ApiErrCertificateSigningProofInvalid" xml:space="preserve">
+    <value>Questa firma non dimostra che possiedi questa chiave di firma.</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRefused" xml:space="preserve">
+    <value>Il tuo certificato di firma offline non può verificare questo batch (non appartiene a questo utente/dispositivo, è fuori validità o non è fidato qui).</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRevoked" xml:space="preserve">
+    <value>Il tuo certificato di firma offline è stato revocato; questo batch non può essere sincronizzato.</value>
+  </data>
+  <data name="ApiErrOfflineSigningBatchInvalid" xml:space="preserve">
+    <value>Il batch di sincronizzazione firmato non è valido: firma o voci del journal selezionate non corrispondono all'intestazione.</value>
+  </data>
 </root>

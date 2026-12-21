@@ -8612,4 +8612,52 @@
 
 Se envió a través de {0}, como {1}.</value>
   </data>
+  <data name="TenantCertOfflineSigning" xml:space="preserve">
+    <value>Permitir registrar el propio certificado de firma sin conexión</value>
+  </data>
+  <data name="TenantCertOfflineSigningInfo" xml:space="preserve">
+    <value>Desactivado por defecto y separado del autorregistro de certificados de lectura. Las claves de firma sin conexión firman lotes de sincronización desde archivos y cachés sin conexión; un administrador siempre puede registrar una para un titular.</value>
+  </data>
+  <data name="EnrolPurposeReader" xml:space="preserve">
+    <value>Certificado de lectura</value>
+  </data>
+  <data name="EnrolPurposeOfflineSigning" xml:space="preserve">
+    <value>Clave de firma sin conexión</value>
+  </data>
+  <data name="EnrolAlsoSigning" xml:space="preserve">
+    <value>Esta tarjeta también contiene un certificado de firma; se registrarán ambos certificados.</value>
+  </data>
+  <data name="EnrolAlsoReader" xml:space="preserve">
+    <value>Esta tarjeta también contiene un certificado de lectura; se registrarán ambos certificados.</value>
+  </data>
+  <data name="EnrolSigningDone" xml:space="preserve">
+    <value>Registrado para firma sin conexión.</value>
+  </data>
+  <data name="CardConcernSigning" xml:space="preserve">
+    <value>Este certificado no puede firmar lotes de sincronización sin conexión: necesita DigitalSignature, sin uso de cifrado y RSA 2048+ o ECDSA P-256/P-384.</value>
+  </data>
+  <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
+    <value>El propósito del certificado debe ser reader u offlineSigning.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceRequired" xml:space="preserve">
+    <value>Un certificado de firma sin conexión necesita un id de dispositivo y un nombre de dispositivo.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceTaken" xml:space="preserve">
+    <value>Este dispositivo ya tiene un certificado de firma sin conexión activo. Revócalo antes de registrar uno nuevo.</value>
+  </data>
+  <data name="ApiErrCertificateKeyPurposeConflict" xml:space="preserve">
+    <value>Esta clave ya está registrada para otro propósito. Las claves de lectura y de firma sin conexión deben ser pares de claves separados.</value>
+  </data>
+  <data name="ApiErrCertificateSigningProofInvalid" xml:space="preserve">
+    <value>Esa firma no demuestra que posees esta clave de firma.</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRefused" xml:space="preserve">
+    <value>Tu certificado de firma sin conexión no puede verificar este lote (no pertenece a este usuario/dispositivo, está fuera de su validez o no es de confianza aquí).</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRevoked" xml:space="preserve">
+    <value>Tu certificado de firma sin conexión ha sido revocado; este lote no se puede sincronizar.</value>
+  </data>
+  <data name="ApiErrOfflineSigningBatchInvalid" xml:space="preserve">
+    <value>El lote de sincronización firmado no es válido: su firma o las entradas seleccionadas del diario no coinciden con su encabezado.</value>
+  </data>
 </root>

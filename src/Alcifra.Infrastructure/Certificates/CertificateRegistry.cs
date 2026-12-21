@@ -28,7 +28,7 @@ public static class CertificateRegistry
     {
         var enrolled = await db.EnrolledCertificates
             .AsNoTracking()
-            .Where(c => c.UserId == userId && c.RevokedAt == null)
+            .Where(c => c.UserId == userId && c.RevokedAt == null && c.Purpose == Domain.Certificates.CertificatePurpose.Reader)
             .Select(c => new { c.DocumentId, c.TenantId, c.CertificatePem, c.Label, c.NotBefore, c.NotAfter, c.Thumbprint, c.AttestationRootThumbprint })
             .ToListAsync(cancellationToken);
         if (enrolled.Count == 0)

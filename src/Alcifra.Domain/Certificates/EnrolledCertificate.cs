@@ -47,6 +47,15 @@ public sealed class EnrolledCertificate : ITenantScoped
 
     public DateTimeOffset NotAfter { get; set; }
 
+    /// <summary>What this certificate is for (ADR 1230): an envelope reader, or an offline write-back signer.</summary>
+    public CertificatePurpose Purpose { get; set; }
+
+    /// <summary>The device a signing certificate belongs to; null for a reader certificate or an absent field.</summary>
+    public Guid? DeviceId { get; set; }
+
+    /// <summary>The human-readable device name of a signing certificate; null for a reader certificate.</summary>
+    public string? DeviceName { get; set; }
+
     /// <summary>When the certificate was revoked, from the document's Revoked on field: a state, never a deletion.</summary>
     public DateTimeOffset? RevokedAt { get; set; }
 

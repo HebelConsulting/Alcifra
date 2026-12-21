@@ -8612,4 +8612,52 @@
 
 Sie wurde über {0} als {1} übermittelt.</value>
   </data>
+  <data name="TenantCertOfflineSigning" xml:space="preserve">
+    <value>Eigenes Offline-Signaturzertifikat selbst registrieren lassen</value>
+  </data>
+  <data name="TenantCertOfflineSigningInfo" xml:space="preserve">
+    <value>Standardmässig aus und getrennt von der Selbstregistrierung für Lesezertifikate. Offline-Signaturschlüssel signieren Rück-Synchronisierungen aus Offline-Archiven und Caches; ein Administrator kann jederzeit eines für eine Person registrieren.</value>
+  </data>
+  <data name="EnrolPurposeReader" xml:space="preserve">
+    <value>Lesezertifikat</value>
+  </data>
+  <data name="EnrolPurposeOfflineSigning" xml:space="preserve">
+    <value>Offline-Signaturschlüssel</value>
+  </data>
+  <data name="EnrolAlsoSigning" xml:space="preserve">
+    <value>Diese Karte enthält auch ein Signaturzertifikat; beide Zertifikate werden registriert.</value>
+  </data>
+  <data name="EnrolAlsoReader" xml:space="preserve">
+    <value>Diese Karte enthält auch ein Lesezertifikat; beide Zertifikate werden registriert.</value>
+  </data>
+  <data name="EnrolSigningDone" xml:space="preserve">
+    <value>Für Offline-Signaturen registriert.</value>
+  </data>
+  <data name="CardConcernSigning" xml:space="preserve">
+    <value>Dieses Zertifikat kann keine Offline-Rück-Synchronisierungen signieren: Es braucht DigitalSignature, keine Verschlüsselungsnutzung und RSA 2048+ oder ECDSA P-256/P-384.</value>
+  </data>
+  <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
+    <value>Der Zertifikatszweck muss reader oder offlineSigning sein.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceRequired" xml:space="preserve">
+    <value>Ein Offline-Signaturzertifikat braucht eine Geräte-ID und einen Gerätenamen.</value>
+  </data>
+  <data name="ApiErrCertificateOfflineSigningDeviceTaken" xml:space="preserve">
+    <value>Dieses Gerät hat bereits ein aktives Offline-Signaturzertifikat. Widerrufen Sie es, bevor Sie ein neues registrieren.</value>
+  </data>
+  <data name="ApiErrCertificateKeyPurposeConflict" xml:space="preserve">
+    <value>Dieser Schlüssel ist bereits für einen anderen Zweck registriert. Lese- und Offline-Signaturschlüssel müssen getrennte Schlüsselpaare sein.</value>
+  </data>
+  <data name="ApiErrCertificateSigningProofInvalid" xml:space="preserve">
+    <value>Diese Signatur belegt nicht, dass Sie diesen Signaturschlüssel besitzen.</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRefused" xml:space="preserve">
+    <value>Ihr Offline-Signaturzertifikat kann diesen Stapel nicht verifizieren (es gehört nicht zu Benutzer/Gerät, ist ausserhalb seiner Gültigkeit oder wird hier nicht vertraut).</value>
+  </data>
+  <data name="ApiErrOfflineSigningCertificateRevoked" xml:space="preserve">
+    <value>Ihr Offline-Signaturzertifikat wurde widerrufen; dieser Stapel kann nicht synchronisiert werden.</value>
+  </data>
+  <data name="ApiErrOfflineSigningBatchInvalid" xml:space="preserve">
+    <value>Der signierte Synchronisierungsstapel ist ungültig: Signatur oder ausgewählte Journaleinträge passen nicht zum Kopf.</value>
+  </data>
 </root>

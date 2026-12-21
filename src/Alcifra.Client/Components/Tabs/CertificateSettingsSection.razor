@@ -29,6 +29,11 @@
         }
         <InfoButton Text="@(Strings.Get("TenantCertParentInfo"))" />
     </div>
+    <div style="display:flex; align-items:center; gap:4px;" class="mb-4">
+        <MudSwitch T="bool" @bind-Value="_edit.OfflineSigningSelfServiceEnabled" Disabled="@(!Editing)" Color="Color.Primary" Class="flex-grow-1"
+                   Label="@Strings.Get("TenantCertOfflineSigning")" />
+        <InfoButton Text="@(Strings.Get("TenantCertOfflineSigningInfo"))" />
+    </div>
     @* Hardware without attestation (ADR 0963): off by default, an administrator's explicit, audited choice. *@
     <div style="display:flex; align-items:center; gap:4px;" class="mb-4">
         <MudSwitch T="bool" @bind-Value="_edit.UnattestedAllowed" Disabled="@(!Editing)" Color="Color.Primary" Class="flex-grow-1"
@@ -99,6 +104,7 @@
                 selfServiceEnabled = _edit.SelfServiceEnabled,
                 parentFolderId = _edit.ParentFolderId,
                 unattestedAllowed = _edit.UnattestedAllowed,
+                offlineSigningSelfServiceEnabled = _edit.OfflineSigningSelfServiceEnabled,
             }),
         };
         if (_etag is not null)
@@ -144,5 +150,6 @@
         public Guid? ParentFolderId { get; set; }
         public string? ParentFolderName { get; set; }
         public bool UnattestedAllowed { get; set; }
+        public bool OfflineSigningSelfServiceEnabled { get; set; }
     }
 }

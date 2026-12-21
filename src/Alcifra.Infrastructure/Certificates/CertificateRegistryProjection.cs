@@ -59,6 +59,20 @@ public static class CertificateRegistryProjection
             return;
         }
 
+        // One active offline-signing certificate per user and device (ADR 1230): a second document does not crash the save
+        // that filed it, it simply does not become the active signing certificate.
+        if (derived is { Purpose: CertificatePurpose.OfflineSigning, RevokedAt: null, DeviceId: { } device }
+            && await db.EnrolledCertificates.AnyAsync(
+                c => c.DocumentId != documentId && c.RevokedAt == null && c.Purpose == CertificatePurpose.OfflineSigning
+                    && c.UserId == derived.UserId && c.DeviceId == device,
+                cancellationToken))
+        {
+            logger.LogWarning(
+                "Certificate document {DocumentId} carries a second offline-signing certificate for device {DeviceId}; it is not registered again",
+                documentId, device);
+            return;
+        }
+
         if (existing is null)
         {
             db.EnrolledCertificates.Add(derived);
@@ -66,9 +80,11 @@ public static class CertificateRegistryProjection
         else
         {
             (existing.UserId, existing.CertificatePem, existing.Label, existing.Thumbprint, existing.Serial,
-                existing.NotBefore, existing.NotAfter, existing.RevokedAt, existing.RevocationReason, existing.AttestationRootThumbprint) =
+                existing.NotBefore, existing.NotAfter, existing.Purpose, existing.DeviceId, existing.DeviceName,
+                existing.RevokedAt, existing.RevocationReason, existing.AttestationRootThumbprint) =
                 (derived.UserId, derived.CertificatePem, derived.Label, derived.Thumbprint, derived.Serial,
-                    derived.NotBefore, derived.NotAfter, derived.RevokedAt, derived.RevocationReason, derived.AttestationRootThumbprint);
+                    derived.NotBefore, derived.NotAfter, derived.Purpose, derived.DeviceId, derived.DeviceName,
+                    derived.RevokedAt, derived.RevocationReason, derived.AttestationRootThumbprint);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -137,6 +153,22 @@ public static class CertificateRegistryProjection
             .ToListAsync(cancellationToken);
         string Field(string name) => fields.FirstOrDefault(f => f.Name == name)?.Value ?? string.Empty;
 
+        if (!CertificatePurposes.TryParse(Field(WellKnownMaskIds.CertificateFields.Purpose), out var purpose))
+        {
+            logger.LogWarning("Certificate document {DocumentId} names an unknown purpose; not registered", documentId);
+            return null;
+        }
+
+        var deviceIdText = Field(WellKnownMaskIds.CertificateFields.DeviceId);
+        Guid? deviceId = Guid.TryParse(deviceIdText, out var parsedDevice) ? parsedDevice : null;
+        if (purpose == CertificatePurpose.OfflineSigning && deviceId is null)
+        {
+            logger.LogWarning("Offline-signing certificate document {DocumentId} names no valid device id; not registered", documentId);
+            return null;
+        }
+
+        var deviceName = Field(WellKnownMaskIds.CertificateFields.DeviceName);
+
         using var leaf = chain.Leaf!;
         return new EnrolledCertificate
         {
@@ -151,6 +183,9 @@ public static class CertificateRegistryProjection
             // ToUniversalTime first: X509Certificate2 returns LOCAL times for values that are UTC in the certificate.
             NotBefore = new DateTimeOffset(leaf.NotBefore.ToUniversalTime(), TimeSpan.Zero),
             NotAfter = new DateTimeOffset(leaf.NotAfter.ToUniversalTime(), TimeSpan.Zero),
+            Purpose = purpose,
+            DeviceId = purpose == CertificatePurpose.OfflineSigning ? deviceId : null,
+            DeviceName = purpose == CertificatePurpose.OfflineSigning && deviceName.Length > 0 ? deviceName : null,
             // The one fact not in the certificate: a revocation a person records on the document.
             RevokedAt = DateTimeOffset.TryParse(Field("Revoked on"), CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var revoked) ? revoked : null,

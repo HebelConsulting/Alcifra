@@ -66,15 +66,20 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
         var table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("label");
         table.AddColumn("serial");
+        table.AddColumn("purpose");
         table.AddColumn("valid until");
         table.AddColumn("state");
         table.AddColumn("attestation");
 
         foreach (var row in rows)
         {
+            var purpose = row.Purpose == "offlineSigning"
+                ? $"offline signing{(row.DeviceName is { Length: > 0 } device ? $" · {device}" : string.Empty)}"
+                : "reader";
             table.AddRow(
                 Markup.Escape(row.Label),
                 Markup.Escape(row.Serial.Length > 0 ? row.Serial : "—"),
+                Markup.Escape(purpose),
                 row.NotAfter?.ToString("yyyy-MM-dd") ?? "—",
                 State(row),
                 Attestation(row));
@@ -139,6 +144,7 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
 
         foreach (var row in rows.EnumerateArray())
         {
+            var purpose = Text(row, "purpose");
             yield return new Enrolment(
                 Text(row, "label"),
                 Text(row, "serial"),
@@ -150,9 +156,15 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
                 Text(row, "attestationRoot"),
                 Text(row, "deviceSerial"),
                 Int(row, "userAuthType"),
-                Int(row, "authTimeoutSeconds"));
+                Int(row, "authTimeoutSeconds"),
+                purpose.Length > 0 ? purpose : "reader",
+                GuidOf(row, "deviceId"),
+                Text(row, "deviceName") is { Length: > 0 } deviceName ? deviceName : null);
         }
     }
+
+    private static Guid? GuidOf(JsonElement row, string name) =>
+        Guid.TryParse(Text(row, name), out var id) ? id : null;
 
     private static string Text(JsonElement row, string name) =>
         row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
@@ -181,5 +193,8 @@ public sealed class CertificateListCommand(ILogger<CertificateListCommand> logge
         string AttestationRoot,
         string DeviceSerial,
         int? UserAuthType = null,
-        int? AuthTimeoutSeconds = null);
+        int? AuthTimeoutSeconds = null,
+        string Purpose = "reader",
+        Guid? DeviceId = null,
+        string? DeviceName = null);
 }

@@ -63,6 +63,14 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
 
         /// <summary>Why it was revoked (#2278): lost, compromised, replaced, left, or the words written for Other.</summary>
         public string? RevocationReason { get; set; }
+
+        /// <summary><c>reader</c> or <c>offlineSigning</c> (ADR 1230).</summary>
+        public string Purpose { get; set; } = "reader";
+
+        /// <summary>The device an offline-signing certificate is bound to.</summary>
+        public Guid? DeviceId { get; set; }
+
+        public string? DeviceName { get; set; }
     }
 
     /// <summary>A revocation (#2278): one of the reasons, or "other" with a text of its own.</summary>
@@ -95,11 +103,23 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         public string Label { get; set; } = string.Empty;
         public string? Holder { get; set; }
 
+        /// <summary><c>reader</c> (default) or <c>offlineSigning</c> (ADR 1230).</summary>
+        public string? Purpose { get; set; }
+
+        /// <summary>The stable device id an offline-signing certificate is bound to (ADR 1230).</summary>
+        public Guid? DeviceId { get; set; }
+
+        /// <summary>The human-readable device name an offline-signing certificate is bound to (ADR 1230).</summary>
+        public string? DeviceName { get; set; }
+
         /// <summary>The key's attestation; required unless the tenant admits certificates without attestation (ADRs 0963, 1158).</summary>
         public AttestationRequest? Attestation { get; set; }
 
         /// <summary>The answered challenge, where the tenant binds by possession and the caller is no administrator (ADR 1061).</summary>
         public PossessionRequest? Possession { get; set; }
+
+        /// <summary>The signed nonce answering a signing challenge for an offline-signing certificate (ADR 1230).</summary>
+        public SigningPossessionRequest? SigningPossession { get; set; }
 
         /// <summary><c>hardware</c>, <c>software</c>, or left out (#385, ADR 1128): a software key needs the tenant's allowance.</summary>
         public string? KeyProtection { get; set; }
@@ -129,9 +149,20 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         public string Nonce { get; set; } = string.Empty;
     }
 
+    /// <summary>A signing challenge's token, its base64 nonce and the base64 signature over the nonce's bytes.</summary>
+    public class SigningPossessionRequest
+    {
+        public string Token { get; set; } = string.Empty;
+        public string Nonce { get; set; } = string.Empty;
+        public string Signature { get; set; } = string.Empty;
+    }
+
     public class ChallengeRequest
     {
         public string CertificatePem { get; set; } = string.Empty;
+
+        /// <summary><c>reader</c> (default) or <c>offlineSigning</c>.</summary>
+        public string? Purpose { get; set; }
     }
 
     public class ChallengeResource
@@ -139,6 +170,9 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         /// <summary>The nonce sealed to the certificate: a CMS envelope, base64.</summary>
         public string Envelope { get; set; } = string.Empty;
         public string Token { get; set; } = string.Empty;
+
+        /// <summary>The base64 nonce a signing key must sign (offline-signing purpose only).</summary>
+        public string? Nonce { get; set; }
     }
 
     [HttpGet]
@@ -185,12 +219,13 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
             ? new Infrastructure.Certificates.Attestation.AttestationEvidence(a.Format, a.AttestationCertificatePem, a.IntermediateCertificatePem, a.Slot)
             : null;
         var proof = request.Possession is { } p ? new PossessionProof(p.Token, p.Nonce) : null;
+        var signingProof = request.SigningPossession is { } s ? new SigningPossessionProof(s.Token, s.Nonce, s.Signature) : null;
         var appProof = request.AppAttest is { Attestation.Length: > 0, Token.Length: > 0 } app
             ? new AppAttestProof(app.Attestation!, app.Token!)
             : null;
         var (enrolled, created) = await enrolment.EnrolAsync(
             request.CertificatePem, request.Label, request.Holder, evidence, cancellationToken, proof,
-            KeyProtection(request.KeyProtection), appProof);
+            KeyProtection(request.KeyProtection), appProof, Purpose(request.Purpose), request.DeviceId, request.DeviceName, signingProof);
 
         // An existing enrolment that gained its attestation is not a new resource: 200 with what it now is.
         var mayRevoke = await revocation.WhoseKeysMayBeRevokedAsync(cancellationToken);
@@ -206,6 +241,11 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
             _ => throw new Errors.Exceptions.Certificates.CertificateKeyProtectionUnknownException(value!.Trim()),
         };
 
+    private static Domain.Certificates.CertificatePurpose Purpose(string? value) =>
+        Domain.Certificates.CertificatePurposes.TryParse(value, out var purpose)
+            ? purpose
+            : throw new Errors.Exceptions.Certificates.CertificatePurposeUnknownException(value?.Trim() ?? string.Empty);
+
     /// <summary>The freshness challenge a SOFTWARE key's App Attest attestation answers (#385, ADR 1129). Nothing is stored;
     /// the attestation that follows is audited with the enrolment.</summary>
     [HttpPost("app-attest-challenge")]
@@ -220,6 +260,12 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
     [HttpPost("challenge")]
     public async Task<IActionResult> Challenge([FromBody] ChallengeRequest request, CancellationToken cancellationToken)
     {
+        if (Purpose(request.Purpose) == Domain.Certificates.CertificatePurpose.OfflineSigning)
+        {
+            var (nonce, signingToken) = await enrolment.SigningChallengeAsync(request.CertificatePem, cancellationToken);
+            return Ok(new ChallengeResource { Nonce = nonce, Token = signingToken });
+        }
+
         var (envelope, token) = await enrolment.ChallengeAsync(request.CertificatePem, cancellationToken);
         return Ok(new ChallengeResource { Envelope = Convert.ToBase64String(envelope), Token = token });
     }
@@ -255,6 +301,9 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         HolderName = row.HolderName,
         HolderEmail = row.HolderEmail,
         RevocationReason = row.RevocationReason,
+        Purpose = Domain.Certificates.CertificatePurposes.Name(row.Purpose),
+        DeviceId = row.DeviceId,
+        DeviceName = row.DeviceName,
         // A revoked key offers no revoke: the rel says what the caller may do here, now (ADR 0543).
         // The row's own attestation report (#2620): what proves it and what the reader answer says, for every row.
         Links = row.RevokedAt is null && mayRevoke(row.HolderUserId)

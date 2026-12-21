@@ -81,16 +81,18 @@ public static class CertificateRegistryRebuild
         // the listing, and an administrator may need to act.
         var trust = await Attestation.AttestationTrust.ForTenantAsync(db, tenantId, storage, cancellationToken);
         var rows = await db.EnrolledCertificates.AsNoTracking().Where(c => c.RevokedAt == null)
-            .Select(c => new { c.DocumentId, c.AttestationRootThumbprint }).ToListAsync(cancellationToken);
+            .Select(c => new { c.DocumentId, c.AttestationRootThumbprint, c.Purpose }).ToListAsync(cancellationToken);
         var ids = rows.Select(r => r.DocumentId).ToList();
         var formats = await db.CertificateAttestations.AsNoTracking().Where(a => ids.Contains(a.DocumentId))
             .ToDictionaryAsync(a => a.DocumentId, a => a.Format, cancellationToken);
         var unaddressed = rows.Count(r => !trust.Addresses(r.AttestationRootThumbprint, formats.GetValueOrDefault(r.DocumentId)));
         if (unaddressed > 0)
         {
+            // Reader certificates stop receiving envelopes; offline-signing certificates stop verifying. Both need the
+            // same action (enrol again with the key's attestation) and neither is usable while unattested.
             logger.LogWarning(
-                "Tenant {TenantId} has {Count} enrolled certificate(s) whose key is not attested to a trusted root; nothing new is sealed "
-                + "to them until their holders enrol them again with the key's attestation (ADR 0963)", tenantId, unaddressed);
+                "Tenant {TenantId} has {Count} enrolled certificate(s) whose key is not attested to a trusted root; they are unusable "
+                + "until their holders enrol them again with the key's attestation (ADR 0963)", tenantId, unaddressed);
         }
     }
 }

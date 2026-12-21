@@ -102,6 +102,9 @@ public class SelfEnrolmentsController(
 
         /// <summary>Whether a chain to a trusted ISSUER root is admitted for this tenant (#2818, ADR 1172).</summary>
         public bool IssuerTrustedAllowed { get; set; }
+
+        /// <summary>Whether the tenant allows enrolling an OFFLINE-SIGNING certificate (ADR 1230).</summary>
+        public bool OfflineSigningSelfServiceEnabled { get; set; }
     }
 
     [HttpGet]
@@ -117,6 +120,10 @@ public class SelfEnrolmentsController(
         var unattestedAllowed = await dbContext.Tenants
             .Where(t => t.Id == tenant.TenantId)
             .Select(t => t.CertificateUnattestedAllowed)
+            .SingleOrDefaultAsync(cancellationToken);
+        var offlineSigningSelfService = await dbContext.Tenants
+            .Where(t => t.Id == tenant.TenantId)
+            .Select(t => t.CertificateOfflineSigningSelfServiceEnabled)
             .SingleOrDefaultAsync(cancellationToken);
 
         foreach (var loaded in modules)
@@ -147,6 +154,8 @@ public class SelfEnrolmentsController(
                 SoftwareKeysAllowed = policy.PhoneKeySoftwareAllowed,
                 UnattestedAllowed = unattestedAllowed,
                 IssuerTrustedAllowed = policy.IssuerTrustedAllowed,
+                // A module's per-user enrolment is its own; offline signing is offered only by the core row below.
+                OfflineSigningSelfServiceEnabled = false,
             };
 
             // THE ADDRESS IS ADVERTISED ONLY WHEN THE SURFACE IS OPEN. A rel that is present and refuses is
@@ -161,9 +170,10 @@ public class SelfEnrolmentsController(
         }
 
         // The core's own reader-certificate enrolment (ADR 0936), offered to every tenant (#1970 slice 4); its gate is the
-        // tenant's self-service switch rather than a module setting.
+        // tenant's self-service switch rather than a module setting. `Enabled` stays the READER switch old clients know,
+        // while the address is advertised when either purpose's self-service is open (ADR 1230).
         {
-            var enabled = await dbContext.Tenants
+            var readerSelfService = await dbContext.Tenants
                 .Where(t => t.Id == tenant.TenantId)
                 .Select(t => t.CertificateSelfServiceEnabled)
                 .SingleOrDefaultAsync(cancellationToken);
@@ -172,13 +182,14 @@ public class SelfEnrolmentsController(
                 ModuleId = CoreEnrolmentId,
                 Title = Alcifra.Localization.Strings.Get("CertReaderCertificate", culture),
                 Input = nameof(Alcifra.ModuleAbi.PerUserEnrolmentInput.Certificate),
-                Enabled = enabled,
+                Enabled = readerSelfService,
                 Field = "certificatePem",
                 LabelField = "label",
                 SoftwareKeysAllowed = policy.PhoneKeySoftwareAllowed,
                 UnattestedAllowed = unattestedAllowed,
                 IssuerTrustedAllowed = policy.IssuerTrustedAllowed,
-                Links = enabled ? [new Link("enrol", "/api/certificates", "POST")] : [],
+                OfflineSigningSelfServiceEnabled = offlineSigningSelfService,
+                Links = readerSelfService || offlineSigningSelfService ? [new Link("enrol", "/api/certificates", "POST")] : [],
             });
         }
 

@@ -162,6 +162,35 @@ public sealed class OfflineWorkingStoreTests
     }
 
     [Fact]
+    public async Task Journal_id_is_stable_across_reopens_and_generated_for_an_older_store()
+    {
+        var directory = DirectoryName("journal-id-");
+        try
+        {
+            var store = await OfflineWorkingStore.CreateOrReuseAsync(
+                new ZipArchiveStorage(Snapshot("Report", "\"etag-old\"", "content")), directory, "Road copy");
+            Assert.NotEqual(Guid.Empty, store.JournalId);
+            Assert.Equal(store.JournalId, (await OfflineWorkingStore.OpenAsync(directory)).JournalId);
+
+            // A store written before the journal id existed gains one once, and keeps it.
+            var metadataPath = Path.Combine(directory, "store.json");
+            var legacy = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(await File.ReadAllTextAsync(metadataPath))!;
+            File.WriteAllText(metadataPath, JsonSerializer.Serialize(
+                legacy.Where(kv => kv.Key != "journalId").ToDictionary(kv => kv.Key, kv => kv.Value)));
+            var upgraded = await OfflineWorkingStore.OpenAsync(directory);
+            Assert.NotEqual(Guid.Empty, upgraded.JournalId);
+            Assert.NotEqual(store.JournalId, upgraded.JournalId);
+            Assert.Equal(upgraded.JournalId, (await OfflineWorkingStore.OpenAsync(directory)).JournalId);
+            using var written = JsonDocument.Parse(await File.ReadAllTextAsync(metadataPath));
+            Assert.Equal(upgraded.JournalId, written.RootElement.GetProperty("journalId").GetGuid());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_sealed_working_store_encrypts_every_file_and_still_reads_it_back()
     {
         var directory = DirectoryName("sealed-working-store-");

@@ -8,6 +8,7 @@ using Alcifra.Api.Certificates;
 using Alcifra.Api.Documents;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Api.Pagination;
+using Alcifra.Domain.Certificates;
 using Alcifra.Infrastructure.Certificates.Attestation;
 using Alcifra.Infrastructure.Persistence;
 
@@ -102,7 +103,7 @@ public class ReaderDirectoryController(
         // says so); its readers are reached through the pasted-chain path.
         var query = dbContext.Users.AsNoTracking()
             .Where(u => u.IsActive)
-            .Where(u => dbContext.EnrolledCertificates.Any(c => c.UserId == u.Id && c.RevokedAt == null));
+            .Where(u => dbContext.EnrolledCertificates.Any(c => c.UserId == u.Id && c.RevokedAt == null && c.Purpose == CertificatePurpose.Reader));
 
         if (search is { Length: > 0 } term)
         {
@@ -215,7 +216,7 @@ public class ReaderDirectoryController(
         }
 
         var rows = await dbContext.EnrolledCertificates.AsNoTracking()
-            .Where(c => userIds.Contains(c.UserId) && c.RevokedAt == null)
+            .Where(c => userIds.Contains(c.UserId) && c.RevokedAt == null && c.Purpose == CertificatePurpose.Reader)
             .Select(c => new { c.UserId, c.Thumbprint, c.Label })
             .ToListAsync(cancellationToken);
 

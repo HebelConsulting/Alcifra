@@ -1,27 +1,45 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Alcifra.ApiClient.Offline;
 
 /// <summary>The v1 atomic operations an offline overlay journal can carry (ADR 1230).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SyncOperationKind>))]
 public enum SyncOperationKind
 {
+    [JsonStringEnumMemberName("newDocument")]
     NewDocument,
+    [JsonStringEnumMemberName("newFolder")]
     NewFolder,
+    [JsonStringEnumMemberName("newVersion")]
     NewVersion,
+    [JsonStringEnumMemberName("annotationAdded")]
     AnnotationAdded,
+    [JsonStringEnumMemberName("annotationUpdated")]
     AnnotationUpdated,
+    [JsonStringEnumMemberName("annotationDeleted")]
     AnnotationDeleted,
+    [JsonStringEnumMemberName("chatMessageAdded")]
     ChatMessageAdded,
+    [JsonStringEnumMemberName("chatMessageEdited")]
     ChatMessageEdited,
+    [JsonStringEnumMemberName("indexFieldSet")]
     IndexFieldSet,
+    [JsonStringEnumMemberName("tagAdded")]
     TagAdded,
+    [JsonStringEnumMemberName("tagRemoved")]
     TagRemoved,
+    [JsonStringEnumMemberName("referenceAdded")]
     ReferenceAdded,
+    [JsonStringEnumMemberName("referenceRemoved")]
     ReferenceRemoved,
+    [JsonStringEnumMemberName("rename")]
     Rename,
+    [JsonStringEnumMemberName("move")]
     Move,
+    [JsonStringEnumMemberName("delete")]
     Delete,
 }
 
@@ -151,6 +169,28 @@ public static class SyncJournal
         return entries;
     }
 
+    /// <summary>Parses one journal entry from a JSON element and verifies its own schema and hash (not its place in a chain).</summary>
+    public static SyncJournalEntry ParseEntry(JsonElement element)
+    {
+        SyncJournalEntry? entry;
+        try
+        {
+            entry = JsonSerializer.Deserialize<SyncJournalEntry>(element.GetRawText(), SyncJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            throw new SyncFormatException("A journal entry is not valid JSON.", exception);
+        }
+
+        if (entry is null)
+        {
+            throw new SyncFormatException("A journal entry is empty.");
+        }
+
+        ValidateEntry(entry);
+        return entry;
+    }
+
     /// <summary>Serializes entries as JSON lines (LF-terminated), as <c>sync/journal.jsonl</c> stores them.</summary>
     public static byte[] ToBytes(IEnumerable<SyncJournalEntry> entries)
     {
@@ -250,22 +290,8 @@ public static class SyncJournal
                 throw new SyncFormatException("The journal contains an empty entry.");
             }
 
-            if (entry.SchemaVersion != SchemaVersion)
-            {
-                throw new SyncFormatException($"Journal entry {entry.Sequence} has unsupported schema version {entry.SchemaVersion}.");
-            }
-
-            if (!Enum.IsDefined(entry.Operation))
-            {
-                throw new SyncFormatException($"Journal entry {entry.Sequence} has an unknown operation.");
-            }
-
-            if (entry.IdempotencyKey == Guid.Empty)
-            {
-                throw new SyncFormatException($"Journal entry {entry.Sequence} has no idempotency key.");
-            }
-
-            if (!keys.Add(entry.IdempotencyKey))
+            ValidateEntry(entry);
+            if (keys.Add(entry.IdempotencyKey) is false)
             {
                 throw new SyncChainException($"The journal repeats idempotency key {entry.IdempotencyKey}.");
             }
@@ -287,36 +313,55 @@ public static class SyncJournal
                 throw new SyncChainException($"Journal entry {entry.Sequence} does not chain to the previous entry.");
             }
 
-            if (entry.Target is null)
-            {
-                throw new SyncFormatException($"Journal entry {entry.Sequence} has no target.");
-            }
-
-            if (entry.Payload is not { ValueKind: JsonValueKind.Object })
-            {
-                throw new SyncFormatException($"Journal entry {entry.Sequence} has no payload object.");
-            }
-
-            if (entry.Dependencies is null)
-            {
-                throw new SyncFormatException($"Journal entry {entry.Sequence} has no dependency list.");
-            }
-
-            foreach (var dependency in entry.Dependencies)
-            {
-                if (dependency <= 0 || dependency >= entry.Sequence)
-                {
-                    throw new SyncChainException($"Journal entry {entry.Sequence} depends on sequence {dependency}, which is not an earlier entry.");
-                }
-            }
-
-            if (string.IsNullOrEmpty(entry.Hash) || !string.Equals(ComputeHash(entry), entry.Hash, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new SyncChainException($"Journal entry {entry.Sequence} does not match its hash.");
-            }
-
             previousHash = entry.Hash;
             expectedSequence++;
+        }
+    }
+
+    /// <summary>Checks one entry's own schema, dependencies and hash, without requiring a sequence of one.</summary>
+    public static void ValidateEntry(SyncJournalEntry entry)
+    {
+        if (entry.SchemaVersion != SchemaVersion)
+        {
+            throw new SyncFormatException($"Journal entry {entry.Sequence} has unsupported schema version {entry.SchemaVersion}.");
+        }
+
+        if (!Enum.IsDefined(entry.Operation))
+        {
+            throw new SyncFormatException($"Journal entry {entry.Sequence} has an unknown operation.");
+        }
+
+        if (entry.IdempotencyKey == Guid.Empty)
+        {
+            throw new SyncFormatException($"Journal entry {entry.Sequence} has no idempotency key.");
+        }
+
+        if (entry.Target is null)
+        {
+            throw new SyncFormatException($"Journal entry {entry.Sequence} has no target.");
+        }
+
+        if (entry.Payload is not { ValueKind: JsonValueKind.Object })
+        {
+            throw new SyncFormatException($"Journal entry {entry.Sequence} has no payload object.");
+        }
+
+        if (entry.Dependencies is null)
+        {
+            throw new SyncFormatException($"Journal entry {entry.Sequence} has no dependency list.");
+        }
+
+        foreach (var dependency in entry.Dependencies)
+        {
+            if (dependency <= 0 || dependency >= entry.Sequence)
+            {
+                throw new SyncChainException($"Journal entry {entry.Sequence} depends on sequence {dependency}, which is not an earlier entry.");
+            }
+        }
+
+        if (string.IsNullOrEmpty(entry.Hash) || !string.Equals(ComputeHash(entry), entry.Hash, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SyncChainException($"Journal entry {entry.Sequence} does not match its hash.");
         }
     }
 }

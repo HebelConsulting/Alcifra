@@ -55,6 +55,26 @@ public class EnrolmentPolicyTests
     }
 
     [Fact]
+    public void An_offline_signing_certificate_needs_DigitalSignature_and_no_envelope_usage()
+    {
+        using var rsa = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(
+            Rsa("CN=Signer", X509KeyUsageFlags.DigitalSignature));
+        var accepted = EnrolmentPolicy.Check(rsa.ExportCertificatePem(), Alcifra.Domain.Certificates.CertificatePurpose.OfflineSigning);
+        Assert.True(accepted.Ok);
+
+        // A reader certificate that also signs is still DUAL USE: refusing it as a signer is the key-separation rule.
+        var dual = EnrolmentPolicy.Check(Rsa("CN=Dual", X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyAgreement),
+            Alcifra.Domain.Certificates.CertificatePurpose.OfflineSigning);
+        Assert.False(dual.Ok);
+        Assert.Contains("separate key", dual.Refusal);
+
+        var envelopeOnly = EnrolmentPolicy.Check(Rsa("CN=Reader", X509KeyUsageFlags.KeyEncipherment),
+            Alcifra.Domain.Certificates.CertificatePurpose.OfflineSigning);
+        Assert.False(envelopeOnly.Ok);
+        Assert.Contains("DigitalSignature", envelopeOnly.Refusal);
+    }
+
+    [Fact]
     public void A_bundle_carrying_a_PRIVATE_KEY_is_refused()
     {
         // The check that would silently pass if it asked the parsed certificate: ImportFromPem reads

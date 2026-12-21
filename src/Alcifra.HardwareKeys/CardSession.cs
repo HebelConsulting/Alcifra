@@ -25,7 +25,7 @@ namespace Alcifra.HardwareKeys;
 /// <c>C_DecryptInit</c> and <c>C_Decrypt</c> are two calls carrying state between them.
 /// </para>
 /// </remarks>
-public static class CardSession
+public static partial class CardSession
 {
     /// <summary>Asks the user for their PIN. Returns null or empty when they decline.</summary>
     /// <remarks>

@@ -584,6 +584,13 @@ namespace Alcifra.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeviceName")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("Label")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -594,6 +601,11 @@ namespace Alcifra.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset>("NotBefore")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Purpose")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("RevocationReason")
                         .HasMaxLength(500)
@@ -627,6 +639,10 @@ namespace Alcifra.Infrastructure.Migrations
                         .HasFilter("\"RevokedAt\" IS NULL");
 
                     b.HasIndex("TenantId", "UserId");
+
+                    b.HasIndex("TenantId", "UserId", "DeviceId")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL AND \"Purpose\" = 1");
 
                     b.ToTable("EnrolledCertificates");
                 });
@@ -2821,6 +2837,11 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<string>("BrandPalette")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("CertificateOfflineSigningSelfServiceEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<Guid?>("CertificateParentFolderId")
                         .HasColumnType("uuid");

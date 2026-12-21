@@ -49,6 +49,10 @@ public class CertificateSettingsController(
 
         // Whether certificates whose key is not attested to a trusted root are accepted (ADR 0963); default off.
         public bool UnattestedAllowed { get; set; }
+
+        // Whether people may enrol their own offline-signing certificate (ADR 1230); separate from reader self-service and
+        // off by default.
+        public bool OfflineSigningSelfServiceEnabled { get; set; }
     }
 
     public class UpdateCertificateSettingsRequest
@@ -56,6 +60,9 @@ public class CertificateSettingsController(
         public bool SelfServiceEnabled { get; set; }
         public Guid? ParentFolderId { get; set; }
         public bool UnattestedAllowed { get; set; }
+
+        /// <summary>Offline-signing self-enrolment (ADR 1230); left out, the stored value stands for an older client.</summary>
+        public bool? OfflineSigningSelfServiceEnabled { get; set; }
     }
 
     [HttpGet]
@@ -88,11 +95,13 @@ public class CertificateSettingsController(
         }
 
         var wasUnattestedAllowed = tenant.CertificateUnattestedAllowed;
-        var before = $"self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}";
+        var before = $"self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, offline-signing self-service {OnOff(tenant.CertificateOfflineSigningSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}";
+        var offlineSigningSelfService = request.OfflineSigningSelfServiceEnabled ?? tenant.CertificateOfflineSigningSelfServiceEnabled;
         await tenants.MutateAsync(Request, tenant,
             apply: () =>
             {
                 tenant.CertificateSelfServiceEnabled = request.SelfServiceEnabled;
+                tenant.CertificateOfflineSigningSelfServiceEnabled = offlineSigningSelfService;
                 tenant.CertificateParentFolderId = request.ParentFolderId;
                 tenant.CertificateUnattestedAllowed = request.UnattestedAllowed;
                 return Task.CompletedTask;
@@ -100,7 +109,7 @@ public class CertificateSettingsController(
             afterCommit: async () =>
             {
                 await audit.RecordAsync(AuditActions.TenantSettingsCertificatesUpdated, "Tenant", tenant.Id, tenant.Name,
-                    $"{before} → self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}",
+                    $"{before} → self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, offline-signing self-service {OnOff(tenant.CertificateOfflineSigningSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}",
                     cancellationToken: cancellationToken);
 
                 // Its own event (ADR 0963): admitting keys that may be software keys is a security decision an auditor looks for.
@@ -136,6 +145,7 @@ public class CertificateSettingsController(
             ? await dbContext.Documents.Where(d => d.Id == id).Select(d => d.Name).FirstOrDefaultAsync(cancellationToken)
             : null,
         UnattestedAllowed = tenant.CertificateUnattestedAllowed,
+        OfflineSigningSelfServiceEnabled = tenant.CertificateOfflineSigningSelfServiceEnabled,
         Links = [new Link("self", "/api/certificate-settings", "GET")],
     };
 }

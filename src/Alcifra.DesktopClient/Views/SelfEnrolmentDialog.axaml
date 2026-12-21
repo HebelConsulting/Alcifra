@@ -34,6 +34,7 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="2">
                             <StackPanel Grid.Column="0" Spacing="2">
                                 <TextBlock Text="{Binding Subject}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding PurposeLabel}" FontSize="12" Foreground="{DynamicResource WbMuted}" IsVisible="{Binding HasPurpose}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding Device}" FontSize="12" Foreground="{DynamicResource WbMuted}"
                                            TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding Concern}" FontSize="12" TextWrapping="Wrap"
@@ -57,6 +58,8 @@
 
             <StackPanel x:Name="TokenActionPanel" IsVisible="False" Spacing="6">
                 <TextBlock x:Name="TokenNoteText" IsVisible="False" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource WbMuted}" />
+                <TextBlock x:Name="AlsoText" IsVisible="False" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource WbMuted}" />
                 <StackPanel x:Name="TokenFormPanel" Spacing="6">
                     <TextBlock x:Name="KeyNameLabel" Text="{loc:Tr EnrolLabel}" FontWeight="SemiBold" FontSize="12" />

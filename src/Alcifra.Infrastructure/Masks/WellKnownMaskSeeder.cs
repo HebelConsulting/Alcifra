@@ -307,6 +307,11 @@ public class WellKnownMaskSeeder : IWellKnownMaskSeeder
             // Why it was revoked (#2278, ADR 1083): a code (lost, compromised, replaced, left) the clients translate, or the
             // holder's or administrator's own words for "Other". Written with Revoked on by the revoke transition.
             new FieldSpec("Revocation reason", FieldDataType.Text, IsRequired: false),
+            // What the certificate is for (ADR 1230): reader (or absent for every older certificate) or offlineSigning;
+            // signing certificates also name the device they are bound to.
+            new FieldSpec(WellKnownMaskIds.CertificateFields.Purpose, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.CertificateFields.DeviceId, FieldDataType.Text, IsRequired: false),
+            new FieldSpec(WellKnownMaskIds.CertificateFields.DeviceName, FieldDataType.Text, IsRequired: false),
         ], cancellationToken);
 
         // The manuals folder and what it holds (ADR 0891). The folder mask is fieldless and CORE-OWNED — the core

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Alcifra.ApiClient.Offline;
 using Alcifra.Localization;
 
 namespace Alcifra.ApiClient;
@@ -134,7 +135,8 @@ public sealed class ProfileClient(ApiCore core)
     /// ADR 1172) — a chain to a pinned issuer root, never called attested.</param>
     public sealed record SelfEnrolment(
         string ModuleId, string Title, bool Enabled, string? EnrolHref, string Field, string LabelField,
-        bool SoftwareKeysAllowed = false, bool UnattestedAllowed = false, bool IssuerTrustedAllowed = false);
+        bool SoftwareKeysAllowed = false, bool UnattestedAllowed = false, bool IssuerTrustedAllowed = false,
+        bool OfflineSigningSelfServiceEnabled = false);
 
     /// <summary>
     /// The enrolments this person may make, or an EMPTY list where the installation offers none.
@@ -183,7 +185,8 @@ public sealed class ProfileClient(ApiCore core)
                 Text("labelField"),
                 item.TryGetProperty("softwareKeysAllowed", out var software) && software.ValueKind == JsonValueKind.True,
                 item.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True,
-                item.TryGetProperty("issuerTrustedAllowed", out var issuerTrusted) && issuerTrusted.ValueKind == JsonValueKind.True));
+                item.TryGetProperty("issuerTrustedAllowed", out var issuerTrusted) && issuerTrusted.ValueKind == JsonValueKind.True,
+                item.TryGetProperty("offlineSigningSelfServiceEnabled", out var offlineSigning) && offlineSigning.ValueKind == JsonValueKind.True));
         }
 
         return enrolments;
@@ -201,7 +204,8 @@ public sealed class ProfileClient(ApiCore core)
     /// Only then is the key asked for.</param>
     public async Task<HttpResponseMessage> EnrolAsync(
         SelfEnrolment enrolment, string certificatePem, string? label, CancellationToken cancellationToken = default,
-        EnrolledCertificatesClient.KeyAttestation? attestation = null, IEnvelopeOpener? proof = null, string? keyProtection = null)
+        EnrolledCertificatesClient.KeyAttestation? attestation = null, IEnvelopeOpener? proof = null, string? keyProtection = null,
+        string? purpose = null, Guid? deviceId = null, string? deviceName = null, IOfflineSigningKey? signingKey = null)
     {
         var body = new Dictionary<string, object?> { [enrolment.Field] = certificatePem };
         if (attestation is not null)
@@ -216,19 +220,39 @@ public sealed class ProfileClient(ApiCore core)
             body["keyProtection"] = keyProtection;
         }
 
+        if (purpose is { Length: > 0 })
+        {
+            body["purpose"] = purpose;
+        }
+
+        if (deviceId is { } device)
+        {
+            body["deviceId"] = device;
+            body["deviceName"] = deviceName;
+        }
+
         if (!string.IsNullOrWhiteSpace(enrolment.LabelField) && !string.IsNullOrWhiteSpace(label))
         {
             body[enrolment.LabelField] = label;
         }
 
         var response = await _core.Http.PostAsJsonAsync(enrolment.EnrolHref!, body, cancellationToken);
-        if (proof is null || !await AsksForProofAsync(response, cancellationToken))
+        var provesSigning = signingKey is not null && string.Equals(purpose, "offlineSigning", StringComparison.OrdinalIgnoreCase);
+        if ((proof is null && !provesSigning) || !await AsksForProofAsync(response, cancellationToken))
         {
             return response;
         }
 
         response.Dispose();
-        body["possession"] = await CertificatePossession.ProveAsync(_core, certificatePem, proof, cancellationToken);
+        if (provesSigning)
+        {
+            body["signingPossession"] = await CertificateSigningPossession.ProveAsync(_core, certificatePem, signingKey!, cancellationToken);
+        }
+        else
+        {
+            body["possession"] = await CertificatePossession.ProveAsync(_core, certificatePem, proof!, cancellationToken);
+        }
+
         return await _core.Http.PostAsJsonAsync(enrolment.EnrolHref!, body, cancellationToken);
     }
 

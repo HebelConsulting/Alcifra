@@ -66,5 +66,13 @@ internal sealed class LegacySchemaContext(
         // Preferred outbound-e-mail language (#2472): an additive Users column like the rest; ignored by fixtures
         // written at a revision that predates it.
         modelBuilder.Entity<User>().Ignore(u => u.PreferredLanguage);
+
+        // Offline-signing certificates (ADR 1230, #2951): a Tenant switch and the EnrolledCertificates purpose/device
+        // columns, additive like the rest and ignored by fixtures written at an earlier revision.
+        modelBuilder.Entity<Tenant>().Ignore(t => t.CertificateOfflineSigningSelfServiceEnabled);
+        modelBuilder.Entity<Domain.Certificates.EnrolledCertificate>()
+            .Ignore(c => c.Purpose)
+            .Ignore(c => c.DeviceId)
+            .Ignore(c => c.DeviceName);
     }
 }

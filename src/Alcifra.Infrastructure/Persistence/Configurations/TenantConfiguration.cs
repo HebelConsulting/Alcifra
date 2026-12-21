@@ -15,6 +15,8 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         // software, so its old name ("Hardware") lied. The COLUMN keeps the historical name: renaming it would need an
         // expand/contract round trip (ADR 1156) for an identifier nothing reads, so only the model's name changes.
         builder.Property(t => t.CertificateUnattestedAllowed).HasColumnName("CertificateUnattestedHardwareAllowed");
+        // Offline-signing self-enrolment (ADR 1230): off by default so every existing tenant receives false.
+        builder.Property(t => t.CertificateOfflineSigningSelfServiceEnabled).HasDefaultValue(false);
 
         // Default OCR languages (ADR "Per-tenant / per-version OCR languages"). NOT NULL with a store default
         // so the migration backfills existing tenants; new tenants get it from the entity initializer.
