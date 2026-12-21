@@ -22,7 +22,8 @@ public interface IAuditRecorder
         string? targetName = null,
         string? details = null,
         Guid? tenantId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        AuditOfflineOrigin? offlineOrigin = null);
 
     /// <summary>
     /// Records an event with the actor supplied explicitly — REQUIRED on every path with no ambient
@@ -41,5 +42,6 @@ public interface IAuditRecorder
         Guid? targetId = null,
         string? targetName = null,
         string? details = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        AuditOfflineOrigin? offlineOrigin = null);
 }

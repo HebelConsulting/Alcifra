@@ -83,6 +83,16 @@ public class AuditEventsController : ControllerBase
         public string? TargetName { get; set; }
 
         public string? Details { get; set; }
+
+        public string? Origin { get; set; }
+
+        public Guid? SyncBatchId { get; set; }
+
+        public Guid? SyncDeviceId { get; set; }
+
+        public string? SyncDeviceName { get; set; }
+
+        public string? SyncCertificateThumbprint { get; set; }
     }
 
     public class AuditEventsListResource : HypermediaResource
@@ -469,6 +479,11 @@ public class AuditEventsController : ControllerBase
                 TargetId = e.TargetId,
                 TargetName = e.TargetName,
                 Details = e.Details,
+                Origin = e.Origin,
+                SyncBatchId = e.SyncBatchId,
+                SyncDeviceId = e.SyncDeviceId,
+                SyncDeviceName = e.SyncDeviceName,
+                SyncCertificateThumbprint = e.SyncCertificateThumbprint,
             }, ExportJsonOptions);
 
             await Response.WriteAsync(line + "\n", cancellationToken);
@@ -498,6 +513,11 @@ public class AuditEventsController : ControllerBase
         public Guid? TargetId { get; set; }
         public string? TargetName { get; set; }
         public string? Details { get; set; }
+        public string? Origin { get; set; }
+        public Guid? SyncBatchId { get; set; }
+        public Guid? SyncDeviceId { get; set; }
+        public string? SyncDeviceName { get; set; }
+        public string? SyncCertificateThumbprint { get; set; }
     }
 
     private static IQueryable<AuditEvent> ApplyFilters(
@@ -552,6 +572,11 @@ public class AuditEventsController : ControllerBase
         TargetId = e.TargetId,
         TargetName = e.TargetName,
         Details = e.Details,
+        Origin = e.Origin,
+        SyncBatchId = e.SyncBatchId,
+        SyncDeviceId = e.SyncDeviceId,
+        SyncDeviceName = e.SyncDeviceName,
+        SyncCertificateThumbprint = e.SyncCertificateThumbprint,
     };
 
     private async Task<bool> CanViewAuditLogAsync(CancellationToken cancellationToken)

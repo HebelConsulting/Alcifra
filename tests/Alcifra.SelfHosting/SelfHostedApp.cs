@@ -328,6 +328,13 @@ public sealed class SelfHostedApp : IAsyncDisposable
 
     private async Task StartApiAsync(string storageUrl)
     {
+        var httpPort = new Uri(BaseUrl).Port;
+        var imapPort = FreeTcpPort();
+        while (imapPort == httpPort)
+        {
+            imapPort = FreeTcpPort();
+        }
+
         var repoRoot = RepoRoot();
         var apiCsproj = Path.Combine(repoRoot, "src", "Alcifra.Api", "Alcifra.Api.csproj");
         StageLibvipsNatives(repoRoot);
@@ -365,10 +372,12 @@ public sealed class SelfHostedApp : IAsyncDisposable
             // on a wall clock it cannot see.
             ["Retention__InitialDelay"] = "02:00:00",
             ["App__BaseUrl"] = BaseUrl, // blazor-client redirect URIs must match the served origin for login
-            // The IMAP endpoint (ADR 0594) on an ephemeral plaintext port, so the account dialog is fully
-            // exercisable (available=true) without a fixed port racing parallel fixtures.
+            // The IMAP endpoint (ADR 0594) on a plaintext port chosen distinct from the HTTP port, so the account
+            // dialog is fully exercisable (available=true) without racing parallel fixtures. NOT `-1`: the IMAP
+            // server binds before Kestrel does, and an ephemeral bind can take the very port FreeTcpPort just
+            // handed the API (observed on CI: IMAP listening on 40657, then Kestrel failed to bind 127.0.0.1:40657).
             ["Imap__Enabled"] = "true",
-            ["Imap__Port"] = "-1",
+            ["Imap__Port"] = imapPort.ToString(),
             // Hermetic in-memory OpenIddict keys — the dev-cert store fails in a headless CI runner environment
             // (ADR "Continuous integration"); ephemeral keys need no store.
             ["OpenIddict__UseEphemeralKeys"] = "true",

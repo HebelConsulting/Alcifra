@@ -52,6 +52,8 @@ public static class ModuleApiServices
         services.AddSingleton<Alcifra.Api.Certificates.CertificateAppAttestChallenge>();
         services.AddScoped<Alcifra.Api.Certificates.EnrolmentAttestation>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSigningVerifier>();
+        services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncItemApplier>();
+        services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncBatchService>();
         services.AddScoped<Alcifra.Api.Concurrency.TrustedAttestationRootVerbs>();
         // A module's ephemeral event over the live hub, never stored (ABI 1.25, ADR 0957).
         services.AddScoped<IModuleLiveEvents, Alcifra.Api.Realtime.ModuleLiveEventSender>();

@@ -78,6 +78,38 @@ public class OfflineExportTests
         [.. Lines(archive, path).Select(l => l.GetProperty(property).GetGuid())];
 
     [Fact]
+    public async Task The_offline_export_carries_annotation_base_fields_and_document_tags()
+    {
+        var s = await SetUpAsync();
+        await TestJson.Put(s.Owner, $"/api/documents/{s.ReportId}/tags", new { tags = new[] { "Urgent", "Q3-2026" } });
+        var versions = await TestJson.Get(s.Owner, $"/api/documents/{s.ReportId}/versions");
+        var versionId = versions.GetProperty("versions").EnumerateArray().First().GetProperty("id").GetGuid();
+        var note = await TestJson.Post(s.Owner, $"/api/documents/{s.ReportId}/versions/{versionId}/annotations", new
+        {
+            pageIndex = 0,
+            positionX = 0.25,
+            positionY = 0.4,
+            text = "Offline base note",
+            color = "#FFEB3B",
+            textStyle = new { fontFamily = "Arial", fontSizePx = 36, sizeBasis = 0, bold = true, italic = false, underline = false, strikethrough = false },
+        });
+        var noteId = note.GetProperty("id").GetGuid();
+
+        using var offline = await ZipAsync(s.Admin, await OfflineHrefAsync(s.Admin, s.FolderId));
+        var tags = Lines(offline, "tree/document-tags.jsonl");
+        Assert.Contains(tags, t => t.GetProperty("documentId").GetGuid() == s.ReportId && t.GetProperty("tag").GetString() == "urgent");
+        Assert.Contains(tags, t => t.GetProperty("documentId").GetGuid() == s.ReportId && t.GetProperty("tag").GetString() == "q3-2026");
+
+        var row = Assert.Single(Lines(offline, "tree/annotations.jsonl"), a => a.GetProperty("id").GetGuid() == noteId);
+        var style = row.GetProperty("textStyle");
+        Assert.Equal("Arial", style.GetProperty("fontFamily").GetString());
+        Assert.Equal(36, style.GetProperty("fontSizePx").GetInt32());
+        Assert.True(style.GetProperty("bold").GetBoolean());
+        Assert.Equal(JsonValueKind.String, row.GetProperty("updatedAt").ValueKind);
+        Assert.False(string.IsNullOrWhiteSpace(row.GetProperty("etag").GetString()));
+    }
+
+    [Fact]
     public async Task For_a_caller_who_may_read_everything_it_is_the_regular_export_plus_the_folder_chain()
     {
         var s = await SetUpAsync();

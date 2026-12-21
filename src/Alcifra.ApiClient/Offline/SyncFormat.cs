@@ -15,6 +15,12 @@ internal static class SyncJson
     static SyncJson() => Options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
 }
 
+/// <summary>Offline export tree files that write-back reads beyond the original export layout (ADR 1230).</summary>
+public static class OfflineExportFiles
+{
+    public const string DocumentTagsPath = "tree/document-tags.jsonl";
+}
+
 /// <summary>Where an offline copy came from: the installation's API root, the tenant and when it was exported.</summary>
 public sealed record SyncSource
 {

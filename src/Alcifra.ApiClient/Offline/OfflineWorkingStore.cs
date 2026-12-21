@@ -214,6 +214,28 @@ public sealed class OfflineWorkingStore
         }
     }
 
+    /// <summary>
+    /// Removes the applied entries from the overlay journal and rebuilds the remaining pending chain (ADR 1230
+    /// slice 3), keeping the same journal id and leaving local blobs untouched. Returns the rebuilt journal.
+    /// </summary>
+    public async Task<IReadOnlyList<SyncJournalEntry>> CompactJournalAsync(
+        IReadOnlyCollection<Guid> appliedIdempotencyKeys, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(appliedIdempotencyKeys);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var original = SyncJournal.Parse(await ReadSealedAsync(SyncMetadata.JournalPath, cancellationToken));
+            var rebuilt = SyncJournal.Rebuild(original, appliedIdempotencyKeys);
+            WriteSealed(SyncMetadata.JournalPath, SyncJournal.ToBytes(rebuilt));
+            return rebuilt;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Stores new local content under its lowercase SHA-256 and returns that name.</summary>
     public async Task<string> PutLocalBlobAsync(byte[] content, CancellationToken cancellationToken = default)
     {

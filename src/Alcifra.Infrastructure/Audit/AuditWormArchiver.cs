@@ -118,5 +118,10 @@ public sealed class AuditWormArchiver : IAuditWormArchiver
         targetId = e.TargetId,
         targetName = e.TargetName,
         details = e.Details,
+        origin = e.Origin,
+        syncBatchId = e.SyncBatchId,
+        syncDeviceId = e.SyncDeviceId,
+        syncDeviceName = e.SyncDeviceName,
+        syncCertificateThumbprint = e.SyncCertificateThumbprint,
     };
 }

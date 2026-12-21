@@ -87,6 +87,7 @@ public sealed partial class MainWindowViewModel
             // The rels this resource advertised, so the calls below follow addresses instead of composing
             // them from the id (ADR 0543, issue #416). Captured here because `detail` is scoped to this try.
             _detailLinks = detail.Links;
+            CanEditDetail = detail.Links?.Href("detail") is not null;
             SetDetailGenericActions(detail.GenericActions);
             SetDetailMachineStatuses(detail.MachineStatuses);
             SetDetailModuleActions(detail.ModuleActions);

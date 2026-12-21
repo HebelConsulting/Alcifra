@@ -48,10 +48,10 @@ public class DesktopTypedFolderIndexFieldsTests
         await vm.OpenFolderAsync($"/api/documents/{customersId}");
 
         vm.SelectedItem = vm.Items.First(i => i.Name == "Mailbox");
-        // Waited on the MASK LINE, not the title: the title is set synchronously at the top of the detail load
-        // and the addresses this test is about arrive with it — beginning the edit on the title alone races the
-        // load and fails for a reason that has nothing to do with the defect.
-        await WaitForAsync(() => vm.DetailTitle == "Mailbox" && vm.MaskLine.Contains("Mailbox"));
+        // Wait for the detail RESOURCE to be loaded (CanEditDetail flips only when its links arrived), not just
+        // the synchronously set title or the mask line — the mask line precedes the detail fetch and opening the
+        // pencil in between fails because the `detail` rel is not there yet.
+        await WaitForAsync(() => vm.DetailTitle == "Mailbox" && vm.MaskLine.Contains("Mailbox") && vm.CanEditDetail);
 
         await vm.BeginEditCommand.ExecuteAsync(null);
 

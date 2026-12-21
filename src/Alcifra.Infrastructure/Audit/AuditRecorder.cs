@@ -61,7 +61,8 @@ public class AuditRecorder : IAuditRecorder
         string? targetName = null,
         string? details = null,
         Guid? tenantId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        AuditOfflineOrigin? offlineOrigin = null)
     {
         var (actorType, actorId, actorName) = await ResolveActorAsync(cancellationToken);
 
@@ -91,6 +92,11 @@ public class AuditRecorder : IAuditRecorder
             TargetId = targetId,
             TargetName = targetName,
             Details = details,
+            Origin = offlineOrigin is null ? null : AuditOrigins.OfflineSync,
+            SyncBatchId = offlineOrigin?.BatchId,
+            SyncDeviceId = offlineOrigin?.DeviceId,
+            SyncDeviceName = offlineOrigin?.DeviceName,
+            SyncCertificateThumbprint = offlineOrigin?.CertificateThumbprint,
             Hash = string.Empty, // set by AppendAsync
         }, effectiveTenant, cancellationToken);
     }
@@ -105,7 +111,8 @@ public class AuditRecorder : IAuditRecorder
         Guid? targetId = null,
         string? targetName = null,
         string? details = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        AuditOfflineOrigin? offlineOrigin = null)
     {
         await AppendAsync(new AuditEvent
         {
@@ -120,6 +127,11 @@ public class AuditRecorder : IAuditRecorder
             TargetId = targetId,
             TargetName = targetName,
             Details = details,
+            Origin = offlineOrigin is null ? null : AuditOrigins.OfflineSync,
+            SyncBatchId = offlineOrigin?.BatchId,
+            SyncDeviceId = offlineOrigin?.DeviceId,
+            SyncDeviceName = offlineOrigin?.DeviceName,
+            SyncCertificateThumbprint = offlineOrigin?.CertificateThumbprint,
             Hash = string.Empty, // set by AppendAsync
         }, tenantId, cancellationToken);
     }

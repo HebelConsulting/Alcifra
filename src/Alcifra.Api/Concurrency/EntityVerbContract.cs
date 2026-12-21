@@ -64,8 +64,19 @@ public class EntityVerbContract<TEntity>(AlcifraDbContext dbContext, Func<Except
     /// delegates to a collaborator that SAVES. See the remarks on the ordering below: the default is correct
     /// while apply only mutates the change tracker, and is actively wrong once it does not.
     /// </param>
-    public async Task MutateAsync(
+    public Task MutateAsync(
         HttpRequest request,
+        TEntity entity,
+        Func<Task> apply,
+        Func<Task>? afterCommit = null,
+        bool touchEntity = true,
+        bool gateBeforeApply = false,
+        CancellationToken cancellationToken = default) =>
+        MutateAsync(ConcurrencyHeaders.IfMatch(request), entity, apply, afterCommit, touchEntity, gateBeforeApply, cancellationToken);
+
+    /// <summary>The same contract for an in-process caller (shared operation classes) that carried its own precondition token.</summary>
+    public async Task MutateAsync(
+        Guid? ifMatch,
         TEntity entity,
         Func<Task> apply,
         Func<Task>? afterCommit = null,
@@ -140,7 +151,7 @@ public class EntityVerbContract<TEntity>(AlcifraDbContext dbContext, Func<Except
 
         void Gate()
         {
-            ConcurrencyHeaders.ApplyIfMatch(dbContext, request, entity);
+            ConcurrencyHeaders.ApplyIfMatch(dbContext, ifMatch, entity);
             if (touchEntity)
             {
                 dbContext.Entry(entity).Property(e => e.ConcurrencyToken).IsModified = true;
@@ -150,4 +161,7 @@ public class EntityVerbContract<TEntity>(AlcifraDbContext dbContext, Func<Except
 
     /// <summary>The caller's token, or 428 — for a mutation where the header is already mandatory.</summary>
     public Guid RequireIfMatch(HttpRequest request) => ConcurrencyHeaders.RequireIfMatch(request);
+
+    /// <summary>The caller's optional If-Match token, or null when absent — for a mutation that honours but does not require it.</summary>
+    public Guid? IfMatch(HttpRequest request) => ConcurrencyHeaders.IfMatch(request);
 }

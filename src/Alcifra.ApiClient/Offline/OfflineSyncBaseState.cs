@@ -1,0 +1,162 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Alcifra.ApiClient.Offline;
+
+/// <summary>
+/// Reads the base snapshot of an offline archive or cache (ADR 1230 slice 3) and computes the per-item base
+/// fingerprints a journal entry carries: index field values, label-tag presence, annotation content and reference
+/// presence. The caller passes the storage with any sealed part already opened (see <see cref="SealedExport"/>).
+/// </summary>
+public sealed class OfflineSyncBaseState
+{
+    private readonly IArchiveStorage _storage;
+
+    private OfflineSyncBaseState(IArchiveStorage storage, SyncMetadata metadata)
+    {
+        _storage = storage;
+        Metadata = metadata;
+    }
+
+    public SyncMetadata Metadata { get; }
+
+    public static async Task<OfflineSyncBaseState> OpenAsync(IArchiveStorage storage, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(storage);
+        return new OfflineSyncBaseState(storage, await SyncMetadata.ReadAsync(storage, cancellationToken));
+    }
+
+    public string? DocumentEtag(Guid documentId) => Metadata.TagFor(documentId)?.ETag;
+
+    public async Task<string> IndexFieldFingerprintAsync(Guid documentId, Guid fieldDefinitionId, CancellationToken cancellationToken = default)
+    {
+        var values = new List<(int Ordinal, string Value)>();
+        foreach (var row in await ReadLinesAsync("tree/index-data.jsonl", cancellationToken))
+        {
+            if (!GuidOf(row, "documentId").Equals(documentId) || !GuidOf(row, "fieldDefinitionId").Equals(fieldDefinitionId))
+            {
+                continue;
+            }
+
+            values.Add((IntOf(row, "ordinal"), StrOf(row, "value") ?? string.Empty));
+        }
+
+        return OfflineSyncFingerprint.IndexField([.. values.OrderBy(v => v.Ordinal).Select(v => v.Value)]);
+    }
+
+    public async Task<string> TagFingerprintAsync(Guid documentId, string tag, CancellationToken cancellationToken = default)
+    {
+        var normalized = OfflineSyncFingerprint.NormalizeTag(tag);
+        var present = false;
+        foreach (var row in await ReadLinesAsync(OfflineExportFiles.DocumentTagsPath, cancellationToken))
+        {
+            if (GuidOf(row, "documentId").Equals(documentId)
+                && string.Equals(StrOf(row, "tag"), normalized, StringComparison.Ordinal))
+            {
+                present = true;
+                break;
+            }
+        }
+
+        return OfflineSyncFingerprint.Tag(present, normalized);
+    }
+
+    public async Task<string> AnnotationFingerprintAsync(Guid annotationId, CancellationToken cancellationToken = default)
+    {
+        foreach (var row in await ReadLinesAsync("tree/annotations.jsonl", cancellationToken))
+        {
+            if (!GuidOf(row, "id").Equals(annotationId))
+            {
+                continue;
+            }
+
+            var style = row.TryGetProperty("textStyle", out var styleElement) && styleElement.ValueKind == JsonValueKind.Object
+                ? new AnnotationTextStylePayload(
+                    StrOf(styleElement, "fontFamily"),
+                    styleElement.TryGetProperty("fontSizePx", out var px) && px.TryGetInt32(out var pxValue) ? pxValue : null,
+                    styleElement.TryGetProperty("sizeBasis", out var basis) && basis.TryGetInt32(out var basisValue) ? basisValue : null,
+                    BoolOf(styleElement, "bold"),
+                    BoolOf(styleElement, "italic"),
+                    BoolOf(styleElement, "underline"),
+                    BoolOf(styleElement, "strikethrough"))
+                : null;
+            return OfflineSyncFingerprint.Annotation(
+                IntOf(row, "pageIndex"),
+                IntOf(row, "kind"),
+                DoubleOf(row, "positionX"),
+                DoubleOf(row, "positionY"),
+                NullableDoubleOf(row, "width"),
+                NullableDoubleOf(row, "height"),
+                StrOf(row, "points"),
+                StrOf(row, "text") ?? string.Empty,
+                StrOf(row, "color") ?? string.Empty,
+                style);
+        }
+
+        return OfflineSyncFingerprint.Absent;
+    }
+
+    public async Task<string> ReferenceFingerprintAsync(Guid folderId, Guid referenceId, CancellationToken cancellationToken = default)
+    {
+        foreach (var row in await ReadLinesAsync("tree/references.jsonl", cancellationToken))
+        {
+            if (GuidOf(row, "id").Equals(referenceId) && GuidOf(row, "parentFolderId").Equals(folderId))
+            {
+                return OfflineSyncFingerprint.Reference(true, GuidOf(row, "targetDocumentId"));
+            }
+        }
+
+        return OfflineSyncFingerprint.Absent;
+    }
+
+    public async Task<string> ReferenceByTargetFingerprintAsync(Guid folderId, Guid targetDocumentId, CancellationToken cancellationToken = default)
+    {
+        foreach (var row in await ReadLinesAsync("tree/references.jsonl", cancellationToken))
+        {
+            if (GuidOf(row, "parentFolderId").Equals(folderId) && GuidOf(row, "targetDocumentId").Equals(targetDocumentId))
+            {
+                return OfflineSyncFingerprint.Reference(true, targetDocumentId);
+            }
+        }
+
+        return OfflineSyncFingerprint.Absent;
+    }
+
+    private async Task<IReadOnlyList<JsonElement>> ReadLinesAsync(string path, CancellationToken cancellationToken)
+    {
+        if (await _storage.ReadAsync(path, cancellationToken) is not { } bytes)
+        {
+            return [];
+        }
+
+        var text = Encoding.UTF8.GetString(bytes).TrimStart('﻿');
+        var rows = new List<JsonElement>();
+        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            using var document = JsonDocument.Parse(line);
+            rows.Add(document.RootElement.Clone());
+        }
+
+        return rows;
+    }
+
+    private static Guid GuidOf(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && Guid.TryParse(StrOf(row, name), out var id) ? id : Guid.Empty;
+
+    private static string? StrOf(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static int IntOf(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : 0;
+
+    private static double DoubleOf(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.TryGetDouble(out var number) ? number : 0d;
+
+    private static double? NullableDoubleOf(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)
+            ? number
+            : null;
+
+    private static bool BoolOf(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+}

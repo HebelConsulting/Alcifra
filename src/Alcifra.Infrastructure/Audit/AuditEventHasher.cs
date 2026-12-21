@@ -38,6 +38,19 @@ public static class AuditEventHasher
             e.TargetName ?? "",
             e.Details ?? "");
 
+        // Offline write-back provenance (ADR 1230): appended only when present, so every event recorded before
+        // these columns existed keeps its exact hash.
+        if (e.Origin is not null)
+        {
+            canonical = string.Join(FieldSeparator,
+                canonical,
+                e.Origin,
+                e.SyncBatchId?.ToString("N") ?? "",
+                e.SyncDeviceId?.ToString("N") ?? "",
+                e.SyncDeviceName ?? "",
+                e.SyncCertificateThumbprint ?? "");
+        }
+
         var input = previousHash + RecordSeparator + canonical;
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }

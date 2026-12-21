@@ -291,6 +291,11 @@
                             <i:Icon Value="mdi-information-outline" FontSize="14" Foreground="{DynamicResource WbFaint}" VerticalAlignment="Center" Cursor="Help"
                                     ToolTip.Tip="{loc:Tr TenantOcAllowedInfo}" />
                         </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <CheckBox IsChecked="{Binding TenantOcWriteBack}" IsEnabled="{Binding IsEditingTenantOfflineCache}" Content="{loc:Tr TenantOcWriteBack}" />
+                            <i:Icon Value="mdi-information-outline" FontSize="14" Foreground="{DynamicResource WbFaint}" VerticalAlignment="Center" Cursor="Help"
+                                    ToolTip.Tip="{loc:Tr TenantOcWriteBackInfo}" />
+                        </StackPanel>
                         <!-- The rest means nothing while the cache is off, so it appears with it. -->
                         <StackPanel Margin="24,0,0,0" Spacing="6" IsVisible="{Binding TenantOcAllowed}">
                             <TextBlock Text="{loc:Tr TenantOcKeeps}" Foreground="{DynamicResource WbMuted}" />

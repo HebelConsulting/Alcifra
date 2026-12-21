@@ -473,10 +473,10 @@ public class MessengerAbiTests
     private sealed class NoOpAudit : IAuditRecorder
     {
         public Task RecordAsync(string action, string? targetType = null, Guid? targetId = null, string? targetName = null,
-            string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+            string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null) => Task.CompletedTask;
 
         public Task RecordForActorAsync(Domain.Audit.AuditActorType actorType, Guid actorId, string actorName, Guid tenantId, string action,
             string? targetType = null, Guid? targetId = null, string? targetName = null, string? details = null,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
+            CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null) => Task.CompletedTask;
     }
 }

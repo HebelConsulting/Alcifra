@@ -200,6 +200,9 @@ public static class AuditActions
     public const string TenantSettingsSecurityUpdated = "Tenant.SettingsSecurityUpdated";
     public const string TenantSettingsCertificatesUpdated = "Tenant.SettingsCertificatesUpdated";
     public const string TenantOfflineCachePolicyUpdated = "Tenant.OfflineCachePolicyUpdated";
+
+    /// <summary>An offline write-back batch apply run recorded its item counts and offline origin (ADR 1230).</summary>
+    public const string OfflineSyncBatchApplied = "OfflineSync.BatchApplied";
     public const string TenantRecoveryCertificateSet = "Tenant.RecoveryCertificateSet";
     public const string TenantSettingsRecordsUpdated = "Tenant.SettingsRecordsUpdated";
     public const string TenantSettingsCheckoutUpdated = "Tenant.SettingsCheckoutUpdated";

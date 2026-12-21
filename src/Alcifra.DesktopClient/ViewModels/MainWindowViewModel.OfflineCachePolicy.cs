@@ -30,6 +30,9 @@ public partial class MainWindowViewModel
     /// <summary>The phone may hold the key's PIN for a session (ADR 1160: the tenant's own setting now).</summary>
     [ObservableProperty] private bool _tenantOcPinOncePerSession;
 
+    /// <summary>Whether offline write-back is allowed for this tenant (ADR 1230).</summary>
+    [ObservableProperty] private bool _tenantOcWriteBack;
+
     public bool IsEditingTenantOfflineCache => TenantEditingGroup == "offline-cache";
 
     public IReadOnlyList<string> TenantOcUnlockChoices { get; } =
@@ -72,6 +75,7 @@ public partial class MainWindowViewModel
         TenantOcRefreshModeIndex = Math.Max(0, Array.IndexOf(OfflineCacheRefreshModes, policy.RefreshMode));
         TenantOcMaxMinutes = policy.MaxUnlockedMinutes;
         TenantOcPinOncePerSession = policy.PinOncePerSession;
+        TenantOcWriteBack = policy.WriteBackAllowed;
     }
 
     private async Task SaveOfflineCachePolicyGroupAsync()
@@ -93,6 +97,7 @@ public partial class MainWindowViewModel
                 RefreshMode = OfflineCacheRefreshModes[Math.Clamp(TenantOcRefreshModeIndex, 0, 2)],
                 MaxUnlockedMinutes = TenantOcMaxMinutes,
                 PinOncePerSession = TenantOcPinOncePerSession,
+                WriteBackAllowed = TenantOcWriteBack,
             });
             await LoadTenantSettingsAsync();   // re-reads both: they share one concurrency token
             Status = Strings.Get("StTenantSaved");

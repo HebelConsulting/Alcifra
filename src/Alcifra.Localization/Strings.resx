@@ -8660,4 +8660,34 @@ It was submitted through {0}, as {1}.</value>
   <data name="ApiErrOfflineSigningBatchInvalid" xml:space="preserve">
     <value>The signed sync batch is invalid: its signature or selected journal entries do not match its header.</value>
   </data>
+  <data name="ApiErrOfflineWriteBackDisabled" xml:space="preserve">
+    <value>This installation does not allow offline write-back.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchNotFound" xml:space="preserve">
+    <value>The offline sync batch was not found.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchConflict" xml:space="preserve">
+    <value>This batch id is already bound to a different signed batch; start a new batch.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchExpired" xml:space="preserve">
+    <value>The offline sync batch has expired; start a new one.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobsMissing" xml:space="preserve">
+    <value>Some declared blobs have not been uploaded and confirmed yet.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobNotFound" xml:space="preserve">
+    <value>The batch does not declare this blob.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobNotUploaded" xml:space="preserve">
+    <value>The blob has not been uploaded to its staging address yet.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobMismatch" xml:space="preserve">
+    <value>The uploaded blob does not match its declared size or SHA-256 digest.</value>
+  </data>
+  <data name="TenantOcWriteBack" xml:space="preserve">
+    <value>Allow offline write-back</value>
+  </data>
+  <data name="TenantOcWriteBackInfo" xml:space="preserve">
+    <value>Offline archives and caches may synchronise local edits back when signed with a device-bound offline-signing key. Independent of the phone offline cache switch.</value>
+  </data>
 </root>

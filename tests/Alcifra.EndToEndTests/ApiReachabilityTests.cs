@@ -118,6 +118,10 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["PUT api/documents/{documentId:guid}/checkout/working-copy/pages/order"] = "needs a checked-out multi-page scan; the seed checks out plain text",
         ["PUT api/documents/{documentId:guid}/versions/{versionId:guid}/searchable"] = "needs a scan that can be made searchable",
         ["PUT api/intray/{name}/pages/order"] = "needs an ingested scan in the intray; the seed uploads plain text that is not ingested yet",
+        ["GET api/offline-sync/batches/{batchId:guid}"] = "needs a created sync batch; the seed creates none — OfflineWriteBack tests follow the batch's self rel (ADR 1230)",
+        ["HEAD api/offline-sync/batches/{batchId:guid}"] = "needs a created sync batch; the seed creates none — OfflineWriteBack tests follow the batch's self rel (ADR 1230)",
+        ["POST api/offline-sync/batches/{batchId:guid}/apply"] = "needs an active sync batch; the seed creates none — OfflineWriteBack tests follow the batch's apply rel (ADR 1230)",
+        ["PUT api/offline-sync/batches/{batchId:guid}/blobs/{sha256}"] = "needs an active sync batch with an unreceived blob; the seed creates none — OfflineWriteBack tests follow the blob's confirm rel (ADR 1230)",
     };
 
     private sealed record Link(string Href, string Method);

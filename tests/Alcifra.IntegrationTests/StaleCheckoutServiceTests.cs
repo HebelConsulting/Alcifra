@@ -43,8 +43,8 @@ public class StaleCheckoutServiceTests
     private sealed class RecordingAudit : IAuditRecorder
     {
         public List<(string Action, Guid? TargetId)> Events { get; } = [];
-        public Task RecordAsync(string action, string? targetType = null, Guid? targetId = null, string? targetName = null, string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task RecordForActorAsync(AuditActorType actorType, Guid actorId, string actorName, Guid tenantId, string action, string? targetType = null, Guid? targetId = null, string? targetName = null, string? details = null, CancellationToken cancellationToken = default)
+        public Task RecordAsync(string action, string? targetType = null, Guid? targetId = null, string? targetName = null, string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null) => Task.CompletedTask;
+        public Task RecordForActorAsync(AuditActorType actorType, Guid actorId, string actorName, Guid tenantId, string action, string? targetType = null, Guid? targetId = null, string? targetName = null, string? details = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null)
         {
             Events.Add((action, targetId));
             return Task.CompletedTask;

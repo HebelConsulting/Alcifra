@@ -1165,7 +1165,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         IndexFields.Clear();
         Comments.Clear();
         IsEditing = false;
-        CanEditDetail = true;
+        // Enabled only once the detail resource (and its links) has loaded: the pencil's first act is the
+        // `detail` rel, and offering it while the previous/no detail's links are still in place fails the edit.
+        CanEditDetail = false;
         Preview.Reset("Loading…");
 
         // Every write below happens AFTER an await, and a user can select again while one is in flight. Two

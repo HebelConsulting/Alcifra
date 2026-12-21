@@ -85,7 +85,7 @@ public class EmailNotificationRetryBudgetTests
         // precisely how the real drop stayed green: the dispatcher "called the recorder" — the wrong method,
         // whose production implementation discarded the event — and this fake could not tell the difference.
         public Task RecordAsync(string action, string? targetType = null, Guid? targetId = null, string? targetName = null,
-            string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default)
+            string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null)
         {
             Events.Add((action, targetName, null));
             return Task.CompletedTask;
@@ -93,7 +93,7 @@ public class EmailNotificationRetryBudgetTests
 
         public Task RecordForActorAsync(Alcifra.Domain.Audit.AuditActorType actorType, Guid actorId, string actorName,
             Guid tenantId, string action, string? targetType = null, Guid? targetId = null, string? targetName = null,
-            string? details = null, CancellationToken cancellationToken = default)
+            string? details = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null)
         {
             Events.Add((action, targetName, $"{actorType}:{actorName}"));
             return Task.CompletedTask;

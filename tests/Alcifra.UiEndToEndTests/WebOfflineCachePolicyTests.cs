@@ -37,11 +37,13 @@ public class WebOfflineCachePolicyTests
         {
             await head.GetByRole(AriaRole.Button, new() { Name = "Edit" }).ClickAsync();
             await view.GetByText("Folders the user chooses", new() { Exact = true }).ClickAsync();   // on by default: now off
+            await view.GetByText("Allow offline write-back", new() { Exact = true }).ClickAsync();   // on by default: now off
             await head.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
             await Expect(head.GetByRole(AriaRole.Button, new() { Name = "Edit" })).ToBeVisibleAsync();   // back to read-only
 
             var saved = await api.GetFromJsonAsync<JsonElement>(href);
             Assert.False(saved.GetProperty("chosenFolders").GetBoolean());
+            Assert.False(saved.GetProperty("writeBackAllowed").GetBoolean());
             Assert.True(saved.GetProperty("notifications").GetBoolean());   // only what was changed changed
         }
         finally
@@ -58,6 +60,7 @@ public class WebOfflineCachePolicyTests
                     unlockMode = "UserChooses",
                     refreshMode = "UserChooses",
                     maxUnlockedMinutes = 15,
+                    writeBackAllowed = true,
                 }),
             };
             restore.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag?.Tag);

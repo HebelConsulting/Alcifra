@@ -62,4 +62,17 @@ public class AuditEvent : ITenantScoped
     // Small free-form detail (a rejection reason, the rights changed, the granted rights, …). No JSON —
     // provider-agnostic text.
     public string? Details { get; set; }
+
+    // Offline write-back provenance (ADR 1230 slice 3): null for an ordinary online act. When set, the hash
+    // canonicalization includes these fields; rows recorded before they existed keep their hashes (the hasher
+    // appends them only when Origin is non-null).
+    public string? Origin { get; set; }
+
+    public Guid? SyncBatchId { get; set; }
+
+    public Guid? SyncDeviceId { get; set; }
+
+    public string? SyncDeviceName { get; set; }
+
+    public string? SyncCertificateThumbprint { get; set; }
 }

@@ -13,6 +13,11 @@
                    Label="@Strings.Get("TenantOcAllowed")" />
         <InfoButton Text="@(Strings.Get("TenantOcAllowedInfo"))" />
     </div>
+    <div style="display:flex; align-items:center; gap:4px;">
+        <MudSwitch T="bool" @bind-Value="_edit.WriteBackAllowed" Disabled="@(!Editing)" Color="Color.Primary" Class="flex-grow-1"
+                   Label="@Strings.Get("TenantOcWriteBack")" />
+        <InfoButton Text="@(Strings.Get("TenantOcWriteBackInfo"))" />
+    </div>
     @if (_edit.Allowed)
     {
         <div style="margin-left:24px; display:flex; flex-direction:column; gap:4px;">
@@ -94,6 +99,8 @@
                 allowed = _edit.Allowed, notifications = _edit.Notifications, openedDocuments = _edit.OpenedDocuments,
                 chosenFolders = _edit.ChosenFolders, unlockMode = _edit.UnlockMode, refreshMode = _edit.RefreshMode,
                 maxUnlockedMinutes = _edit.MaxUnlockedMinutes,
+                pinOncePerSession = _edit.PinOncePerSession,
+                writeBackAllowed = _edit.WriteBackAllowed,
             }),
         };
         if (_etag is not null)
@@ -135,6 +142,8 @@
         public string UnlockMode { get; set; } = "UserChooses";
         public string RefreshMode { get; set; } = "UserChooses";
         public int MaxUnlockedMinutes { get; set; } = 15;
+        public bool PinOncePerSession { get; set; }
+        public bool WriteBackAllowed { get; set; } = true;
         public bool CanEdit { get; set; }
     }
 }

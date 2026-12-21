@@ -53,6 +53,10 @@ public sealed class OfflineCacheSetSettings : TenantSessionSettings
     [CommandOption("--pin-once-per-session <true|false>")]
     [Description("Whether a phone may hold the key's PIN for a session, sparing a retype per decryption (ADR 1160; off unless set).")]
     public bool? PinOncePerSession { get; init; }
+
+    [CommandOption("--write-back <true|false>")]
+    [Description("Whether this tenant allows signed offline write-back from archives and caches (ADR 1230; allowed by default).")]
+    public bool? WriteBack { get; init; }
 }
 
 /// <summary>
@@ -104,6 +108,9 @@ public static class OfflineCacheSurface
             // (an old server ignores unknown body members).
             pinOncePerSession = change.PinOncePerSession
                 ?? (policy.TryGetProperty("pinOncePerSession", out var pin) && pin.GetBoolean()),
+            // Missing property means an older server: offline write-back is allowed by default (ADR 1230).
+            writeBackAllowed = change.WriteBack
+                ?? (!policy.TryGetProperty("writeBackAllowed", out var writeBack) || writeBack.GetBoolean()),
         }, etag, cancellationToken);
     }
 
@@ -112,5 +119,6 @@ public static class OfflineCacheSurface
         + $"opened documents {p.GetProperty("openedDocuments").GetBoolean()}; chosen folders {p.GetProperty("chosenFolders").GetBoolean()}; "
         + $"unlock {p.GetProperty("unlockMode").GetString()}; refresh {p.GetProperty("refreshMode").GetString()}; "
         + $"background unlock up to {p.GetProperty("maxUnlockedMinutes").GetInt32()} min; "
-        + $"PIN once per session {(p.TryGetProperty("pinOncePerSession", out var pin) && pin.GetBoolean() ? "on" : "off")}";
+        + $"PIN once per session {(p.TryGetProperty("pinOncePerSession", out var pin) && pin.GetBoolean() ? "on" : "off")}; "
+        + $"write-back allowed {(!p.TryGetProperty("writeBackAllowed", out var wb) || wb.GetBoolean() ? "on" : "off")}";
 }

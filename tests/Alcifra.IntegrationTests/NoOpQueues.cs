@@ -28,9 +28,9 @@ internal sealed class NoOpAuditRecorder : IAuditRecorder
     public static readonly NoOpAuditRecorder Instance = new();
 
     public Task RecordAsync(string action, string? targetType = null, Guid? targetId = null, string? targetName = null,
-        string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        string? details = null, Guid? tenantId = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null) => Task.CompletedTask;
 
     public Task RecordForActorAsync(AuditActorType actorType, Guid actorId, string actorName, Guid tenantId,
         string action, string? targetType = null, Guid? targetId = null, string? targetName = null,
-        string? details = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        string? details = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null) => Task.CompletedTask;
 }

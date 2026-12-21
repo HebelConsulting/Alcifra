@@ -14,3 +14,6 @@ public sealed class OfflineWorkingStoreException(string message, Exception? inne
 
 /// <summary>An offline-signing key or signature cannot be used for a write-back batch.</summary>
 public sealed class OfflineSigningException(string message, Exception? innerException = null) : Exception(message, innerException);
+
+/// <summary>An offline write-back client call could not build or carry its request (ADR 1230 slice 3).</summary>
+public sealed class OfflineSyncClientException(string message, Exception? innerException = null) : Exception(message, innerException);

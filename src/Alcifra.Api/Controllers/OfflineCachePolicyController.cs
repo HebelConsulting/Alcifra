@@ -57,6 +57,9 @@ public class OfflineCachePolicyController(
         /// </summary>
         public bool PinOncePerSession { get; set; }
 
+        /// <summary>Whether this tenant allows offline write-back (ADR 1230); allowed by default.</summary>
+        public bool WriteBackAllowed { get; set; }
+
         /// <summary>Whether the caller may change it (a tenant administrator).</summary>
         public bool CanEdit { get; set; }
     }
@@ -64,6 +67,9 @@ public class OfflineCachePolicyController(
     public class OfflineCachePolicyRequest
     {
         public bool PinOncePerSession { get; set; }
+
+        /// <summary>Offline write-back (ADR 1230); left out, the stored value stands for an older client.</summary>
+        public bool? WriteBackAllowed { get; set; }
 
         public bool Allowed { get; set; }
 
@@ -132,6 +138,7 @@ public class OfflineCachePolicyController(
             tenant.OfflineCacheRefreshMode = refresh;
             tenant.OfflineCacheMaxUnlockedMinutes = request.MaxUnlockedMinutes;
             tenant.PinOncePerSession = request.PinOncePerSession;
+            tenant.OfflineWriteBackAllowed = request.WriteBackAllowed ?? tenant.OfflineWriteBackAllowed;
             return Task.CompletedTask;
         }, cancellationToken: cancellationToken);
 
@@ -165,11 +172,12 @@ public class OfflineCachePolicyController(
     private static string Describe(Tenant t) =>
         $"allowed={t.OfflineCacheAllowed}, notifications={t.OfflineCacheNotifications}, opened={t.OfflineCacheOpenedDocuments}, "
         + $"folders={t.OfflineCacheChosenFolders}, unlock={t.OfflineCacheUnlockMode}, refresh={t.OfflineCacheRefreshMode}, "
-        + $"maxUnlockedMinutes={t.OfflineCacheMaxUnlockedMinutes}, pinOncePerSession={t.PinOncePerSession}";
+        + $"maxUnlockedMinutes={t.OfflineCacheMaxUnlockedMinutes}, pinOncePerSession={t.PinOncePerSession}, writeBackAllowed={t.OfflineWriteBackAllowed}";
 
     private static OfflineCachePolicyResource ToResource(Tenant t, bool canEdit, bool pinOncePerSession) => new()
     {
         PinOncePerSession = pinOncePerSession,
+        WriteBackAllowed = t.OfflineWriteBackAllowed,
         Allowed = t.OfflineCacheAllowed,
         Notifications = t.OfflineCacheNotifications,
         OpenedDocuments = t.OfflineCacheOpenedDocuments,

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Chat;
+using Alcifra.Api.Documents.Operations;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Api.Pagination;
 using Alcifra.Application.Abstractions;
@@ -30,28 +31,25 @@ public class DocumentChatController : ControllerBase
     private readonly IEffectiveRightsCalculator _effectiveRightsCalculator;
     private readonly ICurrentServiceAccountAccessor _currentServiceAccountAccessor;
     private readonly ICurrentUserAccessor _currentUserAccessor;
-    private readonly INotificationService _notifications;
+    private readonly ChatMessageOperation _chatOperation;
 
     public DocumentChatController(
         AlcifraDbContext dbContext,
         IEffectiveRightsCalculator effectiveRightsCalculator,
         ICurrentServiceAccountAccessor currentServiceAccountAccessor,
         ICurrentUserAccessor currentUserAccessor,
-        INotificationService notifications,
-        IAuditRecorder audit,
+        ChatMessageOperation chatOperation,
         Documents.DocumentAccessService access)
     {
         _dbContext = dbContext;
         _effectiveRightsCalculator = effectiveRightsCalculator;
         _currentServiceAccountAccessor = currentServiceAccountAccessor;
         _currentUserAccessor = currentUserAccessor;
-        _notifications = notifications;
-        _audit = audit;
+        _chatOperation = chatOperation;
         _access = access;
     }
 
     private readonly Documents.DocumentAccessService _access;
-    private readonly IAuditRecorder _audit;
 
     // Plain mutable classes, not records — XmlSerializer (ADR "JSON/XML content negotiation").
     public class ChatMessageResource : HypermediaResource
@@ -326,159 +324,16 @@ public class DocumentChatController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Add(Guid documentId, [FromBody] CreateChatMessageRequest request, CancellationToken cancellationToken)
     {
-        var document = await _dbContext.Documents
-            .Where(d => d.Id == documentId)
-            .Select(d => new { d.TenantId, d.CreatedByUserId, d.Name })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (document is null)
-        {
-            return NotFound();
-        }
-
-        if (!await CanSeeAsync(documentId, cancellationToken))
-        {
-            return Forbid();
-        }
-
-        if (string.IsNullOrWhiteSpace(request.Body))
-        {
-            throw new EmptyChatMessageException();
-        }
-
-        if (request.ParentMessageId is { } parentId)
-        {
-            // One level only: the parent must be a top-level comment on this same document.
-            var parentIsTopLevel = await _dbContext.ChatMessages
-                .AnyAsync(c => c.Id == parentId && c.DocumentId == documentId && c.ParentMessageId == null, cancellationToken);
-
-            if (!parentIsTopLevel)
-            {
-                throw new InvalidParentChatMessageException();
-            }
-        }
-
-        // Mentions are validated BEFORE the message is written: a token naming somebody who cannot see this
-        // document would subscribe them to it and send them a notification carrying its NAME. Rejecting keeps
-        // that impossible rather than merely unlikely — the picker only ever offers visible users, so a caller
-        // reaches this only by hand-crafting a request, or by losing a race with an ACL change.
-        var mentionedUserIds = ChatMentions.Parse(request.Body);
-        foreach (var mentionedId in mentionedUserIds)
-        {
-            var mentionedIsActive = await _dbContext.Users.AnyAsync(u => u.Id == mentionedId && u.IsActive, cancellationToken);
-            if (!mentionedIsActive
-                || !(await _effectiveRightsCalculator.GetEffectiveRightsAsync(mentionedId, documentId, cancellationToken)).CanSee)
-            {
-                throw new InvalidChatMentionException(mentionedId);
-            }
-        }
-
-        var (createdByUserId, createdByServiceAccountId) = GetCallerIdentity();
-
-        var comment = new ChatMessage
-        {
-            Id = Guid.NewGuid(),
-            TenantId = document.TenantId,
-            DocumentId = documentId,
-            ParentMessageId = request.ParentMessageId,
-            Body = request.Body,
-            CreatedByUserId = createdByUserId,
-            CreatedByServiceAccountId = createdByServiceAccountId,
-            CreatedAt = DateTimeOffset.UtcNow,
-        };
-
-        _dbContext.ChatMessages.Add(comment);
-
-        foreach (var mentionedId in mentionedUserIds)
-        {
-            _dbContext.ChatMessageMentions.Add(new ChatMessageMention
-            {
-                Id = Guid.NewGuid(),
-                TenantId = document.TenantId,
-                ChatMessageId = comment.Id,
-                UserId = mentionedId,
-                CreatedAt = comment.CreatedAt,
-            });
-        }
-
-        // Being addressed subscribes you to the document, so the answers to what you were asked reach you too.
-        // Deliberately re-subscribes somebody who unsubscribed earlier (interviewed): a mention is treated as a
-        // fresh request for attention rather than something a past opt-out silences. Unsubscribing again is one
-        // click on the document, which is what keeps that bearable.
-        var alreadySubscribed = await _dbContext.DocumentSubscriptions
-            .Where(s => s.DocumentId == documentId && mentionedUserIds.Contains(s.UserId))
-            .Select(s => s.UserId)
-            .ToListAsync(cancellationToken);
-
-        foreach (var mentionedId in mentionedUserIds.Where(id => !alreadySubscribed.Contains(id)))
-        {
-            _dbContext.DocumentSubscriptions.Add(new DocumentSubscription
-            {
-                Id = Guid.NewGuid(),
-                TenantId = document.TenantId,
-                UserId = mentionedId,
-                DocumentId = documentId,
-                CreatedAt = comment.CreatedAt,
-            });
-        }
-
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        // DisplayName, matching the list projection — the thread shows a person's NAME, and their email now lives
-        // on the card behind it (ADR 0544). Both paths previously rendered the raw email address as the label.
-        var authorName = createdByUserId is { } uid
-            ? await _dbContext.Users.Where(u => u.Id == uid).Select(u => u.DisplayName).SingleAsync(cancellationToken)
-            : await _dbContext.ServiceAccounts.Where(s => s.Id == createdByServiceAccountId).Select(s => s.Name).SingleAsync(cancellationToken);
-
-        // Notify the person the comment lands on: a reply notifies the parent comment's author; a top-level
-        // comment notifies the document's creator (the NotificationService skips self-notification).
-        var recipientId = request.ParentMessageId is { } pid
-            ? await _dbContext.ChatMessages.Where(c => c.Id == pid).Select(c => c.CreatedByUserId).SingleAsync(cancellationToken)
-            : document.CreatedByUserId;
-
-        // Being named personally comes first, and is its own notification type so it does NOT fold into the
-        // "3 new comments" digest that ChatMessagePosted coalesces into (ADR 0434) — a digest is how a direct
-        // request gets missed.
-        foreach (var mentionedId in mentionedUserIds)
-        {
-            await _notifications.NotifyAsync(mentionedId, NotificationType.ChatMentioned,
-                SystemNotificationText.Of(SystemText.ChatMentionedTitle, SystemText.ChatMentionedBody,
-                    ("authorName", authorName), ("documentName", document.Name)), documentId, cancellationToken);
-        }
-
-        // Everyone below has either been told already or is being told something weaker about the same message.
-        var alreadyTold = mentionedUserIds.ToList();
-
-        if (recipientId is { } rid && !alreadyTold.Contains(rid))
-        {
-            var bodyToken = request.ParentMessageId is null ? SystemText.CommentPostedBody : SystemText.ReplyPostedBody;
-            await _notifications.NotifyAsync(rid, NotificationType.ChatMessagePosted,
-                SystemNotificationText.Of(SystemText.NewCommentTitle, bodyToken, ("authorName", authorName), ("documentName", document.Name)),
-                documentId, cancellationToken);
-            alreadyTold.Add(rid);
-        }
-
-        // Notify everyone following the document (ADR "Document subscriptions"), except the actor and anyone
-        // notified above — including the users just auto-subscribed BY this message, who would otherwise be told
-        // twice about the message that subscribed them.
-        await _notifications.NotifyDocumentSubscribersAsync(documentId, NotificationType.SubscribedActivity,
-            SystemNotificationText.Of(SystemText.NewCommentTitle, SystemText.CommentPostedBody,
-                ("authorName", authorName), ("documentName", document.Name)),
-            alreadyTold.Count > 0 ? alreadyTold : null, cancellationToken);
-
-        await _audit.RecordAsync(AuditActions.ChatMessagePosted, "Document", documentId, document.Name,
-            request.ParentMessageId is null ? "Comment posted" : "Reply posted", cancellationToken: cancellationToken);
-
-        // A client can only ever create a UserPost; the system kinds are written by ChatSystemEntryRecorder.
+        var result = await _chatOperation.AddAsync(documentId, request.Body, request.ParentMessageId,
+            proposedId: null, origin: null, cancellationToken);
+        var comment = result.Message;
         var mentionResources = await _dbContext.Users
-            .Where(u => mentionedUserIds.Contains(u.Id))
+            .Where(u => result.MentionedUserIds.Contains(u.Id))
             .Select(u => new ChatMentionResource { UserId = u.Id, DisplayName = u.DisplayName })
             .ToListAsync(cancellationToken);
-
-        var resource = ToResource(new ChatMessageRow(comment.Id, comment.ParentMessageId, comment.Body, comment.CreatedAt, authorName,
+        var resource = ToResource(new ChatMessageRow(comment.Id, comment.ParentMessageId, comment.Body, comment.CreatedAt, result.AuthorName,
             comment.CreatedByUserId, comment.CreatedByServiceAccountId,
             ChatMessageKind.UserPost, VersionNumber: null, VersionComment: null, VersionCommentKind: null), mentionResources);
-
         return StatusCode(StatusCodes.Status201Created, resource);
     }
 

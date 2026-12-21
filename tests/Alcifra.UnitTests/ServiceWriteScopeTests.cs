@@ -139,6 +139,14 @@ public partial class ServiceWriteScopeTests
         // that question. Listed here so the guard does not flag it daily, with the doubt written down rather
         // than laundered into a verdict.
         ["ModuleArchiveFacade.cs"] = "UNVERIFIED — see #1223. " + CalleeOfAContract,
+
+        // Offline write-back session state (ADR 1230 slice 3): the controller's caller creates/applies their own
+        // signed batch; each entry result is written in the same per-item transaction as the shared operation's
+        // change, and the batch row only tracks staging/completion/expiry bookkeeping.
+        ["OfflineSyncBatchService.cs"] = "SYNC SESSION STATE. The caller's own signed batch lifecycle — immutable "
+            + "manifest, per-entry results and idempotency ledger — written inside OfflineSyncBatchesController's "
+            + "request through the batch service; no document form edits these rows and each apply's real change "
+            + "goes through the shared operations.",
     };
 
     [GeneratedRegex(@"\.(Documents|Tenants|Users|ServiceAccounts|AclEntries|WorkflowStates|Groups|TagDefinitions)\.(Add|AddRange|Remove|RemoveRange)\(")]

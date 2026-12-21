@@ -36,6 +36,33 @@ public sealed class OfflineCachePolicyBodyTests
         Assert.True(JsonDocument.Parse(body!).RootElement.GetProperty("pinOncePerSession").GetBoolean());
     }
 
+    [Fact]
+    public async Task Write_back_allowed_is_sent_and_absent_reads_as_allowed()
+    {
+        string? body = null;
+        var handler = new Handler(request =>
+        {
+            body = request.Content!.ReadAsStringAsync().Result;
+            return """
+                {"allowed":true,"notifications":true,"openedDocuments":true,"chosenFolders":true,
+                 "unlockMode":"UserChooses","refreshMode":"UserChooses","maxUnlockedMinutes":15,
+                 "pinOncePerSession":false,"canEdit":true,
+                 "links":[{"rel":"self","href":"/api/offline-cache-policy","method":"GET"}]}
+                """;
+        });
+        var core = ApiCore.Over(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var policy = new ProfileClient.OfflineCachePolicy(true, true, true, true, "UserChooses", "UserChooses", 15, true,
+            "/api/offline-cache-policy", "\"1\"")
+        {
+            WriteBackAllowed = false,
+        };
+
+        var saved = await new ProfileClient(core).SaveOfflineCachePolicyAsync(policy);
+
+        Assert.False(JsonDocument.Parse(body!).RootElement.GetProperty("writeBackAllowed").GetBoolean());
+        Assert.True(saved.WriteBackAllowed);   // an older server that omits the field allows write-back
+    }
+
     private sealed class Handler(Func<HttpRequestMessage, string> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

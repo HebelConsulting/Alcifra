@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Documents;
+using Alcifra.Api.Documents.Operations;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Ocr;
 using Alcifra.Api.Errors.Exceptions.Documents;
@@ -35,12 +36,11 @@ public class DocumentLifecycleController : ControllerBase
     private readonly Documents.DocumentAccessService _access;
     private readonly IAuditRecorder _audit;
     private readonly Concurrency.DocumentVerbs _documents;
-    private readonly ILegalHoldService _legalHold;
     private readonly Documents.DocumentPurger _purger;
     private readonly Documents.DocumentRestorer _restorer;
-    private readonly IDocumentIndexQueue _queue;
     private readonly IWormLockService _wormLock;
     private readonly Documents.MailboxAddressClaims _mailboxAddressClaims;
+    private readonly DocumentDeleteOperation _deleteOperation;
 
     // A check-out hands its holder the content (the check-out list, the WebDAV Check-out folder), so encrypted content
     // is checked out only by its audience (ADR 0983).
@@ -53,14 +53,13 @@ public class DocumentLifecycleController : ControllerBase
         AlcifraDbContext dbContext,
         Documents.DocumentAccessService access,
         IAuditRecorder audit,
-        ILegalHoldService legalHold,
         Documents.DocumentPurger purger,
         Documents.DocumentRestorer restorer,
-        IDocumentIndexQueue queue,
         IWormLockService wormLock,
         Documents.MailboxAddressClaims mailboxAddressClaims,
         Concurrency.DocumentVerbs documents,
-        Audience.ContentAudience audience)
+        Audience.ContentAudience audience,
+        DocumentDeleteOperation deleteOperation)
     {
         _audience = audience;
         _objectStorage = objectStorage;
@@ -70,12 +69,11 @@ public class DocumentLifecycleController : ControllerBase
         _access = access;
         _audit = audit;
         _documents = documents;
-        _legalHold = legalHold;
         _purger = purger;
         _restorer = restorer;
-        _queue = queue;
         _wormLock = wormLock;
         _mailboxAddressClaims = mailboxAddressClaims;
+        _deleteOperation = deleteOperation;
     }
 
     // Check-out (acquire the exclusive edit lock) — ADR "Document check-out / check-in". User-only (a
@@ -197,73 +195,7 @@ public class DocumentLifecycleController : ControllerBase
     [HttpDelete]
     public async Task<IActionResult> Delete(Guid documentId, CancellationToken cancellationToken)
     {
-        var document = await _dbContext.Documents.SingleOrDefaultAsync(d => d.Id == documentId, cancellationToken);
-
-        if (document is null)
-        {
-            return NotFound();
-        }
-
-        var rights = await _access.GetCallerRightsAsync(documentId, cancellationToken);
-
-        if (!rights.CanDelete)
-        {
-            return Forbid();
-        }
-
-        // Deleting a subtree containing a mailbox is a routing change — its addresses stop receiving — so it
-        // needs the routing right on top of CanDelete (#703, owner-decided 2026-08-23).
-        await _mailboxAddressClaims.EnforceMayDeleteOrRestoreAsync(documentId, "Deleting a mailbox", cancellationToken);
-
-        // 428 when absent: deletion REQUIRES the precondition (ADR 0003), unlike the lock actions above.
-        _documents.RequireIfMatch(Request);
-
-        var toDelete = await _dbContext.CollectSubtreeAsync(documentId, document, cancellationToken);
-
-        // A legal hold freezes deletion: refuse if the target is under an ancestor hold, or any document in the
-        // subtree being cascade-deleted is itself directly held (ADR "Legal hold & retention enforcement").
-        if (await _legalHold.IsFrozenAsync(documentId, cancellationToken)
-            || await _legalHold.AnyDirectlyHeldAsync(toDelete.Select(d => d.Id).ToList(), cancellationToken))
-        {
-            throw DocumentUnderLegalHoldException.ForDeletion();
-        }
-
-        // The full edit-lock blocks deletion too: refuse if the target or any document in the cascade is
-        // checked out by a DIFFERENT user (ADR "Document check-out / check-in").
-        if (toDelete.Any(d => d.CheckedOutByUserId is { } h && h != _currentUserAccessor.UserId))
-        {
-            throw DocumentCheckedOutException.ForDeletion();
-        }
-
-        var now = DateTimeOffset.UtcNow;
-
-        foreach (var doc in toDelete)
-        {
-            doc.DeletedAt = now;
-        }
-
-        try
-        {
-            await _documents.MutateAsync(Request, document, apply: () => Task.CompletedTask, cancellationToken: cancellationToken);
-        }
-        // The contract owns the commit, so the containment refusal is translated AROUND it by the same mapping
-        // the translating save uses — never a second copy (ADR 0672). It matters here: deleting a personal
-        // space's standing folder ("My Mailbox", "My Calendar", …) is refused by the #596 invariant, and
-        // untranslated that surfaced as a bare 500 — found by #703's delete-gate test, live since the
-        // invariant shipped.
-        catch (Exception e) when (Documents.TypedFolderSave.Translate(e) is { } translated)
-        {
-            throw translated;
-        }
-
-        foreach (var doc in toDelete)
-        {
-            await _queue.EnqueueAsync(doc.Id, cancellationToken);
-        }
-
-        await _audit.RecordAsync(AuditActions.DocumentDeleted, "Document", documentId, document.Name,
-            toDelete.Count > 1 ? $"cascade: {toDelete.Count} items" : null, cancellationToken: cancellationToken);
-
+        await _deleteOperation.DeleteAsync(documentId, _documents.IfMatch(Request), origin: null, cancellationToken, requireIfMatch: true);
         return NoContent();
     }
 

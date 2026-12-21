@@ -199,6 +199,12 @@ public class Tenant : IConcurrencyTracked
     // advertises; the server cannot enforce what a phone stores.
     public bool OfflineCacheAllowed { get; set; } = true;
 
+    /// <summary>
+    /// Whether offline write-back is allowed for this tenant (ADR 1230): allowed by default and independent of
+    /// <see cref="OfflineCacheAllowed"/> — a tenant may allow editing an offline archive without caching phone content.
+    /// </summary>
+    public bool OfflineWriteBackAllowed { get; set; } = true;
+
     public bool OfflineCacheNotifications { get; set; } = true;
 
     public bool OfflineCacheOpenedDocuments { get; set; } = true;

@@ -52,6 +52,7 @@ public sealed class ArchiveMerger
         ("tree/chat.jsonl", "documentId"),
         ("tree/annotations.jsonl", "documentId"),
         ("tree/references.jsonl", "parentFolderId"),
+        ("tree/document-tags.jsonl", "documentId"),
         (SyncMetadata.TagsPath, "documentId"),
         (SyncMetadata.CapabilitiesPath, "documentId"),
     ];

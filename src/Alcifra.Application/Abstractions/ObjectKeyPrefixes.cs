@@ -32,6 +32,9 @@ public static class ObjectKeyPrefixes
     public static string MailboxMail(Guid tenantId, Guid mailboxDocumentId) =>
         $"{Tenant(tenantId)}mailboxes/{mailboxDocumentId}/mail/";
 
+    /// <summary>Where a user's offline write-back batches stage content blobs: <c>tenants/{tenantId}/users/{userId}/offline-sync/</c>.</summary>
+    public static string OfflineSyncUploads(Guid tenantId, Guid userId) => $"{User(tenantId, userId)}offline-sync/";
+
     /// <summary>A user's check-out working-copy stash: <c>tenants/{tenantId}/users/{userId}/checkout/</c>.</summary>
     public static string UserCheckout(Guid tenantId, Guid userId) => $"{User(tenantId, userId)}checkout/";
 

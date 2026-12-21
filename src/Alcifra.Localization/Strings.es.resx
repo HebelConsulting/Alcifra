@@ -8660,4 +8660,34 @@ Se envió a través de {0}, como {1}.</value>
   <data name="ApiErrOfflineSigningBatchInvalid" xml:space="preserve">
     <value>El lote de sincronización firmado no es válido: su firma o las entradas seleccionadas del diario no coinciden con su encabezado.</value>
   </data>
+  <data name="ApiErrOfflineWriteBackDisabled" xml:space="preserve">
+    <value>Esta instalación no permite la escritura diferida offline.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchNotFound" xml:space="preserve">
+    <value>No se encontró el lote de sincronización offline.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchConflict" xml:space="preserve">
+    <value>Este id de lote ya está asociado a otro lote firmado; inicie un lote nuevo.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchExpired" xml:space="preserve">
+    <value>El lote de sincronización offline ha caducado; inicie uno nuevo.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobsMissing" xml:space="preserve">
+    <value>Algunos datos binarios declarados aún no se han cargado ni confirmado.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobNotFound" xml:space="preserve">
+    <value>El lote no declara estos datos binarios.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobNotUploaded" xml:space="preserve">
+    <value>Los datos binarios aún no se han cargado en su dirección de preparación.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobMismatch" xml:space="preserve">
+    <value>Los datos binarios cargados no coinciden con el tamaño o el resumen SHA-256 declarados.</value>
+  </data>
+  <data name="TenantOcWriteBack" xml:space="preserve">
+    <value>Permitir resincronización offline</value>
+  </data>
+  <data name="TenantOcWriteBackInfo" xml:space="preserve">
+    <value>Los archivos y cachés offline pueden resincronizar cambios locales firmados con una clave de firma offline vinculada al dispositivo. Independiente del interruptor de caché offline del teléfono.</value>
+  </data>
 </root>

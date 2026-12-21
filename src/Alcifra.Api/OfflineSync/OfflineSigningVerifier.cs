@@ -72,6 +72,11 @@ public sealed class OfflineSigningVerifier(
             throw new OfflineSigningBatchException("The batch repeats a journal sequence.");
         }
 
+        if (batch.Entries.Select(e => e.IdempotencyKey).Distinct().Count() != batch.Entries.Count)
+        {
+            throw new OfflineSigningBatchException("The batch repeats an idempotency key.");
+        }
+
         foreach (var entry in batch.Entries)
         {
             try

@@ -191,6 +191,45 @@ public sealed class OfflineWorkingStoreTests
     }
 
     [Fact]
+    public async Task Compacting_the_journal_removes_applied_entries_and_rebuilds_the_pending_chain()
+    {
+        var directory = DirectoryName("compact-");
+        try
+        {
+            var store = await OfflineWorkingStore.CreateOrReuseAsync(
+                new ZipArchiveStorage(Snapshot("Report", "\"etag-old\"", "content")), directory, "Road copy");
+            var one = await store.AppendAsync(Guid.NewGuid(), SyncOperationKind.TagAdded,
+                new SyncJournalTarget(DocumentId: DocumentId),
+                new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Tag(false, "one")),
+                new TagPayload("one"));
+            var two = await store.AppendAsync(Guid.NewGuid(), SyncOperationKind.TagAdded,
+                new SyncJournalTarget(DocumentId: DocumentId),
+                new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Tag(false, "two")),
+                new TagPayload("two"), dependencies: [one.Sequence]);
+            var three = await store.AppendAsync(Guid.NewGuid(), SyncOperationKind.TagAdded,
+                new SyncJournalTarget(DocumentId: DocumentId),
+                new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Tag(false, "three")),
+                new TagPayload("three"), dependencies: [two.Sequence]);
+
+            var rebuilt = await store.CompactJournalAsync([one.IdempotencyKey]);
+
+            Assert.Equal(2, rebuilt.Count);
+            Assert.Equal([1L, 2L], rebuilt.Select(e => e.Sequence));
+            Assert.Equal([two.IdempotencyKey, three.IdempotencyKey], rebuilt.Select(e => e.IdempotencyKey));
+            Assert.Null(rebuilt[0].PreviousHash);
+            Assert.Empty(rebuilt[0].Dependencies);   // its dependency (entry 1) was applied
+            Assert.Equal(rebuilt[0].Hash, rebuilt[1].PreviousHash);
+            Assert.Equal([1L], rebuilt[1].Dependencies);   // old sequence 2 became the new sequence 1
+            Assert.Equal(rebuilt.Select(e => e.Hash), (await store.ReadJournalAsync()).Select(e => e.Hash));
+            SyncJournal.Validate(rebuilt);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_sealed_working_store_encrypts_every_file_and_still_reads_it_back()
     {
         var directory = DirectoryName("sealed-working-store-");

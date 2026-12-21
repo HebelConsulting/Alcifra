@@ -57,7 +57,8 @@ public sealed record SyncJournalTarget(
 public sealed record SyncJournalBase(
     string? DocumentEtag = null,
     Guid? VersionId = null,
-    string? Sha256 = null);
+    string? Sha256 = null,
+    string? ItemFingerprint = null);
 
 public sealed record NewFolderPayload(string Name, Guid? MaskVersionId = null);
 
@@ -77,6 +78,49 @@ public sealed record NewVersionPayload(
     TimeOnly? DocumentTime = null,
     string? Comment = null);
 
+/// <summary>
+/// The text style an offline annotation journal entry or conflict carries. A mutable class with a parameterless
+/// constructor so it crosses both JSON and XML surfaces (the Api's resource serializers).
+/// </summary>
+public sealed class AnnotationTextStylePayload
+{
+    public AnnotationTextStylePayload()
+    {
+    }
+
+    public AnnotationTextStylePayload(
+        string? FontFamily = null,
+        int? FontSizePx = null,
+        int? SizeBasis = null,
+        bool Bold = false,
+        bool Italic = false,
+        bool Underline = false,
+        bool Strikethrough = false)
+    {
+        this.FontFamily = FontFamily;
+        this.FontSizePx = FontSizePx;
+        this.SizeBasis = SizeBasis;
+        this.Bold = Bold;
+        this.Italic = Italic;
+        this.Underline = Underline;
+        this.Strikethrough = Strikethrough;
+    }
+
+    public string? FontFamily { get; set; }
+
+    public int? FontSizePx { get; set; }
+
+    public int? SizeBasis { get; set; }
+
+    public bool Bold { get; set; }
+
+    public bool Italic { get; set; }
+
+    public bool Underline { get; set; }
+
+    public bool Strikethrough { get; set; }
+}
+
 public sealed record AnnotationPayload(
     int PageIndex,
     int Kind,
@@ -86,7 +130,8 @@ public sealed record AnnotationPayload(
     double? Height,
     string? Points,
     string Text,
-    string Color);
+    string Color,
+    AnnotationTextStylePayload? TextStyle = null);
 
 public sealed record ChatMessagePayload(string Body, Guid? ParentMessageId = null);
 
@@ -191,6 +236,27 @@ public static class SyncJournal
         return entry;
     }
 
+    /// <summary>Serializes one entry as its canonical journal line (the hash/digest form both sides use).</summary>
+    public static string SerializeEntry(SyncJournalEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return JsonSerializer.Serialize(entry, SyncJson.Options);
+    }
+
+    /// <summary>Parses one canonical journal line and validates its own schema and hash.</summary>
+    public static SyncJournalEntry ParseLine(string line)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(line);
+            return ParseEntry(document.RootElement);
+        }
+        catch (JsonException exception)
+        {
+            throw new SyncFormatException("A journal entry is not valid JSON.", exception);
+        }
+    }
+
     /// <summary>Serializes entries as JSON lines (LF-terminated), as <c>sync/journal.jsonl</c> stores them.</summary>
     public static byte[] ToBytes(IEnumerable<SyncJournalEntry> entries)
     {
@@ -265,6 +331,57 @@ public static class SyncJournal
         {
             throw new SyncFormatException($"Journal entry {entry.Sequence} is not a {typeof(T).Name} payload.", exception);
         }
+    }
+
+    /// <summary>
+    /// Rebuilds the journal after the entries named by <paramref name="appliedIdempotencyKeys"/> leave it (ADR 1230
+    /// slice 3): remaining pending entries are renumbered contiguously from 1, dependencies on applied entries are
+    /// dropped and pending dependencies remapped, and the hash chain is recomputed. A dependency that is neither
+    /// applied nor pending is a chain error.
+    /// </summary>
+    public static IReadOnlyList<SyncJournalEntry> Rebuild(
+        IReadOnlyList<SyncJournalEntry> original, IReadOnlyCollection<Guid> appliedIdempotencyKeys)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(appliedIdempotencyKeys);
+        Validate(original);
+        var applied = appliedIdempotencyKeys.ToHashSet();
+        var appliedSequences = original.Where(e => applied.Contains(e.IdempotencyKey)).Select(e => e.Sequence).ToHashSet();
+        var pending = original.Where(e => !applied.Contains(e.IdempotencyKey)).ToList();
+        var sequenceMap = pending.Select((e, index) => (Old: e.Sequence, New: (long)(index + 1)))
+            .ToDictionary(p => p.Old, p => p.New);
+        var rebuilt = new List<SyncJournalEntry>(pending.Count);
+        foreach (var entry in pending)
+        {
+            var dependencies = new List<long>();
+            foreach (var dependency in entry.Dependencies)
+            {
+                if (appliedSequences.Contains(dependency))
+                {
+                    continue;
+                }
+
+                if (!sequenceMap.TryGetValue(dependency, out var mapped))
+                {
+                    throw new SyncChainException(
+                        $"Journal entry {entry.Sequence} depends on sequence {dependency}, which is neither applied nor pending.");
+                }
+
+                dependencies.Add(mapped);
+            }
+
+            var next = entry with
+            {
+                Sequence = sequenceMap[entry.Sequence],
+                Dependencies = dependencies.Distinct().Order().ToList(),
+                PreviousHash = rebuilt.Count == 0 ? null : rebuilt[^1].Hash,
+                Hash = null,
+            };
+            rebuilt.Add(next with { Hash = ComputeHash(next) });
+        }
+
+        Validate(rebuilt);
+        return rebuilt;
     }
 
     /// <summary>The SHA-256 of the entry's typed JSON without its <see cref="SyncJournalEntry.Hash"/>, lowercase hex.</summary>

@@ -37,7 +37,7 @@ public class DocumentMetadataController : ControllerBase
     private readonly ISearchablePdfQueue _searchablePdfQueue;
     private readonly IObjectStorageClient _objectStorage;
     private readonly Documents.MailboxAddressClaims _mailboxAddressClaims;
-    private readonly Documents.IndexDataWriter _indexData;
+    private readonly Documents.Operations.IndexDataOperation _indexDataOperation;
     private readonly Documents.OcrLanguageWriter _ocrLanguages;
     private readonly Concurrency.DocumentVerbs _documents;
     private readonly Documents.MaskChangeRehousing _rehousing;
@@ -51,7 +51,7 @@ public class DocumentMetadataController : ControllerBase
         ISearchablePdfQueue searchablePdfQueue,
         IObjectStorageClient objectStorage,
         Documents.MailboxAddressClaims mailboxAddressClaims,
-        Documents.IndexDataWriter indexData,
+        Documents.Operations.IndexDataOperation indexDataOperation,
         Documents.OcrLanguageWriter ocrLanguages,
         Concurrency.DocumentVerbs documents,
         Documents.MaskChangeRehousing rehousing)
@@ -64,7 +64,7 @@ public class DocumentMetadataController : ControllerBase
         _searchablePdfQueue = searchablePdfQueue;
         _objectStorage = objectStorage;
         _mailboxAddressClaims = mailboxAddressClaims;
-        _indexData = indexData;
+        _indexDataOperation = indexDataOperation;
         _ocrLanguages = ocrLanguages;
         _documents = documents;
         _rehousing = rehousing;
@@ -539,43 +539,8 @@ public class DocumentMetadataController : ControllerBase
     [HttpPut("index-data")]
     public async Task<IActionResult> SetIndexData(Guid documentId, [FromBody] SetIndexDataRequest request, CancellationToken cancellationToken)
     {
-        // The ENTITY, not a projection — this endpoint has to be able to bump the document's token (#1083).
-        var document = await _dbContext.Documents
-            .SingleOrDefaultAsync(d => d.Id == documentId, cancellationToken);
-
-        if (document is null)
-        {
-            return NotFound();
-        }
-
-        if (!await _access.CanEditIndexDataAsync(documentId, cancellationToken))
-        {
-            return Forbid();
-        }
-
-        await _access.EnsureNotFrozenAsync(documentId, cancellationToken);
-        await _access.EnsureNotCheckedOutByOtherAsync(documentId, cancellationToken);
-
-        // The whole replacement — validation, the mail-routing claims, the classifier-owned guard, and the
-        // rewrite of the rows — belongs to IndexDataWriter, which ADR 0794's combined PUT .../detail calls
-        // too. What stays here is the envelope: who may write, the precondition, the save, the side effects.
-        await _indexData.ApplyAsync(document, request.Fields, request.ConfirmDuplicateClaims, cancellationToken);
-
-        try
-        {
-            await _documents.MutateAsync(Request, document, apply: () => Task.CompletedTask, cancellationToken: cancellationToken);
-        }
-        catch (InvalidOperationException ex)
-        {
-            // Fires from the Format/Range checks (ADR "Format/Range/Required validation enforcement
-            // mechanism") — e.g. a value that doesn't match its field's FormatPattern or falls outside
-            // MinValue/MaxValue.
-            throw new FieldValueInvalidException(ex.Message);
-        }
-
-        await _queue.EnqueueAsync(documentId, cancellationToken);
-        await _audit.RecordAsync(AuditActions.DocumentIndexDataUpdated, "Document", documentId, document.Name, "Index data updated", cancellationToken: cancellationToken);
-
+        await _indexDataOperation.ReplaceAsync(documentId, request.Fields, request.ConfirmDuplicateClaims,
+            Concurrency.ConcurrencyHeaders.IfMatch(Request), origin: null, cancellationToken);
         return Ok(await BuildIndexDataResourceAsync(documentId, cancellationToken));
     }
 

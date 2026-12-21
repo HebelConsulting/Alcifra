@@ -22,6 +22,22 @@ namespace Alcifra.Api.Documents;
 /// </remarks>
 public class TagSetWriter(AlcifraDbContext dbContext, TimeProvider clock)
 {
+    /// <summary>The canonical spelling of one tag, or empty when it is blank or over the 100-character bound.</summary>
+    public static string Normalize(string? tag)
+    {
+        var normalized = (tag ?? string.Empty).Trim().ToLowerInvariant();
+        return normalized.Length is > 0 and <= 100 ? normalized : string.Empty;
+    }
+
+    /// <summary>The whole normalized, distinct, ordinal-sorted tag set.</summary>
+    public static List<string> NormalizeAll(IEnumerable<string>? tags) =>
+        (tags ?? [])
+            .Select(Normalize)
+            .Where(t => t.Length > 0)
+            .Distinct()
+            .OrderBy(t => t, StringComparer.Ordinal)
+            .ToList();
+
     /// <summary>
     /// Stages the replacement and returns the normalized tags actually written, which the caller needs for its
     /// response and its audit line. Throws <see cref="UnknownTagException"/> when the tenant restricts tagging
@@ -31,12 +47,7 @@ public class TagSetWriter(AlcifraDbContext dbContext, TimeProvider clock)
     {
         var documentId = document.Id;
 
-        var normalized = (tags ?? [])
-            .Select(t => (t ?? string.Empty).Trim().ToLowerInvariant())
-            .Where(t => t.Length is > 0 and <= 100)
-            .Distinct()
-            .OrderBy(t => t, StringComparer.Ordinal)
-            .ToList();
+        var normalized = NormalizeAll(tags);
 
         // Tag-catalog enforcement (ADR "Tag controlled vocabulary"): when the tenant restricts tagging, every
         // tag must already be in the active catalog; otherwise a newly-typed tag is added to the catalog so it

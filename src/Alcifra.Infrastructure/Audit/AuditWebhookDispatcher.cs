@@ -167,5 +167,10 @@ public sealed class AuditWebhookDispatcher : IAuditWebhookDispatcher
         targetId = e.TargetId,
         targetName = e.TargetName,
         details = e.Details,
+        origin = e.Origin,
+        syncBatchId = e.SyncBatchId,
+        syncDeviceId = e.SyncDeviceId,
+        syncDeviceName = e.SyncDeviceName,
+        syncCertificateThumbprint = e.SyncCertificateThumbprint,
     };
 }

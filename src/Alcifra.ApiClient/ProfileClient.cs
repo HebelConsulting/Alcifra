@@ -439,6 +439,9 @@ public sealed class ProfileClient(ApiCore core)
         /// <summary>Whether the phone may hold the key's PIN for a session (core ADR 0931); false when the server does
         /// not say, so an older installation means a PIN for every decryption.</summary>
         public bool PinOncePerSession { get; init; }
+
+        /// <summary>Whether this tenant allows offline write-back (ADR 1230); true when the server does not say.</summary>
+        public bool WriteBackAllowed { get; init; } = true;
     }
 
     /// <summary>The tenant's offline-cache policy, or null where the installation does not advertise it.</summary>
@@ -474,6 +477,7 @@ public sealed class ProfileClient(ApiCore core)
                 maxUnlockedMinutes = policy.MaxUnlockedMinutes,
                 // The core's own tenant setting since ADR 1160: omitted, a save would clear what an administrator set.
                 pinOncePerSession = policy.PinOncePerSession,
+                writeBackAllowed = policy.WriteBackAllowed,
             }),
         };
         if (policy.ETag is { } tag)
@@ -499,6 +503,7 @@ public sealed class ProfileClient(ApiCore core)
         etag)
     {
         PinOncePerSession = json.TryGetProperty("pinOncePerSession", out var pin) && pin.ValueKind == JsonValueKind.True,
+        WriteBackAllowed = !json.TryGetProperty("writeBackAllowed", out var writeBack) || writeBack.ValueKind == JsonValueKind.True,
     };
 
     // ---- Two-factor authentication (ADR "MFA (interactive login, TOTP)") ----------------------------

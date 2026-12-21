@@ -8660,4 +8660,34 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="ApiErrOfflineSigningBatchInvalid" xml:space="preserve">
     <value>Der signierte Synchronisierungsstapel ist ungültig: Signatur oder ausgewählte Journaleinträge passen nicht zum Kopf.</value>
   </data>
+  <data name="ApiErrOfflineWriteBackDisabled" xml:space="preserve">
+    <value>Für diese Installation ist das Offline-Zurückschreiben nicht freigeschaltet.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchNotFound" xml:space="preserve">
+    <value>Der Offline-Synchronisationsstapel wurde nicht gefunden.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchConflict" xml:space="preserve">
+    <value>Diese Batch-ID ist bereits an einen anderen signierten Stapel gebunden; starten Sie einen neuen Stapel.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBatchExpired" xml:space="preserve">
+    <value>Der Offline-Synchronisationsstapel ist abgelaufen; starten Sie einen neuen.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobsMissing" xml:space="preserve">
+    <value>Einige angekündigte Binärdaten wurden noch nicht hochgeladen und bestätigt.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobNotFound" xml:space="preserve">
+    <value>Der Stapel deklariert diese Binärdaten nicht.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobNotUploaded" xml:space="preserve">
+    <value>Die Binärdaten wurden noch nicht an ihre Staging-Adresse hochgeladen.</value>
+  </data>
+  <data name="ApiErrOfflineSyncBlobMismatch" xml:space="preserve">
+    <value>Die hochgeladenen Binärdaten passen nicht zu ihrer angekündigten Grösse oder ihrem SHA-256-Wert.</value>
+  </data>
+  <data name="TenantOcWriteBack" xml:space="preserve">
+    <value>Offline-Rücksynchronisierung erlauben</value>
+  </data>
+  <data name="TenantOcWriteBackInfo" xml:space="preserve">
+    <value>Offline-Archive und -Caches dürfen lokale Änderungen mit einem gerätegebundenen Offline-Signaturschlüssel zurücksynchronisieren. Unabhängig vom Schalter für den Offline-Cache des Telefons.</value>
+  </data>
 </root>

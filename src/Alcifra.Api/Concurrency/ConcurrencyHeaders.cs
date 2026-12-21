@@ -49,11 +49,15 @@ internal static class ConcurrencyHeaders
     /// <c>ETAG_MISMATCH</c> — if somebody else has written since. A no-op when no token was sent.
     /// </summary>
     internal static void ApplyIfMatch<TEntity>(DbContext dbContext, HttpRequest request, TEntity entity)
+        where TEntity : class, IConcurrencyTracked =>
+        ApplyIfMatch(dbContext, IfMatch(request), entity);
+
+    internal static void ApplyIfMatch<TEntity>(DbContext dbContext, Guid? token, TEntity entity)
         where TEntity : class, IConcurrencyTracked
     {
-        if (IfMatch(request) is { } token)
+        if (token is { } expected)
         {
-            dbContext.Entry(entity).Property(e => e.ConcurrencyToken).OriginalValue = token;
+            dbContext.Entry(entity).Property(e => e.ConcurrencyToken).OriginalValue = expected;
         }
     }
 

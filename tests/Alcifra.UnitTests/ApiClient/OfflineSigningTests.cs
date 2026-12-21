@@ -87,6 +87,21 @@ public sealed class OfflineSigningTests
         Assert.Equal("Two", SyncJournal.PayloadOf<RenamePayload>(parsed).Name);
     }
 
+    [Fact]
+    public void Per_item_fingerprints_distinguish_values_presence_and_annotation_style()
+    {
+        Assert.Equal(OfflineSyncFingerprint.IndexField(["a"]), OfflineSyncFingerprint.IndexField(["a"]));
+        Assert.NotEqual(OfflineSyncFingerprint.IndexField(["a"]), OfflineSyncFingerprint.IndexField(["b"]));
+        Assert.NotEqual(OfflineSyncFingerprint.Tag(false, "x"), OfflineSyncFingerprint.Tag(true, "x"));
+        Assert.NotEqual(OfflineSyncFingerprint.Reference(false, Guid.Empty), OfflineSyncFingerprint.Reference(true, Guid.Empty));
+        var plain = new AnnotationPayload(0, 0, 0.2, 0.3, null, null, null, "Note", "#FFEB3B");
+        var styled = plain with { TextStyle = new AnnotationTextStylePayload("Inter", 12, 1, Bold: true) };
+        Assert.NotEqual(OfflineSyncFingerprint.Annotation(plain), OfflineSyncFingerprint.Annotation(styled));
+        Assert.NotEqual(OfflineSyncFingerprint.Absent, OfflineSyncFingerprint.Annotation(plain));
+        Assert.Equal("urgent", OfflineSyncFingerprint.NormalizeTag("  Urgent "));
+        Assert.Equal(string.Empty, OfflineSyncFingerprint.NormalizeTag(new string('x', 101)));
+    }
+
     private static List<SyncJournalEntry> TwoEntries()
     {
         var document = Guid.NewGuid();

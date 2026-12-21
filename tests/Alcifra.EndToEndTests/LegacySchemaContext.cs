@@ -74,5 +74,9 @@ internal sealed class LegacySchemaContext(
             .Ignore(c => c.Purpose)
             .Ignore(c => c.DeviceId)
             .Ignore(c => c.DeviceName);
+
+        // Offline write-back (ADR 1230 slice 3, #2951): the tenant's write-back switch is additive too; fixtures at
+        // an earlier revision write a Tenant row without it.
+        modelBuilder.Entity<Tenant>().Ignore(t => t.OfflineWriteBackAllowed);
     }
 }

@@ -261,6 +261,10 @@ public sealed class RepositoryExporter
         var annotations = await _dbContext.DocumentAnnotations
             .Where(a => exportedVersionIds.Contains(a.DocumentVersionId))
             .ToListAsync(cancellationToken);
+        // Document label tags (ADR 1230): base state for offline tag add/remove.
+        var documentTags = await _dbContext.DocumentTags
+            .Where(t => included.Contains(t.DocumentId))
+            .ToListAsync(cancellationToken);
 
         // 7. Referenced mask definitions — every distinct MaskVersion an included document pins.
         var maskVersionIds = includedDocuments.Select(d => d.MaskVersionId).Distinct().ToList();
@@ -477,24 +481,8 @@ public sealed class RepositoryExporter
 
         // The annotations as the export carries them, built once: on a tenant that seals index data and chat they ride
         // inside the same artefact (#2785) instead of travelling as plain JSON beside it.
-        var annotationRows = annotations.Select(a => (object)new
-        {
-            id = a.Id,
-            documentId = a.DocumentId,
-            documentVersionId = a.DocumentVersionId,
-            pageIndex = a.PageIndex,
-            kind = (int)a.Kind,
-            positionX = a.PositionX,
-            positionY = a.PositionY,
-            width = a.Width,
-            height = a.Height,
-            points = a.Points,
-            text = a.Text,
-            color = a.Color,
-            createdByUserId = a.CreatedByUserId,
-            createdByServiceAccountId = a.CreatedByServiceAccountId,
-            createdAt = a.CreatedAt,
-        }).ToList();
+        var annotationRows = OfflineExportRows.Annotations(annotations);
+        var documentTagRows = OfflineExportRows.DocumentTags(documentTags);
 
         // With the module's "seal index data and chat" (ADR 0928) those files travel inside one artefact sealed to the
         // caller; a merger opens it with the caller's key and reads the files from it as they would be here. The
@@ -505,6 +493,7 @@ public sealed class RepositoryExporter
             await WriteJsonLinesAsync(archive, "tree/index-data.jsonl", indexRows, cancellationToken);
             await WriteJsonLinesAsync(archive, "tree/chat.jsonl", chatRows, cancellationToken);
             await WriteJsonLinesAsync(archive, "tree/annotations.jsonl", annotationRows, cancellationToken);
+            await WriteJsonLinesAsync(archive, "tree/document-tags.jsonl", documentTagRows, cancellationToken);
         }
 
 
@@ -724,6 +713,7 @@ public sealed class RepositoryExporter
                 ["tree/index-data.jsonl"] = Lines(indexRows),
                 ["tree/chat.jsonl"] = Lines(chatRows),
                 ["tree/annotations.jsonl"] = Lines(annotationRows),
+                ["tree/document-tags.jsonl"] = Lines(documentTagRows),
             };
             foreach (var (path, content) in sealedMetadata!.Files)
             {

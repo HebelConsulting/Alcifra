@@ -335,6 +335,13 @@ builder.Services.AddScoped<Alcifra.Api.Documents.ModuleReportEvaluator>();
 builder.Services.AddScoped<Alcifra.Api.Documents.MailboxAddressClaims>();
 builder.Services.AddScoped<Alcifra.Api.Documents.IndexDataWriter>();
 builder.Services.AddScoped<Alcifra.Api.Documents.TagSetWriter>();
+// Shared document operations (ADR 1230 slice 3): online endpoints and offline write-back apply call the same rules.
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.IndexDataOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentTagsOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentDeleteOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.AnnotationOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.ChatMessageOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentReferenceOperation>();
 builder.Services.AddScoped<Alcifra.Api.Documents.OcrLanguageWriter>();
 builder.Services.AddScoped<Alcifra.Api.Documents.DocumentDetailWriter>();
 // Restore of recycle-bin documents — shared by DocumentsController (per-item) and RecycleBinController (bulk).

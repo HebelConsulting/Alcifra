@@ -11,6 +11,7 @@ using Alcifra.Domain.Documents;
 using Alcifra.Infrastructure.Persistence;
 
 using Alcifra.Api.Documents;
+using Alcifra.Api.Documents.Operations;
 using Alcifra.Infrastructure.Masks;
 
 namespace Alcifra.Api.Controllers;
@@ -33,6 +34,7 @@ public class DocumentReferencesController : ControllerBase
     private readonly AlcifraDbContext _dbContext;
     private readonly ICurrentTenantAccessor _currentTenantAccessor;
     private readonly IMaskContainmentProvider _containment;
+    private readonly DocumentReferenceOperation _referenceOperation;
 
     public DocumentReferencesController(
         AlcifraDbContext dbContext,
@@ -41,7 +43,8 @@ public class DocumentReferencesController : ControllerBase
         IAuditRecorder audit,
         Documents.DocumentAccessService access,
         ICurrentUserAccessor currentUser,
-        IUserSystemRightsResolver userSystemRights)
+        IUserSystemRightsResolver userSystemRights,
+        DocumentReferenceOperation referenceOperation)
     {
         _dbContext = dbContext;
         _currentTenantAccessor = currentTenantAccessor;
@@ -50,6 +53,7 @@ public class DocumentReferencesController : ControllerBase
         _access = access;
         _currentUser = currentUser;
         _userSystemRights = userSystemRights;
+        _referenceOperation = referenceOperation;
     }
 
     private readonly Documents.DocumentAccessService _access;
@@ -290,71 +294,13 @@ public class DocumentReferencesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(Guid folderId, [FromBody] CreateReferenceRequest request, CancellationToken cancellationToken)
     {
-        var folder = await _dbContext.Documents
-            .Where(d => d.Id == folderId)
-            .Select(d => new { d.TenantId })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (folder is null)
-        {
-            return NotFound();
-        }
-
-        // Target must exist in the caller's tenant (the tenant query filter scopes this lookup).
-        if (!await _dbContext.Documents.AnyAsync(d => d.Id == request.TargetId, cancellationToken))
-        {
-            throw new ReferenceTargetNotFoundException();
-        }
-
-        var folderRights = await GetCallerRightsAsync(folderId, cancellationToken);
-        var targetRights = await GetCallerRightsAsync(request.TargetId, cancellationToken);
-
-        if (!folderRights.CanCreateSubItems || !targetRights.CanSee)
-        {
-            return Forbid();
-        }
-
-        // Can't reference an item into itself or (for a folder target) into its own subtree — that would make
-        // the tree loop forever. The DB CHECK also blocks the exact-self case.
-        if (await IsAncestorOrSelfAsync(request.TargetId, folderId, cancellationToken))
-        {
-            throw new InvalidReferenceTargetException();
-        }
-
-        if (await _dbContext.DocumentReferences.AnyAsync(r => r.ParentFolderId == folderId && r.TargetDocumentId == request.TargetId, cancellationToken))
-        {
-            throw new ReferenceAlreadyExistsException();
-        }
-
-        var (createdByUserId, createdByServiceAccountId) = GetCallerIdentity();
-
-        var reference = new DocumentReference
-        {
-            Id = Guid.NewGuid(),
-            TenantId = folder.TenantId,
-            ParentFolderId = folderId,
-            TargetDocumentId = request.TargetId,
-            CreatedByUserId = createdByUserId,
-            CreatedByServiceAccountId = createdByServiceAccountId,
-            CreatedAt = DateTimeOffset.UtcNow,
-        };
-
-        _dbContext.DocumentReferences.Add(reference);
-        try
-        {
-            await _dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (Exception e) when (TypedFolderSave.Translate(e) is { } translated)
-        {
-            throw translated;
-        }
-
+        var result = await _referenceOperation.CreateAsync(folderId, request.TargetId,
+            proposedId: null, origin: null, cancellationToken);
+        var reference = result.Reference;
         var target = await _dbContext.Documents
             .Where(d => d.Id == request.TargetId)
             .Select(d => new { d.Name, d.ParentId })
             .SingleAsync(cancellationToken);
-
-        await _audit.RecordAsync(AuditActions.ReferenceAdded, "Document", request.TargetId, target.Name, "Reference added", cancellationToken: cancellationToken);
 
         var row = new ReferenceRow(
             reference.Id, reference.CreatedAt, request.TargetId, target.Name,
@@ -364,8 +310,6 @@ public class DocumentReferencesController : ControllerBase
             await _dbContext.DocumentReferences.AnyAsync(other => other.TargetDocumentId == request.TargetId, cancellationToken),
             target.ParentId);
 
-        // The created reference answers with the same row shape the listing does — a client that files a
-        // reference and renders the response must not get a stub where a listed row would have columns.
         var created = (await _dbContext.Documents
             .Where(d => d.Id == request.TargetId)
             .AsSummaryRows(_dbContext)
@@ -384,30 +328,7 @@ public class DocumentReferencesController : ControllerBase
     [HttpDelete("{referenceId:guid}")]
     public async Task<IActionResult> Delete(Guid folderId, Guid referenceId, CancellationToken cancellationToken)
     {
-        if (!await _dbContext.Documents.AnyAsync(d => d.Id == folderId, cancellationToken))
-        {
-            return NotFound();
-        }
-
-        if (!(await GetCallerRightsAsync(folderId, cancellationToken)).CanCreateSubItems)
-        {
-            return Forbid();
-        }
-
-        var reference = await _dbContext.DocumentReferences
-            .SingleOrDefaultAsync(r => r.Id == referenceId && r.ParentFolderId == folderId, cancellationToken);
-
-        if (reference is null)
-        {
-            return NotFound();
-        }
-
-        _dbContext.DocumentReferences.Remove(reference);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        var targetName = await _dbContext.Documents.Where(d => d.Id == reference.TargetDocumentId).Select(d => d.Name).FirstOrDefaultAsync(cancellationToken);
-        await _audit.RecordAsync(AuditActions.ReferenceRemoved, "Document", reference.TargetDocumentId, targetName, "Reference removed", cancellationToken: cancellationToken);
-
+        await _referenceOperation.DeleteAsync(folderId, referenceId, origin: null, cancellationToken);
         return NoContent();
     }
 

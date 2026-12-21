@@ -32,10 +32,12 @@ public class DesktopOfflineCachePolicyTests
             vm.TenantOcUnlockModeIndex = 1;   // Session
             vm.TenantOcChosenFolders = false;
             vm.TenantOcMaxMinutes = 7;
+            vm.TenantOcWriteBack = false;
             await vm.SaveTenantGroupEditCommand.ExecuteAsync("offline-cache");
 
             var saved = await api.Profile.GetOfflineCachePolicyAsync();
-            Assert.Equal(("Session", false, 7), (saved!.UnlockMode, saved.ChosenFolders, saved.MaxUnlockedMinutes));
+            Assert.Equal(("Session", false, 7, false),
+                (saved!.UnlockMode, saved.ChosenFolders, saved.MaxUnlockedMinutes, saved.WriteBackAllowed));
             Assert.Null(vm.TenantEditingGroup);
 
             // Another group, right after: its tag was re-read with the policy's save, so this is not a 412.
@@ -57,6 +59,7 @@ public class DesktopOfflineCachePolicyTests
                     UnlockMode = "UserChooses",
                     RefreshMode = "UserChooses",
                     MaxUnlockedMinutes = 15,
+                    WriteBackAllowed = true,
                 });
             }
         }

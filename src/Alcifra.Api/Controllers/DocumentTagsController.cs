@@ -23,25 +23,19 @@ namespace Alcifra.Api.Controllers;
 public class DocumentTagsController : ControllerBase
 {
     private readonly AlcifraDbContext _dbContext;
-    private readonly IDocumentIndexQueue _queue;
-    private readonly Concurrency.DocumentVerbs _documents;
-    private readonly IAuditRecorder _audit;
     private readonly Documents.DocumentAccessService _access;
-    private readonly Documents.TagSetWriter _tags;
+    private readonly Documents.Operations.DocumentTagsOperation _tagsOperation;
+    private readonly Concurrency.DocumentVerbs _documents;
 
     public DocumentTagsController(
         AlcifraDbContext dbContext,
-        IDocumentIndexQueue queue,
-        IAuditRecorder audit,
         Documents.DocumentAccessService access,
-        Documents.TagSetWriter tags,
+        Documents.Operations.DocumentTagsOperation tagsOperation,
         Concurrency.DocumentVerbs documents)
     {
         _dbContext = dbContext;
-        _queue = queue;
-        _audit = audit;
         _access = access;
-        _tags = tags;
+        _tagsOperation = tagsOperation;
         _documents = documents;
     }
 
@@ -88,39 +82,9 @@ public class DocumentTagsController : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Set(Guid documentId, [FromBody] SetTagsRequest request, CancellationToken cancellationToken)
     {
-        // The ENTITY rather than a projection: TagSetWriter takes the document so the combined
-        // PUT .../detail (ADR 0794) can hand it the one it already loaded. Tags write no column on it.
-        var document = await _dbContext.Documents.SingleOrDefaultAsync(d => d.Id == documentId, cancellationToken);
-        if (document is null)
-        {
-            return NotFound();
-        }
-
-        if (!(await GetCallerRightsAsync(documentId, cancellationToken)).CanEditIndexData)
-        {
-            return Forbid();
-        }
-
-        // Normalization, the tag catalog and the row rewrite belong to TagSetWriter, which ADR 0794's
-        // combined PUT .../detail calls too. What stays here is the envelope.
-        // Through the document's contract (#1227). Tags are CHILD ROWS on a tracked parent, the shape
-        // SetIndexData already solved: EF checks a token only on rows it is actually updating, so without
-        // touchEntity (default) marking the document modified, a precondition here would be enforced and
-        // inert — the defect #1167 found in this controller's neighbour.
-        //
-        // The re-index rides in afterCommit: fired before it, the index is told a tag set the database may
-        // still roll back.
-        List<string> normalized = null!;
-        await _documents.MutateAsync(
-            Request,
-            document,
-            apply: async () => normalized = await _tags.ApplyAsync(document, request.Tags, cancellationToken),
-            afterCommit: () => _queue.EnqueueAsync(documentId, cancellationToken),
-            cancellationToken: cancellationToken);
-        await _audit.RecordAsync(AuditActions.DocumentTagsUpdated, "Document", documentId, document.Name,
-            normalized.Count == 0 ? "Tags cleared" : $"Tags: {string.Join(", ", normalized)}", cancellationToken: cancellationToken);
-
-        return Ok(BuildResource(documentId, normalized));
+        var result = await _tagsOperation.SetAsync(documentId, request.Tags,
+            _documents.IfMatch(Request), origin: null, cancellationToken);
+        return Ok(BuildResource(documentId, result.Tags));
     }
 
     private async Task<List<string>> LoadTagsAsync(Guid documentId, CancellationToken cancellationToken) =>
