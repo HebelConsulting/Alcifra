@@ -570,8 +570,8 @@ modules:
     # The tube module, open source and free like the Messenger: from nuget.org (needs core v0.60.1, ABI 2.1).
     TUBE:
       package: Alcifra.Tube
-      version: 0.7.0
-      sha512: clIi3lDGXYpsaYZ27hLU3A6Zyy3teey0YuZ+sXMaoq7iSSlyGGiAqJHogX5euCeIAGhOu2muLvUHFRTIYQ/C+Q==
+      version: 0.9.0
+      sha512: EQ6lytr0Zqp5lBdcne5FXQCmocIYiFz6OMKCv5X5TBC003rzm22naaCqyAoFN7hwk8qy1PqZu+eCTPPC+BpD2A==
       source: nuget.org
 
   # Plain alpine: a .nupkg is a zip, so the installer needs no NuGet tooling and no SDK image.
