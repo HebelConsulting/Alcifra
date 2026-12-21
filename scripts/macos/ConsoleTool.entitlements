@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   The hardened runtime's exceptions the console tools (alcifra, apass) need, and nothing else (#2939). Signing them
-  with --options runtime and no entitlements made every macOS tarball and Homebrew binary die at launch with
+  with the runtime option and no entitlements made every macOS tarball and Homebrew binary die at launch with
   "Failed to create CoreCLR, HRESULT: 0x80070008" (exit 137) — the runtime could not map executable memory.
 
   - allow-jit, allow-unsigned-executable-memory: the .NET runtime compiles IL to native code at run time and
