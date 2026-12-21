@@ -29,9 +29,11 @@ text = open(seed, encoding="utf-8").read()
 # reference into a playlist adds no entry, and a video whose only home is a playlist is shown NOWHERE (that was #2630:
 # three clips filed into "About the demo" and never offered). The expectation is placements, never call counts.
 videos = []   # (the variable the filing was captured into, its parent variable, its title)
+# A bare call may carry env assignments (VIDEO_SECONDS=21 VIDEO_LANGUAGE=de video "$decorators" …): the three
+# decorators.ro clips do, and a regex that only knew `^video` silently left them out of the expected count.
 for m in re.finditer(
         r'^(\w+)="\$\((?:[^)]*?)video "\$(\w+)" [\w-]+ "([^"]+)"'
-        r'|^video "\$(\w+)" [\w-]+ "([^"]+)"', text, re.M):
+        r'|^(?:\w+=(?:"[^"]*"|\S+)\s+)*video "\$(\w+)" [\w-]+ "([^"]+)"', text, re.M):
     videos.append((m.group(1), m.group(2), m.group(3)) if m.group(1) else (None, m.group(4), m.group(5)))
 if not videos:
     sys.exit(f"FAIL  read no video from {seed}: the seed's shape changed, so this check must change with it")
