@@ -147,6 +147,9 @@ public partial class ServiceWriteScopeTests
             + "manifest, per-entry results and idempotency ledger — written inside OfflineSyncBatchesController's "
             + "request through the batch service; no document form edits these rows and each apply's real change "
             + "goes through the shared operations.",
+        // Offline write-back slice 4's shared create door: creates a NEW document/folder (no prior state for a
+        // precondition); the online create-child endpoint and OfflineSyncBatchService's per-item transaction both call it.
+        ["DocumentChildCreationOperation.cs"] = CalleeOfAContract,
     };
 
     [GeneratedRegex(@"\.(Documents|Tenants|Users|ServiceAccounts|AclEntries|WorkflowStates|Groups|TagDefinitions)\.(Add|AddRange|Remove|RemoveRange)\(")]

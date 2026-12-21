@@ -1,0 +1,244 @@
+using Microsoft.EntityFrameworkCore;
+using Alcifra.Api.Audience;
+using Alcifra.Api.Controllers;
+using Alcifra.Api.Documents;
+using Alcifra.Api.Errors.Exceptions.Documents;
+using Alcifra.Api.Errors.Exceptions.PasswordStores;
+using TypedFolderContainmentException = Alcifra.Api.Errors.Exceptions.Documents.TypedFolderContainmentException;
+using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Documents;
+using Alcifra.Domain.Masks;
+using Alcifra.Infrastructure.Masks;
+using Alcifra.Infrastructure.Persistence;
+
+namespace Alcifra.Api.Documents.Operations;
+
+/// <summary>What creating one child document or folder takes and produces (ADR 1230 slice 4).</summary>
+public sealed record DocumentChildCreateInput(
+    Guid ParentId,
+    string Name,
+    Guid? MaskId = null,
+    string? FolderMask = null,
+    Guid? MaskVersionId = null,
+    IReadOnlyList<DocumentMetadataController.SetFieldValueGroup>? Fields = null,
+    string? IdSlug = null,
+    Guid? ProposedId = null,
+    bool EnqueueIndex = true);
+
+public sealed record DocumentChildCreateResult(
+    Guid DocumentId, string Name, bool Existing, bool IdReassigned, Guid ConcurrencyToken);
+
+/// <summary>
+/// The shared child-document/folder creation operation (ADR 1230 slice 4): the online
+/// <c>POST …/children</c> and offline write-back both validate masks, containment, rights and identity, write
+/// the document, seed its audience, queue indexing and record the audit event in one implementation.
+/// </summary>
+public sealed class DocumentChildCreationOperation(
+    AlcifraDbContext dbContext,
+    DocumentAccessService access,
+    IMaskContainmentProvider containment,
+    IndexDataWriter indexData,
+    ContentAudience audience,
+    IDocumentIndexQueue queue,
+    IAuditRecorder audit)
+{
+    // Compatibility aliases for callers naming a folder kind by slug; retained from the online controller.
+    private static readonly Dictionary<string, Guid> CreatableFolderMasks = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["folder"] = WellKnownMaskIds.Folder,
+        ["calendar"] = WellKnownMaskIds.Calendar,
+        ["addressbook"] = WellKnownMaskIds.Addressbook,
+        ["notebook"] = WellKnownMaskIds.Notebook,
+        ["notes"] = WellKnownMaskIds.Notebook,
+        ["section"] = WellKnownMaskIds.NotebookSection,
+    };
+
+    public async Task<DocumentChildCreateResult> CreateAsync(
+        DocumentChildCreateInput input, AuditOfflineOrigin? origin, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var parent = await dbContext.Documents
+            .Where(d => d.Id == input.ParentId)
+            .Select(d => new { d.TenantId, d.MaskVersionId, d.PersonalRootOwnerId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (parent is null)
+        {
+            throw DocumentNotFoundException.NotFound();
+        }
+
+        var requestedMaskId = input.MaskId;
+        var folderMaskRequested = requestedMaskId is not null
+            || input.FolderMask is { Length: > 0 }
+            || input.MaskVersionId is not null;
+        if (requestedMaskId is null && input.FolderMask is not { Length: > 0 } && input.MaskVersionId is { } maskVersionId)
+        {
+            requestedMaskId = await dbContext.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
+                .Where(v => v.TenantId == parent.TenantId && v.Id == maskVersionId)
+                .Select(v => (Guid?)v.MaskId)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (requestedMaskId is null)
+            {
+                throw new InvalidFolderMaskException(maskVersionId.ToString());
+            }
+        }
+
+        // A password entry has its store's own door, which carries ADR 0982's rule (#1931): refused here whether
+        // named or implied — an unnamed item in a store or password folder is an entry-to-be. Folders there are
+        // still made here.
+        if (requestedMaskId == WellKnownMaskIds.PasswordEntry
+            || (requestedMaskId is null && input.FolderMask is not { Length: > 0 }
+                && parent.MaskVersionId is { } passwordParentVersion
+                && await dbContext.MaskVersions.AnyAsync(v => v.Id == passwordParentVersion
+                    && (v.MaskId == WellKnownMaskIds.PasswordStore || v.MaskId == WellKnownMaskIds.PasswordFolder), cancellationToken)))
+        {
+            throw new PasswordEntryUsesItsStoreException();
+        }
+
+        // A CI/CD secret likewise (ADR 1084).
+        if (requestedMaskId == WellKnownMaskIds.CiCdSecret
+            || (requestedMaskId is null && input.FolderMask is not { Length: > 0 }
+                && parent.MaskVersionId is { } cicdParentVersion
+                && await dbContext.MaskVersions.AnyAsync(v => v.Id == cicdParentVersion
+                    && (v.MaskId == WellKnownMaskIds.CiCdStore || v.MaskId == WellKnownMaskIds.CiCdFolder), cancellationToken)))
+        {
+            throw new CiCdSecretUsesItsStoreException();
+        }
+
+        var rules = await containment.ForAsync(dbContext, parent.TenantId, cancellationToken);
+        var folderMaskId = WellKnownMaskIds.Folder;
+        if (requestedMaskId is { } requested)
+        {
+            var sealedAndUnconfined = WellKnownMaskIds.SealedContentMasks.ContainsKey(requested)
+                && !WellKnownMaskIds.AdmittingFolders.ContainsKey(requested);
+            if (!rules.IsUserCreatable(requested) || !(rules.IsFolderMask(requested) || sealedAndUnconfined))
+            {
+                throw new InvalidFolderMaskException(requested.ToString());
+            }
+
+            folderMaskId = requested;
+        }
+        else if (input.FolderMask is { Length: > 0 } requestedFolderMask
+            && !CreatableFolderMasks.TryGetValue(requestedFolderMask, out folderMaskId))
+        {
+            throw new InvalidFolderMaskException(requestedFolderMask);
+        }
+
+        // Is the PARENT a typed folder (Notebook / Section / Addressbook / Calendar)?
+        var parentRule = parent.MaskVersionId is { } parentMaskVersionId
+            ? await TypedFolderRuleOfAsync(parentMaskVersionId, cancellationToken)
+            : null;
+
+        // …and a MODULE's exclusive folder is one too.
+        var parentMaskId = parent.MaskVersionId is { } parentVersionId
+            ? await dbContext.MaskVersions.Where(v => v.Id == parentVersionId).Select(v => (Guid?)v.MaskId).SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var parentExclusive = parentRule is not null || (parentMaskId is { } exclusiveId && rules.IsExclusiveFolder(exclusiveId));
+
+        var admittedFolder = folderMaskRequested
+            && (parentRule?.Admits.Any(a => a.MaskId == folderMaskId) == true
+                || (parentMaskId is { } admittingId && rules.AdmittedBy(admittingId).Contains(folderMaskId)));
+
+        var requestedLabel = input.FolderMask ?? requestedMaskId?.ToString() ?? input.MaskVersionId?.ToString() ?? input.Name;
+        if (parentRule is { } rule && folderMaskRequested && !admittedFolder)
+        {
+            throw new TypedFolderContainmentException(
+                $"A {rule.FolderName} holds only {rule.AdmittedNames} — '{input.FolderMask ?? requestedLabel}' cannot live there.");
+        }
+
+        // A named folder a module's exclusive folder does not admit is refused too, never quietly made an item.
+        if (parentExclusive && folderMaskRequested && !admittedFolder)
+        {
+            throw new TypedFolderContainmentException(
+                $"'{input.Name}' cannot be created here: this folder holds only the kinds it declares.");
+        }
+
+        var rights = await access.GetCallerRightsAsync(input.ParentId, cancellationToken);
+        if (!rights.CanCreateSubItems)
+        {
+            throw new DocumentAccessDeniedException("create children in");
+        }
+
+        var (createdByUserId, createdByServiceAccountId) = access.GetCallerIdentity();
+
+        var id = Guid.NewGuid();
+        var idReassigned = false;
+        if (input.IdSlug is { } requestedSlug)
+        {
+            var slug = requestedSlug.Trim();
+            if (slug.Length is 0 or > 200)
+            {
+                throw new InvalidDocumentIdSlugException();
+            }
+
+            id = CallerDocumentIds.For(parent.TenantId, slug);
+            if (await dbContext.Documents.Where(d => d.Id == id).Select(d => d.Name).SingleOrDefaultAsync(cancellationToken) is { } existingName)
+            {
+                return new DocumentChildCreateResult(id, existingName, Existing: true, IdReassigned: false, Guid.Empty);
+            }
+        }
+        else if (input.ProposedId is { } proposed && proposed != Guid.Empty)
+        {
+            id = proposed;
+            if (await dbContext.Documents.IgnoreQueryFilters(["TenantFilter"]).AnyAsync(d => d.Id == id, cancellationToken))
+            {
+                id = Guid.NewGuid();
+                idReassigned = true;
+            }
+        }
+
+        var child = new Document
+        {
+            Id = id,
+            TenantId = parent.TenantId,
+            ParentId = input.ParentId,
+            Name = input.Name,
+            MaskVersionId = parentExclusive && !admittedFolder
+                ? Guid.Empty
+                : await FolderMask.CurrentVersionIdAsync(dbContext, parent.TenantId, folderMaskId, cancellationToken)
+                    ?? await FolderMask.CurrentVersionIdAsync(dbContext, cancellationToken)
+                    ?? Guid.Empty,
+            CreatedByUserId = createdByUserId,
+            CreatedByServiceAccountId = createdByServiceAccountId,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+        dbContext.Documents.Add(child);
+        if (ContentAudience.DeclaredBy(folderMaskId) is not null)
+        {
+            await audience.SeedForNewAsync(child.Id, parent.TenantId, input.ParentId, parent.PersonalRootOwnerId, createdByUserId, cancellationToken);
+        }
+
+        if (input.Fields is { Count: > 0 } fields)
+        {
+            await indexData.ApplyAsync(child, fields, confirmDuplicateClaims: false, cancellationToken);
+        }
+
+        try
+        {
+            await dbContext.SaveTranslatingContainmentAsync(cancellationToken);
+        }
+        catch (DocumentNameNotUniqueException)
+        {
+            throw DocumentNameConflictException.OnSameParent();
+        }
+
+        if (input.EnqueueIndex)
+        {
+            await queue.EnqueueAsync(child.Id, cancellationToken);
+        }
+
+        await audit.RecordAsync(AuditActions.DocumentCreated, "Document", child.Id, child.Name,
+            cancellationToken: cancellationToken, offlineOrigin: origin);
+        return new DocumentChildCreateResult(child.Id, child.Name, Existing: false, IdReassigned: idReassigned, child.ConcurrencyToken);
+    }
+
+    private async Task<TypedFolderRule?> TypedFolderRuleOfAsync(Guid maskVersionId, CancellationToken cancellationToken)
+    {
+        var maskId = await dbContext.MaskVersions
+            .Where(v => v.Id == maskVersionId)
+            .Select(v => (Guid?)v.MaskId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return maskId is { } id ? WellKnownMaskIds.TypedFolderRules.FirstOrDefault(r => r.FolderMaskId == id) : null;
+    }
+}

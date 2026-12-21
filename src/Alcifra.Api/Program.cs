@@ -342,6 +342,11 @@ builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentDeleteOperat
 builder.Services.AddScoped<Alcifra.Api.Documents.Operations.AnnotationOperation>();
 builder.Services.AddScoped<Alcifra.Api.Documents.Operations.ChatMessageOperation>();
 builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentReferenceOperation>();
+// Slice 4 operations (ADR 1230): creation, staged version filing, rename and move shared with offline write-back.
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentChildCreationOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentVersionFilingOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentRenameOperation>();
+builder.Services.AddScoped<Alcifra.Api.Documents.Operations.DocumentMoveOperation>();
 builder.Services.AddScoped<Alcifra.Api.Documents.OcrLanguageWriter>();
 builder.Services.AddScoped<Alcifra.Api.Documents.DocumentDetailWriter>();
 // Restore of recycle-bin documents — shared by DocumentsController (per-item) and RecycleBinController (bulk).

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Documents;
+using Alcifra.Api.Documents.Operations;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Ocr;
 using Alcifra.Api.Errors.Exceptions.Documents;
@@ -56,8 +57,12 @@ public class DocumentsController : ControllerBase
         Documents.ModuleActionEvaluator moduleActions,
         Documents.ModuleReportEvaluator moduleReports,
         Concurrency.DocumentVerbs documents,
-        Audience.ContentAudience audience)
+        Audience.ContentAudience audience,
+        Documents.Operations.DocumentRenameOperation renameOperation,
+        Documents.Operations.DocumentMoveOperation moveOperation)
     {
+        _renameOperation = renameOperation;
+        _moveOperation = moveOperation;
         _moduleReports = moduleReports;
         _audience = audience;
         _currentTenantAccessor = currentTenantAccessor;
@@ -77,6 +82,8 @@ public class DocumentsController : ControllerBase
 
     private readonly IAuditRecorder _audit;
     private readonly Audience.ContentAudience _audience;
+    private readonly Documents.Operations.DocumentRenameOperation _renameOperation;
+    private readonly Documents.Operations.DocumentMoveOperation _moveOperation;
     private readonly ILegalHoldService _legalHold;
     private readonly IUserSystemRightsResolver _userSystemRights;
     private readonly Documents.ModuleReportEvaluator _moduleReports;
@@ -551,44 +558,13 @@ public class DocumentsController : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Rename(Guid documentId, [FromBody] RenameRequest request, CancellationToken cancellationToken)
     {
-        var document = await _dbContext.Documents.SingleOrDefaultAsync(d => d.Id == documentId, cancellationToken);
-
-        if (document is null)
-        {
-            return NotFound();
-        }
-
-        var rights = await _access.GetCallerRightsAsync(documentId, cancellationToken);
-
-        if (!rights.CanEditIndexData)
-        {
-            return Forbid();
-        }
-
-        await _access.EnsureNotFrozenAsync(documentId, cancellationToken);
-        await _access.EnsureNotCheckedOutByOtherAsync(documentId, cancellationToken);
-
-        _documents.RequireIfMatch(Request);
-
-        document.Name = request.Name;
-
-        // The textbook EF Core concurrency pattern: set the tracked entity's ORIGINAL ConcurrencyToken to
-        // the client-supplied If-Match value, so the generated UPDATE's WHERE clause is checked against
-        // it rather than whatever was actually loaded — if the real stored value has since changed, zero
-        // rows are affected and EF Core throws DbUpdateConcurrencyException. See ADR "ETag / If-Match
-        // optimistic concurrency".
-        // Through the document's verb contract (ADR 0795): the precondition, the single transaction and the
-        // stale-token translation all belong to it.
-        await _documents.MutateAsync(Request, document, apply: () => Task.CompletedTask, cancellationToken: cancellationToken);
-
-        await _queue.EnqueueAsync(documentId, cancellationToken);
-        await _audit.RecordAsync(AuditActions.DocumentRenamed, "Document", documentId, document.Name, $"Renamed to '{document.Name}'", cancellationToken: cancellationToken);
-        SetETag(document.ConcurrencyToken);
-
+        var result = await _renameOperation.RenameAsync(documentId, request.Name, _documents.IfMatch(Request),
+            origin: null, cancellationToken, requireIfMatch: true);
+        SetETag(result.Etag);
         return Ok(new DocumentResource
         {
-            Id = documentId,
-            Name = document.Name,
+            Id = result.DocumentId,
+            Name = result.Name,
             Links = [new Link("self", Url.Action(nameof(Get), new { documentId })!, "GET")],
         });
     }
@@ -606,80 +582,13 @@ public class DocumentsController : ControllerBase
     [HttpPut("parent")]
     public async Task<IActionResult> Move(Guid documentId, [FromBody] MoveRequest request, CancellationToken cancellationToken)
     {
-        var document = await _dbContext.Documents.SingleOrDefaultAsync(d => d.Id == documentId, cancellationToken);
-
-        if (document is null)
-        {
-            return NotFound();
-        }
-
-        // The target folder must exist in the caller's tenant (the tenant query filter scopes this lookup).
-        if (!await _dbContext.Documents.AnyAsync(d => d.Id == request.ParentId, cancellationToken))
-        {
-            throw new MoveTargetNotFoundException();
-        }
-
-        var itemRights = await _access.GetCallerRightsAsync(documentId, cancellationToken);
-        var targetRights = await _access.GetCallerRightsAsync(request.ParentId, cancellationToken);
-
-        if (!itemRights.CanMove || !targetRights.CanCreateSubItems)
-        {
-            return Forbid();
-        }
-
-        // Into another password store only for somebody in both audiences, whose client re-seals it (ADR 0983).
-        if (!await _audience.MayMoveAsync(documentId, request.ParentId, cancellationToken))
-        {
-            throw new Errors.Exceptions.Audience.MoveRequiresBothAudiencesException();
-        }
-
-        // Moving a root document (a repository, ParentId == null) into a folder demotes the repository — a structural
-        // change gated on CanManageRepositories, beyond the per-document CanMove (ADR "Repository creation endpoint").
-        if (document.ParentId is null && !await _access.HasManageRepositoriesRightAsync(cancellationToken))
-        {
-            return Forbid();
-        }
-
-        await _access.EnsureNotFrozenAsync(documentId, cancellationToken);
-        await _access.EnsureNotCheckedOutByOtherAsync(documentId, cancellationToken);
-
-        _documents.RequireIfMatch(Request);
-
-        // Can't move an item into itself or into its own subtree (that would orphan a cycle).
-        if (await IsAncestorOrSelfAsync(documentId, request.ParentId, cancellationToken))
-        {
-            throw new InvalidMoveTargetException();
-        }
-
-        // Filing out of a mail inbox moves the BYTES too (#633) — before the save, so the key rewrites ride on
-        // it and a refused move leaves the document addressing its original content.
-        await _mover.RelocateContentForMoveAsync(documentId, request.ParentId, cancellationToken);
-
-        document.ParentId = request.ParentId;
-        try
-        {
-            await _documents.MutateAsync(Request, document, apply: () => Task.CompletedTask, cancellationToken: cancellationToken);
-        }
-        // The containment refusals are translated AROUND the contract by the shared mapping (ADR 0672) — they
-        // must not fall to the catch below, which reports every InvalidOperationException as a name clash.
-        catch (Exception e) when (Documents.TypedFolderSave.Translate(e) is { } translated)
-        {
-            throw translated;
-        }
-        catch (InvalidOperationException)
-        {
-            throw DocumentNameConflictException.OnTargetFolder();
-        }
-
-        await _queue.EnqueueAsync(documentId, cancellationToken);
-        SetETag(document.ConcurrencyToken);
-
-        await _audit.RecordAsync(AuditActions.DocumentMoved, "Document", documentId, document.Name, cancellationToken: cancellationToken);
-
+        var result = await _moveOperation.MoveAsync(documentId, request.ParentId, _documents.IfMatch(Request),
+            origin: null, cancellationToken, requireIfMatch: true);
+        SetETag(result.Etag);
         return Ok(new DocumentResource
         {
-            Id = documentId,
-            Name = document.Name,
+            Id = result.DocumentId,
+            Name = result.Name,
             Links = [new Link("self", Url.Action(nameof(Get), new { documentId })!, "GET")],
         });
     }

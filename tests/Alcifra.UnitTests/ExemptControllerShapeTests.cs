@@ -65,7 +65,6 @@ public partial class ExemptControllerShapeTests
         ["DocumentAnnotationsController.cs"] = 3,
         ["DocumentBulkController.cs"] = 6,
         ["DocumentChatController.cs"] = 1,
-        ["DocumentChildrenController.cs"] = 1,
         ["DocumentExternalLinksController.cs"] = 3,
         ["DocumentLifecycleController.cs"] = 5,
         ["DocumentReferencesController.cs"] = 2,

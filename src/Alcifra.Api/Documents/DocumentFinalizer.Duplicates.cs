@@ -12,7 +12,7 @@ public partial class DocumentFinalizer
 {
     // The same question DuplicatesController answers (ADRs 0398/0686): documents whose LATEST CONFIRMED version is
     // byte-identical, tenant-filtered by the context and hidden where the caller cannot see them.
-    private async Task<IReadOnlyList<(Guid Id, string Name)>> FindDuplicateDocumentsAsync(Guid documentId, string sha256Hash, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<(Guid Id, string Name)>> FindDuplicateDocumentsAsync(Guid documentId, string sha256Hash, CancellationToken cancellationToken)
     {
         var ids = await _dbContext.DocumentVersions
             .Where(v => v.Status == DocumentVersionStatus.Confirmed && v.Sha256Hash == sha256Hash && v.DocumentId != documentId)

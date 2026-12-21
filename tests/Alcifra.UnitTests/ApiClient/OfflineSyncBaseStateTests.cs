@@ -84,6 +84,33 @@ public sealed class OfflineSyncBaseStateTests
     }
 
     [Fact]
+    public async Task Document_version_base_uses_the_current_version_id_and_hash()
+    {
+        var currentId = Guid.NewGuid();
+        var archive = Archive(
+            (SyncMetadata.TagsPath, Lines(new
+            {
+                documentId = DocumentId,
+                etag = "\"etag-a\"",
+                currentVersionId = currentId,
+                versions = new[]
+                {
+                    new { id = Guid.NewGuid(), versionNumber = 1, sha256 = new string('a', 64) },
+                    new { id = currentId, versionNumber = 2, sha256 = new string('b', 64) },
+                },
+            })));
+
+        var state = await OfflineSyncBaseState.OpenAsync(new ZipArchiveStorage(archive));
+
+        var versionBase = state.DocumentVersionBase(DocumentId);
+        Assert.NotNull(versionBase);
+        Assert.Equal("\"etag-a\"", versionBase!.DocumentEtag);
+        Assert.Equal(currentId, versionBase.VersionId);
+        Assert.Equal(new string('b', 64), versionBase.Sha256);
+        Assert.Null(state.DocumentVersionBase(Guid.NewGuid()));
+    }
+
+    [Fact]
     public async Task Missing_files_read_as_empty_fields_and_absent_items()
     {
         var state = await OfflineSyncBaseState.OpenAsync(new ZipArchiveStorage(Archive(("manifest.json", "{}"))));

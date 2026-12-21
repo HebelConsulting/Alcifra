@@ -28,6 +28,28 @@ public sealed class OfflineSyncBaseState
 
     public string? DocumentEtag(Guid documentId) => Metadata.TagFor(documentId)?.ETag;
 
+    /// <summary>
+    /// The base the snapshot recorded for a new version of this document: its document ETag plus the current
+    /// version's id and hash, or null when the snapshot carries no confirmed version tag.
+    /// </summary>
+    public SyncJournalBase? DocumentVersionBase(Guid documentId)
+    {
+        if (Metadata.TagFor(documentId) is not { } tag)
+        {
+            return null;
+        }
+
+        var baseVersion = tag.CurrentVersionId is { } current
+            ? tag.Versions.FirstOrDefault(v => v.Id == current)
+            : tag.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+        if (baseVersion is null || string.IsNullOrEmpty(baseVersion.Sha256))
+        {
+            return null;
+        }
+
+        return new SyncJournalBase(DocumentEtag: tag.ETag, VersionId: baseVersion.Id, Sha256: baseVersion.Sha256);
+    }
+
     public async Task<string> IndexFieldFingerprintAsync(Guid documentId, Guid fieldDefinitionId, CancellationToken cancellationToken = default)
     {
         var values = new List<(int Ordinal, string Value)>();

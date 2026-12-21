@@ -80,9 +80,6 @@ public partial class ConcurrencyContractRatchetTests
             + "ITenantProvisioningService, which does the Tenants.Add. Its second POST, storage-migration (ADR 1000), "
             + "copies the tenant's OBJECTS between buckets and changes no row. The moment this controller grows a PUT "
             + "it needs the contract, which is why this is not a permanent exemption.",
-        ["DocumentChildrenController.cs:Document"] =
-            "Creates only: Documents.Add(child) is its single write, and the file assigns no property on an "
-            + "existing document. A create has no prior version to conflict with.",
         ["PasswordFoldersController.cs:Document"] =
             "Creates only: Documents.Add of a password folder or entry is its single write (ADR 0964); an entry's content "
             + "is then filed through the versions controller, whose finalize carries the entry's If-Match.",

@@ -370,10 +370,10 @@ public partial class CertificateEnrolmentTests
                 new SyncJournalTarget(DocumentId: docId, VersionId: versionId, AnnotationId: annotationId),
                 new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Annotation(payloadTwo)),
                 new SyncEmptyPayload(), dependencies: [2], authoredAt: now.AddSeconds(5)));
-            entries.Add(SyncJournal.Next(entries, Guid.NewGuid(), SyncOperationKind.Rename,
-                new SyncJournalTarget(DocumentId: docId),
-                new SyncJournalBase(DocumentEtag: await DocumentEtagAsync(rig, docId)),
-                new RenamePayload("Not yet"), authoredAt: now.AddSeconds(6)));
+            entries.Add(SyncJournal.Next(entries, Guid.NewGuid(), SyncOperationKind.ChatMessageEdited,
+                new SyncJournalTarget(DocumentId: docId, ChatMessageId: Guid.CreateVersion7()),
+                new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Absent),
+                new ChatMessagePayload("Not yet"), authoredAt: now.AddSeconds(6)));
 
             var batch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), entries);
             var (state, _) = await sync.CreateOrResumeAsync(batch);

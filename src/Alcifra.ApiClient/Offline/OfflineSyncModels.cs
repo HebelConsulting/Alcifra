@@ -57,4 +57,22 @@ public sealed class OfflineSyncConflict
     public string? Etag { get; set; }
 
     public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>The server's current version for a NewVersion base-version conflict.</summary>
+    public Guid? VersionId { get; set; }
+
+    public int? VersionNumber { get; set; }
+
+    public string? Sha256 { get; set; }
+
+    /// <summary>The existing documents duplicating arriving content for a duplicate-content conflict.</summary>
+    public List<OfflineSyncDuplicateCandidate>? Duplicates { get; set; }
+}
+
+/// <summary>One existing document that duplicates arriving offline content (ADR 1230 slice 4).</summary>
+public sealed class OfflineSyncDuplicateCandidate
+{
+    public Guid Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
 }

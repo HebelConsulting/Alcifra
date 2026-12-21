@@ -28,6 +28,15 @@ public sealed record OfflineSyncItemOutcome(
     string? Detail = null,
     OfflineSyncConflict? Conflict = null);
 
+/// <summary>The staged blobs a batch declared, and where their objects live until filed (ADR 1230 slice 4).</summary>
+public sealed record OfflineSyncBlobContext(Guid TenantId, Guid UserId, Guid ClientBatchId, IReadOnlySet<string> DeclaredSha256)
+{
+    public bool Declares(string sha256) => DeclaredSha256.Contains(sha256);
+
+    public string StagingKey(string sha256) =>
+        ObjectKeyPrefixes.OfflineSyncUploads(TenantId, UserId) + $"{ClientBatchId:N}/{sha256}";
+}
+
 /// <summary>
 /// Classifies and applies one existing-document journal entry (ADR 1230 slice 3) against the current server state:
 /// unchanged base -> apply through the shared operation; current equals desired -> already applied; otherwise a
@@ -42,20 +51,31 @@ public sealed class OfflineSyncItemApplier(
     DocumentDeleteOperation deletes,
     AnnotationOperation annotations,
     ChatMessageOperation chat,
-    DocumentReferenceOperation references)
+    DocumentReferenceOperation references,
+    DocumentChildCreationOperation childCreation,
+    DocumentVersionFilingOperation versions,
+    DocumentRenameOperation renames,
+    DocumentMoveOperation moves)
 {
     public const string BaseStateRequired = "OFFLINE_SYNC_BASE_STATE_REQUIRED";
     public const string InvalidEntry = "OFFLINE_SYNC_INVALID_ENTRY";
     public const string Unsupported = "OFFLINE_SYNC_OPERATION_UNSUPPORTED";
     public const string ConflictCode = "OFFLINE_SYNC_CONFLICT";
     public const string DependencyWaiting = "OFFLINE_SYNC_DEPENDENCY_WAITING";
+    public const string BlobNotDeclared = "OFFLINE_SYNC_BLOB_NOT_DECLARED";
 
     public async Task<OfflineSyncItemOutcome> ApplyAsync(
-        SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap, AuditOfflineOrigin origin, CancellationToken cancellationToken)
+        SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap, AuditOfflineOrigin origin,
+        OfflineSyncBlobContext blobs, CancellationToken cancellationToken)
     {
         var target = MapTarget(entry.Target, idMap);
         return entry.Operation switch
         {
+            SyncOperationKind.NewFolder => await NewFolderAsync(entry, target, origin, cancellationToken),
+            SyncOperationKind.NewDocument => await NewDocumentAsync(entry, target, origin, blobs, cancellationToken),
+            SyncOperationKind.NewVersion => await NewVersionAsync(entry, target, origin, idMap, blobs, cancellationToken),
+            SyncOperationKind.Rename => await RenameAsync(entry, target, origin, cancellationToken),
+            SyncOperationKind.Move => await MoveAsync(entry, target, origin, idMap, cancellationToken),
             SyncOperationKind.IndexFieldSet => await IndexFieldAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.AnnotationAdded => await AnnotationAddedAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.AnnotationUpdated => await AnnotationUpdatedAsync(entry, target, origin, cancellationToken),
@@ -573,6 +593,302 @@ public sealed class OfflineSyncItemApplier(
         });
     }
 
+    private async Task<OfflineSyncItemOutcome> NewFolderAsync(
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin, CancellationToken cancellationToken)
+    {
+        if (target.DocumentId is not { } proposedDocument || proposedDocument == Guid.Empty
+            || target.ParentId is not { } parentId)
+        {
+            return Refused(InvalidEntry, "A new-folder entry needs a proposed folder id and a parent folder id.");
+        }
+
+        if (!TryPayload<NewFolderPayload>(entry, out var payload, out var payloadRefusal))
+        {
+            return payloadRefusal!;
+        }
+
+        var created = await childCreation.CreateAsync(new DocumentChildCreateInput(
+            parentId, payload.Name, MaskVersionId: payload.MaskVersionId, ProposedId: proposedDocument), origin, cancellationToken);
+        return Applied(created.DocumentId, null, created.ConcurrencyToken.ToString());
+    }
+
+    private async Task<OfflineSyncItemOutcome> NewDocumentAsync(
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin,
+        OfflineSyncBlobContext blobs, CancellationToken cancellationToken)
+    {
+        if (target.DocumentId is not { } proposedDocument || proposedDocument == Guid.Empty
+            || target.ParentId is not { } parentId)
+        {
+            return Refused(InvalidEntry, "A new-document entry needs a proposed document id and a parent folder id.");
+        }
+
+        if (!TryPayload<NewDocumentPayload>(entry, out var payload, out var payloadRefusal))
+        {
+            return payloadRefusal!;
+        }
+
+        if (!(await access.GetCallerRightsAsync(parentId, cancellationToken)).CanCreateSubItems)
+        {
+            return Refused(new DocumentAccessDeniedException("create children in"));
+        }
+
+        string? sha = null;
+        if (!string.IsNullOrWhiteSpace(payload.Sha256))
+        {
+            sha = NormalizeSha(payload.Sha256);
+            if (!blobs.Declares(sha))
+            {
+                return Refused(BlobNotDeclared, $"The batch declares no blob with SHA-256 '{sha}'.");
+            }
+
+            if (await versions.FindDuplicatesAsync(Guid.Empty, sha, cancellationToken) is { Count: > 0 } candidates)
+            {
+                return DuplicateConflict(proposedDocument, candidates);
+            }
+        }
+
+        var fileExtension = string.IsNullOrWhiteSpace(payload.FileExtension)
+            ? Path.GetExtension(payload.Name)
+            : payload.FileExtension.Trim();
+        var created = await childCreation.CreateAsync(new DocumentChildCreateInput(
+            parentId, payload.Name, MaskVersionId: payload.MaskVersionId, ProposedId: proposedDocument,
+            EnqueueIndex: sha is null), origin, cancellationToken);
+        if (sha is null)
+        {
+            return Applied(created.DocumentId, null, created.ConcurrencyToken.ToString());
+        }
+
+        var filed = await versions.FileStagedAsync(new DocumentVersionFileInput(
+            created.DocumentId, sha, fileExtension, payload.DocumentDate, payload.DocumentTime, payload.Comment,
+            target.VersionId, blobs.StagingKey(sha)), origin, cancellationToken);
+        return Applied(created.DocumentId, filed.VersionId, filed.DocumentEtag.ToString());
+    }
+
+    private async Task<OfflineSyncItemOutcome> NewVersionAsync(
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin,
+        IReadOnlyDictionary<Guid, Guid> idMap, OfflineSyncBlobContext blobs, CancellationToken cancellationToken)
+    {
+        if (target.DocumentId is not { } documentId)
+        {
+            return Refused(InvalidEntry, "A new-version entry needs a document id.");
+        }
+
+        if (!TryPayload<NewVersionPayload>(entry, out var payload, out var payloadRefusal))
+        {
+            return payloadRefusal!;
+        }
+
+        var sha = NormalizeSha(payload.Sha256);
+        if (sha.Length == 0)
+        {
+            return Refused(InvalidEntry, "A new-version entry needs its content SHA-256.");
+        }
+
+        if (!blobs.Declares(sha))
+        {
+            return Refused(BlobNotDeclared, $"The batch declares no blob with SHA-256 '{sha}'.");
+        }
+
+        var document = await dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"]).AsNoTracking()
+            .Where(d => d.Id == documentId)
+            .Select(d => new { d.Id, d.Name, d.DeletedAt, d.ConcurrencyToken, d.CurrentVersionId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (document is null)
+        {
+            return Refused("DOCUMENT_NOT_FOUND", "The document was not found.");
+        }
+
+        if (document.DeletedAt is not null)
+        {
+            return Conflict(documentId, null, new OfflineSyncConflict
+            {
+                Kind = "document",
+                EntityId = documentId,
+                Name = document.Name,
+                DocumentEtag = Quote(document.ConcurrencyToken),
+                Present = false,
+            });
+        }
+
+        var rights = await access.GetCallerRightsAsync(documentId, cancellationToken);
+        if (!rights.CanEditContent)
+        {
+            return Refused(new DocumentAccessDeniedException("add a version to"));
+        }
+
+        if (entry.Base is null)
+        {
+            return Refused(BaseStateRequired, "A new-version entry needs its base version state.");
+        }
+
+        var baseVersionId = Map(entry.Base.VersionId, idMap);
+        var baseSha = entry.Base.Sha256;
+        var current = await CurrentVersion.ResolveAsync(
+            dbContext.DocumentVersions.AsNoTracking(), documentId, document.CurrentVersionId, cancellationToken);
+        if (current is null)
+        {
+            if (baseVersionId is not null || !string.IsNullOrEmpty(baseSha))
+            {
+                return Conflict(documentId, Quote(document.ConcurrencyToken),
+                    VersionConflict(documentId, document.Name, null));
+            }
+        }
+        else
+        {
+            if (baseVersionId is null || string.IsNullOrEmpty(baseSha))
+            {
+                return Refused(BaseStateRequired, "A new-version entry needs its base version id and hash.");
+            }
+
+            if (current.Id != baseVersionId
+                || !string.Equals(current.Sha256Hash, baseSha, StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(documentId, Quote(document.ConcurrencyToken),
+                    VersionConflict(documentId, document.Name, current));
+            }
+        }
+
+        if (await versions.FindDuplicatesAsync(documentId, sha, cancellationToken) is { Count: > 0 } candidates)
+        {
+            return DuplicateConflict(documentId, candidates);
+        }
+
+        var fileExtension = string.IsNullOrWhiteSpace(payload.FileExtension)
+            ? Path.GetExtension(document.Name)
+            : payload.FileExtension.Trim();
+        var filed = await versions.FileStagedAsync(new DocumentVersionFileInput(
+            documentId, sha, fileExtension, payload.DocumentDate, payload.DocumentTime, payload.Comment,
+            target.VersionId, blobs.StagingKey(sha)), origin, cancellationToken);
+        return Applied(documentId, filed.VersionId, filed.DocumentEtag.ToString());
+    }
+
+    private async Task<OfflineSyncItemOutcome> RenameAsync(
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin, CancellationToken cancellationToken)
+    {
+        if (target.DocumentId is not { } documentId)
+        {
+            return Refused(InvalidEntry, "A rename entry needs a document id.");
+        }
+
+        if (!TryPayload<RenamePayload>(entry, out var payload, out var payloadRefusal))
+        {
+            return payloadRefusal!;
+        }
+
+        if (entry.Base?.DocumentEtag is not { Length: > 0 } baseEtag)
+        {
+            return Refused(BaseStateRequired, "A rename entry needs the base document ETag.");
+        }
+
+        var document = await dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"]).AsNoTracking()
+            .Where(d => d.Id == documentId)
+            .Select(d => new { d.Id, d.Name, d.ParentId, d.DeletedAt, d.ConcurrencyToken })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (document is null)
+        {
+            return Refused("DOCUMENT_NOT_FOUND", "The document was not found.");
+        }
+
+        if (document.DeletedAt is not null)
+        {
+            return Conflict(documentId, null, DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: false));
+        }
+
+        var rights = await access.GetCallerRightsAsync(documentId, cancellationToken);
+        if (!rights.CanEditIndexData)
+        {
+            return Refused(new DocumentAccessDeniedException("rename"));
+        }
+
+        if (!string.Equals(Quote(document.ConcurrencyToken), baseEtag, StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(documentId, Quote(document.ConcurrencyToken), DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
+        }
+
+        var result = await renames.RenameAsync(documentId, payload.Name, document.ConcurrencyToken, origin, cancellationToken);
+        return Applied(documentId, null, result.Etag.ToString());
+    }
+
+    private async Task<OfflineSyncItemOutcome> MoveAsync(
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin,
+        IReadOnlyDictionary<Guid, Guid> idMap, CancellationToken cancellationToken)
+    {
+        if (target.DocumentId is not { } documentId)
+        {
+            return Refused(InvalidEntry, "A move entry needs a document id.");
+        }
+
+        if (!TryPayload<MovePayload>(entry, out var payload, out var payloadRefusal))
+        {
+            return payloadRefusal!;
+        }
+
+        if (entry.Base?.DocumentEtag is not { Length: > 0 } baseEtag)
+        {
+            return Refused(BaseStateRequired, "A move entry needs the base document ETag.");
+        }
+
+        var document = await dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"]).AsNoTracking()
+            .Where(d => d.Id == documentId)
+            .Select(d => new { d.Id, d.Name, d.ParentId, d.DeletedAt, d.ConcurrencyToken })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (document is null)
+        {
+            return Refused("DOCUMENT_NOT_FOUND", "The document was not found.");
+        }
+
+        if (document.DeletedAt is not null)
+        {
+            return Conflict(documentId, null, DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: false));
+        }
+
+        var rights = await access.GetCallerRightsAsync(documentId, cancellationToken);
+        if (!rights.CanMove)
+        {
+            return Refused(new DocumentAccessDeniedException("move"));
+        }
+
+        if (!string.Equals(Quote(document.ConcurrencyToken), baseEtag, StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(documentId, Quote(document.ConcurrencyToken), DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
+        }
+
+        var parentId = Map(payload.ParentId, idMap) ?? payload.ParentId;
+        var result = await moves.MoveAsync(documentId, parentId, document.ConcurrencyToken, origin, cancellationToken);
+        return Applied(documentId, null, result.Etag.ToString());
+    }
+
+    private static OfflineSyncItemOutcome DuplicateConflict(
+        Guid? documentId, IReadOnlyList<(Guid Id, string Name)> candidates) =>
+        Conflict(documentId, null, new OfflineSyncConflict
+        {
+            Kind = "content",
+            EntityId = documentId,
+            Duplicates = [.. candidates.Select(c => new OfflineSyncDuplicateCandidate { Id = c.Id, Name = c.Name })],
+        });
+
+    private static OfflineSyncConflict VersionConflict(Guid documentId, string name, DocumentVersion? current) => new()
+    {
+        Kind = "version",
+        EntityId = documentId,
+        Name = name,
+        VersionId = current?.Id,
+        VersionNumber = current?.VersionNumber,
+        Sha256 = current?.Sha256Hash,
+        Present = current is not null,
+    };
+
+    private static OfflineSyncConflict DocumentConflict(
+        Guid documentId, string name, Guid? parentId, Guid token, bool present) => new()
+        {
+            Kind = "document",
+            EntityId = documentId,
+            Name = name,
+            ParentId = parentId,
+            DocumentEtag = Quote(token),
+            Present = present,
+        };
+
     private static OfflineSyncConflict AnnotationConflict(DocumentAnnotation annotation) => new()
     {
         Kind = "annotation",
@@ -655,6 +971,8 @@ public sealed class OfflineSyncItemApplier(
 
     private static OfflineSyncItemOutcome Refused(string code, string detail) =>
         new(OfflineSyncItemOutcomeKind.Refused, ResultCode: code, Detail: detail);
+
+    private static string NormalizeSha(string? sha) => (sha ?? string.Empty).Trim().ToLowerInvariant();
 
     private static string Quote(Guid token) => $"\"{token}\"";
 }

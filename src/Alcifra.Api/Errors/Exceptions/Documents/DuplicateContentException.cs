@@ -14,4 +14,8 @@ public sealed class DuplicateContentException(IReadOnlyList<(Guid Id, string Nam
         new Dictionary<string, object?>
         {
             ["duplicates"] = candidates.Select(c => new { id = c.Id, name = c.Name }).ToList(),
-        });
+        })
+{
+    /// <summary>The existing documents whose latest confirmed version is byte-identical to the arriving content.</summary>
+    public IReadOnlyList<(Guid Id, string Name)> Candidates { get; } = candidates;
+}

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Controllers;
 using Alcifra.Api.Errors;
+using Alcifra.Api.Errors.Exceptions.Documents;
 using Alcifra.Api.Errors.Exceptions.OfflineSync;
 using Alcifra.Api.Hypermedia;
 using Alcifra.ApiClient.Offline;
@@ -254,9 +255,9 @@ public sealed class OfflineSyncBatchService(
 
         var entries = await dbContext.OfflineSyncBatchEntries.AsNoTracking()
             .Where(e => e.BatchRowId == batch.Id).OrderBy(e => e.Sequence).ToListAsync(cancellationToken);
-        var blobs = await dbContext.OfflineSyncBatchBlobs.AsNoTracking()
+        var blobRows = await dbContext.OfflineSyncBatchBlobs.AsNoTracking()
             .Where(b => b.BatchRowId == batch.Id).OrderBy(b => b.Sha256).ToListAsync(cancellationToken);
-        var missing = blobs.Where(b => b.ReceivedAt is null).Select(b => b.Sha256).ToList();
+        var missing = blobRows.Where(b => b.ReceivedAt is null).Select(b => b.Sha256).ToList();
         if (missing.Count > 0)
         {
             throw new OfflineSyncBlobsMissingException(missing);
@@ -295,11 +296,13 @@ public sealed class OfflineSyncBatchService(
         await verifier.VerifyAsync(signed, cancellationToken);
 
         var origin = new AuditOfflineOrigin(batch.BatchId, batch.DeviceId, batch.DeviceName, batch.CertificateThumbprint);
+        var blobs = new OfflineSyncBlobContext(batch.TenantId, batch.UserId, batch.BatchId,
+            blobRows.Select(b => b.Sha256).ToHashSet(StringComparer.Ordinal));
         var statuses = entries.ToDictionary(e => e.Sequence, e => e.Status);
         var idMap = new Dictionary<Guid, Guid>();
         foreach (var (row, entry) in parsed.Where(p => p.Row.Status == OfflineSyncEntryStatus.Applied))
         {
-            RememberMapping(entry.Target, row.ServerEntityId, idMap);
+            RememberMapping(entry, row.DocumentId, row.ServerEntityId, idMap);
         }
 
         var newlyApplied = 0;
@@ -330,16 +333,16 @@ public sealed class OfflineSyncBatchService(
                 }
 
                 await SaveResultAsync(row.Id, e => SetAppliedFromLedger(e, ledger, now), cancellationToken);
-                RememberMapping(entry.Target, ledger.ServerEntityId, idMap);
+                RememberMapping(entry, ledger.DocumentId, ledger.ServerEntityId, idMap);
                 statuses[entry.Sequence] = OfflineSyncEntryStatus.Applied;
                 continue;
             }
 
-            var outcome = await ApplyOneAsync(row, entry, idMap, origin, now, cancellationToken);
+            var outcome = await ApplyOneAsync(row, entry, idMap, origin, blobs, now, cancellationToken);
             if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
             {
                 newlyApplied++;
-                RememberMapping(entry.Target, outcome.ServerEntityId, idMap);
+                RememberMapping(entry, outcome.DocumentId, outcome.ServerEntityId, idMap);
                 statuses[entry.Sequence] = OfflineSyncEntryStatus.Applied;
             }
             else if (outcome.Kind == OfflineSyncItemOutcomeKind.Conflicted)
@@ -383,7 +386,7 @@ public sealed class OfflineSyncBatchService(
 
         if (allApplied)
         {
-            foreach (var blob in blobs)
+            foreach (var blob in blobRows)
             {
                 var key = StagingKey(tracked.TenantId, tracked.UserId, tracked.BatchId, blob.Sha256);
                 try
@@ -402,13 +405,13 @@ public sealed class OfflineSyncBatchService(
 
     private async Task<OfflineSyncItemOutcome> ApplyOneAsync(
         OfflineSyncBatchEntry row, SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap,
-        AuditOfflineOrigin origin, DateTimeOffset now, CancellationToken cancellationToken)
+        AuditOfflineOrigin origin, OfflineSyncBlobContext blobs, DateTimeOffset now, CancellationToken cancellationToken)
     {
         OfflineSyncItemOutcome outcome;
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            outcome = await applier.ApplyAsync(entry, idMap, origin, cancellationToken);
+            outcome = await applier.ApplyAsync(entry, idMap, origin, blobs, cancellationToken);
             var tracked = await dbContext.OfflineSyncBatchEntries.SingleAsync(e => e.Id == row.Id, cancellationToken);
             if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
             {
@@ -444,15 +447,26 @@ public sealed class OfflineSyncBatchService(
         {
             await transaction.RollbackAsync(cancellationToken);
             dbContext.ChangeTracker.Clear();
-            outcome = exception.ErrorCode == "ETAG_MISMATCH"
-                ? new OfflineSyncItemOutcome(
+            outcome = exception switch
+            {
+                DuplicateContentException duplicate => new OfflineSyncItemOutcome(
                     OfflineSyncItemOutcomeKind.Conflicted,
                     ResultCode: OfflineSyncItemApplier.ConflictCode,
-                    Detail: "The item changed on the server while it was being applied.")
-                : new OfflineSyncItemOutcome(
+                    Detail: "The content duplicates existing documents.",
+                    Conflict: new OfflineSyncConflict
+                    {
+                        Kind = "content",
+                        Duplicates = [.. duplicate.Candidates.Select(c => new OfflineSyncDuplicateCandidate { Id = c.Id, Name = c.Name })],
+                    }),
+                _ when exception.ErrorCode == "ETAG_MISMATCH" => new OfflineSyncItemOutcome(
+                    OfflineSyncItemOutcomeKind.Conflicted,
+                    ResultCode: OfflineSyncItemApplier.ConflictCode,
+                    Detail: "The item changed on the server while it was being applied."),
+                _ => new OfflineSyncItemOutcome(
                     OfflineSyncItemOutcomeKind.Refused,
                     ResultCode: exception.ErrorCode,
-                    Detail: exception.Message);
+                    Detail: exception.Message),
+            };
             await SaveResultAsync(row.Id, e =>
             {
                 if (outcome.Kind == OfflineSyncItemOutcomeKind.Conflicted)
@@ -658,19 +672,52 @@ public sealed class OfflineSyncBatchService(
         row.UpdatedAt = now;
     }
 
-    private static void RememberMapping(SyncJournalTarget target, Guid? serverEntityId, Dictionary<Guid, Guid> idMap)
+    private static void RememberMapping(
+        SyncJournalEntry entry, Guid? documentId, Guid? serverEntityId, Dictionary<Guid, Guid> idMap)
     {
-        if (serverEntityId is not { } server)
+        var target = entry.Target;
+        switch (entry.Operation)
         {
-            return;
-        }
+            case SyncOperationKind.NewFolder:
+                if (target.DocumentId is { } proposedFolder && documentId is { } actualFolder)
+                {
+                    idMap[proposedFolder] = actualFolder;
+                }
+                break;
 
-        foreach (var proposed in new[] { target.AnnotationId, target.ChatMessageId, target.ReferenceId })
-        {
-            if (proposed is { } client)
-            {
-                idMap[client] = server;
-            }
+            case SyncOperationKind.NewDocument:
+                if (target.DocumentId is { } proposedDocument && documentId is { } actualDocument)
+                {
+                    idMap[proposedDocument] = actualDocument;
+                }
+
+                if (target.VersionId is { } proposedDocumentVersion && serverEntityId is { } actualDocumentVersion)
+                {
+                    idMap[proposedDocumentVersion] = actualDocumentVersion;
+                }
+                break;
+
+            case SyncOperationKind.NewVersion:
+                if (target.VersionId is { } proposedVersion && serverEntityId is { } actualVersion)
+                {
+                    idMap[proposedVersion] = actualVersion;
+                }
+                break;
+
+            default:
+                if (serverEntityId is not { } server)
+                {
+                    return;
+                }
+
+                foreach (var proposed in new[] { target.AnnotationId, target.ChatMessageId, target.ReferenceId })
+                {
+                    if (proposed is { } client)
+                    {
+                        idMap[client] = server;
+                    }
+                }
+                break;
         }
     }
 

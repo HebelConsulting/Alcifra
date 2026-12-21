@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Documents;
+using Alcifra.Api.Documents.Operations;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Ocr;
 using Alcifra.Api.Errors.Exceptions.Documents;
@@ -34,14 +35,14 @@ public partial class DocumentChildrenController : ControllerBase
     private readonly ICurrentUserAccessor _currentUserAccessor;
     private readonly AlcifraDbContext _dbContext;
     private readonly Documents.DocumentAccessService _access;
-    private readonly IAuditRecorder _audit;
-    private readonly IDocumentIndexQueue _queue;
     private readonly Documents.IClearanceScopeResolver _clearanceScope;
     private readonly ICurrentTenantAccessor _currentTenantAccessor;
 
     // Shared with the SaveChanges invariant, so what this offers and what that permits are the same answer
     // rather than two that agree today (#673, ADR 0655).
     private readonly IMaskContainmentProvider _containment;
+
+    private readonly DocumentChildCreationOperation _childCreation;
 
     // The loaded modules and a logger, for the name vocabularies a module's masks may declare (ABI 0.21).
     // Both are optional in effect: with no module loaded the lookup is empty and every entry keeps a plain
@@ -52,32 +53,21 @@ public partial class DocumentChildrenController : ControllerBase
     // Module-declared DAV kinds (#1242) — see the create affordance below.
     private readonly IDavCollectionKindRegistry _davKinds;
 
-    // Writes a new child's initial index data in the same save as the child (#1634), through the one writer every
-    // index-data path shares rather than a copy of it.
-    private readonly Documents.IndexDataWriter _indexData;
-
-    // A new store or Sealed document gets its first audience in the same commit (ADR 0983).
-    private readonly Audience.ContentAudience _audience;
     private readonly Audience.EncryptedForCaller _encryptedFor;
 
     public DocumentChildrenController(
         ICurrentUserAccessor currentUserAccessor,
         AlcifraDbContext dbContext,
         Documents.DocumentAccessService access,
-        IAuditRecorder audit,
-        IDocumentIndexQueue queue,
         Documents.IClearanceScopeResolver clearanceScope,
         ICurrentTenantAccessor currentTenantAccessor,
         IMaskContainmentProvider containment,
+        DocumentChildCreationOperation childCreation,
         IReadOnlyList<Infrastructure.Modules.ModuleLoader.LoadedModule> modules,
         IDavCollectionKindRegistry davKinds,
         ILogger<DocumentChildrenController> logger,
-        Documents.IndexDataWriter indexData,
-        Audience.ContentAudience audience,
         Audience.EncryptedForCaller encryptedFor)
     {
-        _indexData = indexData;
-        _audience = audience;
         _encryptedFor = encryptedFor;
         _modules = modules;
         _logger = logger;
@@ -85,11 +75,10 @@ public partial class DocumentChildrenController : ControllerBase
         _currentUserAccessor = currentUserAccessor;
         _dbContext = dbContext;
         _access = access;
-        _audit = audit;
-        _queue = queue;
         _clearanceScope = clearanceScope;
         _currentTenantAccessor = currentTenantAccessor;
         _containment = containment;
+        _childCreation = childCreation;
     }
 
     public class DocumentSummaryResource : HypermediaResource, Hypermedia.ICarriesRowCapabilities
