@@ -75,4 +75,7 @@ public sealed class OfflineSyncDuplicateCandidate
     public Guid Id { get; set; }
 
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The candidate document's advertised <c>self</c> address, so a merge follows rels instead of composing a URL (ADR 0543).</summary>
+    public string? Href { get; set; }
 }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Controllers;
+using Alcifra.Api.Documents;
 using Alcifra.Api.Errors.Exceptions.Documents;
 using Alcifra.Api.Errors.Exceptions.OfflineSync;
 using Alcifra.Api.Errors.Exceptions.Storage;
@@ -21,7 +22,8 @@ public sealed record DocumentVersionFileInput(
     TimeOnly? DocumentTime,
     string? Comment,
     Guid? ProposedVersionId,
-    string SourceObjectKey);
+    string SourceObjectKey,
+    bool AllowDuplicate = false);
 
 public sealed record DocumentVersionFileResult(
     Guid DocumentId, Guid VersionId, int VersionNumber, Guid DocumentEtag, bool IdReassigned);
@@ -127,7 +129,7 @@ public sealed class DocumentVersionFilingOperation(
                 Comment = string.IsNullOrWhiteSpace(input.Comment) ? null : input.Comment.Trim(),
             };
             dbContext.DocumentVersions.Add(version);
-            await finalizer.FileAsync(version, cancellationToken, duplicates: default);
+            await finalizer.FileAsync(version, cancellationToken, duplicates: input.AllowDuplicate ? DuplicatePolicy.Exempt : default);
             await audit.RecordAsync(AuditActions.DocumentVersionAdded, "Document", input.DocumentId, document.Name,
                 $"Version {version.VersionNumber}", cancellationToken: cancellationToken, offlineOrigin: origin);
 

@@ -187,7 +187,7 @@ public sealed class OfflineSyncItemApplier(
         if (existing is not null)
         {
             if (existing.DocumentId == documentId && existing.DocumentVersionId == versionId
-                && AnnotationFingerprint(existing) == desiredFp)
+                && OfflineSyncConflictState.AnnotationFingerprint(existing) == desiredFp)
             {
                 return Applied(documentId, existing.Id, existing.ConcurrencyToken.ToString());
             }
@@ -256,7 +256,7 @@ public sealed class OfflineSyncItemApplier(
                 });
         }
 
-        var currentFp = AnnotationFingerprint(annotation);
+        var currentFp = OfflineSyncConflictState.AnnotationFingerprint(annotation);
         var desiredFp = OfflineSyncFingerprint.Annotation(payload);
         if (currentFp == baseFingerprint)
         {
@@ -270,7 +270,7 @@ public sealed class OfflineSyncItemApplier(
             return Applied(documentId, annotationId, annotation.ConcurrencyToken.ToString());
         }
 
-        return Conflict(documentId, annotation.ConcurrencyToken.ToString(), AnnotationConflict(annotation));
+        return Conflict(documentId, annotation.ConcurrencyToken.ToString(), OfflineSyncConflictState.Annotation(annotation));
     }
 
     private async Task<OfflineSyncItemOutcome> AnnotationDeletedAsync(
@@ -299,10 +299,10 @@ public sealed class OfflineSyncItemApplier(
             return Applied(documentId, null, null);
         }
 
-        var currentFp = AnnotationFingerprint(annotation);
+        var currentFp = OfflineSyncConflictState.AnnotationFingerprint(annotation);
         if (currentFp != baseFingerprint)
         {
-            return Conflict(documentId, annotation.ConcurrencyToken.ToString(), AnnotationConflict(annotation));
+            return Conflict(documentId, annotation.ConcurrencyToken.ToString(), OfflineSyncConflictState.Annotation(annotation));
         }
 
         await annotations.DeleteAsync(documentId, versionId, annotationId, annotation.ConcurrencyToken, origin, cancellationToken);
@@ -641,9 +641,9 @@ public sealed class OfflineSyncItemApplier(
                 return Refused(BlobNotDeclared, $"The batch declares no blob with SHA-256 '{sha}'.");
             }
 
-            if (await versions.FindDuplicatesAsync(Guid.Empty, sha, cancellationToken) is { Count: > 0 } candidates)
+            if (!payload.AllowDuplicate && await versions.FindDuplicatesAsync(Guid.Empty, sha, cancellationToken) is { Count: > 0 } candidates)
             {
-                return DuplicateConflict(proposedDocument, candidates);
+                return Conflict(proposedDocument, null, OfflineSyncConflictState.Duplicate(proposedDocument, candidates));
             }
         }
 
@@ -660,7 +660,7 @@ public sealed class OfflineSyncItemApplier(
 
         var filed = await versions.FileStagedAsync(new DocumentVersionFileInput(
             created.DocumentId, sha, fileExtension, payload.DocumentDate, payload.DocumentTime, payload.Comment,
-            target.VersionId, blobs.StagingKey(sha)), origin, cancellationToken);
+            target.VersionId, blobs.StagingKey(sha), payload.AllowDuplicate), origin, cancellationToken);
         return Applied(created.DocumentId, filed.VersionId, filed.DocumentEtag.ToString());
     }
 
@@ -730,7 +730,7 @@ public sealed class OfflineSyncItemApplier(
             if (baseVersionId is not null || !string.IsNullOrEmpty(baseSha))
             {
                 return Conflict(documentId, Quote(document.ConcurrencyToken),
-                    VersionConflict(documentId, document.Name, null));
+                    OfflineSyncConflictState.Version(documentId, document.Name, null));
             }
         }
         else
@@ -744,13 +744,13 @@ public sealed class OfflineSyncItemApplier(
                 || !string.Equals(current.Sha256Hash, baseSha, StringComparison.OrdinalIgnoreCase))
             {
                 return Conflict(documentId, Quote(document.ConcurrencyToken),
-                    VersionConflict(documentId, document.Name, current));
+                    OfflineSyncConflictState.Version(documentId, document.Name, current));
             }
         }
 
-        if (await versions.FindDuplicatesAsync(documentId, sha, cancellationToken) is { Count: > 0 } candidates)
+        if (!payload.AllowDuplicate && await versions.FindDuplicatesAsync(documentId, sha, cancellationToken) is { Count: > 0 } candidates)
         {
-            return DuplicateConflict(documentId, candidates);
+            return Conflict(documentId, null, OfflineSyncConflictState.Duplicate(documentId, candidates));
         }
 
         var fileExtension = string.IsNullOrWhiteSpace(payload.FileExtension)
@@ -758,7 +758,7 @@ public sealed class OfflineSyncItemApplier(
             : payload.FileExtension.Trim();
         var filed = await versions.FileStagedAsync(new DocumentVersionFileInput(
             documentId, sha, fileExtension, payload.DocumentDate, payload.DocumentTime, payload.Comment,
-            target.VersionId, blobs.StagingKey(sha)), origin, cancellationToken);
+            target.VersionId, blobs.StagingKey(sha), payload.AllowDuplicate), origin, cancellationToken);
         return Applied(documentId, filed.VersionId, filed.DocumentEtag.ToString());
     }
 
@@ -791,7 +791,7 @@ public sealed class OfflineSyncItemApplier(
 
         if (document.DeletedAt is not null)
         {
-            return Conflict(documentId, null, DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: false));
+            return Conflict(documentId, null, OfflineSyncConflictState.Document(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: false));
         }
 
         var rights = await access.GetCallerRightsAsync(documentId, cancellationToken);
@@ -802,7 +802,7 @@ public sealed class OfflineSyncItemApplier(
 
         if (!string.Equals(Quote(document.ConcurrencyToken), baseEtag, StringComparison.OrdinalIgnoreCase))
         {
-            return Conflict(documentId, Quote(document.ConcurrencyToken), DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
+            return Conflict(documentId, Quote(document.ConcurrencyToken), OfflineSyncConflictState.Document(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
         }
 
         var result = await renames.RenameAsync(documentId, payload.Name, document.ConcurrencyToken, origin, cancellationToken);
@@ -839,7 +839,7 @@ public sealed class OfflineSyncItemApplier(
 
         if (document.DeletedAt is not null)
         {
-            return Conflict(documentId, null, DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: false));
+            return Conflict(documentId, null, OfflineSyncConflictState.Document(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: false));
         }
 
         var rights = await access.GetCallerRightsAsync(documentId, cancellationToken);
@@ -850,64 +850,13 @@ public sealed class OfflineSyncItemApplier(
 
         if (!string.Equals(Quote(document.ConcurrencyToken), baseEtag, StringComparison.OrdinalIgnoreCase))
         {
-            return Conflict(documentId, Quote(document.ConcurrencyToken), DocumentConflict(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
+            return Conflict(documentId, Quote(document.ConcurrencyToken), OfflineSyncConflictState.Document(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
         }
 
         var parentId = Map(payload.ParentId, idMap) ?? payload.ParentId;
         var result = await moves.MoveAsync(documentId, parentId, document.ConcurrencyToken, origin, cancellationToken);
         return Applied(documentId, null, result.Etag.ToString());
     }
-
-    private static OfflineSyncItemOutcome DuplicateConflict(
-        Guid? documentId, IReadOnlyList<(Guid Id, string Name)> candidates) =>
-        Conflict(documentId, null, new OfflineSyncConflict
-        {
-            Kind = "content",
-            EntityId = documentId,
-            Duplicates = [.. candidates.Select(c => new OfflineSyncDuplicateCandidate { Id = c.Id, Name = c.Name })],
-        });
-
-    private static OfflineSyncConflict VersionConflict(Guid documentId, string name, DocumentVersion? current) => new()
-    {
-        Kind = "version",
-        EntityId = documentId,
-        Name = name,
-        VersionId = current?.Id,
-        VersionNumber = current?.VersionNumber,
-        Sha256 = current?.Sha256Hash,
-        Present = current is not null,
-    };
-
-    private static OfflineSyncConflict DocumentConflict(
-        Guid documentId, string name, Guid? parentId, Guid token, bool present) => new()
-        {
-            Kind = "document",
-            EntityId = documentId,
-            Name = name,
-            ParentId = parentId,
-            DocumentEtag = Quote(token),
-            Present = present,
-        };
-
-    private static OfflineSyncConflict AnnotationConflict(DocumentAnnotation annotation) => new()
-    {
-        Kind = "annotation",
-        EntityId = annotation.Id,
-        AnnotationId = annotation.Id,
-        MarkupKind = (int)annotation.Kind,
-        PageIndex = annotation.PageIndex,
-        PositionX = annotation.PositionX,
-        PositionY = annotation.PositionY,
-        Width = annotation.Width,
-        Height = annotation.Height,
-        Points = annotation.Points,
-        Text = annotation.Text,
-        Color = annotation.Color,
-        TextStyle = StyleOf(annotation.TextStyle),
-        Etag = annotation.ConcurrencyToken.ToString(),
-        UpdatedAt = annotation.UpdatedAt,
-        Present = true,
-    };
 
     private static AnnotationCreateInput ToCreateInput(AnnotationPayload payload) =>
         new(payload.PageIndex, payload.Kind, payload.PositionX, payload.PositionY, payload.Width, payload.Height,
@@ -916,16 +865,6 @@ public sealed class OfflineSyncItemApplier(
     private static AnnotationUpdateInput ToUpdateInput(AnnotationPayload payload) =>
         new(payload.PageIndex, payload.PositionX, payload.PositionY, payload.Width, payload.Height,
             payload.Points, payload.Text, payload.Color, payload.TextStyle);
-
-    private static string AnnotationFingerprint(DocumentAnnotation annotation) =>
-        OfflineSyncFingerprint.Annotation(annotation.PageIndex, (int)annotation.Kind, annotation.PositionX, annotation.PositionY,
-            annotation.Width, annotation.Height, annotation.Points, annotation.Text, annotation.Color, StyleOf(annotation.TextStyle));
-
-    private static AnnotationTextStylePayload? StyleOf(AnnotationTextStyle? style) =>
-        style is null
-            ? null
-            : new AnnotationTextStylePayload(style.FontFamily, style.FontSizePx, (int?)style.SizeBasis,
-                style.Bold, style.Italic, style.Underline, style.Strikethrough);
 
     private static SyncJournalTarget MapTarget(SyncJournalTarget target, IReadOnlyDictionary<Guid, Guid> idMap) => target with
     {

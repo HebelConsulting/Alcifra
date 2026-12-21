@@ -3,6 +3,10 @@ using System.Text.Json;
 
 namespace Alcifra.ApiClient.Offline;
 
+/// <summary>One mask version as the offline export's <c>masks/masks.json</c> describes it (ADR 1230 slice 5).</summary>
+public sealed record OfflineMaskDescriptor(
+    Guid MaskId, Guid MaskVersionId, string Name, IReadOnlyDictionary<Guid, string> FieldNamesByDefinition);
+
 /// <summary>
 /// Reads the base snapshot of an offline archive or cache (ADR 1230 slice 3) and computes the per-item base
 /// fingerprints a journal entry carries: index field values, label-tag presence, annotation content and reference
@@ -48,6 +52,51 @@ public sealed class OfflineSyncBaseState
         }
 
         return new SyncJournalBase(DocumentEtag: tag.ETag, VersionId: baseVersion.Id, Sha256: baseVersion.Sha256);
+    }
+
+    /// <summary>
+    /// Resolves a mask version from the snapshot's <c>masks/masks.json</c> to its mask identity and field names, or
+    /// null when the snapshot carries no such mask version (ADR 1230 slice 5).
+    /// </summary>
+    public async Task<OfflineMaskDescriptor?> MaskForVersionAsync(Guid maskVersionId, CancellationToken cancellationToken = default)
+    {
+        if (await _storage.ReadAsync("masks/masks.json", cancellationToken) is not { } bytes)
+        {
+            return null;
+        }
+
+        using var document = JsonDocument.Parse(bytes);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var mask in document.RootElement.EnumerateArray())
+        {
+            if (!mask.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Object
+                || GuidOf(version, "maskVersionId") != maskVersionId)
+            {
+                continue;
+            }
+
+            var fields = new Dictionary<Guid, string>();
+            if (mask.TryGetProperty("fields", out var fieldList) && fieldList.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var field in fieldList.EnumerateArray())
+                {
+                    var definitionId = GuidOf(field, "fieldDefinitionId");
+                    if (definitionId != Guid.Empty)
+                    {
+                        fields[definitionId] = StrOf(field, "name") ?? string.Empty;
+                    }
+                }
+            }
+
+            return new OfflineMaskDescriptor(
+                GuidOf(mask, "maskId"), maskVersionId, StrOf(version, "name") ?? string.Empty, fields);
+        }
+
+        return null;
     }
 
     public async Task<string> IndexFieldFingerprintAsync(Guid documentId, Guid fieldDefinitionId, CancellationToken cancellationToken = default)

@@ -69,14 +69,16 @@ public sealed record NewDocumentPayload(
     string? FileExtension = null,
     string? Comment = null,
     DateOnly? DocumentDate = null,
-    TimeOnly? DocumentTime = null);
+    TimeOnly? DocumentTime = null,
+    bool AllowDuplicate = false);
 
 public sealed record NewVersionPayload(
     string Sha256,
     string FileExtension,
     DateOnly? DocumentDate = null,
     TimeOnly? DocumentTime = null,
-    string? Comment = null);
+    string? Comment = null,
+    bool AllowDuplicate = false);
 
 /// <summary>
 /// The text style an offline annotation journal entry or conflict carries. A mutable class with a parameterless
@@ -147,6 +149,33 @@ public sealed record MovePayload(Guid ParentId);
 
 /// <summary>A no-argument operation's payload: an empty JSON object (deletions, removals).</summary>
 public sealed record SyncEmptyPayload;
+
+/// <summary>
+/// One replacement or addition prepared for <see cref="SyncJournal.Edit"/> (ADR 1230 slice 5). A replacement takes
+/// the sequence position and (unless overridden) the dependencies of the entry it replaces; an addition is appended.
+/// Dependencies name journal entries by idempotency key so a whole rewrite resolves them in one step.
+/// </summary>
+public sealed record SyncJournalEditEntry(
+    Guid IdempotencyKey,
+    SyncOperationKind Operation,
+    SyncJournalTarget Target,
+    SyncJournalBase? BaseExpectations,
+    JsonElement Payload,
+    IReadOnlyList<Guid>? Dependencies = null,
+    DateTimeOffset? AuthoredAt = null)
+{
+    public static SyncJournalEditEntry Create<TPayload>(
+        Guid idempotencyKey,
+        SyncOperationKind operation,
+        SyncJournalTarget target,
+        SyncJournalBase? baseExpectations,
+        TPayload payload,
+        IReadOnlyList<Guid>? dependencies = null,
+        DateTimeOffset? authoredAt = null)
+        where TPayload : notnull =>
+        new(idempotencyKey, operation, target, baseExpectations,
+            JsonSerializer.SerializeToElement(payload, SyncJson.Options), dependencies, authoredAt);
+}
 
 /// <summary>
 /// One typed, hash-chained overlay-journal entry (ADR 1230, schema version 1). <see cref="Sequence"/> orders
@@ -382,6 +411,204 @@ public static class SyncJournal
 
         Validate(rebuilt);
         return rebuilt;
+    }
+
+    /// <summary>
+    /// Rewrites the journal in one step (ADR 1230 slice 5): removes entries, replaces entries at their sequence
+    /// position (with a fresh idempotency key) and appends additions, then renumbers, remaps dependencies and
+    /// recomputes the whole hash chain. Dependencies of untouched/replaced entries that named a removed entry are
+    /// dropped, as in <see cref="Rebuild"/>; dependencies on a replaced entry follow its replacement, and an addition
+    /// whose dependency is not in the resulting journal is a chain error.
+    /// </summary>
+    public static IReadOnlyList<SyncJournalEntry> Edit(
+        IReadOnlyList<SyncJournalEntry> original,
+        IReadOnlyCollection<Guid>? removeIdempotencyKeys = null,
+        IReadOnlyDictionary<Guid, SyncJournalEditEntry>? replacements = null,
+        IReadOnlyList<SyncJournalEditEntry>? additions = null)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        Validate(original);
+        var remove = removeIdempotencyKeys?.ToHashSet() ?? [];
+        var oldByKey = original.ToDictionary(e => e.IdempotencyKey);
+        var oldKeyBySequence = original.ToDictionary(e => e.Sequence, e => e.IdempotencyKey);
+        foreach (var key in remove)
+        {
+            if (!oldByKey.ContainsKey(key))
+            {
+                throw new SyncChainException($"The journal has no entry with idempotency key {key}.");
+            }
+        }
+
+        replacements ??= new Dictionary<Guid, SyncJournalEditEntry>();
+        foreach (var (key, edit) in replacements)
+        {
+            if (remove.Contains(key))
+            {
+                throw new SyncChainException($"Journal entry {key} cannot be both removed and replaced.");
+            }
+
+            if (!oldByKey.ContainsKey(key))
+            {
+                throw new SyncChainException($"The journal has no entry with idempotency key {key} to replace.");
+            }
+
+            RequireEditShape(edit);
+        }
+
+        var ordered = new List<(SyncJournalEntry? Old, SyncJournalEditEntry? Edit)>();
+        var finalKeys = new HashSet<Guid>();
+        foreach (var entry in original)
+        {
+            if (remove.Contains(entry.IdempotencyKey))
+            {
+                continue;
+            }
+
+            if (replacements.TryGetValue(entry.IdempotencyKey, out var edit))
+            {
+                if (oldByKey.ContainsKey(edit.IdempotencyKey) || !finalKeys.Add(edit.IdempotencyKey))
+                {
+                    throw new SyncChainException($"The rewritten journal repeats idempotency key {edit.IdempotencyKey}.");
+                }
+
+                ordered.Add((entry, edit));
+            }
+            else
+            {
+                finalKeys.Add(entry.IdempotencyKey);
+                ordered.Add((entry, null));
+            }
+        }
+
+        foreach (var add in additions ?? [])
+        {
+            RequireEditShape(add);
+            if (oldByKey.ContainsKey(add.IdempotencyKey) || !finalKeys.Add(add.IdempotencyKey))
+            {
+                throw new SyncChainException($"The rewritten journal repeats idempotency key {add.IdempotencyKey}.");
+            }
+
+            ordered.Add((null, add));
+        }
+
+        var keyToSequence = new Dictionary<Guid, long>();
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            var (old, edit) = ordered[index];
+            if (old is not null)
+            {
+                keyToSequence[old.IdempotencyKey] = index + 1;
+            }
+
+            if (edit is not null)
+            {
+                keyToSequence[edit.IdempotencyKey] = index + 1;
+            }
+        }
+
+        List<long> MapOldDependencies(IReadOnlyList<long> dependencies)
+        {
+            var mapped = new List<long>();
+            foreach (var oldSequence in dependencies)
+            {
+                if (!oldKeyBySequence.TryGetValue(oldSequence, out var oldKey))
+                {
+                    throw new SyncChainException($"Journal entry depends on sequence {oldSequence}, which does not exist.");
+                }
+
+                if (keyToSequence.TryGetValue(oldKey, out var sequence))
+                {
+                    mapped.Add(sequence);
+                }
+            }
+
+            return mapped.Distinct().Order().ToList();
+        }
+
+        var rebuilt = new List<SyncJournalEntry>(ordered.Count);
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            var sequence = index + 1;
+            var (old, edit) = ordered[index];
+            var previousHash = rebuilt.Count == 0 ? null : rebuilt[^1].Hash;
+            SyncJournalEntry next;
+            if (old is not null && edit is null)
+            {
+                next = old with
+                {
+                    Sequence = sequence,
+                    Dependencies = MapOldDependencies(old.Dependencies),
+                    PreviousHash = previousHash,
+                    Hash = null,
+                };
+            }
+            else
+            {
+                IReadOnlyList<long> dependencies;
+                if (edit!.Dependencies is { } named)
+                {
+                    var mapped = new List<long>();
+                    foreach (var dependencyKey in named)
+                    {
+                        if (!keyToSequence.TryGetValue(dependencyKey, out var mappedSequence))
+                        {
+                            throw new SyncChainException(
+                                $"Journal entry {edit.IdempotencyKey} depends on {dependencyKey}, which is not in the rewritten journal.");
+                        }
+
+                        mapped.Add(mappedSequence);
+                    }
+
+                    dependencies = mapped.Distinct().Order().ToList();
+                }
+                else if (old is not null)
+                {
+                    dependencies = MapOldDependencies(old.Dependencies);
+                }
+                else
+                {
+                    dependencies = [];
+                }
+
+                next = new SyncJournalEntry
+                {
+                    SchemaVersion = SchemaVersion,
+                    Sequence = sequence,
+                    IdempotencyKey = edit.IdempotencyKey,
+                    Operation = edit.Operation,
+                    Target = edit.Target,
+                    Base = edit.BaseExpectations,
+                    Payload = edit.Payload,
+                    Dependencies = dependencies,
+                    AuthoredAt = (edit.AuthoredAt ?? old?.AuthoredAt ?? DateTimeOffset.UtcNow).ToUniversalTime(),
+                    PreviousHash = previousHash,
+                    Hash = null,
+                };
+            }
+
+            rebuilt.Add(next with { Hash = ComputeHash(next) });
+        }
+
+        Validate(rebuilt);
+        return rebuilt;
+    }
+
+    private static void RequireEditShape(SyncJournalEditEntry edit)
+    {
+        if (edit.IdempotencyKey == Guid.Empty)
+        {
+            throw new SyncFormatException("A journal edit needs a non-empty idempotency key.");
+        }
+
+        if (!Enum.IsDefined(edit.Operation))
+        {
+            throw new SyncFormatException("A journal edit carries an unknown operation.");
+        }
+
+        if (edit.Target is null || edit.Payload.ValueKind != JsonValueKind.Object)
+        {
+            throw new SyncFormatException("A journal edit needs a target and an object payload.");
+        }
     }
 
     /// <summary>The SHA-256 of the entry's typed JSON without its <see cref="SyncJournalEntry.Hash"/>, lowercase hex.</summary>

@@ -236,6 +236,110 @@ public sealed class OfflineWorkingStore
         }
     }
 
+    /// <summary>
+    /// Discards pending journal entries (ADR 1230 slice 5): with <paramref name="cascadeDependants"/> every entry
+    /// that depends on a removed one, transitively, is removed too; without it a surviving dependant keeps its place
+    /// and simply loses the dependency link. Rebuilds the hash chain and returns the remaining journal.
+    /// </summary>
+    public async Task<IReadOnlyList<SyncJournalEntry>> DiscardEntriesAsync(
+        IReadOnlyCollection<Guid> idempotencyKeys, bool cascadeDependants = true, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(idempotencyKeys);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var original = SyncJournal.Parse(await ReadSealedAsync(SyncMetadata.JournalPath, cancellationToken));
+            var remove = idempotencyKeys.ToHashSet();
+            var sequenceByKey = original.ToDictionary(e => e.IdempotencyKey, e => e.Sequence);
+            foreach (var key in remove)
+            {
+                if (!sequenceByKey.ContainsKey(key))
+                {
+                    throw new SyncChainException($"The journal has no entry with idempotency key {key}.");
+                }
+            }
+
+            if (cascadeDependants)
+            {
+                var removedSequences = remove.Select(key => sequenceByKey[key]).ToHashSet();
+                bool added;
+                do
+                {
+                    added = false;
+                    foreach (var entry in original)
+                    {
+                        if (remove.Contains(entry.IdempotencyKey) || !entry.Dependencies.Any(removedSequences.Contains))
+                        {
+                            continue;
+                        }
+
+                        remove.Add(entry.IdempotencyKey);
+                        removedSequences.Add(entry.Sequence);
+                        added = true;
+                    }
+                }
+                while (added);
+            }
+
+            var rebuilt = SyncJournal.Edit(original, remove);
+            WriteSealed(SyncMetadata.JournalPath, SyncJournal.ToBytes(rebuilt));
+            return rebuilt;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Rewrites the journal atomically (ADR 1230 slice 5): removes entries, replaces entries with fresh entries at
+    /// their sequence position and appends additions, resolving dependencies by idempotency key and recomputing the
+    /// chain. Returns the resulting journal.
+    /// </summary>
+    public async Task<IReadOnlyList<SyncJournalEntry>> EditJournalAsync(
+        IReadOnlyCollection<Guid>? removeIdempotencyKeys = null,
+        IReadOnlyDictionary<Guid, SyncJournalEditEntry>? replacements = null,
+        IReadOnlyList<SyncJournalEditEntry>? additions = null,
+        CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var original = SyncJournal.Parse(await ReadSealedAsync(SyncMetadata.JournalPath, cancellationToken));
+            var rebuilt = SyncJournal.Edit(original, removeIdempotencyKeys, replacements, additions);
+            WriteSealed(SyncMetadata.JournalPath, SyncJournal.ToBytes(rebuilt));
+            return rebuilt;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Replaces one pending entry in place with a fresh idempotency key, keeping its sequence and (unless supplied)
+    /// its dependencies, and recomputes the hash chain. Returns the new entry.
+    /// </summary>
+    public async Task<SyncJournalEntry> ReplaceEntryAsync<TPayload>(
+        Guid idempotencyKey,
+        Guid newIdempotencyKey,
+        SyncOperationKind operation,
+        SyncJournalTarget target,
+        SyncJournalBase? baseExpectations,
+        TPayload payload,
+        IReadOnlyList<Guid>? dependencies = null,
+        DateTimeOffset? authoredAt = null,
+        CancellationToken cancellationToken = default)
+        where TPayload : notnull
+    {
+        var replacement = SyncJournalEditEntry.Create(
+            newIdempotencyKey, operation, target, baseExpectations, payload, dependencies, authoredAt);
+        var journal = await EditJournalAsync(
+            replacements: new Dictionary<Guid, SyncJournalEditEntry> { [idempotencyKey] = replacement },
+            cancellationToken: cancellationToken);
+        return journal.Single(e => e.IdempotencyKey == newIdempotencyKey);
+    }
+
     /// <summary>Stores new local content under its lowercase SHA-256 and returns that name.</summary>
     public async Task<string> PutLocalBlobAsync(byte[] content, CancellationToken cancellationToken = default)
     {
