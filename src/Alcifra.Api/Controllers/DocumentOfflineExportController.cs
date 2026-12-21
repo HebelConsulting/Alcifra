@@ -187,7 +187,8 @@ public class DocumentOfflineExportController(
                 Seal: seal,
                 Withholds: contentAudience.WithholdsFromCallerAsync,
                 EnvelopeObject: envelopeObject,
-                IncludePreviews: true),
+                IncludePreviews: true,
+                ApiRoot: $"{Request.Scheme}://{Request.Host}"),
             cancellationToken);
         await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", anchor.Value.Id, anchor.Value.Name, "Offline export", cancellationToken: cancellationToken);
         return new EmptyResult();

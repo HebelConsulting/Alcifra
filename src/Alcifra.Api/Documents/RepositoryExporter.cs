@@ -332,6 +332,7 @@ public sealed class RepositoryExporter
         var tenant = await _dbContext.Tenants.SingleAsync(t => t.Id == root.TenantId, cancellationToken);
 
         // 9. Write the archive.
+        var exportedAt = DateTimeOffset.UtcNow;
         using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
         // When the sealed part exists (#2785, ADR 1215), content-naming metadata goes inside it and the plaintext
         // files carry only the structural fields; SealedExport.WithOpened overlays the full files on read.
@@ -662,7 +663,7 @@ public sealed class RepositoryExporter
         await WriteSealableJsonAsync(archive, "manifest.json", sealedMetadata, new
         {
             formatVersion = FormatVersion,
-            exportedAt = DateTimeOffset.UtcNow,
+            exportedAt,
             includesPermissions = includePermissions,
             // An offline export (ADR 0927): what one caller may read, the current version as they may read it, and the
             // visible folder chain above the root. A merger keeps it apart from a regular export by this flag.
@@ -707,6 +708,14 @@ public sealed class RepositoryExporter
                 labels = labelsById.Count,
             },
         }, cancellationToken);
+
+        // Write-back preparation (ADR 1230): only when the caller supplied where the copy came from. The sealed road
+        // copy supplies its API root; older direct callers that did not are left without sync files.
+        if (audience is { ApiRoot: { Length: > 0 } apiRoot })
+        {
+            await OfflineSyncPreparation.WriteAsync(archive, apiRoot, tenant.Id, exportedAt, includedDocuments,
+                exportedVersions, versions, rights, maskVersions, sealedMetadata, cancellationToken);
+        }
 
         if (audience?.Seal is { } seal)
         {

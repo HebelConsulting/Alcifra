@@ -1,0 +1,358 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace Alcifra.ApiClient.Offline;
+
+/// <summary>
+/// The editable local copy of an offline archive or lazy cache (ADR 1230): an immutable <c>base</c> snapshot, the
+/// overlay <c>sync/journal.jsonl</c>, local <c>blobs/</c>, and a separate <c>server-current</c> snapshot refreshed
+/// online. The signed <c>.alcifra</c> container is never modified.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Layout.</b> <c>store.json</c> (kind, format version, name), <c>base/</c> (the export layout edits were made
+/// against), <c>server-current/</c> (the online refresh, merged like a lazy cache), <c>sync/journal.jsonl</c> (the
+/// hash-chained overlay), and <c>blobs/&lt;sha256&gt;</c> (new local content). Every file is written through
+/// <c>seal</c> and read back through <c>open</c>, with its store-relative path, so a host can encrypt the store with
+/// the user's key while the format stays legible to a plain one.
+/// </para>
+/// <para>
+/// <b>Refresh touches <c>server-current/</c> only.</b> It copies <c>base/</c> once (if no current snapshot exists),
+/// then merges the new export there. The base snapshot, the journal and local blobs are never erased by a refresh
+/// (ADR 1230).
+/// </para>
+/// </remarks>
+public sealed class OfflineWorkingStore
+{
+    public const int FormatVersion = 1;
+
+    private const string StoreMetadataPath = "store.json";
+    private const string BasePrefix = "base";
+    private const string ServerCurrentPrefix = "server-current";
+    private const string LocalBlobsPrefix = "blobs";
+
+    private static readonly JsonSerializerOptions Json = SyncJson.Options;
+
+    private readonly string _directory;
+    private readonly string _name;
+    private readonly Func<string, byte[], byte[]> _seal;
+    private readonly Func<string, byte[], CancellationToken, Task<byte[]>> _open;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    private sealed record StoreMetadata(int FormatVersion, string Kind, string Name, DateTimeOffset CreatedAt);
+
+    private OfflineWorkingStore(string directory, string name, Func<string, byte[], byte[]> seal,
+        Func<string, byte[], CancellationToken, Task<byte[]>> open)
+    {
+        _directory = Path.GetFullPath(directory);
+        _name = name;
+        _seal = seal;
+        _open = open;
+    }
+
+    /// <summary>The store's directory.</summary>
+    public string DirectoryPath => _directory;
+
+    /// <summary>The name the store carries (the archive's or cache's name).</summary>
+    public string Name => _name;
+
+    /// <summary>The immutable export snapshot the local edits were made against.</summary>
+    public IArchiveStorage Base => new DirectoryArchiveStorage(Path.Combine(_directory, BasePrefix), OpenFor(BasePrefix));
+
+    /// <summary>Whether an online refresh has created a separate current-server snapshot.</summary>
+    public bool HasServerCurrent => File.Exists(Path.Combine(_directory, ServerCurrentPrefix, "manifest.json"));
+
+    /// <summary>
+    /// The latest snapshot observed online; the base snapshot until the first refresh has materialized one.
+    /// </summary>
+    public IArchiveStorage ServerCurrent => HasServerCurrent
+        ? new DirectoryArchiveStorage(Path.Combine(_directory, ServerCurrentPrefix), OpenFor(ServerCurrentPrefix))
+        : Base;
+
+    /// <summary>Opens an existing plain (unsealed) working store.</summary>
+    public static Task<OfflineWorkingStore> OpenAsync(string directory, CancellationToken cancellationToken = default) =>
+        OpenAsync(directory, IdentitySeal, IdentityOpen, cancellationToken);
+
+    /// <summary>Opens an existing working store installed under <paramref name="directory"/>.</summary>
+    public static async Task<OfflineWorkingStore> OpenAsync(
+        string directory,
+        Func<string, byte[], byte[]> seal,
+        Func<string, byte[], CancellationToken, Task<byte[]>> open,
+        CancellationToken cancellationToken = default)
+    {
+        var metadata = await ReadStoreMetadataAsync(directory, open, cancellationToken)
+            ?? throw new OfflineWorkingStoreException($"The directory '{directory}' holds no working store.");
+        if (metadata.FormatVersion != FormatVersion || metadata.Kind != "working-store")
+        {
+            throw new OfflineWorkingStoreException($"The directory '{directory}' holds an unsupported working store (format {metadata.FormatVersion}).");
+        }
+
+        return new OfflineWorkingStore(directory, metadata.Name, seal, open);
+    }
+
+    /// <summary>Creates a plain (unsealed) working store from a snapshot, or opens the one already in the directory.</summary>
+    public static Task<OfflineWorkingStore> CreateOrReuseAsync(
+        IArchiveStorage snapshot, string directory, string name, CancellationToken cancellationToken = default) =>
+        CreateOrReuseAsync(snapshot, directory, name, IdentitySeal, IdentityOpen, cancellationToken);
+
+    /// <summary>
+    /// Creates a working store from <paramref name="snapshot"/> (an archive or cache export) and copies its payload
+    /// into <c>base/</c>, or reuses the store already in <paramref name="directory"/>. The source snapshot is only
+    /// read, never modified.
+    /// </summary>
+    public static async Task<OfflineWorkingStore> CreateOrReuseAsync(
+        IArchiveStorage snapshot,
+        string directory,
+        string name,
+        Func<string, byte[], byte[]> seal,
+        Func<string, byte[], CancellationToken, Task<byte[]>> open,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (File.Exists(Path.Combine(directory, StoreMetadataPath)))
+        {
+            return await OpenAsync(directory, seal, open, cancellationToken);
+        }
+
+        if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+        {
+            throw new OfflineWorkingStoreException($"The directory '{directory}' is not empty and holds no working store.");
+        }
+
+        Directory.CreateDirectory(directory);
+        var store = new OfflineWorkingStore(directory, name, seal, open);
+        var paths = await snapshot.ListAsync(string.Empty, cancellationToken);
+        if (paths.Count == 0)
+        {
+            if (await snapshot.ReadAsync("manifest.json", cancellationToken) is null)
+            {
+                throw new OfflineWorkingStoreException("The snapshot has no manifest.json and cannot be listed.");
+            }
+
+            paths = ["manifest.json"];
+        }
+
+        byte[]? snapshotJournal = null;
+        foreach (var path in paths.Distinct(StringComparer.Ordinal))
+        {
+            var bytes = await snapshot.ReadAsync(path, cancellationToken);
+            if (bytes is null)
+            {
+                continue;
+            }
+
+            if (path == SyncMetadata.JournalPath)
+            {
+                snapshotJournal = bytes;
+                continue;
+            }
+
+            store.WriteSealed($"{BasePrefix}/{path}", bytes);
+        }
+
+        var journal = snapshotJournal is { Length: > 0 }
+            ? SyncJournal.ToBytes(SyncJournal.Parse(snapshotJournal))
+            : SyncJournal.ToBytes([]);
+        store.WriteSealed(SyncMetadata.JournalPath, journal);
+        var metadata = new StoreMetadata(FormatVersion, "working-store", name, DateTimeOffset.UtcNow);
+        store.WriteSealed(StoreMetadataPath, JsonSerializer.SerializeToUtf8Bytes(metadata, Json));
+        return store;
+    }
+
+    /// <summary>Reads the validated overlay journal.</summary>
+    public async Task<IReadOnlyList<SyncJournalEntry>> ReadJournalAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            return SyncJournal.Parse(await ReadSealedAsync(SyncMetadata.JournalPath, cancellationToken));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Appends one typed operation to the journal: assigns the next sequence, links it to the previous hash, signs it
+    /// and writes the sealed file atomically. Returns the entry written.
+    /// </summary>
+    public async Task<SyncJournalEntry> AppendAsync<TPayload>(
+        Guid idempotencyKey,
+        SyncOperationKind operation,
+        SyncJournalTarget target,
+        SyncJournalBase? baseExpectations,
+        TPayload payload,
+        IReadOnlyList<long>? dependencies = null,
+        DateTimeOffset? authoredAt = null,
+        CancellationToken cancellationToken = default)
+        where TPayload : notnull
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var existing = SyncJournal.Parse(await ReadSealedAsync(SyncMetadata.JournalPath, cancellationToken));
+            var entry = SyncJournal.Next(existing, idempotencyKey, operation, target, baseExpectations, payload,
+                dependencies, authoredAt);
+            WriteSealed(SyncMetadata.JournalPath, SyncJournal.ToBytes([.. existing, entry]));
+            return entry;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Stores new local content under its lowercase SHA-256 and returns that name.</summary>
+    public async Task<string> PutLocalBlobAsync(byte[] content, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var sha = Convert.ToHexStringLower(SHA256.HashData(content));
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!File.Exists(FullPath($"{LocalBlobsPrefix}/{sha}")))
+            {
+                WriteSealed($"{LocalBlobsPrefix}/{sha}", content);
+            }
+
+            return sha;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Reads a local blob by hash, or null when the store holds none.</summary>
+    public async Task<byte[]?> ReadLocalBlobAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        if (!IsSha256(sha256))
+        {
+            return null;
+        }
+
+        sha256 = sha256.ToLowerInvariant();
+        var bytes = await ReadSealedAsync($"{LocalBlobsPrefix}/{sha256}", cancellationToken);
+        if (bytes is not null && !string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), sha256, StringComparison.Ordinal))
+        {
+            throw new OfflineWorkingStoreException($"The local blob '{sha256}' does not match its hash.");
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
+    /// Merges an opened export into <c>server-current/</c> (the lazy cache's snapshot semantics, ADR 0927), never
+    /// changing <c>base/</c>, the journal or local blobs. The first refresh starts from a copy of the base snapshot.
+    /// </summary>
+    public async Task RefreshAsync(IArchiveStorage export, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(export);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!HasServerCurrent)
+            {
+                foreach (var path in await Base.ListAsync(string.Empty, cancellationToken))
+                {
+                    if (path == SyncMetadata.JournalPath)
+                    {
+                        continue;
+                    }
+
+                    if (await Base.ReadAsync(path, cancellationToken) is { } bytes)
+                    {
+                        WriteSealed($"{ServerCurrentPrefix}/{path}", bytes);
+                    }
+                }
+            }
+
+            var merger = await ArchiveMerger.OpenAsync(
+                Path.Combine(_directory, ServerCurrentPrefix),
+                _name,
+                (path, bytes) => _seal($"{ServerCurrentPrefix}/{path}", bytes),
+                (path, bytes, token) => _open($"{ServerCurrentPrefix}/{path}", bytes, token),
+                cancellationToken);
+            await merger.MergeAsync(export, cancellationToken);
+            merger.Flush();
+            merger.Prune();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private Func<string, byte[], CancellationToken, Task<byte[]>> OpenFor(string prefix) =>
+        (path, bytes, cancellationToken) => _open($"{prefix}/{path}", bytes, cancellationToken);
+
+    private static Task<byte[]> IdentityOpen(string path, byte[] bytes, CancellationToken cancellationToken) =>
+        Task.FromResult(bytes);
+
+    private static byte[] IdentitySeal(string path, byte[] bytes) => bytes;
+
+    private async Task<byte[]?> ReadSealedAsync(string relativePath, CancellationToken cancellationToken)
+    {
+        var full = FullPath(relativePath);
+        if (!File.Exists(full))
+        {
+            return null;
+        }
+
+        var bytes = await File.ReadAllBytesAsync(full, cancellationToken);
+        return await _open(relativePath, bytes, cancellationToken);
+    }
+
+    private void WriteSealed(string relativePath, byte[] plaintext)
+    {
+        var target = FullPath(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temporary = $"{target}.tmp";
+        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(_seal(relativePath, plaintext));
+        }
+
+        File.Move(temporary, target, overwrite: true);
+    }
+
+    private string FullPath(string relativePath)
+    {
+        var root = Path.GetFullPath(_directory);
+        var full = Path.GetFullPath(Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new OfflineWorkingStoreException($"The path '{relativePath}' leaves the working store.");
+        }
+
+        return full;
+    }
+
+    private static async Task<StoreMetadata?> ReadStoreMetadataAsync(
+        string directory,
+        Func<string, byte[], CancellationToken, Task<byte[]>> open,
+        CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(directory, StoreMetadataPath);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
+            var opened = await open(StoreMetadataPath, bytes, cancellationToken);
+            return JsonSerializer.Deserialize<StoreMetadata>(opened, Json)
+                ?? throw new OfflineWorkingStoreException($"The working store metadata in '{directory}' is empty.");
+        }
+        catch (JsonException exception)
+        {
+            throw new OfflineWorkingStoreException($"The working store metadata in '{directory}' is not valid JSON.", exception);
+        }
+    }
+
+    private static bool IsSha256(string value) =>
+        value.Length == 64 && value.All(c => char.IsAsciiHexDigit(c));
+}

@@ -1,0 +1,13 @@
+namespace Alcifra.ApiClient.Offline;
+
+/// <summary>Something the offline write-back sync files or working store refused (ADR 1230).</summary>
+public class SyncException(string message, Exception? innerException = null) : Exception(message, innerException);
+
+/// <summary>A sync file — source, tags, capabilities or journal — is missing a required shape or cannot be read.</summary>
+public sealed class SyncFormatException(string message, Exception? innerException = null) : SyncException(message, innerException);
+
+/// <summary>The journal's hash chain, sequence or idempotency keys are broken (ADR 1230).</summary>
+public sealed class SyncChainException(string message) : SyncException(message);
+
+/// <summary>A working store directory cannot be opened, created or reused.</summary>
+public sealed class OfflineWorkingStoreException(string message, Exception? innerException = null) : Exception(message, innerException);

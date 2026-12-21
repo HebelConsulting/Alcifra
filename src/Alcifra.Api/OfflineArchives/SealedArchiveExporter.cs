@@ -45,10 +45,8 @@ public sealed class SealedArchiveExporter(
     Audience.ContentAudience audience,
     ILogger<SealedArchiveExporter> logger)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
-    // The only payload files whose CONTENT is needed after the copy (the sync preparation reads their rows); every
-    // other entry is forwarded and forgotten (issue #2612).
+    // The only payload files whose CONTENT is needed after the copy (the counts, the log line and previews read their
+    // rows); every other entry is forwarded and forgotten (issue #2612).
     private const string DocumentsPath = "tree/documents.jsonl";
     private const string VersionsPath = "tree/versions.jsonl";
 
@@ -89,14 +87,15 @@ public sealed class SealedArchiveExporter(
         // The payload in the export layout, through the one producer of it, into a file that is gone when we are done.
         await using var payload = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
         await exporter.ExportAsync(roots, new RepositoryExportFilters(null, null, null, null, ExportVersionSelection.EveryReadableForCaller, null) { Filter = request.Filter },
-            includePermissions: false, payload, new OfflineExportAudience(currentUser.UserId, access.GetCallerRightsForManyAsync, Withholds: audience.WithholdsFromCallerAsync), cancellationToken);
+            includePermissions: false, payload, new OfflineExportAudience(currentUser.UserId, access.GetCallerRightsForManyAsync,
+                Withholds: audience.WithholdsFromCallerAsync, ApiRoot: request.ApiRoot), cancellationToken);
         payload.Position = 0;
 
         await using var writer = new SealedArchiveWriter(output);
         using var inner = new ZipArchive(payload, ZipArchiveMode.Read, leaveOpen: true);
-        // Only the two metadata files are kept — the sync preparation reads their rows. Every other payload entry is
-        // forwarded straight from the temp file into the sealed writer, ONE at a time: the whole tree was held in
-        // memory here (issue #2612), which a road copy of a large repository cannot afford.
+        // Only the two metadata files are kept — the counts and previews read their rows. Every other payload entry
+        // (the sync preparation included) is forwarded straight from the temp file into the sealed writer, ONE at a
+        // time: the whole tree was held in memory here (issue #2612), which a road copy of a large repository cannot afford.
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var entry in inner.Entries)
         {
@@ -116,7 +115,6 @@ public sealed class SealedArchiveExporter(
 
         var documentIds = Rows(files, DocumentsPath).Select(r => r.GetProperty("id").GetGuid()).ToList();
         var versionRows = Rows(files, VersionsPath).ToList();
-        await WriteSyncAsync(writer, request.ApiRoot, tenantId, exportedAt, documentIds, versionRows, cancellationToken);
         var previewCount = request.IncludePreviews ? await WritePreviewsAsync(writer, versionRows, cancellationToken) : 0;
 
         var cover = await writer.CompleteAsync(request.Name ?? anchor.Name, exportedAt,
@@ -158,39 +156,6 @@ public sealed class SealedArchiveExporter(
 
         recipients.Add(new SealedArchiveRecipient("Recovery certificate", ArchiveRecipientKind.Recovery, X509Certificate2.CreateFromPem(recoveryPem)));
         return recipients;
-    }
-
-    // Sync preparation (ADR 0961; write-back later, ADR 0794): where it came from, each document's tag as of the export
-    // (the If-Match a later write sends) with the version it was current at and every version's hash, and an empty
-    // change journal the reader appends to.
-    private async Task WriteSyncAsync(SealedArchiveWriter writer, string apiRoot, Guid tenantId, DateTimeOffset exportedAt,
-        IReadOnlyCollection<Guid> documentIds, IReadOnlyList<JsonElement> versionRows, CancellationToken cancellationToken)
-    {
-        await writer.AddAsync("sync/source.json", JsonSerializer.SerializeToUtf8Bytes(new { apiRoot, tenantId, exportedAt }, Json), cancellationToken);
-
-        var tags = await dbContext.Documents.Where(d => documentIds.Contains(d.Id))
-            .Select(d => new { d.Id, d.ConcurrencyToken, d.CurrentVersionId })
-            .ToListAsync(cancellationToken);
-        var versionsByDocument = versionRows.ToLookup(v => v.GetProperty("documentId").GetGuid());
-        var lines = new StringBuilder();
-        foreach (var tag in tags.OrderBy(t => t.Id))
-        {
-            lines.Append(JsonSerializer.Serialize(new
-            {
-                documentId = tag.Id,
-                etag = $"\"{tag.ConcurrencyToken}\"",
-                currentVersionId = tag.CurrentVersionId,
-                versions = versionsByDocument[tag.Id].Select(v => new
-                {
-                    id = v.GetProperty("id").GetGuid(),
-                    versionNumber = v.GetProperty("versionNumber").GetInt32(),
-                    sha256 = v.GetProperty("sha256").GetString(),
-                }),
-            }, Json)).Append('\n');
-        }
-
-        await writer.AddAsync("sync/tags.jsonl", Encoding.UTF8.GetBytes(lines.ToString()), cancellationToken);
-        await writer.AddAsync("sync/journal.jsonl", Array.Empty<byte>(), cancellationToken);
     }
 
     // The previews, opted in: each version's displayed object(s) where it differs from the content (a rendition),

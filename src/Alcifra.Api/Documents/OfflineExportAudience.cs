@@ -23,6 +23,9 @@ namespace Alcifra.Api.Documents;
 /// <param name="IncludePreviews">Whether the export renders and carries each version's preview pages in
 /// <c>tree/previews.jsonl</c> (ADR 1205). True for the phone's offline export; false where the caller renders them
 /// itself (the sealed road copy) and for the regular repository export.</param>
+/// <param name="ApiRoot">The installation's public base address when the export carries the write-back preparation
+/// (ADR 1230): <c>sync/source.json</c> records where the copy came from. Null for a caller that did not supply it
+/// (older tests; no sync files are written then).</param>
 public sealed record OfflineExportAudience(
     Guid? UserId,
     Func<IReadOnlyCollection<Guid>, CancellationToken, Task<IReadOnlyDictionary<Guid, EffectiveRights>>> RightsForMany,
@@ -30,4 +33,5 @@ public sealed record OfflineExportAudience(
     Func<byte[], byte[]>? Seal = null,
     Func<Guid, CancellationToken, Task<bool>>? Withholds = null,
     Func<string, string, CancellationToken, Task<byte[]>>? EnvelopeObject = null,
-    bool IncludePreviews = false);
+    bool IncludePreviews = false,
+    string? ApiRoot = null);

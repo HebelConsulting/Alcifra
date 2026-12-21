@@ -43,7 +43,8 @@ public sealed class ArchiveMerger
     // Module-contributed sections (ABI 2.6, #2646): files under each declared path prefix, recorded in this row file.
     private const string ModuleSectionsPath = "tree/module-sections.jsonl";
 
-    // The per-document row files, by the property naming their document.
+    // The per-document row files, by the property naming their document. The write-back tag and capability rows
+    // (ADR 1230) refresh with their documents exactly as the content rows do.
     private static readonly (string Path, string DocumentKey)[] DocumentRows =
     [
         ("tree/versions.jsonl", "documentId"),
@@ -51,6 +52,8 @@ public sealed class ArchiveMerger
         ("tree/chat.jsonl", "documentId"),
         ("tree/annotations.jsonl", "documentId"),
         ("tree/references.jsonl", "parentFolderId"),
+        (SyncMetadata.TagsPath, "documentId"),
+        (SyncMetadata.CapabilitiesPath, "documentId"),
     ];
 
     private readonly string _directory;
@@ -72,6 +75,7 @@ public sealed class ArchiveMerger
     private List<JsonObject> _notifications = [];
     private bool _hasNotifications;
     private readonly List<JsonObject> _moduleSections = [];
+    private JsonNode? _syncSource;
 
     private ArchiveMerger(string directory, string name, Func<string, byte[], byte[]> seal) =>
         (_directory, _name, _seal) = (directory, name, seal);
@@ -118,6 +122,13 @@ public sealed class ArchiveMerger
             ?? throw new OfflineArchiveException("The export has no manifest.json."))!.AsObject();
         var anchor = manifest["root"]?["documentId"]?.GetValue<Guid>() ?? throw new OfflineArchiveException("The export names no root.");
 
+        // The write-back preparation (ADR 1230): the export's origin joins the copy; tags and capabilities are merged
+        // with the row files below so a refresh updates them with the documents they describe.
+        if (await export.ReadAsync(SyncMetadata.SourcePath, cancellationToken) is { } syncSource)
+        {
+            _syncSource = JsonNode.Parse(syncSource)?.DeepClone();
+        }
+
         var exported = (await LinesAsync(export, "tree/documents.jsonl", cancellationToken)).ToDictionary(Id);
         var subtree = Subtree(anchor, exported.Values);
         var brought = (await LinesAsync(export, "tree/referenced.jsonl", cancellationToken)).Select(r => Guid(r, "documentId"))
@@ -160,8 +171,11 @@ public sealed class ArchiveMerger
 
         foreach (var (path, key) in DocumentRows)
         {
-            _rows[path].RemoveAll(r => snapshot.Contains(Guid(r, key)));
-            _rows[path].AddRange((await LinesAsync(export, path, cancellationToken)).Where(r => snapshot.Contains(Guid(r, key))));
+            // Tag and capability rows follow every document the export carries — including the visible folder
+            // chain above the anchor, whose document row is kept even though it is outside the subtree snapshot.
+            var scope = path is SyncMetadata.TagsPath or SyncMetadata.CapabilitiesPath ? exported.Keys.ToHashSet() : snapshot;
+            _rows[path].RemoveAll(r => scope.Contains(Guid(r, key)));
+            _rows[path].AddRange((await LinesAsync(export, path, cancellationToken)).Where(r => scope.Contains(Guid(r, key))));
         }
 
         // Preview sidecars follow their versions (#2785, ADR 1205): drop previews whose version is gone from the copy
@@ -365,6 +379,11 @@ public sealed class ArchiveMerger
             WriteLines("tree/notifications.jsonl", _notifications);
         }
 
+        if (_syncSource is not null)
+        {
+            Write(SyncMetadata.SourcePath, Bytes(_syncSource));
+        }
+
         WriteLines(KeptForPath, _keptFor.SelectMany(k => k.Value.Select(a => JsonSerializer.SerializeToNode(
             new { documentId = k.Key, anchorId = a.Key, byReference = a.Value }, Web)!.AsObject())));
 
@@ -420,6 +439,11 @@ public sealed class ArchiveMerger
         {
             _notifications = [.. Parse(notifications)];
             _hasNotifications = true;
+        }
+
+        if (await copy.ReadAsync(SyncMetadata.SourcePath, cancellationToken) is { } syncSource)
+        {
+            _syncSource = JsonNode.Parse(syncSource)?.DeepClone();
         }
 
         foreach (var mask in Array(JsonNode.Parse(await copy.ReadAsync("masks/masks.json", cancellationToken) ?? "[]"u8.ToArray())))

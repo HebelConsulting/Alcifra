@@ -188,12 +188,18 @@ public class StrictOfflineExportTests
         Assert.Null(zip.GetEntry("tree/chat.jsonl"));
         Assert.Null(zip.GetEntry("tree/index-data.jsonl"));
         Assert.Null(zip.GetEntry("tree/annotations.jsonl"));
+        Assert.Null(zip.GetEntry("sync/tags.jsonl"));
+        Assert.Null(zip.GetEntry("sync/capabilities.jsonl"));
+        Assert.NotNull(zip.GetEntry("sync/source.json"));
+        Assert.NotNull(zip.GetEntry("sync/journal.jsonl"));
         var sealedPart = Bytes(zip, "tree/sealed.p7m");
         Assert.DoesNotContain(Marker, Encoding.ASCII.GetString(sealedPart), StringComparison.Ordinal);
         var files = JsonSerializer.Deserialize<Dictionary<string, string>>(await OpenAsync(sealedPart, reader.Pkcs12))!;
         Assert.Contains(Marker, files["tree/chat.jsonl"], StringComparison.Ordinal);
         Assert.Contains(Marker, files["tree/annotations.jsonl"], StringComparison.Ordinal);
         Assert.True(files.ContainsKey("tree/index-data.jsonl"));
+        Assert.Contains(reader.DocumentId.ToString(), files["sync/tags.jsonl"], StringComparison.Ordinal);
+        Assert.Contains(reader.DocumentId.ToString(), files["sync/capabilities.jsonl"], StringComparison.Ordinal);
         Assert.True(JsonDocument.Parse(Text(zip, "manifest.json")).RootElement.GetProperty("sealedIndexDataChatAndAnnotations").GetBoolean());
     }
 

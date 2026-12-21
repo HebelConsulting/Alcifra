@@ -23,6 +23,12 @@ internal sealed class OfflineSealedMetadata
         return Redact(path, fullContent);
     }
 
+    /// <summary>
+    /// Stores a file only in the sealed part — no plaintext placeholder is written (write-back metadata: tags and
+    /// capabilities, ADR 1230).
+    /// </summary>
+    public void StoreHidden(string path, string fullContent) => _files[path] = fullContent;
+
     /// <summary>The plaintext representation of <paramref name="fullContent"/> with the content-naming fields removed.</summary>
     internal static string Redact(string path, string fullContent) =>
         path.EndsWith(".jsonl", StringComparison.Ordinal)

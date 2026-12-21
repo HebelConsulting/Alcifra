@@ -161,6 +161,10 @@ public class SealedArchiveExportTests
             .Select(l => JsonDocument.Parse(l).RootElement).Single(r => r.GetProperty("documentId").GetGuid() == setup.ReportId);
         Assert.Equal($"\"{token}\"", tag.GetProperty("etag").GetString());
         Assert.Equal(2, tag.GetProperty("versions").GetArrayLength());
+        var capability = Encoding.UTF8.GetString(opened.Read("sync/capabilities.jsonl")!).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => JsonDocument.Parse(l).RootElement).Single(r => r.GetProperty("documentId").GetGuid() == setup.ReportId);
+        Assert.True(capability.GetProperty("canReadContent").GetBoolean());
+        Assert.True(capability.GetProperty("canEditContent").GetBoolean());
         Assert.Empty(opened.Read("sync/journal.jsonl")!);
 
         // And the exporter's own key opens it too.
