@@ -35,6 +35,7 @@ public sealed class RequestPhaseTrace
     private long _finalizeHashTicks;
     private long _searchEnqueueTicks;
     private readonly long _gcPauseStartTicks = GC.GetTotalPauseDuration().Ticks;
+    private long _threadPoolPendingMax = ThreadPool.PendingWorkItemCount;
     private readonly Lock _finalizeGate = new();
     private readonly List<string> _finalizeStages = [];
 
@@ -52,18 +53,21 @@ public sealed class RequestPhaseTrace
 
     public void AddDbCommand(TimeSpan duration)
     {
+        ObserveThreadPool();
         Interlocked.Add(ref _dbTicks, duration.Ticks);
         Interlocked.Increment(ref _dbCommands);
     }
 
     public void AddDbConnection(TimeSpan duration)
     {
+        ObserveThreadPool();
         Interlocked.Add(ref _dbConnectionTicks, duration.Ticks);
         Interlocked.Increment(ref _dbConnections);
     }
 
     public void AddStorageCall(TimeSpan duration)
     {
+        ObserveThreadPool();
         Interlocked.Add(ref _storageTicks, duration.Ticks);
         Interlocked.Increment(ref _storageCalls);
     }
@@ -71,6 +75,7 @@ public sealed class RequestPhaseTrace
     /// <summary>Records one document finalize pass and its last-seen stage summary.</summary>
     public void AddFinalize(TimeSpan total, IReadOnlyList<(string Name, TimeSpan Elapsed)> stages)
     {
+        ObserveThreadPool();
         Interlocked.Add(ref _finalizeTicks, total.Ticks);
         Interlocked.Increment(ref _finalizePasses);
         foreach (var (name, elapsed) in stages)
@@ -120,6 +125,40 @@ public sealed class RequestPhaseTrace
     /// a small <see cref="DbMs"/> names a runtime pause as the cause of a slow request rather than the database.
     /// </summary>
     public double GcPauseMs => Math.Max(0, GC.GetTotalPauseDuration().Ticks - _gcPauseStartTicks) / (double)TimeSpan.TicksPerMillisecond;
+
+    /// <summary>
+    /// The largest <see cref="ThreadPool.PendingWorkItemCount"/> seen while this request ran. A value above zero beside
+    /// an inflated <see cref="DbMs"/> whose queries Postgres does not log as slow points at thread-pool queueing on
+    /// the API side — the 2026-12-21 night's remaining hypothesis for the 3–7 s stalls at 60 users — rather than
+    /// database execution, lock waits or GC (<see cref="GcPauseMs"/>).
+    /// </summary>
+    public long ThreadPoolPendingMax
+    {
+        get
+        {
+            ObserveThreadPool();
+            return Volatile.Read(ref _threadPoolPendingMax);
+        }
+    }
+
+    /// <summary>The thread pool's current thread count, read beside <see cref="ThreadPoolPendingMax"/>.</summary>
+    public int ThreadPoolThreads => ThreadPool.ThreadCount;
+
+    private void ObserveThreadPool()
+    {
+        var pending = ThreadPool.PendingWorkItemCount;
+        var current = Volatile.Read(ref _threadPoolPendingMax);
+        while (pending > current)
+        {
+            var seen = Interlocked.CompareExchange(ref _threadPoolPendingMax, pending, current);
+            if (seen == current)
+            {
+                break;
+            }
+
+            current = seen;
+        }
+    }
 
     public IReadOnlyList<string> FinalizeStages
     {

@@ -48,6 +48,8 @@ public sealed class RequestPhaseTraceTests
         Assert.Equal(5, Number(properties, "FinalizeHashMs"));
         Assert.Equal(2, Number(properties, "SearchEnqueueMs"));
         Assert.Contains("hash=5ms", properties.Single(p => p.Name == "FinalizeStages").Value.ToString());
+        Assert.True(trace.ThreadPoolThreads >= 1);
+        Assert.True(trace.ThreadPoolPendingMax >= 0);
     }
 
     [Fact]

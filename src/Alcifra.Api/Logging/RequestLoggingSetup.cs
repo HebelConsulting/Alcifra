@@ -76,6 +76,15 @@ public static class RequestLoggingSetup
                 {
                     AddNumber("GcPauseMs", phases.GcPauseMs);
                 }
+
+                // Queueing on the API's own thread pool inflates the wall time of every awaited database command while
+                // Postgres executes them fast (2026-12-21 night). Only emitted when the queue was non-empty while the
+                // request ran, so an ordinary summary does not grow two properties it would always report as zero.
+                if (phases.ThreadPoolPendingMax > 0)
+                {
+                    AddNumber("ThreadPoolPendingMax", phases.ThreadPoolPendingMax);
+                    AddNumber("ThreadPoolThreads", phases.ThreadPoolThreads);
+                }
             }
 
             return properties;
