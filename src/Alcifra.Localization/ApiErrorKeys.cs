@@ -130,6 +130,12 @@ public static class ApiErrorKeys
         "OFFLINE_SYNC_BLOB_NOT_FOUND" => "ApiErrOfflineSyncBlobNotFound",
         "OFFLINE_SYNC_BLOB_NOT_UPLOADED" => "ApiErrOfflineSyncBlobNotUploaded",
         "OFFLINE_SYNC_BLOB_MISMATCH" => "ApiErrOfflineSyncBlobMismatch",
+        // Staged pending sync, phone → desktop (ADR 1230 slice 6).
+        "OFFLINE_PENDING_BATCH_NOT_FOUND" => "ApiErrOfflinePendingBatchNotFound",
+        "OFFLINE_PENDING_BATCH_CONFLICT" => "ApiErrOfflinePendingBatchConflict",
+        "OFFLINE_PENDING_BATCH_EXPIRED" => "ApiErrOfflinePendingBatchExpired",
+        "OFFLINE_PENDING_BATCH_INVALID" => "ApiErrOfflinePendingBatchInvalid",
+        "OFFLINE_PENDING_USER_REQUIRED" => "ApiErrOfflinePendingUserRequired",
         "IF_MATCH_REQUIRED" => "ApiErrIfMatchRequired",
         "STORAGE_QUOTA_EXCEEDED" => "ApiErrStorageQuotaExceeded",
         "INVALID_WORKFLOW_TRANSITION" => "ApiErrWorkflowTransitionNotAllowed",

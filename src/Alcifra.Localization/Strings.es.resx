@@ -8684,6 +8684,21 @@ Se envió a través de {0}, como {1}.</value>
   <data name="ApiErrOfflineSyncBlobMismatch" xml:space="preserve">
     <value>Los datos binarios cargados no coinciden con el tamaño o el resumen SHA-256 declarados.</value>
   </data>
+  <data name="ApiErrOfflinePendingBatchNotFound" xml:space="preserve">
+    <value>No se encontró el lote de sincronización offline en espera.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchConflict" xml:space="preserve">
+    <value>Este id de lote ya está asociado a otro lote en espera; inicie uno nuevo.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchExpired" xml:space="preserve">
+    <value>El lote de sincronización offline en espera ha caducado.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchInvalid" xml:space="preserve">
+    <value>El lote de sincronización offline en espera no es válido: sus entradas de diario no forman un fragmento válido.</value>
+  </data>
+  <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
+    <value>Solo un usuario con sesión iniciada puede poner en espera cambios offline.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Permitir resincronización offline</value>
   </data>

@@ -203,6 +203,8 @@ public static class AuditActions
 
     /// <summary>An offline write-back batch apply run recorded its item counts and offline origin (ADR 1230).</summary>
     public const string OfflineSyncBatchApplied = "OfflineSync.BatchApplied";
+    public const string OfflineSyncPendingBatchStaged = "OfflineSync.PendingBatchStaged";
+    public const string OfflineSyncPendingBatchDiscarded = "OfflineSync.PendingBatchDiscarded";
     public const string TenantRecoveryCertificateSet = "Tenant.RecoveryCertificateSet";
     public const string TenantSettingsRecordsUpdated = "Tenant.SettingsRecordsUpdated";
     public const string TenantSettingsCheckoutUpdated = "Tenant.SettingsCheckoutUpdated";

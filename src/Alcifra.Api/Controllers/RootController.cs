@@ -290,6 +290,8 @@ public class RootController : ControllerBase
             resource.Links.Add(new Link("offlineSyncVerify", "/api/offline-sync/verify", "POST"));
             // Offline write-back batches (ADR 1230 slice 3): create/resume a signed batch, stage blobs, apply.
             resource.Links.Add(new Link("offlineSyncBatches", "/api/offline-sync/batches", "POST"));
+            // Staged pending sync (ADR 1230 slice 6): create/resume a user-scoped pending batch and list the caller's.
+            resource.Links.Add(new Link("offlinePendingBatches", "/api/offline-sync/pending-batches", "POST"));
             foreach (var (alias, path) in new[] { ("encryption:certificates", "/api/certificates"), ("encryption:certificate-policy", "/api/certificate-policy") })
             {
                 if (resource.Links.All(l => l.Rel != alias))

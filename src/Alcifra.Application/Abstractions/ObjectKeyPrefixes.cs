@@ -35,6 +35,9 @@ public static class ObjectKeyPrefixes
     /// <summary>Where a user's offline write-back batches stage content blobs: <c>tenants/{tenantId}/users/{userId}/offline-sync/</c>.</summary>
     public static string OfflineSyncUploads(Guid tenantId, Guid userId) => $"{User(tenantId, userId)}offline-sync/";
 
+    /// <summary>Where a user's staged pending-sync batches keep their opaque content blobs: <c>tenants/{tenantId}/users/{userId}/offline-pending/</c> (ADR 1230 slice 6).</summary>
+    public static string OfflinePendingSyncUploads(Guid tenantId, Guid userId) => $"{User(tenantId, userId)}offline-pending/";
+
     /// <summary>A user's check-out working-copy stash: <c>tenants/{tenantId}/users/{userId}/checkout/</c>.</summary>
     public static string UserCheckout(Guid tenantId, Guid userId) => $"{User(tenantId, userId)}checkout/";
 

@@ -8684,6 +8684,21 @@
   <data name="ApiErrOfflineSyncBlobMismatch" xml:space="preserve">
     <value>I dati binari caricati non corrispondono alla dimensione o al digest SHA-256 dichiarati.</value>
   </data>
+  <data name="ApiErrOfflinePendingBatchNotFound" xml:space="preserve">
+    <value>Il lotto di sincronizzazione offline in attesa non è stato trovato.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchConflict" xml:space="preserve">
+    <value>Questo ID lotto è già associato a un altro lotto in attesa; avviarne uno nuovo.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchExpired" xml:space="preserve">
+    <value>Il lotto di sincronizzazione offline in attesa è scaduto.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchInvalid" xml:space="preserve">
+    <value>Il lotto di sincronizzazione offline in attesa non è valido: le voci del giornale non formano un frammento valido.</value>
+  </data>
+  <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
+    <value>Solo un utente connesso può mettere in attesa modifiche offline.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Consenti risincronizzazione offline</value>
   </data>

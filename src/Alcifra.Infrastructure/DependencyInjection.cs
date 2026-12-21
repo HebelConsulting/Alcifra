@@ -216,6 +216,9 @@ public static class DependencyInjection
         // Expires offline write-back batches and deletes their staged blobs (ADR 1230 slice 3).
         services.AddSingleton<OfflineSync.OfflineSyncBatchSweepWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<OfflineSync.OfflineSyncBatchSweepWorker>());
+        // Expires staged pending-sync batches and deletes their opaque staged blobs (ADR 1230 slice 6).
+        services.AddSingleton<OfflineSync.OfflinePendingBatchSweepWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<OfflineSync.OfflinePendingBatchSweepWorker>());
 
         // The intray ingest pipeline (ADR 0576). REGISTRATION ORDER IS THE PIPELINE ORDER: straightening must
         // run before patch-code detection (#492), because a patch code is horizontal bars read by a projection

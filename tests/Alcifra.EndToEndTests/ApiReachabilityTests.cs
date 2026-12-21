@@ -122,6 +122,10 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["HEAD api/offline-sync/batches/{batchId:guid}"] = "needs a created sync batch; the seed creates none — OfflineWriteBack tests follow the batch's self rel (ADR 1230)",
         ["POST api/offline-sync/batches/{batchId:guid}/apply"] = "needs an active sync batch; the seed creates none — OfflineWriteBack tests follow the batch's apply rel (ADR 1230)",
         ["PUT api/offline-sync/batches/{batchId:guid}/blobs/{sha256}"] = "needs an active sync batch with an unreceived blob; the seed creates none — OfflineWriteBack tests follow the blob's confirm rel (ADR 1230)",
+        ["GET api/offline-sync/pending-batches/{batchId:guid}"] = "needs a staged pending batch; the seed stages none — OfflinePendingSync tests follow the batch's self rel (ADR 1230)",
+        ["HEAD api/offline-sync/pending-batches/{batchId:guid}"] = "needs a staged pending batch; the seed stages none — OfflinePendingSync tests follow the batch's self rel (ADR 1230)",
+        ["DELETE api/offline-sync/pending-batches/{batchId:guid}"] = "needs a staged pending batch; the seed stages none — OfflinePendingSync tests discard through the self rel (ADR 1230)",
+        ["PUT api/offline-sync/pending-batches/{batchId:guid}/blobs/{sha256}"] = "needs a staged pending batch with a missing blob; the seed stages none — OfflinePendingSync tests follow the blob's confirm rel (ADR 1230)",
     };
 
     private sealed record Link(string Href, string Method);

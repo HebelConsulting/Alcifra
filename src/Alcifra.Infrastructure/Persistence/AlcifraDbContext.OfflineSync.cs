@@ -10,4 +10,7 @@ public partial class AlcifraDbContext
     public DbSet<Alcifra.Domain.OfflineSync.OfflineSyncBatchEntry> OfflineSyncBatchEntries => Set<Alcifra.Domain.OfflineSync.OfflineSyncBatchEntry>();
     public DbSet<Alcifra.Domain.OfflineSync.OfflineSyncBatchBlob> OfflineSyncBatchBlobs => Set<Alcifra.Domain.OfflineSync.OfflineSyncBatchBlob>();
     public DbSet<Alcifra.Domain.OfflineSync.OfflineSyncItemResult> OfflineSyncItemResults => Set<Alcifra.Domain.OfflineSync.OfflineSyncItemResult>();
+    public DbSet<Alcifra.Domain.OfflineSync.OfflinePendingBatch> OfflinePendingBatches => Set<Alcifra.Domain.OfflineSync.OfflinePendingBatch>();
+    public DbSet<Alcifra.Domain.OfflineSync.OfflinePendingEntry> OfflinePendingEntries => Set<Alcifra.Domain.OfflineSync.OfflinePendingEntry>();
+    public DbSet<Alcifra.Domain.OfflineSync.OfflinePendingBlob> OfflinePendingBlobs => Set<Alcifra.Domain.OfflineSync.OfflinePendingBlob>();
 }

@@ -8684,6 +8684,21 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="ApiErrOfflineSyncBlobMismatch" xml:space="preserve">
     <value>Die hochgeladenen Binärdaten passen nicht zu ihrer angekündigten Grösse oder ihrem SHA-256-Wert.</value>
   </data>
+  <data name="ApiErrOfflinePendingBatchNotFound" xml:space="preserve">
+    <value>Der zwischengespeicherte Offline-Synchronisationsstapel wurde nicht gefunden.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchConflict" xml:space="preserve">
+    <value>Diese Batch-ID ist bereits an einen anderen zwischengespeicherten Stapel gebunden; starten Sie einen neuen Stapel.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchExpired" xml:space="preserve">
+    <value>Der zwischengespeicherte Offline-Synchronisationsstapel ist abgelaufen.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchInvalid" xml:space="preserve">
+    <value>Der zwischengespeicherte Offline-Synchronisationsstapel ist ungültig: seine Journaleinträge bilden kein gültiges Fragment.</value>
+  </data>
+  <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
+    <value>Nur angemeldete Benutzer können ausstehende Offline-Synchronisationsänderungen zwischenlagern.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Offline-Rücksynchronisierung erlauben</value>
   </data>

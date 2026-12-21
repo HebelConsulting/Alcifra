@@ -8684,6 +8684,21 @@ It was submitted through {0}, as {1}.</value>
   <data name="ApiErrOfflineSyncBlobMismatch" xml:space="preserve">
     <value>The uploaded blob does not match its declared size or SHA-256 digest.</value>
   </data>
+  <data name="ApiErrOfflinePendingBatchNotFound" xml:space="preserve">
+    <value>The staged pending sync batch was not found.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchConflict" xml:space="preserve">
+    <value>This pending batch id is already bound to a different staged batch; start a new one.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchExpired" xml:space="preserve">
+    <value>This staged pending sync batch has expired.</value>
+  </data>
+  <data name="ApiErrOfflinePendingBatchInvalid" xml:space="preserve">
+    <value>The staged pending sync batch is invalid: its journal entries do not form a valid fragment.</value>
+  </data>
+  <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
+    <value>Only a signed-in user can stage pending offline sync changes.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Allow offline write-back</value>
   </data>

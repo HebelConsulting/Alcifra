@@ -37,7 +37,7 @@ public partial class PlaintextDoorRatchetTests
         ["Controllers/IntrayController.cs"] = "Reads the mask SIDECAR, which is metadata the tier serves anyway — not the item's content.",
         ["Controllers/ModulesController.cs"] = "Reads a module LICENCE, which is a signed claim about the tenant rather than a document.",
         ["WebDav/WebDavSpecialHandlers.cs"] = "Server-side copy of a scratch object back into storage; the bytes do not leave.",
-        ["OfflineSync/OfflineSyncBatchService.cs"] = "Reads a staged write-back blob to verify its size and SHA-256 before acknowledging it (ADR 1230); the bytes are hashed and discarded, never served.",
+        ["OfflineSync/StagedBlobDigest.cs"] = "Reads a staged write-back or pending-sync blob to verify its size and SHA-256 before acknowledging it (ADR 1230); the bytes are hashed and discarded, never served.",
     };
 
     [Fact]

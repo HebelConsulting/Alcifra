@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Controllers;
@@ -200,32 +199,19 @@ public sealed class OfflineSyncBatchService(
             throw new OfflineSyncBlobNotUploadedException(sha);
         }
 
-        await using (var stream = await storage.GetObjectAsync(key, cancellationToken))
+        var (size, actualSha) = await StagedBlobDigest.ComputeAsync(storage, key, cancellationToken);
+        if (size != blob.SizeBytes || !string.Equals(actualSha, blob.Sha256, StringComparison.Ordinal))
         {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[81_920];
-            long size = 0;
-            int read;
-            while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+            try
             {
-                hash.AppendData(buffer, 0, read);
-                size += read;
+                await storage.DeleteObjectAsync(key, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogDebug(e, "Deleting a mismatched staged sync blob {Key} failed", key);
             }
 
-            var actualSha = Convert.ToHexStringLower(hash.GetHashAndReset());
-            if (size != blob.SizeBytes || !string.Equals(actualSha, blob.Sha256, StringComparison.Ordinal))
-            {
-                try
-                {
-                    await storage.DeleteObjectAsync(key, cancellationToken);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    logger.LogDebug(e, "Deleting a mismatched staged sync blob {Key} failed", key);
-                }
-
-                throw new OfflineSyncBlobMismatchException(sha);
-            }
+            throw new OfflineSyncBlobMismatchException(sha);
         }
 
         blob.ReceivedAt = now;
@@ -721,25 +707,12 @@ public sealed class OfflineSyncBatchService(
         }
     }
 
-    private async Task EnsureWriteBackAllowedAsync(Guid tenantId, CancellationToken cancellationToken)
-    {
-        var allowed = await dbContext.Tenants.IgnoreQueryFilters(["TenantFilter"])
-            .Where(t => t.Id == tenantId).Select(t => t.OfflineWriteBackAllowed).SingleOrDefaultAsync(cancellationToken);
-        if (!allowed)
-        {
-            throw new OfflineWriteBackDisabledException();
-        }
-    }
+    private Task EnsureWriteBackAllowedAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        OfflineSyncAccess.EnsureWriteBackAllowedAsync(dbContext, tenantId, cancellationToken);
 
-    private (Guid TenantId, Guid UserId) Caller()
-    {
-        if (currentTenant.TenantId is { } tenantId && currentUser.UserId is { } userId)
-        {
-            return (tenantId, userId);
-        }
-
-        throw new OfflineSigningCertificateRefusedException("Only a signed-in user can use offline write-back.");
-    }
+    private (Guid TenantId, Guid UserId) Caller() =>
+        OfflineSyncAccess.Caller(currentTenant, currentUser)
+            ?? throw new OfflineSigningCertificateRefusedException("Only a signed-in user can use offline write-back.");
 
     private static List<OfflineSyncBlobDeclaration> ValidateBlobs(IReadOnlyList<OfflineSyncBlobDeclaration>? blobs)
     {
