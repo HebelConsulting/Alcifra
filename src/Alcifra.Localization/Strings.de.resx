@@ -8699,6 +8699,9 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
     <value>Nur angemeldete Benutzer können ausstehende Offline-Synchronisationsänderungen zwischenlagern.</value>
   </data>
+  <data name="ApiErrOfflineSealAudienceInvalid" xml:space="preserve">
+    <value>Die Anfrage für die Versiegelungsempfänger ist ungültig: nennen Sie ein Dokument oder einen übergeordneten Ordner und eine Maske mit versiegeltem Inhalt.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Offline-Rücksynchronisierung erlauben</value>
   </data>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Controllers;
 using Alcifra.Api.Documents;
+using Alcifra.Api.Errors.Exceptions.PasswordStores;
 using Alcifra.Api.Errors.Exceptions.Documents;
 using Alcifra.Api.Errors.Exceptions.OfflineSync;
 using Alcifra.Api.Errors.Exceptions.Storage;
@@ -64,11 +65,15 @@ public sealed class DocumentVersionFilingOperation(
 
         var maskId = await dbContext.MaskVersions.Where(v => v.Id == document.MaskVersionId)
             .Select(v => (Guid?)v.MaskId).SingleOrDefaultAsync(cancellationToken);
-        if (maskId is { } sealedMask && WellKnownMaskIds.SealedContentMasks.ContainsKey(sealedMask))
+        if (maskId is { } sealedCoreMask && (sealedCoreMask == WellKnownMaskIds.PasswordEntry || sealedCoreMask == WellKnownMaskIds.CiCdSecret))
         {
             throw new OfflineSyncContentUnsupportedException(
-                "Sealed content versions are not supported by offline write-back yet.");
+                "Password Entry and CI/CD Secret content keep their store APIs and are not filed through generic offline write-back.");
         }
+
+        var isCoreSealed = maskId is { } coreSealedMask && WellKnownMaskIds.SealedContentMasks.ContainsKey(coreSealedMask);
+        var requiresEnvelope = isCoreSealed
+            || (maskId is { } declaredMask && maskDeclarations.SealedContent.Contains(declaredMask));
 
         await access.EnsureNotFrozenAsync(input.DocumentId, cancellationToken);
         await access.EnsureNotCheckedOutByOtherAsync(input.DocumentId, cancellationToken);
@@ -106,6 +111,10 @@ public sealed class DocumentVersionFilingOperation(
         {
             await storage.CopyObjectAsync(input.SourceObjectKey, objectKey, cancellationToken);
             copied = true;
+            if (requiresEnvelope && !await CmsEnvelopeObject.IsEnvelopeAsync(storage, objectKey, cancellationToken))
+            {
+                throw new ContentNotSealedException();
+            }
 
             var sizeBytes = await storage.GetObjectSizeAsync(objectKey, cancellationToken);
             if (!await storageQuota.CanStoreAsync(document.TenantId, sizeBytes, cancellationToken))

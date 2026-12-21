@@ -23,7 +23,7 @@ public partial class PlaintextDoorRatchetTests
     private static readonly Dictionary<string, string> InternalReaders = new(StringComparer.Ordinal)
     {
         ["Certificates/CertificateEnrolment.cs"] = "Reads the tenant's certificate policy (a JSON document) to parse it; the rules are answered as fields of the policy resource, never as the stored bytes (ADR 0936).",
-        ["PasswordStores/PasswordEntryVersions.cs"] = "Reads the first bytes of an uploaded password entry to check they are shaped as a CMS envelope (ADR 0964); nothing is served.",
+        ["Documents/CmsEnvelopeObject.cs"] = "Reads the first bytes of an uploaded sealed-mask version (Password Entry, Sealed document, module sealed content, offline write-back) to check they are shaped as a CMS envelope (ADRs 0964/0940/1230); nothing is served.",
         ["PasswordStores/PasswordStoreSealing.cs"] = "Reads an entry's sealed envelope for its recipient list, which is in the clear (ADR 0964); the bytes are never served or decrypted.",
         ["Documents/SealInspectionService.cs"] = "Reads a sealed document's stored envelope to describe its structure and recipients, which are in the clear (#2291); never decrypted, only the description is served.",
         ["Documents/DocumentFinalizer.cs"] = "Hashes and classifies what was just uploaded; the bytes are compared and discarded.",

@@ -8699,6 +8699,9 @@ Se envió a través de {0}, como {1}.</value>
   <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
     <value>Solo un usuario con sesión iniciada puede poner en espera cambios offline.</value>
   </data>
+  <data name="ApiErrOfflineSealAudienceInvalid" xml:space="preserve">
+    <value>La solicitud de audiencia de sellado no es válida: indique un documento o una carpeta padre y una máscara con contenido sellado.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Permitir resincronización offline</value>
   </data>

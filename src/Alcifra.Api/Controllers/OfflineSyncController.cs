@@ -19,7 +19,7 @@ namespace Alcifra.Api.Controllers;
 [ApiVersion("1.0")]
 [Route("api/offline-sync")]
 [Authorize]
-public class OfflineSyncController(OfflineSigningVerifier verifier) : ControllerBase
+public class OfflineSyncController(OfflineSigningVerifier verifier, OfflineSealAudienceService sealAudience) : ControllerBase
 {
     public class VerifyRequest
     {
@@ -95,5 +95,18 @@ public class OfflineSyncController(OfflineSigningVerifier verifier) : Controller
             Links = [new Link("self", "/api/offline-sync/verify", "POST")],
         };
         return Ok(resource);
+    }
+
+    [HttpGet("seal-audience")]
+    public async Task<IActionResult> SealAudience(
+        [FromQuery] Guid? documentId, [FromQuery] Guid? parentId, [FromQuery] Guid? maskId, CancellationToken cancellationToken) =>
+        Ok(await sealAudience.GetAsync(documentId, parentId, maskId, cancellationToken));
+
+    [HttpHead("seal-audience")]
+    public async Task<IActionResult> HeadSealAudience(
+        [FromQuery] Guid? documentId, [FromQuery] Guid? parentId, [FromQuery] Guid? maskId, CancellationToken cancellationToken)
+    {
+        _ = await sealAudience.GetAsync(documentId, parentId, maskId, cancellationToken);
+        return NoContent();
     }
 }

@@ -136,6 +136,7 @@ public static class ApiErrorKeys
         "OFFLINE_PENDING_BATCH_EXPIRED" => "ApiErrOfflinePendingBatchExpired",
         "OFFLINE_PENDING_BATCH_INVALID" => "ApiErrOfflinePendingBatchInvalid",
         "OFFLINE_PENDING_USER_REQUIRED" => "ApiErrOfflinePendingUserRequired",
+        "OFFLINE_SEAL_AUDIENCE_INVALID" => "ApiErrOfflineSealAudienceInvalid",
         "IF_MATCH_REQUIRED" => "ApiErrIfMatchRequired",
         "STORAGE_QUOTA_EXCEEDED" => "ApiErrStorageQuotaExceeded",
         "INVALID_WORKFLOW_TRANSITION" => "ApiErrWorkflowTransitionNotAllowed",

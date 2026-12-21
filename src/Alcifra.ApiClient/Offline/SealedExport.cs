@@ -20,6 +20,21 @@ public static class SealedExport
     public static Task<byte[]?> SealedPartAsync(IArchiveStorage export, CancellationToken cancellationToken = default) =>
         export.ReadAsync(Path, cancellationToken);
 
+    /// <summary>
+    /// Opens an export's sealed part with the supplied key callback when present and returns the readable storage
+    /// (the export unchanged when it carries no sealed part). The host calls this once per export with the user's key,
+    /// then hands the result to the working store and <see cref="OfflineSyncBaseState"/>.
+    /// </summary>
+    public static async Task<IArchiveStorage> OpenAsync(
+        IArchiveStorage export, Func<byte[], CancellationToken, Task<byte[]>> open, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(export);
+        ArgumentNullException.ThrowIfNull(open);
+        return await SealedPartAsync(export, cancellationToken) is { } sealedPart
+            ? WithOpened(export, await open(sealedPart, cancellationToken))
+            : export;
+    }
+
     /// <summary>The export with its sealed part opened: the two files read as if they had travelled plain.</summary>
     /// <param name="opened">What the user's key returned for <see cref="SealedPartAsync"/> (the S/MIME payload).</param>
     public static IArchiveStorage WithOpened(IArchiveStorage export, byte[] opened) =>

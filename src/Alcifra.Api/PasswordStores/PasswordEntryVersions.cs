@@ -4,9 +4,9 @@ using Alcifra.Api.Errors.Exceptions.Audience;
 using Alcifra.Api.Errors.Exceptions.Concurrency;
 using Alcifra.Api.Errors.Exceptions.PasswordStores;
 using Alcifra.Application.Abstractions;
+using Alcifra.Api.Documents;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
-using Alcifra.Infrastructure.Encryption;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.PasswordStores;
@@ -94,7 +94,7 @@ public sealed class PasswordEntryVersions(
             var refused => throw new InvalidVersionCommentKindException(refused.Value),
         };
 
-        if (!await IsEnvelopeAsync(version.ObjectKey, cancellationToken))
+        if (!await CmsEnvelopeObject.IsEnvelopeAsync(storage, version.ObjectKey, cancellationToken))
         {
             logger.LogWarning(
                 "Refused version {VersionId} of password entry {DocumentId}: its content is not shaped as a CMS envelope, so it was "
@@ -201,21 +201,4 @@ public sealed class PasswordEntryVersions(
         }
     }
 
-    private async Task<bool> IsEnvelopeAsync(string objectKey, CancellationToken cancellationToken)
-    {
-        var size = await storage.GetObjectSizeAsync(objectKey, cancellationToken);
-        if (size <= 0)
-        {
-            return false;
-        }
-
-        var head = new byte[CmsEnvelopeShape.HeadLength];
-        int read;
-        await using (var range = await storage.GetObjectRangeAsync(objectKey, 0, Math.Min(size, head.Length) - 1, cancellationToken))
-        {
-            read = await range.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken);
-        }
-
-        return CmsEnvelopeShape.IsEnvelope(head.AsSpan(0, read), size);
-    }
 }

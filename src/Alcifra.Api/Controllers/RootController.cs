@@ -292,6 +292,8 @@ public class RootController : ControllerBase
             resource.Links.Add(new Link("offlineSyncBatches", "/api/offline-sync/batches", "POST"));
             // Staged pending sync (ADR 1230 slice 6): create/resume a user-scoped pending batch and list the caller's.
             resource.Links.Add(new Link("offlinePendingBatches", "/api/offline-sync/pending-batches", "POST"));
+            // Seal audience for offline sealed-content wrapping (ADR 1230 slice 7): recipient certificates only.
+            resource.Links.Add(new Link("offlineSealAudience", "/api/offline-sync/seal-audience", "GET"));
             foreach (var (alias, path) in new[] { ("encryption:certificates", "/api/certificates"), ("encryption:certificate-policy", "/api/certificate-policy") })
             {
                 if (resource.Links.All(l => l.Rel != alias))

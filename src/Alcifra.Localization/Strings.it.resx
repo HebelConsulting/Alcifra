@@ -8699,6 +8699,9 @@
   <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
     <value>Solo un utente connesso può mettere in attesa modifiche offline.</value>
   </data>
+  <data name="ApiErrOfflineSealAudienceInvalid" xml:space="preserve">
+    <value>La richiesta dell'audience di sigillatura non è valida: indicare un documento oppure una cartella padre e una maschera con contenuto sigillato.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Consenti risincronizzazione offline</value>
   </data>

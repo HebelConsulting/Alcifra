@@ -8699,6 +8699,9 @@ It was submitted through {0}, as {1}.</value>
   <data name="ApiErrOfflinePendingUserRequired" xml:space="preserve">
     <value>Only a signed-in user can stage pending offline sync changes.</value>
   </data>
+  <data name="ApiErrOfflineSealAudienceInvalid" xml:space="preserve">
+    <value>The seal-audience request is invalid: name a document, or a parent folder and a sealed-content mask.</value>
+  </data>
   <data name="TenantOcWriteBack" xml:space="preserve">
     <value>Allow offline write-back</value>
   </data>
