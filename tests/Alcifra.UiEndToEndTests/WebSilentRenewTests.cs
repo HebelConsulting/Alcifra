@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -59,4 +60,35 @@ public class WebSilentRenewTests
         Assert.Contains("\"hasRefresh\":false", stored);
         Assert.Contains("\"scope\":\"openid\"", stored);
     }
+    // A full-page reload is how the standard OIDC library re-authorizes at access-token expiry (#2947). That
+    // reload must not drop the user out of the folder and off the document they were viewing: the last place is
+    // kept in sessionStorage and restored once the workbench is back.
+    [Fact]
+    public async Task A_reload_restores_the_open_folder_and_selected_document()
+    {
+        var page = await Ui.LoginAsync(_app);
+        var list = page.Locator("[data-pane='list']");
+        var index = page.Locator("[data-pane='index']");
+        var name = "reload-" + Guid.NewGuid().ToString("N")[..8];
+
+        await page.GetByText("Demo Repository").First.ClickAsync();
+        var chooser = await page.RunAndWaitForFileChooserAsync(async () =>
+        {
+            await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
+        });
+        await chooser.SetFilesAsync(new FilePayload
+        {
+            Name = name + ".txt",
+            MimeType = "text/plain",
+            Buffer = Encoding.UTF8.GetBytes("reload place"),
+        });
+        await list.GetByText(name).First.ClickAsync();
+        await Expect(index).ToContainTextAsync(name);
+
+        await page.ReloadAsync();
+
+        // No user clicks after the reload: the restored folder row and its index pane come back on their own.
+        await Expect(index).ToContainTextAsync(name, new() { Timeout = 30000 });
+    }
+
 }

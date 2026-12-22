@@ -37,18 +37,17 @@ namespace Alcifra.Client.Services;
 /// </remarks>
 public sealed class SessionExpiredHandler(NavigationManager navigation, ISnackbar snackbar) : DelegatingHandler
 {
-    // A workbench tab fires several requests at once and every one of them will 401. Without this latch the
-    // user gets a burst of navigations instead of one — and the second would discard the return URL captured
-    // by the first.
-    private bool _redirecting;
+    // A workbench tab fires several requests at once and every one of them will 401. The latch is static
+    // (not per handler instance) because IHttpClientFactory can build more than one handler chain, and a
+    // burst of navigations both discards the return URL and aborts an in-flight login callback (#2947).
+    private static int _redirecting;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var response = await base.SendAsync(request, cancellationToken);
 
-        if (response.StatusCode == HttpStatusCode.Unauthorized && !_redirecting)
+        if (response.StatusCode == HttpStatusCode.Unauthorized && Interlocked.Exchange(ref _redirecting, 1) == 0)
         {
-            _redirecting = true;
 
             // Say what happened. A silent bounce to the sign-in page reads as the app having logged you out at
             // random, which is how a user learns to distrust it.

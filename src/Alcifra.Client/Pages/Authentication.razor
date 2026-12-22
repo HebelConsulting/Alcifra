@@ -25,7 +25,7 @@
     // state is not logout's to discard.
     private async Task EndServerSessionAsync()
     {
-        await JS.InvokeVoidAsync("eval", "Object.keys(sessionStorage).filter(k => k.startsWith('oidc.')).forEach(k => sessionStorage.removeItem(k))");
+        await JS.InvokeVoidAsync("eval", "Object.keys(sessionStorage).filter(k => k.startsWith('oidc.') || k.startsWith('alcifra.workbench.place.')).forEach(k => sessionStorage.removeItem(k))");
 
         // forceLoad: a SERVER endpoint, not a route in this app.
         // Back to the LOGGED-OUT page, not the app root: the confirmation this app already shows is part of

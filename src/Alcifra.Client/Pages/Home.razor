@@ -1174,12 +1174,9 @@
 
         AppNav.OpenDocumentRequested += OnNotificationOpenRequested; // ADR "Notification viewer + click-through"
 
-        // A deep link parked by the /go/{id} lander before this page existed (#761): consume exactly once,
-        // through the same open-and-select path the notification bell uses — deep-linking is NAVIGATING.
-        if (AppNav.TakePendingDeepLink() is { } deepLink)
-        {
-            await OpenDocumentFromNotificationAsync(deepLink.DocumentId, deepLink.ParentId, opensChat: false);
-        }
+        // A deep link parked by the /go/{id} lander wins; otherwise restore the place saved before the reload
+        // (#761, #2947). Lives in Home.History so the shell does not grow.
+        await RestoreStartupPlaceAsync();
     }
 
     // Copy a deep link (#761): the https app route /go/{id} — universally openable, and the desktop's

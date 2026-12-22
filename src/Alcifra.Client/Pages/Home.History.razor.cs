@@ -20,6 +20,11 @@ public partial class Home
 
     private readonly record struct WorkbenchPlace(Guid FolderId, Guid? SelectedId);
 
+    // The last place is kept in sessionStorage per signed-in user (#2947): a full-page reload at access-token
+    // expiry (the OIDC library's silent renew re-authorizes by navigating) must not drop the user out of the
+    // folder and document they were in. SessionStorage is per tab, like the OIDC cache beside it.
+    private const string SessionPlaceKeyPrefix = "alcifra.workbench.place.";
+
     private void RecordPlace(Guid folderId, Guid? selectedId)
     {
         if (_historyNavigating || _historySuppressed || folderId == Guid.Empty)
@@ -27,9 +32,63 @@ public partial class Home
             return;
         }
 
-        if (_history.Record(new WorkbenchPlace(folderId, selectedId)))
+        var place = new WorkbenchPlace(folderId, selectedId);
+        if (_history.Record(place))
         {
+            SaveSessionPlace(place);
             StateHasChanged();
+        }
+    }
+
+    // Synchronous in-process interop (Blazor WASM): the navigation path must not yield on a JS call before it
+    // selects its row or opens its folder — an awaited interop round-trip here let a fast follow-up click race
+    // the selection (the E2E tests caught the list and detail pane staying on the previous state).
+    private void SaveSessionPlace(WorkbenchPlace place)
+    {
+        if (_myUserId is not { } userId || JS is not IJSInProcessRuntime js)
+        {
+            return;
+        }
+
+        try
+        {
+            var value = $"{place.FolderId:N}:{place.SelectedId?.ToString("N") ?? string.Empty}";
+            js.InvokeVoid("sessionStorage.setItem", $"{SessionPlaceKeyPrefix}{userId:N}", value);
+        }
+        catch (JSException)
+        {
+            // sessionStorage can be unavailable (private mode / blocked storage); losing the restart place is
+            // not worth interrupting the navigation over.
+        }
+    }
+
+    private WorkbenchPlace? LoadSessionPlace()
+    {
+        if (_myUserId is not { } userId || JS is not IJSInProcessRuntime js)
+        {
+            return null;
+        }
+
+        try
+        {
+            var value = js.Invoke<string?>("sessionStorage.getItem", $"{SessionPlaceKeyPrefix}{userId:N}");
+            if (value is null || value.Length == 0)
+            {
+                return null;
+            }
+
+            var parts = value.Split(':');
+            if (parts.Length != 2 || !Guid.TryParseExact(parts[0], "N", out var folderId) || folderId == Guid.Empty)
+            {
+                return null;
+            }
+
+            Guid? selectedId = Guid.TryParseExact(parts[1], "N", out var parsedSelected) ? parsedSelected : null;
+            return new WorkbenchPlace(folderId, selectedId);
+        }
+        catch (JSException)
+        {
+            return null;
         }
     }
 
@@ -88,6 +147,22 @@ public partial class Home
             _historyNavigating = false;
             _historyNavigationLock.Release();
             StateHasChanged();
+        }
+    }
+
+    // A deep link parked by the /go/{id} lander before this page existed (#761) is consumed exactly once,
+    // through the same open-and-select path the notification bell uses. Otherwise restore the place saved
+    // before the reload (#2947): the OIDC silent renew reloads the whole page at access-token expiry, and the
+    // user should land back in the folder and on the row they were viewing rather than at an empty workbench.
+    private async Task RestoreStartupPlaceAsync()
+    {
+        if (AppNav.TakePendingDeepLink() is { } deepLink)
+        {
+            await OpenDocumentFromNotificationAsync(deepLink.DocumentId, deepLink.ParentId, opensChat: false);
+        }
+        else if (LoadSessionPlace() is { } place)
+        {
+            await NavigateToFolderAsync(place.FolderId, place.SelectedId);
         }
     }
 
