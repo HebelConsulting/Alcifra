@@ -166,8 +166,45 @@ public static class SealedArchiveReader
         }
     }
 
+    /// <summary>
+    /// The cover and signing certificate of an archive whose SIGNATURE and cover structure verify, WITHOUT a trust
+    /// decision — for trust-on-first-open, where the caller asks its person before pinning the signer. Null when the
+    /// file is not an archive, its signature does not verify, or its cover is malformed. Never opens the payload, and
+    /// never treats the embedded certificate as trusted: the caller must ask and pin the public key (ADR 1162).
+    /// </summary>
+    public static SignedCover? ReadSignedCover(Stream archive)
+    {
+        try
+        {
+            using var zip = OpenZip(archive);
+            return VerifiedStructure(zip);
+        }
+        catch (Exception e) when (e is SealedArchiveException or InvalidDataException or IOException)
+        {
+            return null;
+        }
+    }
+
     private static ArchiveCover VerifiedCover(
         ZipArchive zip, IReadOnlyCollection<X509Certificate2> trustedSigningKeys, Func<X509Certificate2, bool>? acceptUnknownSigner = null)
+    {
+        var signed = VerifiedStructure(zip);
+        var signer = signed.Signer;
+        var signerKey = signer.PublicKey.ExportSubjectPublicKeyInfo();
+        if (!trustedSigningKeys.Any(t => t.PublicKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(signerKey)))
+        {
+            // Trust-on-first-open (ADR 1162): the caller may accept the self-attested signer after asking its person —
+            // and is expected to pin it, so the NEXT archive of that installation or exporter meets the strict rule.
+            if (acceptUnknownSigner?.Invoke(signer) != true)
+            {
+                throw new ArchiveForeignSignatureException(SealedArchiveWriter.Thumbprint(signer));
+            }
+        }
+
+        return signed.Cover;
+    }
+
+    private static SignedCover VerifiedStructure(ZipArchive zip)
     {
         var coverBytes = Read(zip, SealedArchiveLayout.Cover) ?? throw new ArchiveFormatException("it has no cover");
         var signature = Read(zip, SealedArchiveLayout.CoverSignature) ?? throw new ArchiveCoverTamperedException("it carries no signature");
@@ -190,17 +227,6 @@ public static class SealedArchiveReader
             throw new ArchiveCoverTamperedException("the signature names no signing certificate");
         }
 
-        var signerKey = signer.PublicKey.ExportSubjectPublicKeyInfo();
-        if (!trustedSigningKeys.Any(t => t.PublicKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(signerKey)))
-        {
-            // Trust-on-first-open (ADR 1162): the caller may accept the self-attested signer after asking its person —
-            // and is expected to pin it, so the NEXT archive of that installation meets the strict rule above.
-            if (acceptUnknownSigner?.Invoke(signer) != true)
-            {
-                throw new ArchiveForeignSignatureException(SealedArchiveWriter.Thumbprint(signer));
-            }
-        }
-
         var cover = ArchiveCover.FromBytes(coverBytes) ?? throw new ArchiveFormatException("its cover is not readable");
         if (cover.Format != SealedArchiveLayout.Format)
         {
@@ -212,7 +238,18 @@ public static class SealedArchiveReader
             throw new ArchiveFormatException($"it is format version {cover.FormatVersion}, newer than this reader's {SealedArchiveLayout.FormatVersion}");
         }
 
-        return cover;
+        if ((cover.Source is null) == (cover.Exporter is null))
+        {
+            throw new ArchiveFormatException("its cover must name exactly one of an installation source or a source exporter");
+        }
+
+        if (cover.Exporter is { } exporter
+            && !string.Equals(SealedArchiveWriter.Thumbprint(signer), exporter.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArchiveCoverTamperedException("the signer does not match the source exporter the cover names");
+        }
+
+        return new SignedCover(cover, signer);
     }
 
     internal static byte[]? Read(ZipArchive zip, string name)
@@ -228,6 +265,9 @@ public static class SealedArchiveReader
         return buffer.ToArray();
     }
 }
+
+/// <summary>A cover whose signature and structure verify, with the certificate that signed it — not yet trusted.</summary>
+public sealed record SignedCover(ArchiveCover Cover, X509Certificate2 Signer);
 
 /// <summary>
 /// An opened <c>.simplarchive</c>: its verified cover, and its payload files by their export-layout paths, each checked

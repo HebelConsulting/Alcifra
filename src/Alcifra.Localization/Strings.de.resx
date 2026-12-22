@@ -8052,6 +8052,18 @@
   <data name="LogonArchiveForeignSource" xml:space="preserve">
     <value>Dieses Archiv wurde laut eigener Angabe von {0} (Tenant {1}) exportiert — einer dieser App noch unbekannten Installation. Melden Sie sich einmal bei diesem Server an, dann öffnen Sie es erneut.</value>
   </data>
+  <data name="LogonArchiveForeignExporter" xml:space="preserve">
+    <value>Dieses Archiv wurde laut eigener Angabe vom Quellen-Exporteur {0} ({1}, Zertifikat {2}) signiert, dem diese App noch nicht vertraut — dort akzeptieren, um es zu öffnen.</value>
+  </data>
+  <data name="ArchiveExporterTrustAccept" xml:space="preserve">
+    <value>Vertrauen und öffnen</value>
+  </data>
+  <data name="ArchiveExporterTrustMessage" xml:space="preserve">
+    <value>Dieses Archiv wurde vom Quellen-Exporteur {0} (Quellsystem {1}) signiert. Der SHA-256-Fingerabdruck seines Zertifikats ist {2}. Vertrauen Sie ihm nur, wenn Sie diesen Exporteur kennen — mit dem Vertrauen öffnen sich dieses und künftige Archive, die mit demselben Schlüssel signiert sind.</value>
+  </data>
+  <data name="ArchiveExporterTrustTitle" xml:space="preserve">
+    <value>Dieses Archiv öffnen?</value>
+  </data>
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Archiv speichern…</value>
   </data>

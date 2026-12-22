@@ -8052,6 +8052,18 @@
   <data name="LogonArchiveForeignSource" xml:space="preserve">
     <value>Este archivo dice haberse exportado desde {0} (tenant {1}), una instalación que esta aplicación aún no conoce — inicia sesión una vez en ese servidor y vuelve a abrirlo.</value>
   </data>
+  <data name="LogonArchiveForeignExporter" xml:space="preserve">
+    <value>Este archivo dice haber sido firmado por el exportador de origen {0} ({1}, certificado {2}), en el que esta aplicación aún no confía — acéptalo allí para abrirlo.</value>
+  </data>
+  <data name="ArchiveExporterTrustAccept" xml:space="preserve">
+    <value>Confiar y abrir</value>
+  </data>
+  <data name="ArchiveExporterTrustMessage" xml:space="preserve">
+    <value>Este archivo fue firmado por el exportador de origen {0} (sistema de origen {1}). La huella SHA-256 de su certificado es {2}. Confía en él solo si conoces a este exportador: confiar en él abre este archivo y los futuros firmados con la misma clave.</value>
+  </data>
+  <data name="ArchiveExporterTrustTitle" xml:space="preserve">
+    <value>¿Abrir este archivo?</value>
+  </data>
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Guardar archivo…</value>
   </data>

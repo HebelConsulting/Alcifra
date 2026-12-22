@@ -153,7 +153,12 @@ public static class SealedInspector
 
         var keyEnvelope = Read(zip, SealedArchiveLayout.KeyEnvelope);
         var recipients = keyEnvelope is not null && OuterContentType(keyEnvelope) == EnvelopedDataOid ? Enveloped(keyEnvelope) : null;
-        var archive = cover is null ? null : new InspectedArchive(cover.Name, cover.ExportedAt, $"{cover.Source.TenantName} ({cover.Source.ApiRoot})", cover.Recipients, valid, signer);
+        var origin = cover?.Source is { } source
+            ? $"{source.TenantName} ({source.ApiRoot})"
+            : cover?.Exporter is { } exporter
+                ? $"{exporter.Name} ({exporter.SourceSystem}, {exporter.CertificateThumbprint})"
+                : string.Empty;
+        var archive = cover is null ? null : new InspectedArchive(cover.Name, cover.ExportedAt, origin, cover.Recipients, valid, signer);
         return new SealedInspection(SealedKind.Archive, false, bytes.Length, null, recipients?.ContentEncryption,
             recipients?.Recipients ?? [], [], [], archive, keyEnvelope);
     }

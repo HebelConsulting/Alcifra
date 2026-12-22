@@ -93,7 +93,7 @@ public class OfflineArchiveTests
         using var stream = new MemoryStream(archiveBytes);
         var cover = SealedArchiveReader.ReadCover(stream, trusted);
         Assert.StartsWith("Sealed ", cover.Name);
-        Assert.True(cover.Source.TenantId == tenantId, "the cover names its source tenant");
+        Assert.True(cover.Source!.TenantId == tenantId, "the cover names its source tenant");
         Assert.Contains(cover.Recipients, r => r.Kind == ArchiveRecipientKind.Recovery);
     }
 

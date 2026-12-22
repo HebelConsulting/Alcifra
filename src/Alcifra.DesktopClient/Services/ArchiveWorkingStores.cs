@@ -24,7 +24,9 @@ public static class ArchiveWorkingStores
     public static string DirectoryFor(Alcifra.SealedArchive.ArchiveCover cover)
     {
         ArgumentNullException.ThrowIfNull(cover);
-        var identity = $"{cover.Source.ApiRoot.TrimEnd('/')}|{cover.Source.TenantId:N}|{cover.ContentsSha256}";
+        var identity = cover.Source is { } source
+            ? $"{source.ApiRoot.TrimEnd('/')}|{source.TenantId:N}|{cover.ContentsSha256}"
+            : $"exporter|{cover.Exporter?.CertificateThumbprint}|{cover.ContentsSha256}";
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         return Path.Combine(RootDirectory, hash);
     }

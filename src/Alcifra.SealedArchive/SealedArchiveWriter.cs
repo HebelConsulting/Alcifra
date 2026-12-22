@@ -70,7 +70,7 @@ public sealed class SealedArchiveWriter : IAsyncDisposable
     /// the signature by <paramref name="signingCertificate"/> (with its private key) with the certificate embedded.
     /// </summary>
     /// <param name="signingKeys">The installation's published signing keys, newest first; embedded for the record.</param>
-    public async Task<ArchiveCover> CompleteAsync(
+    public Task<ArchiveCover> CompleteAsync(
         string name,
         DateTimeOffset exportedAt,
         ArchiveSource source,
@@ -78,12 +78,55 @@ public sealed class SealedArchiveWriter : IAsyncDisposable
         X509Certificate2 signingCertificate,
         IReadOnlyList<X509Certificate2> signingKeys,
         string? filterDescription = null,
+        CancellationToken cancellationToken = default) =>
+        CompleteCoreAsync(name, exportedAt, source, exporter: null, recipients, signingCertificate, signingKeys, filterDescription, cancellationToken);
+
+    /// <summary>
+    /// Finishes a SOURCE-EXPORTER-signed road copy (ADR 1231, slice 2): the exporter's certificate signs the cover,
+    /// its public half is the embedded signing key, and no installation source or recovery certificate is required.
+    /// At least one recipient is still required; the key is sealed to rest.</summary>
+    public async Task<ArchiveCover> CompleteExporterAsync(
+        string name,
+        DateTimeOffset exportedAt,
+        ArchiveSourceExporter exporter,
+        IReadOnlyList<SealedArchiveRecipient> recipients,
+        X509Certificate2 signingCertificate,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_completed, this);
-        if (!recipients.Any(r => r.Kind == ArchiveRecipientKind.Recovery))
+        if (!string.Equals(Thumbprint(signingCertificate), exporter.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("Every archive is sealed to the tenant's recovery certificate (ADR 0960).", nameof(recipients));
+            throw new ArgumentException("The exporter identity's thumbprint does not match the signing certificate.", nameof(exporter));
+        }
+
+        using var publicSigningKey = X509CertificateLoader.LoadCertificate(signingCertificate.RawData);
+        return await CompleteCoreAsync(name, exportedAt, source: null, exporter, recipients, signingCertificate, [publicSigningKey], filterDescription: null, cancellationToken);
+    }
+
+    private async Task<ArchiveCover> CompleteCoreAsync(
+        string name,
+        DateTimeOffset exportedAt,
+        ArchiveSource? source,
+        ArchiveSourceExporter? exporter,
+        IReadOnlyList<SealedArchiveRecipient> recipients,
+        X509Certificate2 signingCertificate,
+        IReadOnlyList<X509Certificate2> signingKeys,
+        string? filterDescription,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_completed, this);
+        if (recipients.Count == 0)
+        {
+            throw new ArgumentException("An archive needs at least one recipient.", nameof(recipients));
+        }
+
+        if (exporter is null && !recipients.Any(r => r.Kind == ArchiveRecipientKind.Recovery))
+        {
+            throw new ArgumentException("Every installation archive is sealed to the tenant's recovery certificate (ADR 0960).", nameof(recipients));
+        }
+
+        if ((source is null) == (exporter is null))
+        {
+            throw new ArgumentException("An archive names either an installation source or a source exporter.", nameof(source));
         }
 
         if (!signingCertificate.HasPrivateKey)
@@ -110,7 +153,7 @@ public sealed class SealedArchiveWriter : IAsyncDisposable
             [.. recipients.Select(r => new ArchiveRecipientLabel(r.Label, r.Kind, Thumbprint(r.Certificate), r.Certificate.NotAfter.ToUniversalTime()))],
             PayloadCipher.Sha256(contents),
             PayloadCipher.Sha256(envelope),
-            PayloadCipher.Sha256(keys), filterDescription);
+            PayloadCipher.Sha256(keys), filterDescription, exporter);
         var coverBytes = cover.ToBytes();
         await WriteEntryAsync(SealedArchiveLayout.Cover, coverBytes, cancellationToken);
         await WriteEntryAsync(SealedArchiveLayout.CoverSignature, Sign(coverBytes, signingCertificate, exportedAt), cancellationToken);

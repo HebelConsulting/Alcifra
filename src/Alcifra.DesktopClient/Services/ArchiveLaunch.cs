@@ -42,6 +42,10 @@ public static class ArchiveLaunch
             {
                 App.ShowArchiveWindow(opened);
             }
+            else if (owner is not null && await TrustExporterAndOpenAsync(path, owner) is { } trusted)
+            {
+                App.ShowArchiveWindow(trusted);
+            }
             else
             {
                 await NoticeAsync(ForeignMessage(path), owner);
@@ -72,10 +76,21 @@ public static class ArchiveLaunch
             using var stream = File.OpenRead(path);
             if (SealedArchiveReader.PeekCover(stream) is { } cover)
             {
-                return string.Format(
-                    System.Globalization.CultureInfo.CurrentCulture,
-                    Alcifra.Localization.Strings.Get("LogonArchiveForeignSource"),
-                    cover.Source.ApiRoot, cover.Source.TenantName);
+                if (cover.Source is { } source)
+                {
+                    return string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        Alcifra.Localization.Strings.Get("LogonArchiveForeignSource"),
+                        source.ApiRoot, source.TenantName);
+                }
+
+                if (cover.Exporter is { } exporter)
+                {
+                    return string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        Alcifra.Localization.Strings.Get("LogonArchiveForeignExporter"),
+                        exporter.Name, exporter.SourceSystem, exporter.CertificateThumbprint);
+                }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -97,7 +112,29 @@ public static class ArchiveLaunch
     /// </remarks>
     public static async Task<ArchiveOpener.Opened?> OpenAsync(string path, CancellationToken cancellationToken = default)
     {
-        foreach (var keys in ArchiveSigningKeysCache.AllCached())
+        SignedCover? signed;
+        try
+        {
+            using var probe = File.OpenRead(path);
+            signed = SealedArchiveReader.ReadSignedCover(probe);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (signed is null)
+        {
+            return null;
+        }
+
+        // An exporter-signed archive is trusted only by pinned exporter keys, an installation-signed one only by
+        // cached installation signing keys — the two trust domains never stand in for each other.
+        List<IReadOnlyList<X509Certificate2>> keySets = signed.Cover.Exporter is not null
+            ? (ArchiveExporterTrust.TrustedKeys() is { Count: > 0 } pinned ? [pinned] : [])
+            : [.. ArchiveSigningKeysCache.AllCached()];
+
+        foreach (var keys in keySets)
         {
             try
             {
@@ -106,13 +143,65 @@ public static class ArchiveLaunch
             }
             catch (SealedArchiveException)
             {
-                continue;   // not this installation's archive (a foreign or tampered cover)
+                continue;   // not this signer's archive (a foreign or tampered cover)
             }
 
             return await ArchiveOpener.OpenAsync(File.OpenRead(path), keys, cancellationToken);
         }
 
         return null;
+    }
+
+    /// <summary>Whether the archive's signed cover names a source exporter (readable without trust, for the prompt).</summary>
+    public static bool IsExporterArchive(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return SealedArchiveReader.ReadSignedCover(stream)?.Cover.Exporter is not null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    // Trust-on-first-open for a source-exporter-signed archive (ADR 1231, slice 2): ask the person with the signer's
+    // thumbprint, pin the public key on consent, then open through the ordinary strict path. No owner means no one to
+    // ask, so the strict refusal stands (ADR 1162).
+    private static async Task<ArchiveOpener.Opened?> TrustExporterAndOpenAsync(string path, Avalonia.Controls.Window owner)
+    {
+        SignedCover? signed;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            signed = SealedArchiveReader.ReadSignedCover(stream);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (signed?.Cover.Exporter is not { } exporter)
+        {
+            return null;
+        }
+
+        var message = string.Format(
+            System.Globalization.CultureInfo.CurrentCulture,
+            Alcifra.Localization.Strings.Get("ArchiveExporterTrustMessage"),
+            exporter.Name, exporter.SourceSystem, exporter.CertificateThumbprint);
+        var dialog = new Views.ConfirmDialog(message, Alcifra.Localization.Strings.Get("ArchiveExporterTrustAccept"))
+        {
+            Title = Alcifra.Localization.Strings.Get("ArchiveExporterTrustTitle"),
+        };
+        if (await dialog.ShowDialog<bool>(owner) != true)
+        {
+            return null;
+        }
+
+        ArchiveExporterTrust.Pin(signed.Signer, exporter);
+        return await OpenAsync(path);
     }
 
     private static async Task NoticeAsync(string message, Avalonia.Controls.Window? owner)

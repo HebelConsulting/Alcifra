@@ -50,7 +50,10 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
     [NotifyPropertyChangedFor(nameof(CanSyncOffline))]
     private int _offlinePendingCount;
 
-    public bool ShowEditOffline => IsArchive && _archiveOpened is not null && !IsOfflineEditing;
+    // A source-exporter-signed road copy has no installation address to sync to (cover.Source is null), so it is
+    // read-only; only an installation archive or a live-workbench cache may enter offline editing.
+    public bool ShowEditOffline => IsArchive && _archiveOpened is not null && !IsOfflineEditing
+        && !string.IsNullOrEmpty(_archiveOpened.ApiRoot);
 
     public bool CanEditOffline => ShowEditOffline && !OfflineBusy;
 
@@ -70,7 +73,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
     {
         var workspace = new OfflineWorkspaceContext(
             opened.Name,
-            opened.Cover.Source.ApiRoot,
+            opened.Cover.Source?.ApiRoot ?? string.Empty,
             opened.CallerEmail,
             opened.Audience,
             ct => ArchiveWorkingStores.TryOpenExistingAsync(opened, ct),

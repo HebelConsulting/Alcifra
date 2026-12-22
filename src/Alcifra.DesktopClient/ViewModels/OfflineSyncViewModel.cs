@@ -34,7 +34,7 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
     public OfflineSyncViewModel(
         OfflineSyncSession sync, OfflineEditSession editor, ArchiveOpener.Opened opened,
         Func<Task> refreshAfter, Func<Task> refreshStatus)
-        : this(sync, editor, opened.Cover.Source.ApiRoot, refreshAfter, refreshStatus)
+        : this(sync, editor, opened.Cover.Source?.ApiRoot ?? string.Empty, refreshAfter, refreshStatus)
     {
     }
 

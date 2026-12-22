@@ -13,8 +13,12 @@ public static class SealedArchiveLayout
     /// <remarks>Wire, so fixed whatever the brand (ADR 0987); this leaf references nothing, so it is spelled here.</remarks>
     public const string Format = "alcifra";
 
-    /// <summary>The container's version. A reader refuses a newer one by name rather than misreading it.</summary>
-    public const int FormatVersion = 1;
+    /// <summary>
+    /// The container's version. Format 2 adds the optional source-exporter origin (ADR 1231, slice 2): a cover names
+    /// either an installation source or an <c>exporter</c>, and a format-1 reader refuses format 2 by name rather than
+    /// misreading it. Readers accept both versions.
+    /// </summary>
+    public const int FormatVersion = 2;
 
     /// <summary>The cover (JSON, plain): name, date, source, recipient labels, and the hashes that bind the rest.</summary>
     public const string Cover = "cover.json";

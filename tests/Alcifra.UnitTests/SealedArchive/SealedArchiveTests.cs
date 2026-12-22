@@ -133,7 +133,7 @@ public class SealedArchiveTests
 
         var cover = SealedArchiveReader.ReadCover(new MemoryStream(archive), [PublicOnly(Installation)]);
 
-        Assert.Equal(("alcifra", 1, "Acme", "https://archive.example/api"), (cover.Format, cover.FormatVersion, cover.Source.TenantName, cover.Source.ApiRoot));
+        Assert.Equal(("alcifra", 2, "Acme", "https://archive.example/api"), (cover.Format, cover.FormatVersion, cover.Source!.TenantName, cover.Source.ApiRoot));
         Assert.Equal([(ArchiveRecipientKind.Exporter, "Anna Example"), (ArchiveRecipientKind.Recovery, "Recovery certificate")],
             cover.Recipients.Select(r => (r.Kind, r.Label)));
         Assert.Equal(SealedArchiveWriter.Thumbprint(Recovery), cover.Recipients[1].Thumbprint);

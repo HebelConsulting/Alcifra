@@ -8052,6 +8052,18 @@
   <data name="LogonArchiveForeignSource" xml:space="preserve">
     <value>This archive says it was exported from {0} (tenant {1}), an installation this app does not know yet — sign in to that server once, then open it again.</value>
   </data>
+  <data name="LogonArchiveForeignExporter" xml:space="preserve">
+    <value>This archive says it was signed by the source exporter {0} ({1}, certificate {2}), which this app has not trusted yet — accept it there to open it.</value>
+  </data>
+  <data name="ArchiveExporterTrustAccept" xml:space="preserve">
+    <value>Trust and open</value>
+  </data>
+  <data name="ArchiveExporterTrustMessage" xml:space="preserve">
+    <value>This archive was signed by the source exporter {0} (source system {1}). The SHA-256 thumbprint of its certificate is {2}. Only trust it if you know this exporter — trusting it opens this and future archives signed by the same key.</value>
+  </data>
+  <data name="ArchiveExporterTrustTitle" xml:space="preserve">
+    <value>Open this archive?</value>
+  </data>
   <data name="CtxSaveArchive" xml:space="preserve">
     <value>Save archive…</value>
   </data>

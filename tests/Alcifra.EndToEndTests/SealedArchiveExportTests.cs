@@ -139,7 +139,7 @@ public class SealedArchiveExportTests
         // The recovery key alone: the exporter's card is not involved.
         using var opened = await SealedArchiveReader.OpenAsync(new MemoryStream(archive), PublishedKeys, OpenerFor(recovery));
         Assert.Equal([ArchiveRecipientKind.Exporter, ArchiveRecipientKind.Recovery], opened.Cover.Recipients.Select(r => r.Kind));
-        Assert.Equal((ApiRoot, setup.TenantId), (opened.Cover.Source.ApiRoot, opened.Cover.Source.TenantId));
+        Assert.Equal((ApiRoot, setup.TenantId), (opened.Cover.Source!.ApiRoot, opened.Cover.Source.TenantId));
 
         // Every version travels, each version's bytes under its hash (the export layout the responder reads; that it
         // reads an opened archive is SealedArchiveTests'). Not through the shared client here: referencing it from this

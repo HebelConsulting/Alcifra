@@ -121,7 +121,11 @@ public partial class LogonWindow : Window
             return;
         }
 
-        if (Services.ArchiveSigningKeysCache.AllCached().Count == 0)
+        // An archive may also be signed by a source exporter and trusted on first open (ADR 1231, slice 2), so only
+        // an installation-signed archive with no known key set needs the "sign in once" notice here.
+        if (Services.ArchiveSigningKeysCache.AllCached().Count == 0
+            && Services.ArchiveExporterTrust.TrustedKeys().Count == 0
+            && !Services.ArchiveLaunch.IsExporterArchive(path))
         {
             await ConfirmDialog.Notice(
                 Alcifra.Localization.Strings.Get("LogonOpenArchive"),
