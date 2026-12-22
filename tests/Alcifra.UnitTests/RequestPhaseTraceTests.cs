@@ -53,6 +53,23 @@ public sealed class RequestPhaseTraceTests
     }
 
     [Fact]
+    public void A_slow_request_carries_the_thread_pool_fields_even_when_the_queue_stayed_empty()
+    {
+        var options = new RequestLoggingOptions();
+        RequestLoggingSetup.Configure(options, new ConfigurationBuilder().Build());
+        using var scope = RequestPhaseTrace.BeginScope();
+
+        // Above the 2,000 ms default slow threshold: the pair is present so the night can tell a build that
+        // emits it (zero included) from one that predates the trace (2026-12-22 analysis).
+        var properties = options.GetMessageTemplateProperties!(
+            new DefaultHttpContext(), string.Empty, 3_000d, StatusCodes.Status200OK).ToList();
+
+        Assert.Contains(properties, p => p.Name == "SlowRequest");
+        Assert.Contains(properties, p => p.Name == "ThreadPoolPendingMax");
+        Assert.True(Number(properties, "ThreadPoolThreads") >= 1);
+    }
+
+    [Fact]
     public async Task The_correlation_middleware_opens_and_closes_a_request_phase_trace()
     {
         RequestPhaseTrace? seen = null;

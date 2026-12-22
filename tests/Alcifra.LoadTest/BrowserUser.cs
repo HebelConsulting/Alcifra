@@ -93,7 +93,16 @@ public sealed class BrowserUser(
 
             _page = await context.NewPageAsync();
             _page.SetDefaultTimeout(TimeoutMs);
-            _page.Console += (_, msg) => { if (msg.Type is "error" or "warning") Remember($"console.{msg.Type}: {FirstLineOf(msg.Text)}"); };
+            _page.Console += (_, msg) =>
+            {
+                if (msg.Type is "error" or "warning")
+                {
+                    // Name the source (#2948): the CSP inline-handler error had no URL or line, so the offender
+                    // could not be found from the nightly trail alone.
+                    var location = string.IsNullOrEmpty(msg.Location) ? string.Empty : $" ({msg.Location})";
+                    Remember($"console.{msg.Type}{location}: {FirstLineOf(msg.Text)}");
+                }
+            };
             _page.PageError += (_, err) => Remember($"pageerror: {FirstLineOf(err)}");
             _page.RequestFailed += (_, req) => Remember($"request failed {req.Method} {PathOnly(req.Url)}: {FirstLineOf(req.Failure ?? string.Empty)}");
             _page.Response += (_, resp) =>

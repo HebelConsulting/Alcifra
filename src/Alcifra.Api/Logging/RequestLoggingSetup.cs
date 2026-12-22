@@ -17,6 +17,7 @@ public static class RequestLoggingSetup
             RequestTiming.LevelFor(httpContext.Response.StatusCode, elapsed, ex, slowRequestWarningMs);
         options.GetMessageTemplateProperties = (httpContext, _, elapsed, statusCode) =>
         {
+            var slowRequest = RequestTiming.IsSlow(elapsed, slowRequestWarningMs);
             var properties = new List<Serilog.Events.LogEventProperty>
             {
                 new("RequestMethod", new Serilog.Events.ScalarValue(httpContext.Request.Method)),
@@ -25,7 +26,7 @@ public static class RequestLoggingSetup
                 new("StatusCode", new Serilog.Events.ScalarValue(statusCode)),
                 new("Elapsed", new Serilog.Events.ScalarValue(elapsed)),
             };
-            if (RequestTiming.IsSlow(elapsed, slowRequestWarningMs))
+            if (slowRequest)
             {
                 properties.Add(new Serilog.Events.LogEventProperty(
                     RequestTiming.SlowRequestPropertyName, new Serilog.Events.ScalarValue(true)));
@@ -78,9 +79,10 @@ public static class RequestLoggingSetup
                 }
 
                 // Queueing on the API's own thread pool inflates the wall time of every awaited database command while
-                // Postgres executes them fast (2026-12-21 night). Only emitted when the queue was non-empty while the
-                // request ran, so an ordinary summary does not grow two properties it would always report as zero.
-                if (phases.ThreadPoolPendingMax > 0)
+                // Postgres executes them fast (2026-12-21 night). A SLOW request always carries the pair, even at
+                // zero, so an old build (the field absent) is distinguishable from a clean thread pool (the field 0);
+                // fast remains lean.
+                if (slowRequest || phases.ThreadPoolPendingMax > 0)
                 {
                     AddNumber("ThreadPoolPendingMax", phases.ThreadPoolPendingMax);
                     AddNumber("ThreadPoolThreads", phases.ThreadPoolThreads);
