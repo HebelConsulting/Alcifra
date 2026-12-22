@@ -205,6 +205,12 @@ public class Tenant : IConcurrencyTracked
     /// </summary>
     public bool OfflineWriteBackAllowed { get; set; } = true;
 
+    /// <summary>
+    /// Whether this tenant accepts source-exporter migration operations (ADR 1231, slice 3). Off by default; a tenant
+    /// administrator turns it on explicitly and turns it off when the migration is complete.
+    /// </summary>
+    public bool MigrationEnabled { get; set; }
+
     public bool OfflineCacheNotifications { get; set; } = true;
 
     public bool OfflineCacheOpenedDocuments { get; set; } = true;

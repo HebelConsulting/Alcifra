@@ -2741,7 +2741,7 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("DeviceId")
+                    b.Property<Guid?>("DeviceId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("DeviceName")
@@ -2766,6 +2766,16 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<long>("LastSequence")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid?>("MigrationTargetFolderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("MigrationTargetKind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MigrationTargetName")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("Nonce")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -2774,6 +2784,14 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<string>("Signature")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("SignerKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<Guid?>("SourceExporterId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("SweepClaimedUntil")
                         .HasColumnType("timestamp with time zone");
@@ -2784,10 +2802,12 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SourceExporterId");
 
                     b.HasIndex("UserId");
 
@@ -2796,9 +2816,14 @@ namespace Alcifra.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "ExpiresAt");
 
+                    b.HasIndex("TenantId", "SourceExporterId");
+
                     b.HasIndex("TenantId", "UserId");
 
-                    b.ToTable("OfflineSyncBatches");
+                    b.ToTable("OfflineSyncBatches", t =>
+                        {
+                            t.HasCheckConstraint("CK_OfflineSyncBatches_SignerShape", "(\"SignerKind\" = 0 AND \"UserId\" IS NOT NULL AND \"SourceExporterId\" IS NULL AND \"DeviceId\" IS NOT NULL AND \"MigrationTargetKind\" IS NULL AND \"MigrationTargetFolderId\" IS NULL AND \"MigrationTargetName\" IS NULL) OR (\"SignerKind\" = 1 AND \"UserId\" IS NULL AND \"SourceExporterId\" IS NOT NULL AND \"DeviceId\" IS NULL AND \"MigrationTargetKind\" IS NOT NULL AND ((\"MigrationTargetKind\" = 0 AND \"MigrationTargetFolderId\" IS NULL AND \"MigrationTargetName\" IS NOT NULL) OR (\"MigrationTargetKind\" = 1 AND \"MigrationTargetFolderId\" IS NOT NULL AND \"MigrationTargetName\" IS NULL)))");
+                        });
                 });
 
             modelBuilder.Entity("Alcifra.Domain.OfflineSync.OfflineSyncBatchBlob", b =>
@@ -2894,6 +2919,9 @@ namespace Alcifra.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("ResultJson")
+                        .HasColumnType("text");
+
                     b.Property<long>("Sequence")
                         .HasColumnType("bigint");
 
@@ -2947,25 +2975,48 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<int>("Operation")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ResultJson")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("ServerEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SignerKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<Guid?>("SourceExporterId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SourceExporterId");
+
                     b.HasIndex("UserId");
+
+                    b.HasIndex("TenantId", "SourceExporterId");
 
                     b.HasIndex("TenantId", "UserId");
 
-                    b.HasIndex("TenantId", "UserId", "IdempotencyKey")
-                        .IsUnique();
+                    b.HasIndex("TenantId", "SourceExporterId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"SourceExporterId\" IS NOT NULL");
 
-                    b.ToTable("OfflineSyncItemResults");
+                    b.HasIndex("TenantId", "UserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"UserId\" IS NOT NULL");
+
+                    b.ToTable("OfflineSyncItemResults", t =>
+                        {
+                            t.HasCheckConstraint("CK_OfflineSyncItemResults_SignerShape", "(\"SignerKind\" = 0 AND \"UserId\" IS NOT NULL AND \"SourceExporterId\" IS NULL) OR (\"SignerKind\" = 1 AND \"UserId\" IS NULL AND \"SourceExporterId\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Alcifra.Domain.PlatformAdministrators.PlatformAdministrator", b =>
@@ -3429,6 +3480,11 @@ namespace Alcifra.Infrastructure.Migrations
 
                     b.Property<int>("IncompleteUploadCleanupDays")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("MigrationEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -5659,6 +5715,11 @@ namespace Alcifra.Infrastructure.Migrations
 
             modelBuilder.Entity("Alcifra.Domain.OfflineSync.OfflineSyncBatch", b =>
                 {
+                    b.HasOne("Alcifra.Domain.SourceExporters.SourceExporter", null)
+                        .WithMany()
+                        .HasForeignKey("SourceExporterId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Alcifra.Domain.Tenants.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -5668,8 +5729,7 @@ namespace Alcifra.Infrastructure.Migrations
                     b.HasOne("Alcifra.Domain.Users.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Alcifra.Domain.OfflineSync.OfflineSyncBatchBlob", b =>
@@ -5704,6 +5764,11 @@ namespace Alcifra.Infrastructure.Migrations
 
             modelBuilder.Entity("Alcifra.Domain.OfflineSync.OfflineSyncItemResult", b =>
                 {
+                    b.HasOne("Alcifra.Domain.SourceExporters.SourceExporter", null)
+                        .WithMany()
+                        .HasForeignKey("SourceExporterId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Alcifra.Domain.Tenants.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -5713,8 +5778,7 @@ namespace Alcifra.Infrastructure.Migrations
                     b.HasOne("Alcifra.Domain.Users.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Alcifra.Domain.Search.SavedSearch", b =>

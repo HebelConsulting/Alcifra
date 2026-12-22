@@ -35,6 +35,10 @@ public static class ObjectKeyPrefixes
     /// <summary>Where a user's offline write-back batches stage content blobs: <c>tenants/{tenantId}/users/{userId}/offline-sync/</c>.</summary>
     public static string OfflineSyncUploads(Guid tenantId, Guid userId) => $"{User(tenantId, userId)}offline-sync/";
 
+    /// <summary>Where a source exporter's migration batches stage content blobs: <c>tenants/{tenantId}/source-exporters/{exporterId}/sync-uploads/</c> (ADR 1231 slice 3).</summary>
+    public static string SourceExporterSyncUploads(Guid tenantId, Guid sourceExporterId) =>
+        $"{Tenant(tenantId)}source-exporters/{sourceExporterId}/sync-uploads/";
+
     /// <summary>Where a user's staged pending-sync batches keep their opaque content blobs: <c>tenants/{tenantId}/users/{userId}/offline-pending/</c> (ADR 1230 slice 6).</summary>
     public static string OfflinePendingSyncUploads(Guid tenantId, Guid userId) => $"{User(tenantId, userId)}offline-pending/";
 

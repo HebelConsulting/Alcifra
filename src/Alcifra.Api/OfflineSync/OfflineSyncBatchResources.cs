@@ -47,6 +47,9 @@ public sealed class OfflineSyncEntryResource
     /// <summary>The server id assigned to an offline-created annotation, chat message or reference.</summary>
     public Guid? ServerEntityId { get; set; }
 
+    /// <summary>Typed id mapping produced by a source-exporter migration entry (ADR 1231, slice 3).</summary>
+    public string? ResultJson { get; set; }
+
     public string? Etag { get; set; }
 
     public DateTimeOffset? AppliedAt { get; set; }
@@ -66,6 +69,19 @@ public sealed class OfflineSyncBatchResource : HypermediaResource
     public Guid DeviceId { get; set; }
 
     public string DeviceName { get; set; } = string.Empty;
+
+    /// <summary><c>user</c> or <c>sourceExporter</c> (ADR 1231, slice 3).</summary>
+    public string SignerKind { get; set; } = "user";
+
+    public Guid? SourceExporterId { get; set; }
+
+    public string? SourceExporterName { get; set; }
+
+    public string? MigrationTargetKind { get; set; }
+
+    public Guid? MigrationTargetFolderId { get; set; }
+
+    public string? MigrationTargetName { get; set; }
 
     public string CertificateThumbprint { get; set; } = string.Empty;
 

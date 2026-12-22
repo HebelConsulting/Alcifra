@@ -7,6 +7,7 @@ using Alcifra.Api.Errors.Exceptions.Documents;
 using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
+using Alcifra.Domain.OfflineSync;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.OfflineSync;
@@ -26,15 +27,19 @@ public sealed record OfflineSyncItemOutcome(
     string? Etag = null,
     string? ResultCode = null,
     string? Detail = null,
-    OfflineSyncConflict? Conflict = null);
+    OfflineSyncConflict? Conflict = null,
+    string? ResultJson = null);
 
-/// <summary>The staged blobs a batch declared, and where their objects live until filed (ADR 1230 slice 4).</summary>
-public sealed record OfflineSyncBlobContext(Guid TenantId, Guid UserId, Guid ClientBatchId, IReadOnlySet<string> DeclaredSha256)
+/// <summary>The staged blobs a batch declared, and where their objects live until filed (ADR 1230 slice 4; source-exporter migration batches stage under the exporter's prefix, ADR 1231 slice 3).</summary>
+public sealed record OfflineSyncBlobContext(
+    Guid TenantId, Guid UserId, Guid ClientBatchId, IReadOnlySet<string> DeclaredSha256,
+    OfflineSyncSignerKind SignerKind = OfflineSyncSignerKind.User, Guid? SourceExporterId = null)
 {
     public bool Declares(string sha256) => DeclaredSha256.Contains(sha256);
 
-    public string StagingKey(string sha256) =>
-        ObjectKeyPrefixes.OfflineSyncUploads(TenantId, UserId) + $"{ClientBatchId:N}/{sha256}";
+    public string StagingKey(string sha256) => SignerKind == OfflineSyncSignerKind.SourceExporter
+        ? ObjectKeyPrefixes.SourceExporterSyncUploads(TenantId, SourceExporterId!.Value) + $"{ClientBatchId:N}/{sha256}"
+        : ObjectKeyPrefixes.OfflineSyncUploads(TenantId, UserId) + $"{ClientBatchId:N}/{sha256}";
 }
 
 /// <summary>

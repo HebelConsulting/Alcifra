@@ -94,6 +94,11 @@ public class MigrationDataPreservationTests
         "20260916195714_DocumentMaskIsRequired",   // also alters via raw SQL
         "20261017063350_LicenceFreeModuleActivation",
         "20261019072911_PushTransportApns",
+        // ADR 1231 slice 3 (source-exporter migration batches): EXPAND-ONLY, no contract. Relaxes NOT NULL on
+        // OfflineSyncBatches.UserId/DeviceId and OfflineSyncItemResults.UserId so a source-exporter row can carry no
+        // user/device; existing rows stay non-null, old pods keep inserting user batches with new columns ignored.
+        // The partial unique index spelling replaces the old one; no data is dropped or rewritten.
+        "20261222165049_AddSourceExporterMigrationBatches",
     };
 
     private static AlcifraDbContext MetadataContext() =>

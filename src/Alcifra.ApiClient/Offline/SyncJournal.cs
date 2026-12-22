@@ -41,6 +41,45 @@ public enum SyncOperationKind
     Move,
     [JsonStringEnumMemberName("delete")]
     Delete,
+
+    // Source-exporter initial migration operations (ADR 1231, slice 3). These are accepted only in a
+    // source-exporter-signed batch with the tenant's migration flag on; ordinary write-back batches refuse them.
+
+    [JsonStringEnumMemberName("migrationLabel")]
+    MigrationLabel,
+
+    [JsonStringEnumMemberName("migrationMask")]
+    MigrationMask,
+
+    [JsonStringEnumMemberName("migrationUser")]
+    MigrationUser,
+
+    [JsonStringEnumMemberName("migrationServiceAccount")]
+    MigrationServiceAccount,
+
+    [JsonStringEnumMemberName("migrationGroup")]
+    MigrationGroup,
+
+    [JsonStringEnumMemberName("migrationGroupMembership")]
+    MigrationGroupMembership,
+
+    [JsonStringEnumMemberName("migrationDocument")]
+    MigrationDocument,
+
+    [JsonStringEnumMemberName("migrationVersion")]
+    MigrationVersion,
+
+    [JsonStringEnumMemberName("migrationComment")]
+    MigrationComment,
+
+    [JsonStringEnumMemberName("migrationAnnotation")]
+    MigrationAnnotation,
+
+    [JsonStringEnumMemberName("migrationReference")]
+    MigrationReference,
+
+    [JsonStringEnumMemberName("migrationAcl")]
+    MigrationAcl,
 }
 
 /// <summary>What a journal entry acts on: the ids the operation names (client-created ids on the road).</summary>

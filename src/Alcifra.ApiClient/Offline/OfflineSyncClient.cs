@@ -12,7 +12,8 @@ public sealed record OfflineSyncBlobState(
 /// <summary>One selected entry's current result in a batch resource.</summary>
 public sealed record OfflineSyncEntryState(
     long Sequence, Guid IdempotencyKey, int Operation, string Status, string? ErrorCode,
-    OfflineSyncConflict? Conflict, Guid? DocumentId, Guid? ServerEntityId, string? Etag, DateTimeOffset? AppliedAt);
+    OfflineSyncConflict? Conflict, Guid? DocumentId, Guid? ServerEntityId, string? Etag, DateTimeOffset? AppliedAt,
+    string? ResultJson = null);
 
 /// <summary>The current state of a signed write-back batch, parsed from its hypermedia resource.</summary>
 public sealed record OfflineSyncBatchState(
@@ -21,7 +22,7 @@ public sealed record OfflineSyncBatchState(
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? CompletedAt,
     int AppliedCount, int ConflictedCount, int RefusedCount, int WaitingCount, int PendingCount,
     IReadOnlyList<OfflineSyncBlobState> Blobs, IReadOnlyList<OfflineSyncEntryState> Entries,
-    string SelfHref, string? ApplyHref);
+    string SelfHref, string? ApplyHref, string SignerKind = "user", Guid? SourceExporterId = null);
 
 /// <summary>
 /// The shared offline write-back client (ADR 1230 slice 3): creates or resumes a batch through the root rel,
@@ -80,7 +81,8 @@ public sealed class OfflineSyncClient(ApiCore core)
     public async Task<OfflineSyncBatchState> UploadMissingBlobsAsync(
         OfflineSyncBatchState state,
         Func<OfflineSyncBlobState, CancellationToken, Task<Stream?>> openBlob,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan delayBetweenBlobs = default)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(openBlob);
@@ -104,6 +106,10 @@ public sealed class OfflineSyncClient(ApiCore core)
             put.EnsureSuccessStatusCode();
             var blobState = current.Blobs.FirstOrDefault(b => string.Equals(b.Sha256, blob.Sha256, StringComparison.Ordinal)) ?? blob;
             current = await ConfirmBlobAsync(blobState, cancellationToken);
+            if (delayBetweenBlobs > TimeSpan.Zero)
+            {
+                await Task.Delay(delayBetweenBlobs, cancellationToken);
+            }
         }
 
         return current;
@@ -171,7 +177,8 @@ public sealed class OfflineSyncClient(ApiCore core)
                     Guid.TryParse(Str(e, "documentId"), out var docId) ? docId : null,
                     Guid.TryParse(Str(e, "serverEntityId"), out var entityId) ? entityId : null,
                     Str(e, "etag"),
-                    Moment(e, "appliedAt")));
+                    Moment(e, "appliedAt"),
+                    Str(e, "resultJson")));
             }
         }
 
@@ -198,7 +205,9 @@ public sealed class OfflineSyncClient(ApiCore core)
             blobs,
             entries,
             links?.Href("self") ?? throw new InvalidOperationException("An offline sync batch advertised no 'self' rel."),
-            links?.Href("apply"));
+            links?.Href("apply"),
+            Str(json, "signerKind") ?? "user",
+            Guid.TryParse(Str(json, "sourceExporterId"), out var exporterId) ? exporterId : null);
     }
 
     private static string? Str(JsonElement element, string name) =>

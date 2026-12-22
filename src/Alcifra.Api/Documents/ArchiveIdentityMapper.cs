@@ -27,6 +27,8 @@ internal sealed record ArchiveGroup(Guid Id, string Name, int? ClearanceRank);
 internal sealed record ArchiveLabel(string Name, int Rank, string? Color, bool Watermark);
 internal sealed record ArchiveMembership(Guid GroupId, Guid UserId);
 
+internal sealed record MaskMapping(Guid MaskId, Guid MaskVersionId, Dictionary<Guid, Guid> Fields);
+
 /// <summary>
 /// Answers "who, or what, is this archive's principal / mask / label in THIS tenant?" for an import.
 /// </summary>
@@ -44,10 +46,9 @@ internal sealed record ArchiveMembership(Guid GroupId, Guid UserId);
 /// administrator says otherwise (ADR "ACL in export/import").
 /// </para>
 /// <para>
-/// <c>ResolveCreator</c> deliberately did NOT move. It attributes an unmapped creator to the IMPORTING admin,
-/// which the importer learns after construction via <c>SetImporter</c> — so it reads the importer's own mutable
-/// state rather than answering a question about the archive. Pulling it here would mean threading that state
-/// into this class purely to keep a method family together (ADR 0730).
+/// The per-entity methods (Ensure*) are the one implementation: the bulk import methods and the granular
+/// source-exporter migration operations (ADR 1231, slice 3) both call them, so a mapping rule cannot drift
+/// between the archive path and the batch-sync path.
 /// </para>
 /// </remarks>
 internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
@@ -55,31 +56,57 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
     private readonly AlcifraDbContext _dbContext = dbContext;
 
     // Matches each archived group by name, creating a deactivated (empty) placeholder if absent — so an ACL grant
-    // to a group survives the import even when the target tenant doesn't have that group yet. Memberships are a
-    // tenant concern and aren't imported (ADR "ACL in export/import").
+    // to a group survives the import even when the target tenant doesn't have that group yet.
+    internal async Task<Guid> EnsureGroupAsync(ArchiveGroup group, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var existing = await _dbContext.Groups.FirstOrDefaultAsync(g => g.Name == group.Name && g.ParentGroupId == null, cancellationToken);
+        if (existing is null)
+        {
+            existing = new Group { Id = Guid.NewGuid(), TenantId = tenantId, Name = group.Name, CreatedAt = DateTimeOffset.UtcNow };
+            _dbContext.Groups.Add(existing);
+        }
+
+        // Clearance travels with permissions, applied max-never-lower (ADR "Classification in export/import").
+        if (group.ClearanceRank is { } rank)
+        {
+            existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
+        }
+
+        return existing.Id;
+    }
+
     internal async Task<Dictionary<Guid, Guid>> MapGroupsAsync(List<ArchiveGroup> groups, Guid tenantId, CancellationToken cancellationToken)
     {
         var map = new Dictionary<Guid, Guid>();
         foreach (var group in groups)
         {
-            var existing = await _dbContext.Groups.FirstOrDefaultAsync(g => g.Name == group.Name && g.ParentGroupId == null, cancellationToken);
-            if (existing is null)
-            {
-                existing = new Group { Id = Guid.NewGuid(), TenantId = tenantId, Name = group.Name, CreatedAt = DateTimeOffset.UtcNow };
-                _dbContext.Groups.Add(existing);
-            }
-
-            // Clearance travels with permissions, applied max-never-lower (ADR "Classification in export/import").
-            if (group.ClearanceRank is { } rank)
-            {
-                existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
-            }
-
-            map[group.Id] = existing.Id;
+            map[group.Id] = await EnsureGroupAsync(group, tenantId, cancellationToken);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
         return map;
+    }
+
+    internal async Task<Guid> EnsureLabelAsync(ArchiveLabel label, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var existing = _dbContext.SensitivityLabelDefinitions.Local.FirstOrDefault(l => l.Name == label.Name)
+            ?? await _dbContext.SensitivityLabelDefinitions.FirstOrDefaultAsync(l => l.Name == label.Name, cancellationToken);
+        if (existing is null)
+        {
+            existing = new SensitivityLabelDefinition
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Name = label.Name,
+                Rank = label.Rank,
+                Color = label.Color,
+                Watermark = label.Watermark,
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+            _dbContext.SensitivityLabelDefinitions.Add(existing);
+        }
+
+        return existing.Id;
     }
 
     // Ensures each archived sensitivity label exists in the destination tenant (created by name if absent, with
@@ -93,30 +120,66 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
             return map;
         }
 
-        var existing = await _dbContext.SensitivityLabelDefinitions.ToDictionaryAsync(l => l.Name, l => l, cancellationToken);
         foreach (var label in labels)
         {
-            if (!existing.TryGetValue(label.Name, out var entity))
-            {
-                entity = new Alcifra.Domain.Documents.SensitivityLabelDefinition
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = tenantId,
-                    Name = label.Name,
-                    Rank = label.Rank,
-                    Color = label.Color,
-                    Watermark = label.Watermark,
-                    CreatedAt = DateTimeOffset.UtcNow,
-                };
-                _dbContext.SensitivityLabelDefinitions.Add(entity);
-                existing[label.Name] = entity;
-            }
-
-            map[label.Name] = entity.Id;
+            map[label.Name] = await EnsureLabelAsync(label, tenantId, cancellationToken);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
         return map;
+    }
+
+    internal async Task<Guid> EnsureUserAsync(ArchiveUser user, Guid tenantId, bool includePermissions, CancellationToken cancellationToken)
+    {
+        var normalized = user.Email.ToUpperInvariant();
+        var existing = await _dbContext.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, cancellationToken);
+        if (existing is null)
+        {
+            existing = new User
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Email = user.Email,
+                DisplayName = user.DisplayName,
+                IsActive = false,
+                CreatedAt = DateTimeOffset.UtcNow,
+                ImapShowAllDocuments = await _dbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.ImapShowAllDocumentsDefault).SingleAsync(cancellationToken),
+            };
+            _dbContext.Users.Add(existing);
+        }
+
+        // Clearance travels with permissions, applied max-never-lower (ADR "Classification in export/import").
+        if (includePermissions && user.ClearanceRank is { } rank)
+        {
+            existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
+        }
+
+        return existing.Id;
+    }
+
+    internal async Task<Guid> EnsureServiceAccountAsync(ArchiveServiceAccount svc, Guid tenantId, bool includePermissions, CancellationToken cancellationToken)
+    {
+        var existing = await _dbContext.ServiceAccounts.FirstOrDefaultAsync(s => s.Name == svc.Name, cancellationToken);
+        if (existing is null)
+        {
+            existing = new ServiceAccount
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Name = svc.Name,
+                OpenIddictApplicationClientId = $"imported:{Guid.NewGuid():N}",
+                IsActive = false,
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+            _dbContext.ServiceAccounts.Add(existing);
+        }
+
+        if (includePermissions && svc.ClearanceRank is { } rank)
+        {
+            existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
+        }
+
+        return existing.Id;
     }
 
     // Matches each archived user by email (else a deactivated placeholder) and each service account by name (else
@@ -128,41 +191,99 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
 
         foreach (var user in principals.Users)
         {
-            var normalized = user.Email.ToUpperInvariant();
-            var existing = await _dbContext.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, cancellationToken);
-            if (existing is null)
-            {
-                existing = new User { Id = Guid.NewGuid(), TenantId = tenantId, Email = user.Email, DisplayName = user.DisplayName, IsActive = false, CreatedAt = DateTimeOffset.UtcNow, ImapShowAllDocuments = await _dbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.ImapShowAllDocumentsDefault).SingleAsync(cancellationToken) };
-                _dbContext.Users.Add(existing);
-            }
-
-            // Clearance travels with permissions, applied max-never-lower (ADR "Classification in export/import").
-            if (includePermissions && user.ClearanceRank is { } rank)
-            {
-                existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
-            }
-
-            map[user.Id] = new PrincipalRef(existing.Id, null);
+            map[user.Id] = new PrincipalRef(await EnsureUserAsync(user, tenantId, includePermissions, cancellationToken), null);
         }
 
         foreach (var svc in principals.ServiceAccounts)
         {
-            var existing = await _dbContext.ServiceAccounts.FirstOrDefaultAsync(s => s.Name == svc.Name, cancellationToken);
-            if (existing is null)
-            {
-                existing = new ServiceAccount { Id = Guid.NewGuid(), TenantId = tenantId, Name = svc.Name, OpenIddictApplicationClientId = $"imported:{Guid.NewGuid():N}", IsActive = false, CreatedAt = DateTimeOffset.UtcNow };
-                _dbContext.ServiceAccounts.Add(existing);
-            }
-
-            if (includePermissions && svc.ClearanceRank is { } rank)
-            {
-                existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
-            }
-
-            map[svc.Id] = new PrincipalRef(null, existing.Id);
+            map[svc.Id] = new PrincipalRef(null, await EnsureServiceAccountAsync(svc, tenantId, includePermissions, cancellationToken));
         }
 
         return map;
+    }
+
+    internal async Task<MaskMapping?> EnsureMaskAsync(
+        ArchiveMask mask, Guid tenantId, IReadOnlyDictionary<string, Guid>? labelMap,
+        HashSet<string>? takenNames, CancellationToken cancellationToken)
+    {
+        if (mask.WellKnown)
+        {
+            var current = await _dbContext.MaskVersions.FirstOrDefaultAsync(m => m.MaskId == mask.MaskId && m.IsCurrent, cancellationToken);
+            if (current is null)
+            {
+                return null; // the well-known mask isn't present (shouldn't happen after seeding) — drop the mapping
+            }
+
+            var targetFields = await _dbContext.FieldDefinitions.Where(f => f.MaskVersionId == current.Id).ToListAsync(cancellationToken);
+            var fields = new Dictionary<Guid, Guid>();
+            foreach (var field in mask.Fields)
+            {
+                if (targetFields.FirstOrDefault(t => t.Name == field.Name) is { } match)
+                {
+                    fields[field.FieldDefinitionId] = match.Id;
+                }
+            }
+
+            return new MaskMapping(current.MaskId, current.Id, fields);
+        }
+
+        takenNames ??= (await _dbContext.MaskVersions.Where(m => m.IsCurrent).Select(m => m.Name).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        var newMask = new Mask { Id = Guid.NewGuid(), TenantId = tenantId, CreatedAt = DateTimeOffset.UtcNow };
+        var name = RepositoryImportWriter.UniqueName(mask.Version.Name, takenNames);
+        takenNames.Add(name);
+        // A custom mask's default sensitivity label (ADR "Classification in export/import") resolves by name;
+        // a well-known mask (merged above) keeps the destination's own default rather than being overwritten.
+        Guid? defaultLabelId = null;
+        if (mask.Version.DefaultSensitivityLabel is { } dl)
+        {
+            if (labelMap is not null)
+            {
+                defaultLabelId = labelMap.TryGetValue(dl, out var lid) ? lid : null;
+            }
+            else
+            {
+                defaultLabelId = await _dbContext.SensitivityLabelDefinitions
+                    .Where(l => l.Name == dl).Select(l => (Guid?)l.Id).FirstOrDefaultAsync(cancellationToken);
+            }
+        }
+
+        var newVersion = new MaskVersion
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            MaskId = newMask.Id,
+            Name = name,
+            ReviewSlaDays = mask.Version.ReviewSlaDays,
+            RetentionYears = mask.Version.RetentionYears,
+            DefaultSensitivityLabelId = defaultLabelId,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        _dbContext.Masks.Add(newMask);
+        _dbContext.MaskVersions.Add(newVersion);
+
+        var fieldMap = new Dictionary<Guid, Guid>();
+        foreach (var field in mask.Fields)
+        {
+            var newField = new FieldDefinition
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                MaskVersionId = newVersion.Id,
+                Name = field.Name,
+                DataType = (FieldDataType)field.DataType,
+                IsRequired = field.IsRequired,
+                IsList = field.IsList,
+                FormatPattern = field.FormatPattern,
+                MaxTextLength = field.MaxTextLength,
+                MinValue = field.MinValue,
+                MaxValue = field.MaxValue,
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+            _dbContext.FieldDefinitions.Add(newField);
+            fieldMap[field.FieldDefinitionId] = newField.Id;
+        }
+
+        return new MaskMapping(newMask.Id, newVersion.Id, fieldMap);
     }
 
     // Well-known masks merge into the target's current version (fields matched by name); custom masks are created
@@ -171,61 +292,19 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
     {
         var maskVersionMap = new Dictionary<Guid, Guid>();
         var fieldMap = new Dictionary<Guid, Guid>();
-        var takenNames = await _dbContext.MaskVersions.Where(m => m.IsCurrent).Select(m => m.Name).ToListAsync(cancellationToken);
+        var takenNames = (await _dbContext.MaskVersions.Where(m => m.IsCurrent).Select(m => m.Name).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
 
         foreach (var mask in masks)
         {
-            if (mask.WellKnown)
+            if (await EnsureMaskAsync(mask, tenantId, labelMap, takenNames, cancellationToken) is not { } mapping)
             {
-                var current = await _dbContext.MaskVersions.FirstOrDefaultAsync(m => m.MaskId == mask.MaskId && m.IsCurrent, cancellationToken);
-                if (current is null)
-                {
-                    continue; // the well-known mask isn't present (shouldn't happen after seeding) — drop the mapping
-                }
-
-                maskVersionMap[mask.Version.MaskVersionId] = current.Id;
-                var targetFields = await _dbContext.FieldDefinitions.Where(f => f.MaskVersionId == current.Id).ToListAsync(cancellationToken);
-                foreach (var field in mask.Fields)
-                {
-                    if (targetFields.FirstOrDefault(t => t.Name == field.Name) is { } match)
-                    {
-                        fieldMap[field.FieldDefinitionId] = match.Id;
-                    }
-                }
-
                 continue;
             }
 
-            var newMask = new Mask { Id = Guid.NewGuid(), TenantId = tenantId, CreatedAt = DateTimeOffset.UtcNow };
-            var name = RepositoryImporter.UniqueName(mask.Version.Name, takenNames);
-            takenNames.Add(name);
-            // A custom mask's default sensitivity label (ADR "Classification in export/import") resolves by name;
-            // a well-known mask (merged above) keeps the destination's own default rather than being overwritten.
-            var defaultLabelId = mask.Version.DefaultSensitivityLabel is { } dl && labelMap.TryGetValue(dl, out var lid) ? lid : (Guid?)null;
-            var newVersion = new MaskVersion { Id = Guid.NewGuid(), TenantId = tenantId, MaskId = newMask.Id, Name = name, ReviewSlaDays = mask.Version.ReviewSlaDays, RetentionYears = mask.Version.RetentionYears, DefaultSensitivityLabelId = defaultLabelId, CreatedAt = DateTimeOffset.UtcNow };
-            _dbContext.Masks.Add(newMask);
-            _dbContext.MaskVersions.Add(newVersion);
-            maskVersionMap[mask.Version.MaskVersionId] = newVersion.Id;
-
-            foreach (var field in mask.Fields)
+            maskVersionMap[mask.Version.MaskVersionId] = mapping.MaskVersionId;
+            foreach (var (sourceFieldId, targetFieldId) in mapping.Fields)
             {
-                var newField = new FieldDefinition
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = tenantId,
-                    MaskVersionId = newVersion.Id,
-                    Name = field.Name,
-                    DataType = (FieldDataType)field.DataType,
-                    IsRequired = field.IsRequired,
-                    IsList = field.IsList,
-                    FormatPattern = field.FormatPattern,
-                    MaxTextLength = field.MaxTextLength,
-                    MinValue = field.MinValue,
-                    MaxValue = field.MaxValue,
-                    CreatedAt = DateTimeOffset.UtcNow,
-                };
-                _dbContext.FieldDefinitions.Add(newField);
-                fieldMap[field.FieldDefinitionId] = newField.Id;
+                fieldMap[sourceFieldId] = targetFieldId;
             }
         }
 

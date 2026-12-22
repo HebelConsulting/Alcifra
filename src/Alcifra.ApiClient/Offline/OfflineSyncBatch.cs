@@ -2,8 +2,20 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Alcifra.ApiClient.Offline;
+
+/// <summary>Where an initial migration places the imported tree (ADR 1231, slice 3).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<MigrationTargetKind>))]
+public enum MigrationTargetKind
+{
+    [JsonStringEnumMemberName("newRepository")]
+    NewRepository,
+
+    [JsonStringEnumMemberName("existingFolder")]
+    ExistingFolder,
+}
 
 /// <summary>
 /// The signed header of one offline write-back batch (ADR 1230): the batch and journal it belongs to, its selected
@@ -23,7 +35,20 @@ public sealed record OfflineSyncBatchHeader
     /// <summary>Lowercase SHA-256 hex over the selected entries' own hashes, ordered by sequence (see <see cref="OfflineSyncBatches.EntriesHash"/>).</summary>
     public string EntriesHash { get; init; } = string.Empty;
 
-    public Guid DeviceId { get; init; }
+    /// <summary>The device id for a user write-back batch; null for a source-exporter migration batch.</summary>
+    public Guid? DeviceId { get; init; }
+
+    /// <summary>The registered source exporter for a migration batch (ADR 1231, slice 3); null for user write-back.</summary>
+    public Guid? SourceExporterId { get; init; }
+
+    /// <summary>Where a migration batch places its imported tree; null for user write-back.</summary>
+    public MigrationTargetKind? MigrationTargetKind { get; init; }
+
+    /// <summary>The empty target folder for an ExistingFolder migration; null for a NewRepository or user batch.</summary>
+    public Guid? MigrationTargetFolderId { get; init; }
+
+    /// <summary>The new repository root name for a NewRepository migration; null otherwise.</summary>
+    public string? MigrationTargetName { get; init; }
 
     /// <summary>The signing certificate's SHA-256 thumbprint, uppercase hex as the certificate registry names it.</summary>
     public string CertificateThumbprint { get; init; } = string.Empty;

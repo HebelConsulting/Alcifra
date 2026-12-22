@@ -14,7 +14,12 @@ public sealed class OfflineSyncItemResult : ITenantScoped
 
     public Guid TenantId { get; set; }
 
-    public Guid UserId { get; set; }
+    /// <summary>User for a user write-back result; SourceExporter for a migration result.</summary>
+    public OfflineSyncSignerKind SignerKind { get; set; }
+
+    public Guid? UserId { get; set; }
+
+    public Guid? SourceExporterId { get; set; }
 
     public Guid IdempotencyKey { get; set; }
 
@@ -23,6 +28,9 @@ public sealed class OfflineSyncItemResult : ITenantScoped
     public Guid? DocumentId { get; set; }
 
     public Guid? ServerEntityId { get; set; }
+
+    /// <summary>The typed id mapping of a migration result (ADR 1231, slice 3); null for ordinary write-back.</summary>
+    public string? ResultJson { get; set; }
 
     public string? Etag { get; set; }
 

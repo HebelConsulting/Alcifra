@@ -422,6 +422,16 @@ public static class CliApp
                     recovery.AddCommand<RecoveryCertificateReplaceCommand>("replace")
                         .WithDescription("Replace it; archives made so far stay sealed to the previous one.");
                 });
+                tenant.AddBranch("migration", migration =>
+                {
+                    migration.SetDescription("Whether this tenant accepts source-exporter migration operations (ADR 1231, slice 3); audited and off until enabled.");
+                    migration.AddCommand<TenantMigrationShowCommand>("show")
+                        .WithDescription("Show whether source-exporter migration is enabled.");
+                    migration.AddCommand<TenantMigrationEnableCommand>("enable")
+                        .WithDescription("Enable source-exporter migration operations for this tenant (tenant administrator).");
+                    migration.AddCommand<TenantMigrationDisableCommand>("disable")
+                        .WithDescription("Disable source-exporter migration operations once the migration is complete (tenant administrator).");
+                });
                 tenant.AddBranch("offline-cache", cache =>
                 {
                     cache.SetDescription("What the tenant allows a phone's offline cache (#1742); it binds the apps, which honour it.");

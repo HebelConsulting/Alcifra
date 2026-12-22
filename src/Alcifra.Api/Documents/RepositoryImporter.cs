@@ -34,42 +34,21 @@ public sealed class RepositoryImporter
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly AlcifraDbContext _dbContext;
-    private readonly IObjectStorageClient _objectStorage;
     private readonly ICurrentTenantAccessor _tenant;
     private readonly IWellKnownMaskSeeder _seeder;
-    private readonly IStorageQuotaService _storageQuota;
-    private readonly IDocumentIndexQueue _indexQueue;
-    private readonly ISearchablePdfQueue _searchablePdfQueue;
-
-    // A confirmed TIFF (always) or PDF (if it's a scan) gets an auto-generated searchable-PDF successor — the same
-    // extensions DocumentFinalizer triggers on (ADR "Searchable PDF successor for TIFFs").
-    private static readonly HashSet<string> SearchablePdfSourceExtensions =
-        new(StringComparer.OrdinalIgnoreCase) { ".tif", ".tiff", ".pdf" };
-
-    // Running total of imported blob bytes (ADR "Per-tenant storage quota") — added to the tenant counter once at
-    // the end of the import.
-    private long _importedBytes;
-
-    // Imported versions eligible for a searchable-PDF successor (ADR 0527) — enqueued once at the end.
-    private readonly List<SearchablePdfJob> _searchablePdfJobs = [];
+    private readonly RepositoryImportWriter _writer;
 
     public RepositoryImporter(AlcifraDbContext dbContext, IObjectStorageClient objectStorage, ICurrentTenantAccessor tenant, IWellKnownMaskSeeder seeder, IStorageQuotaService storageQuota, IDocumentIndexQueue indexQueue, ISearchablePdfQueue searchablePdfQueue, PersonalRepositoryProvisioner personalRepositories, PersonalMailboxProvisioner personalMailboxes, ILogger<RepositoryImporter> logger)
     {
         _identities = new ArchiveIdentityMapper(dbContext);
-        _personalRepositories = personalRepositories;
-        _personalMailboxes = personalMailboxes;
         _logger = logger;
         _dbContext = dbContext;
-        _objectStorage = objectStorage;
         _tenant = tenant;
         _seeder = seeder;
-        _storageQuota = storageQuota;
-        _indexQueue = indexQueue;
-        _searchablePdfQueue = searchablePdfQueue;
+        _writer = new RepositoryImportWriter(
+            dbContext, objectStorage, storageQuota, indexQueue, searchablePdfQueue, personalRepositories, personalMailboxes);
     }
 
-    private readonly PersonalRepositoryProvisioner _personalRepositories;
-    private readonly PersonalMailboxProvisioner _personalMailboxes;
     private readonly ILogger<RepositoryImporter> _logger;
     private readonly ArchiveIdentityMapper _identities;
 
@@ -232,9 +211,6 @@ public sealed class RepositoryImporter
         // round creates every one whose parent is now resolvable, commits so it can parent the next round, and
         // repeats. The root's parent is the target folder (graft/merge) or null (new repository). Sibling-name
         // clashes at the destination are auto-renamed.
-        // Which target ids are personal roots, and whose. Collected as they are mapped rather than queried
-        // back, because the mapping happens in this same loop and a query would not see an uncommitted one.
-        var personalRootOwners = new Dictionary<Guid, Guid>();
         var maskIdByArchiveVersion = masks.ToDictionary(m => m.Version.MaskVersionId, m => m.MaskId);
         Guid? MaskIdOf(ArchiveDocument d) =>
             d.MaskVersionId is { } mv && maskIdByArchiveVersion.TryGetValue(mv, out var id) ? id : null;
@@ -251,74 +227,30 @@ public sealed class RepositoryImporter
 
             foreach (var doc in ready)
             {
-                // A node the archive names as a user's PERSONAL space is not created as a folder — it maps onto
-                // that user's personal repository, which is a root Document, not a child of anything (ADR 0370).
-                // Its subtree then hangs under the personal root, and the tenant-admin "Administration → Users"
-                // branch (ADR 0377) lists it with no extra work: it enumerates exactly these roots.
-                //
-                // This is what makes an external system's per-user areas import AS personal spaces rather than as
-                // ordinary folders buried in the imported tree (ADR 0587).
-                // A group or service account has no personal space, so only a mapped USER claims one; anything
-                // else falls through and imports as an ordinary folder rather than being silently dropped.
-                if (doc.PersonalOfUserId is { } archiveOwnerId
+                var parentTargetId = doc.Id == rootDoc.Id ? targetFolderId : doc.ParentId is { } parent ? docMap[parent] : null;
+                Guid? personalOwnerUserId = doc.PersonalOfUserId is { } archiveOwnerId
                     && userMap.TryGetValue(archiveOwnerId, out var owner)
-                    && owner.UserId is { } ownerId)
+                    && owner.UserId is { } ownerId
+                        ? ownerId
+                        : null;
+                var placement = await _writer.ResolvePlacementAsync(
+                    doc, parentTargetId, tenantId, personalOwnerUserId, MaskIdOf(doc), cancellationToken);
+                if (placement.Relocated)
                 {
-                    var personal = await _personalRepositories.EnsureAsync(ownerId, tenantId, cancellationToken);
-                    docMap[doc.Id] = personal.Id;
-                    personalRootOwners[personal.Id] = ownerId;
+                    relocated++;
+                }
 
-                    // The archive's mask travels onto the existing root (ADR 0590). Without this the personal
-                    // repository keeps the Folder mask it was created with while its INDEX VALUES — which follow
-                    // docMap — land on it regardless, leaving field values whose definitions belong to a mask the
-                    // document does not wear. The source system keeps real metadata on a user's home folder
-                    // (telephone, e-mail address), and that is the mask worth carrying.
-                    if (doc.MaskVersionId is { } archiveMaskVersionId
-                        && maskVersionMap.TryGetValue(archiveMaskVersionId, out var targetMaskVersionId))
-                    {
-                        personal.MaskVersionId = targetMaskVersionId;
-                    }
-
+                if (placement.ExistingDocumentId is { } existingDocumentId)
+                {
+                    docMap[doc.Id] = existingDocumentId;
                     continue;
                 }
 
-                var parentTargetId = doc.Id == rootDoc.Id ? targetFolderId : docMap[doc.ParentId!.Value];
-
-                // The personal space's first level holds only what it was provisioned with (#596), so an archive
-                // that puts anything else there describes a placement this tenant will refuse. Re-parent rather
-                // than emit-and-fail — the alternative is an import that dies partway on somebody's home folder.
-                if (parentTargetId is { } personalRootId
-                    && personalRootOwners.TryGetValue(personalRootId, out var spaceOwnerId)
-                    && MaskIdOf(doc) is { } childMaskId)
-                {
-                    // A Notebook or a Mailbox is MAPPED onto the space's existing one rather than re-parented,
-                    // which is the move already made for the personal root itself a few lines up. Its children
-                    // then flow in behind it, and the one-per-space cardinality cap is never reached — where
-                    // re-parenting a second Notebook under My Documents would only be refused again, since a
-                    // Notebook may live nowhere but under a Mailbox (ADR 0634).
-                    if (childMaskId == WellKnownMaskIds.Mailbox)
-                    {
-                        docMap[doc.Id] = (await _personalMailboxes.EnsureMailboxAsync(tenantId, spaceOwnerId, cancellationToken)).Id;
-                        relocated++;
-                        continue;
-                    }
-
-                    if (childMaskId == WellKnownMaskIds.Notebook)
-                    {
-                        docMap[doc.Id] = await _personalMailboxes.EnsureNotebookAsync(tenantId, spaceOwnerId, cancellationToken);
-                        relocated++;
-                        continue;
-                    }
-
-                    if (!PersonalFolders.FirstLevelMasks.Contains(childMaskId))
-                    {
-                        parentTargetId = await MyDocumentsIdAsync(personalRootId, cancellationToken);
-                        relocated++;
-                    }
-                }
-
-                var name = await UniqueChildNameAsync(parentTargetId, doc.Name, cancellationToken);
-                AddDocument(doc, docMap, tenantId, originTenant, parentTargetId, name, userMap);
+                var name = await _writer.UniqueChildNameAsync(placement.ParentId, doc.Name, cancellationToken);
+                var (createdByUserId, createdByServiceAccountId) = ResolveCreator(
+                    doc.CreatedByUserId, doc.CreatedByServiceAccountId, userMap);
+                docMap[doc.Id] = _writer.CreateDocument(
+                    doc, tenantId, placement.ParentId, name, createdByUserId, createdByServiceAccountId, originTenant);
             }
 
             await _dbContext.SaveChangesAsync(cancellationToken);
@@ -415,26 +347,8 @@ public sealed class RepositoryImporter
         foreach (var annotation in annotations.Where(a => versionMap.ContainsKey(a.DocumentVersionId) && docMap.ContainsKey(a.DocumentId)))
         {
             var (userId, svcId) = ResolveCreator(annotation.CreatedByUserId, annotation.CreatedByServiceAccountId, userMap);
-            _dbContext.DocumentAnnotations.Add(new DocumentAnnotation
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                DocumentId = docMap[annotation.DocumentId],
-                DocumentVersionId = versionMap[annotation.DocumentVersionId],
-                PageIndex = annotation.PageIndex,
-                Kind = (AnnotationKind)annotation.Kind,
-                PositionX = annotation.PositionX,
-                PositionY = annotation.PositionY,
-                Width = annotation.Width,
-                Height = annotation.Height,
-                Points = annotation.Points,
-                Text = annotation.Text,
-                Color = annotation.Color,
-                CreatedByUserId = userId,
-                CreatedByServiceAccountId = svcId,
-                CreatedAt = annotation.CreatedAt,
-                UpdatedAt = annotation.CreatedAt,
-            });
+            _writer.AddAnnotation(
+                annotation, docMap[annotation.DocumentId], versionMap[annotation.DocumentVersionId], tenantId, userId, svcId);
         }
 
         // Chat messages + references are recreated only for brand-new documents (they carry no origin key, so
@@ -453,16 +367,8 @@ public sealed class RepositoryImporter
         foreach (var reference in references.Where(r => createdIds.Contains(r.ParentFolderId) && docMap.ContainsKey(r.TargetDocumentId)))
         {
             var (userId, svcId) = ResolveCreator(reference.CreatedByUserId, reference.CreatedByServiceAccountId, userMap);
-            _dbContext.DocumentReferences.Add(new DocumentReference
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                ParentFolderId = docMap[reference.ParentFolderId],
-                TargetDocumentId = docMap[reference.TargetDocumentId],
-                CreatedByUserId = userId,
-                CreatedByServiceAccountId = svcId,
-                CreatedAt = reference.CreatedAt,
-            });
+            _writer.AddReference(
+                reference, docMap[reference.ParentFolderId], docMap[reference.TargetDocumentId], tenantId, userId, svcId);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -471,9 +377,10 @@ public sealed class RepositoryImporter
         // trigger, ADR 0176, validates against them).
         foreach (var doc in touchedDocs)
         {
-            var entity = await _dbContext.Documents.SingleAsync(d => d.Id == docMap[doc.Id], cancellationToken);
+            var targetId = docMap[doc.Id];
             if (updateExisting && existingByOrigin.ContainsKey(doc.Id))
             {
+                var entity = await _dbContext.Documents.SingleAsync(d => d.Id == targetId, cancellationToken);
                 // Sync a matched document to the archive: take the archive name unless a different sibling already
                 // holds it (then keep the current name rather than fail on the uniqueness check), and refresh the
                 // inheritance flag.
@@ -486,30 +393,11 @@ public sealed class RepositoryImporter
                 entity.BreaksInheritance = doc.BreaksInheritance;
             }
 
-            // A CORE-OWNED mask (the manuals folder's, ADR 0891) is not the archive's to give: only the core assigns
-            // it, and there is one such folder per tenant. An imported copy of a manuals folder therefore arrives as an
-            // ordinary folder (Guid.Empty takes the default) — and a document that already wears it, matched by origin
-            // on an updating import, keeps it untouched rather than being refused for "removing" it.
-            if (MaskIdOf(doc) is { } archivedMaskId && WellKnownMaskIds.CoreOwnedMasks.Contains(archivedMaskId))
-            {
-                // Kept ONLY on a document that already existed here and already wears it. A document this import
-                // created is new however it was stamped on the way in — an earlier phase may have given it the archived
-                // mask — and a new one gaining a core-owned mask is exactly what SaveChanges refuses.
-                var alreadyWore = _dbContext.Entry(entity).State != EntityState.Added
-                    && await _dbContext.MaskVersions.AnyAsync(v => v.Id == entity.MaskVersionId && v.MaskId == archivedMaskId, cancellationToken);
-                if (!alreadyWore)
-                {
-                    entity.MaskVersionId = Guid.Empty;
-                }
-            }
-            else
-            {
-                entity.MaskVersionId = doc.MaskVersionId is { } mv && maskVersionMap.TryGetValue(mv, out var mapped) ? mapped : Guid.Empty;
-            }
-
-            // The document's sensitivity label (ADR "Classification in export/import") resolves by name against the
-            // merged catalog; null (unlabelled) or an unknown label clears it.
-            entity.SensitivityLabelId = doc.SensitivityLabel is { } sl && labelMap.TryGetValue(sl, out var labelId) ? labelId : null;
+            var mappedMaskVersionId = doc.MaskVersionId is { } mv && maskVersionMap.TryGetValue(mv, out var mapped)
+                ? mapped
+                : (Guid?)null;
+            await _writer.FinalizeDocumentAsync(
+                targetId, mappedMaskVersionId, MaskIdOf(doc), doc.SensitivityLabel, labelMap, cancellationToken);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -537,40 +425,7 @@ public sealed class RepositoryImporter
                 var userId = acl.UserId is { } u && userMap.TryGetValue(u, out var ur) ? ur.UserId : null;
                 var svcId = acl.ServiceAccountId is { } s && userMap.TryGetValue(s, out var sr) ? sr.ServiceAccountId : null;
                 var groupId = acl.GroupId is { } g && groupMap.TryGetValue(g, out var gid) ? gid : (Guid?)null;
-                if (userId is null && svcId is null && groupId is null)
-                {
-                    continue; // principal didn't resolve — skip rather than write an orphan grant
-                }
-
-                // A document mapped onto an EXISTING one already carries grants — a personal repository is created
-                // with its owner's (ADR 0370/0587), so importing the archive's grant for that same user hits the
-                // partial unique index on (DocumentId, principal) and fails the whole import. The existing grant
-                // wins: it is the one the target system established, and an import must not quietly widen it.
-                if (await _dbContext.AclEntries.AnyAsync(a => a.DocumentId == targetDocId
-                        && a.UserId == userId && a.ServiceAccountId == svcId && a.GroupId == groupId, cancellationToken))
-                {
-                    continue;
-                }
-
-                _dbContext.AclEntries.Add(new AclEntry
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = tenantId,
-                    DocumentId = targetDocId,
-                    UserId = userId,
-                    GroupId = groupId,
-                    ServiceAccountId = svcId,
-                    CanSee = acl.CanSee,
-                    CanReadContent = acl.CanReadContent,
-                    CanEditContent = acl.CanEditContent,
-                    CanEditIndexData = acl.CanEditIndexData,
-                    CanDelete = acl.CanDelete,
-                    CanCreateSubItems = acl.CanCreateSubItems,
-                    CanMove = acl.CanMove,
-                    CanManagePermissions = acl.CanManagePermissions,
-                    CanAnnotate = acl.CanAnnotate,
-                    CreatedAt = DateTimeOffset.UtcNow,
-                });
+                await _writer.AddAclEntryAsync(targetDocId, acl, tenantId, userId, groupId, svcId, cancellationToken);
             }
 
             // Group memberships (ADR "Group memberships in export") — additively add each archived edge (group +
@@ -578,10 +433,9 @@ public sealed class RepositoryImporter
             foreach (var m in principals.Memberships)
             {
                 if (groupMap.TryGetValue(m.GroupId, out var gid)
-                    && userMap.TryGetValue(m.UserId, out var ur) && ur.UserId is { } uid
-                    && !await _dbContext.GroupMemberships.AnyAsync(x => x.GroupId == gid && x.UserId == uid, cancellationToken))
+                    && userMap.TryGetValue(m.UserId, out var ur) && ur.UserId is { } uid)
                 {
-                    _dbContext.GroupMemberships.Add(new GroupMembership { TenantId = tenantId, GroupId = gid, UserId = uid });
+                    await _writer.AddGroupMembershipAsync(gid, uid, tenantId, cancellationToken);
                 }
             }
 
@@ -589,23 +443,17 @@ public sealed class RepositoryImporter
         }
 
         // Add the imported blobs' bytes to the tenant's used-storage counter (ADR "Per-tenant storage quota").
-        await _storageQuota.AdjustUsageAsync(tenantId, _importedBytes, cancellationToken);
+        await _writer.AdjustQuotaAsync(tenantId, cancellationToken);
 
         // Enqueue every created/updated document for search indexing — without this the imported documents exist in
         // the database but are invisible to full-text search (ADR 0526 reindex path; the same enqueue the normal
         // create/upload paths use).
-        await _indexQueue.EnqueueManyAsync(touchedDocs.Select(d => docMap[d.Id]).ToList(), cancellationToken);
+        await _writer.EnqueueIndexAsync(touchedDocs.Select(d => docMap[d.Id]).ToList(), cancellationToken);
 
         // Trigger the TIFF/PDF → searchable-PDF (OCR) conversion for the imported versions (ADR 0527) — the same
-        // successor an uploaded TIFF/PDF gets; the worker does the OCR off the request path. An OCR-exempt mask
-        // (an electronic invoice, ADR 1180) is skipped here like everywhere else.
-        if (_searchablePdfJobs.Count > 0)
-        {
-            var exempt = await Alcifra.Infrastructure.Masks.OcrExemption.ExemptDocumentIdsAsync(
-                _dbContext, [.. _searchablePdfJobs.Select(j => j.DocumentId).Distinct()], cancellationToken);
-            await _searchablePdfQueue.EnqueueManyAsync(
-                [.. _searchablePdfJobs.Where(j => !exempt.Contains(j.DocumentId))], cancellationToken);
-        }
+        // successor an uploaded TIFF/PDF gets; the worker does the OCR off the request path; exclusions (an
+        // electronic invoice, ADR 1180) are handled by the shared writer.
+        await _writer.FlushSearchableJobsAsync(tenantId, cancellationToken);
 
         // Everything above becomes visible at once, or not at all. Committing last — after the outbox rows — is
         // what makes the queued work and the documents it refers to appear in the same instant.
@@ -650,40 +498,6 @@ public sealed class RepositoryImporter
         }
     }
 
-    // The personal space's landing folder for anything its first level will not hold. Looked up by NAME today
-    // because it wears the plain Folder mask and is indistinguishable from a user folder by mask alone; #634
-    // gives it one of its own, at which point this becomes a mask lookup like every other.
-    private async Task<Guid> MyDocumentsIdAsync(Guid personalRootId, CancellationToken cancellationToken) =>
-        await _dbContext.Documents
-            .Where(d => d.ParentId == personalRootId && d.Name == PersonalFolders.MyDocuments)
-            .Select(d => d.Id)
-            .FirstOrDefaultAsync(cancellationToken) is { } id && id != Guid.Empty
-            ? id
-            : throw new InvalidOperationException(
-                $"The personal space {personalRootId} has no '{PersonalFolders.MyDocuments}' folder to file an "
-                + "inadmissible imported document into (#630).");
-
-    private void AddDocument(ArchiveDocument doc, Dictionary<Guid, Guid> docMap, Guid tenantId, Guid originTenant, Guid? parentId, string name, IReadOnlyDictionary<Guid, PrincipalRef> userMap)
-    {
-        var (userId, svcId) = ResolveCreator(doc.CreatedByUserId, doc.CreatedByServiceAccountId, userMap);
-        var newId = Guid.NewGuid();
-        docMap[doc.Id] = newId;
-        _dbContext.Documents.Add(new Document
-        {
-            Id = newId,
-            TenantId = tenantId,
-            ParentId = parentId,
-            Name = name,
-            MaskVersionId = Guid.Empty, // set in phase D
-            CreatedByUserId = userId,
-            CreatedByServiceAccountId = svcId,
-            CreatedAt = doc.CreatedAt,
-            BreaksInheritance = doc.BreaksInheritance,
-            OriginTenantId = originTenant,
-            OriginDocumentId = doc.Id,
-        });
-    }
-
     private async Task ImportVersionAsync(ArchiveVersion version, Guid newDocId, Guid tenantId, ZipArchive archive, IReadOnlyDictionary<Guid, PrincipalRef> userMap, Dictionary<Guid, Guid> versionMap, CancellationToken cancellationToken, int? versionNumberOverride = null)
     {
         if (version.BlobRef is not { } blobRef || archive.GetEntry($"blobs/{blobRef}") is not { } entry)
@@ -691,108 +505,19 @@ public sealed class RepositoryImporter
             throw InvalidArchiveException.MissingBlob();
         }
 
-        byte[] bytes;
-        await using (var open = entry.Open())
-        using (var ms = new MemoryStream())
-        {
-            await open.CopyToAsync(ms, cancellationToken);
-            bytes = ms.ToArray();
-        }
-
-        var computed = Convert.ToHexString(SHA256.HashData(bytes));
-        if (!string.Equals(computed, blobRef, StringComparison.OrdinalIgnoreCase) && !string.Equals(computed, version.Sha256, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArchiveBlobCorruptException();
-        }
-
-        // The key groups by the imported document's storage folder (ADR 0530), bucketed by the VERSION's filing
-        // year (ADR 0520). The StorageFolderId comes from the document — freshly added earlier in this import
-        // (tracked in Local) OR an existing document we're appending a version onto (NewVersion leaf-merge, ADR
-        // "Leaf-document merge modes"), which isn't in the change tracker — so read it from whichever applies.
-        var newVersionId = Guid.NewGuid();
-        var storageFolderId = _dbContext.Documents.Local.FirstOrDefault(d => d.Id == newDocId)?.StorageFolderId
-            ?? await _dbContext.Documents.Where(d => d.Id == newDocId).Select(d => d.StorageFolderId).FirstAsync(cancellationToken);
-        // Checked for #2304: an import cannot produce a document whose mask declares a content segment. The archive's
-        // masks are COPIED (MapMasksAsync creates a custom mask per archive mask), a copied mask carries no segment,
-        // and the destination keeps a core-owned mask only where it already wore it (phase D). So the plain archive
-        // key is the correct key here — no re-housing is owed, and `alcifra storage check` will not find import
-        // leftovers.
-        var objectKey = ObjectKeyBuilder.Build(tenantId, version.FiledAt, storageFolderId, newVersionId, version.FileExtension);
-        await _objectStorage.PutObjectAsync(objectKey, new MemoryStream(bytes), "application/octet-stream", cancellationToken);
-
         var (userId, svcId) = ResolveCreator(version.CreatedByUserId, version.CreatedByServiceAccountId, userMap);
-        _dbContext.DocumentVersions.Add(new DocumentVersion
-        {
-            Id = newVersionId,
-            TenantId = tenantId,
-            DocumentId = newDocId,
-            Status = DocumentVersionStatus.Confirmed,
-            VersionNumber = versionNumberOverride ?? version.VersionNumber,
-            Sha256Hash = version.Sha256,
-            ObjectKey = objectKey,
-            CreatedByUserId = userId,
-            CreatedByServiceAccountId = svcId,
-            CreatedAt = version.FiledAt,
-            DocumentDate = DateOnly.ParseExact(version.DocumentDate, "yyyy-MM-dd"),
-            DocumentTime = version.DocumentTime is { } t && TimeOnly.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dtime) ? dtime : null,
-            OcrLanguages = version.OcrLanguages,
-            Comment = version.Comment,
-            SizeBytes = bytes.Length, // storage-quota accounting (ADR "Per-tenant storage quota")
-        });
-        versionMap[version.Id] = newVersionId; // for annotations (ADR "Annotations in export/import")
-        _importedBytes += bytes.Length;
-
-        // A TIFF/PDF version gets a searchable-PDF (OCR) successor, like an uploaded one (ADR 0527) — enqueued at end.
-        if (SearchablePdfSourceExtensions.Contains(Path.GetExtension(objectKey)))
-        {
-            _searchablePdfJobs.Add(new SearchablePdfJob(tenantId, newDocId, newVersionId));
-        }
+        await using var open = entry.Open();
+        var (newVersionId, _) = await _writer.AddVersionFromStreamAsync(
+            version, newDocId, tenantId, open, userId, svcId, versionNumberOverride, cancellationToken);
+        versionMap[version.Id] = newVersionId;
     }
 
     private void AddChatMessage(ArchiveChatMessage message, Dictionary<Guid, Guid> messageMap, IReadOnlyDictionary<Guid, Guid> docMap, Guid tenantId, Guid? parentMessageId, IReadOnlyDictionary<Guid, PrincipalRef> userMap)
     {
         var (userId, svcId) = ResolveCreator(message.CreatedByUserId, message.CreatedByServiceAccountId, userMap);
-        var newId = Guid.NewGuid();
-        messageMap[message.Id] = newId;
-
-        // @-mention tokens carry USER IDS, and this import gives every principal a fresh id in the destination
-        // tenant — so the body has to be rewritten alongside the mention rows, or a mention would point at an id
-        // that means nothing here (issue #383). An unmapped user's token is left in place and renders as the
-        // unknown-user tombstone.
-        var body = ChatMentions.Remap(message.Body,
+        messageMap[message.Id] = _writer.AddChatMessage(
+            message, docMap[message.DocumentId], parentMessageId, tenantId, userId, svcId,
             archiveUserId => userMap.TryGetValue(archiveUserId, out var mapped) ? mapped.UserId : null);
-
-        _dbContext.ChatMessages.Add(new ChatMessage
-        {
-            Id = newId,
-            TenantId = tenantId,
-            DocumentId = docMap[message.DocumentId],
-            ParentMessageId = parentMessageId,
-            Body = body,
-            CreatedByUserId = userId,
-            CreatedByServiceAccountId = svcId,
-            CreatedAt = message.CreatedAt,
-        });
-
-        // The rows the notification/subscription paths read. Only for tokens that actually MAPPED: an unmapped
-        // one still holds a source-tenant id, and a row for it would fail the UserId foreign key. The token stays
-        // in the body regardless and renders as the tombstone, so the message still shows somebody was addressed.
-        var mappedMentions = ChatMentions.Parse(message.Body)
-            .Select(archiveUserId => userMap.TryGetValue(archiveUserId, out var mapped) ? mapped.UserId : null)
-            .OfType<Guid>()
-            .Distinct();
-
-        foreach (var mentionedId in mappedMentions)
-        {
-            _dbContext.ChatMessageMentions.Add(new ChatMessageMention
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                ChatMessageId = newId,
-                UserId = mentionedId,
-                CreatedAt = message.CreatedAt,
-            });
-        }
     }
 
 
@@ -817,12 +542,6 @@ public sealed class RepositoryImporter
 
     // The importing admin — the fallback author for any archived creator that isn't in the archive's principals.
     public void SetImporter(Guid? userId) => _importerUserId = userId;
-
-    private async Task<string> UniqueChildNameAsync(Guid? parentId, string desired, CancellationToken cancellationToken)
-    {
-        var siblings = await _dbContext.Documents.Where(d => d.ParentId == parentId).Select(d => d.Name).ToListAsync(cancellationToken);
-        return UniqueName(desired, siblings);
-    }
 
     // The id of an existing *folder* (a document with no versions) named `name` directly under `parentId`, for the
     // merge overlay (ADR "Merge-into-existing import"); null if there's none. A same-named leaf document doesn't
@@ -857,26 +576,6 @@ public sealed class RepositoryImporter
         return null;
     }
 
-    // internal, not private: ArchiveIdentityMapper needs it too (for a custom mask's name), and one shared
-    // pure function beats a second copy that drifts (CLAUDE.md). It stays HERE rather than moving with the
-    // mapper because its subject is naming a document among its siblings, which is this class's job.
-    internal static string UniqueName(string desired, ICollection<string> taken)
-    {
-        if (!taken.Contains(desired))
-        {
-            return desired;
-        }
-
-        var candidate = $"{desired} (imported)";
-        var n = 2;
-        while (taken.Contains(candidate))
-        {
-            candidate = $"{desired} (imported {n++})";
-        }
-
-        return candidate;
-    }
-
     private static T? ReadJson<T>(ZipArchive archive, string name)
     {
         if (archive.GetEntry(name) is not { } entry)
@@ -907,20 +606,4 @@ public sealed class RepositoryImporter
 
         return result;
     }
-
-
-    private sealed record ArchiveManifest(int FormatVersion, ManifestSource Source, ManifestRoot Root);
-    private sealed record ManifestSource(Guid TenantId, string TenantName);
-    private sealed record ManifestRoot(Guid DocumentId, string Name);
-    private sealed record ArchiveAcl(Guid DocumentId, Guid? UserId, Guid? GroupId, Guid? ServiceAccountId, bool CanSee, bool CanReadContent, bool CanEditContent, bool CanEditIndexData, bool CanDelete, bool CanCreateSubItems, bool CanMove, bool CanManagePermissions, bool CanAnnotate);
-    private sealed record ArchiveDocument(Guid Id, Guid? ParentId, string Name, Guid? MaskVersionId, string? SensitivityLabel, Guid? CreatedByUserId, Guid? CreatedByServiceAccountId, DateTimeOffset CreatedAt, bool BreaksInheritance, Guid? PersonalOfUserId = null);
-    private sealed record ArchiveVersion(Guid Id, Guid DocumentId, int? VersionNumber, string DocumentDate, DateTimeOffset FiledAt, Guid? CreatedByUserId, Guid? CreatedByServiceAccountId, string? Sha256, string? FileExtension, string? OcrLanguages, string? Comment, string? BlobRef, string? DocumentTime = null);
-    private sealed record ArchiveChatMessage(Guid Id, Guid DocumentId, Guid? ParentMessageId, string Body, Guid? CreatedByUserId, Guid? CreatedByServiceAccountId, DateTimeOffset CreatedAt);
-
-
-    private sealed record ArchiveAnnotation(Guid Id, Guid DocumentId, Guid DocumentVersionId, int PageIndex, int Kind, double PositionX, double PositionY, double? Width, double? Height, string? Points, string Text, string Color, Guid? CreatedByUserId, Guid? CreatedByServiceAccountId, DateTimeOffset CreatedAt);
-    private sealed record ArchiveReference(Guid Id, Guid ParentFolderId, Guid TargetDocumentId, Guid? CreatedByUserId, Guid? CreatedByServiceAccountId, DateTimeOffset CreatedAt);
-    // `Ordinal` is additive like `IsList` above: an archive written before #703 carries none, which
-    // deserializes to 0 for every value — exactly the "unordered" state those rows were already in.
-    private sealed record ArchiveIndexValue(Guid DocumentId, Guid FieldDefinitionId, string Value, int Ordinal);
 }

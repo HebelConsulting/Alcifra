@@ -188,6 +188,10 @@ public static class AuditActions
     public const string SourceExporterRegistered = "SourceExporter.Registered";
     public const string SourceExporterRevoked = "SourceExporter.Revoked";
 
+    // Source-exporter migration batches (ADR 1231, slice 3): the tenant opt-in and an apply run.
+    public const string MigrationPolicyUpdated = "Tenant.MigrationPolicyUpdated";
+    public const string MigrationBatchApplied = "Migration.BatchApplied";
+
     public const string TenantCreated = "Tenant.Created";
 
     /// <summary>A batch of a tenant's objects moved to its bucket under the current prefix (ADR 1000).</summary>

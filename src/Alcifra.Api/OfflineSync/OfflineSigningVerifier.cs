@@ -41,10 +41,13 @@ public sealed class OfflineSigningVerifier(
         var header = batch.Header ?? throw new OfflineSigningBatchException("The batch has no header.");
         if (header.BatchId == Guid.Empty || header.JournalId == Guid.Empty
             || header.FirstSequence <= 0 || header.LastSequence < header.FirstSequence
-            || header.DeviceId == Guid.Empty || string.IsNullOrWhiteSpace(header.CertificateThumbprint)
-            || string.IsNullOrWhiteSpace(header.EntriesHash))
+            || header.DeviceId is not { } headerDeviceId || headerDeviceId == Guid.Empty
+            || string.IsNullOrWhiteSpace(header.CertificateThumbprint)
+            || string.IsNullOrWhiteSpace(header.EntriesHash)
+            || header.SourceExporterId is not null || header.MigrationTargetKind is not null
+            || header.MigrationTargetFolderId is not null || header.MigrationTargetName is not null)
         {
-            throw new OfflineSigningBatchException("The batch header is incomplete.");
+            throw new OfflineSigningBatchException("The batch header is incomplete or carries migration fields.");
         }
 
         byte[] nonce;
@@ -87,6 +90,12 @@ public sealed class OfflineSigningVerifier(
             {
                 throw new OfflineSigningBatchException($"The batch carries an invalid journal entry: {exception.Message}");
             }
+
+            if (MigrationOperations.IsMigration(entry.Operation))
+            {
+                throw new OfflineSigningBatchException(
+                    $"The user write-back batch carries the migration operation '{entry.Operation}'; migration operations require a registered source exporter.");
+            }
         }
 
         if (header.FirstSequence != batch.Entries.Min(e => e.Sequence)
@@ -108,7 +117,7 @@ public sealed class OfflineSigningVerifier(
             throw new OfflineSigningCertificateRevokedException("This offline-signing certificate has been revoked.");
         }
 
-        if (certificate.DeviceId != header.DeviceId)
+        if (certificate.DeviceId != headerDeviceId)
         {
             throw new OfflineSigningCertificateRefusedException("The batch names a different device than its signing certificate is bound to.");
         }
@@ -148,7 +157,7 @@ public sealed class OfflineSigningVerifier(
         }
 
         return new VerifiedOfflineBatch(
-            header.BatchId, header.JournalId, header.DeviceId, certificate.DeviceName ?? string.Empty,
+            header.BatchId, header.JournalId, header.DeviceId!.Value, certificate.DeviceName ?? string.Empty,
             certificate.Thumbprint, header.FirstSequence, header.LastSequence, batch.Entries.Count, header.EntriesHash,
             CertificateEnrolment.StateName(trust.StateOf(certificate.AttestationRootThumbprint, format)));
     }

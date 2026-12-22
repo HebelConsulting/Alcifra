@@ -52,6 +52,9 @@ public static class ModuleApiServices
         services.AddSingleton<Alcifra.Api.Certificates.CertificateAppAttestChallenge>();
         services.AddScoped<Alcifra.Api.Certificates.EnrolmentAttestation>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSigningVerifier>();
+        services.AddScoped<Alcifra.Api.OfflineSync.SourceExporterBatchVerifier>();
+        services.AddScoped<Alcifra.Api.OfflineSync.MigrationTargetGuard>();
+        services.AddScoped<Alcifra.Api.OfflineSync.MigrationOperationApplier>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncItemApplier>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncBatchService>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflinePendingBatchService>();

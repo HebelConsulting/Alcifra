@@ -518,7 +518,7 @@ public partial class CertificateEnrolmentTests
                 accessor.TenantId = rig.TenantId;
                 var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
                 var row = await db.OfflineSyncBatches.SingleAsync(b => b.BatchId == batch.Header.BatchId);
-                userId = row.UserId;
+                userId = row.UserId!.Value;
                 row.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
                 await db.SaveChangesAsync();
             }

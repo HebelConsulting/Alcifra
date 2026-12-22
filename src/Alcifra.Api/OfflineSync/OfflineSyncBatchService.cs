@@ -3,10 +3,12 @@ using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Controllers;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Documents;
+using Alcifra.Api.Errors.Exceptions.Migration;
 using Alcifra.Api.Errors.Exceptions.OfflineSync;
 using Alcifra.Api.Hypermedia;
 using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Audit;
 using Alcifra.Domain.OfflineSync;
 using Alcifra.Infrastructure.Persistence;
 
@@ -20,8 +22,12 @@ public sealed class OfflineSyncBatchService(
     AlcifraDbContext dbContext,
     OfflineSigningVerifier verifier,
     OfflineSyncItemApplier applier,
+    SourceExporterBatchVerifier exporterVerifier,
+    MigrationOperationApplier migrationApplier,
+    MigrationTargetGuard targetGuard,
     ICurrentTenantAccessor currentTenant,
     ICurrentUserAccessor currentUser,
+    ICurrentServiceAccountAccessor currentServiceAccount,
     IObjectStorageClient storage,
     IAuditRecorder audit,
     TimeProvider clock,
@@ -36,18 +42,61 @@ public sealed class OfflineSyncBatchService(
         OfflineSignedBatch signedBatch, IReadOnlyList<OfflineSyncBlobDeclaration>? declaredBlobs, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(signedBatch);
-        var (tenantId, userId) = Caller();
-        await EnsureWriteBackAllowedAsync(tenantId, cancellationToken);
-        var verified = await verifier.VerifyAsync(signedBatch, cancellationToken);
         var header = signedBatch.Header;
-        var blobs = ValidateBlobs(declaredBlobs);
-        var now = clock.GetUtcNow();
+        var caller = CallerForCreate(header);
+        var migration = caller.Kind == OfflineSyncSignerKind.SourceExporter;
+        var blobs = OfflineSyncBatchManifest.ValidateBlobs(declaredBlobs, migration);
 
+        Guid batchId;
+        Guid journalId;
+        Guid? deviceId = null;
+        Guid? sourceExporterId = null;
+        Guid? userId = null;
+        string? deviceName = null;
+        string certificateThumbprint;
+        long firstSequence;
+        long lastSequence;
+        string entriesHash;
+        Alcifra.Domain.OfflineSync.MigrationTargetKind? targetKind = null;
+        Guid? targetFolderId = null;
+        string? targetName = null;
+
+        if (migration)
+        {
+            await EnsureMigrationEnabledAsync(caller.TenantId, cancellationToken);
+            var verified = await exporterVerifier.VerifyAsync(signedBatch, cancellationToken);
+            batchId = verified.BatchId;
+            journalId = verified.JournalId;
+            sourceExporterId = verified.SourceExporterId;
+            certificateThumbprint = verified.CertificateThumbprint;
+            firstSequence = verified.FirstSequence;
+            lastSequence = verified.LastSequence;
+            entriesHash = verified.EntriesHash;
+            targetKind = verified.TargetKind;
+            targetFolderId = verified.TargetFolderId;
+            targetName = verified.TargetName;
+        }
+        else
+        {
+            await OfflineSyncAccess.EnsureWriteBackAllowedAsync(dbContext, caller.TenantId, cancellationToken);
+            var verified = await verifier.VerifyAsync(signedBatch, cancellationToken);
+            batchId = verified.BatchId;
+            journalId = verified.JournalId;
+            userId = caller.UserId;
+            deviceId = verified.DeviceId;
+            deviceName = verified.DeviceName.Length > 0 ? verified.DeviceName : null;
+            certificateThumbprint = verified.CertificateThumbprint;
+            firstSequence = verified.FirstSequence;
+            lastSequence = verified.LastSequence;
+            entriesHash = verified.EntriesHash;
+        }
+
+        var now = clock.GetUtcNow();
         var existing = await dbContext.OfflineSyncBatches.AsNoTracking()
-            .SingleOrDefaultAsync(b => b.BatchId == verified.BatchId, cancellationToken);
+            .SingleOrDefaultAsync(b => b.BatchId == batchId, cancellationToken);
         if (existing is not null)
         {
-            if (existing.UserId != userId)
+            if (existing.SignerKind != caller.Kind || existing.UserId != userId || existing.SourceExporterId != sourceExporterId)
             {
                 throw new OfflineSyncBatchNotFoundException();
             }
@@ -61,7 +110,7 @@ public sealed class OfflineSyncBatchService(
                 .Where(e => e.BatchRowId == existing.Id).OrderBy(e => e.Sequence).ToListAsync(cancellationToken);
             var storedBlobs = await dbContext.OfflineSyncBatchBlobs.AsNoTracking()
                 .Where(b => b.BatchRowId == existing.Id).OrderBy(b => b.Sha256).ToListAsync(cancellationToken);
-            if (!SameManifest(existing, signedBatch, storedEntries, storedBlobs, blobs))
+            if (!OfflineSyncBatchManifest.SameManifest(existing, signedBatch, storedEntries, storedBlobs, blobs))
             {
                 throw new OfflineSyncBatchConflictException();
             }
@@ -78,22 +127,32 @@ public sealed class OfflineSyncBatchService(
             return (await DescribeAsync(existing, cancellationToken), false);
         }
 
+        if (migration && targetKind is { } newTargetKind)
+        {
+            await targetGuard.EnsureTargetAsync(newTargetKind, targetFolderId, targetName, cancellationToken);
+        }
+
         var batch = new OfflineSyncBatch
         {
             Id = Guid.NewGuid(),
-            TenantId = tenantId,
+            TenantId = caller.TenantId,
+            SignerKind = caller.Kind,
             UserId = userId,
-            BatchId = verified.BatchId,
-            JournalId = verified.JournalId,
-            DeviceId = verified.DeviceId,
-            DeviceName = verified.DeviceName.Length > 0 ? verified.DeviceName : null,
-            CertificateThumbprint = verified.CertificateThumbprint,
+            SourceExporterId = sourceExporterId,
+            MigrationTargetKind = targetKind,
+            MigrationTargetFolderId = targetFolderId,
+            MigrationTargetName = targetName,
+            BatchId = batchId,
+            JournalId = journalId,
+            DeviceId = deviceId,
+            DeviceName = deviceName,
+            CertificateThumbprint = certificateThumbprint,
             Algorithm = (int)signedBatch.Algorithm,
             Signature = signedBatch.Signature,
             Nonce = header!.Nonce,
-            FirstSequence = verified.FirstSequence,
-            LastSequence = verified.LastSequence,
-            EntriesHash = verified.EntriesHash,
+            FirstSequence = firstSequence,
+            LastSequence = lastSequence,
+            EntriesHash = entriesHash,
             CreatedAt = now,
             UpdatedAt = now,
             ExpiresAt = now + ActiveLifetime,
@@ -106,7 +165,7 @@ public sealed class OfflineSyncBatchService(
             dbContext.OfflineSyncBatchEntries.Add(new OfflineSyncBatchEntry
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenantId,
+                TenantId = caller.TenantId,
                 BatchRowId = batch.Id,
                 Sequence = entry.Sequence,
                 IdempotencyKey = entry.IdempotencyKey,
@@ -125,7 +184,7 @@ public sealed class OfflineSyncBatchService(
             dbContext.OfflineSyncBatchBlobs.Add(new OfflineSyncBatchBlob
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenantId,
+                TenantId = caller.TenantId,
                 BatchRowId = batch.Id,
                 Sha256 = blob.Sha256,
                 SizeBytes = blob.SizeBytes,
@@ -140,10 +199,7 @@ public sealed class OfflineSyncBatchService(
 
     public async Task<OfflineSyncBatchResource> GetAsync(Guid batchId, CancellationToken cancellationToken)
     {
-        var (_, userId) = Caller();
-        var batch = await dbContext.OfflineSyncBatches.AsNoTracking()
-            .SingleOrDefaultAsync(b => b.BatchId == batchId && b.UserId == userId, cancellationToken)
-            ?? throw new OfflineSyncBatchNotFoundException();
+        var batch = await LoadBatchForCallerAsync(batchId, tracking: false, cancellationToken);
         if (clock.GetUtcNow() > batch.ExpiresAt)
         {
             throw new OfflineSyncBatchExpiredException();
@@ -154,12 +210,7 @@ public sealed class OfflineSyncBatchService(
 
     public async Task HeadAsync(Guid batchId, CancellationToken cancellationToken)
     {
-        var (_, userId) = Caller();
-        var batch = await dbContext.OfflineSyncBatches.AsNoTracking()
-            .Where(b => b.BatchId == batchId && b.UserId == userId)
-            .Select(b => new { b.ExpiresAt })
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new OfflineSyncBatchNotFoundException();
+        var batch = await LoadBatchForCallerAsync(batchId, tracking: false, cancellationToken);
         if (clock.GetUtcNow() > batch.ExpiresAt)
         {
             throw new OfflineSyncBatchExpiredException();
@@ -168,18 +219,15 @@ public sealed class OfflineSyncBatchService(
 
     public async Task<OfflineSyncBatchResource> ConfirmBlobAsync(Guid batchId, string sha256, CancellationToken cancellationToken)
     {
-        var (tenantId, userId) = Caller();
-        await EnsureWriteBackAllowedAsync(tenantId, cancellationToken);
-        var batch = await dbContext.OfflineSyncBatches
-            .SingleOrDefaultAsync(b => b.BatchId == batchId && b.UserId == userId, cancellationToken)
-            ?? throw new OfflineSyncBatchNotFoundException();
+        var batch = await LoadBatchForCallerAsync(batchId, tracking: true, cancellationToken);
+        await EnsureBatchMutationAllowedAsync(batch, cancellationToken);
         var now = clock.GetUtcNow();
         if (now > batch.ExpiresAt)
         {
             throw new OfflineSyncBatchExpiredException();
         }
 
-        var sha = NormalizeSha(sha256);
+        var sha = OfflineSyncBatchManifest.NormalizeSha(sha256);
         var blob = await dbContext.OfflineSyncBatchBlobs
             .SingleOrDefaultAsync(b => b.BatchRowId == batch.Id && b.Sha256 == sha, cancellationToken)
             ?? throw new OfflineSyncBlobNotFoundException(sha);
@@ -193,7 +241,8 @@ public sealed class OfflineSyncBatchService(
             return await DescribeAsync(batch, cancellationToken);
         }
 
-        var key = StagingKey(batch.TenantId, batch.UserId, batch.BatchId, sha);
+        var key = OfflineSyncBatchManifest.StagingKey(
+            batch.TenantId, batch.SignerKind, batch.UserId, batch.SourceExporterId, batch.BatchId, sha);
         if (!await storage.ExistsAsync(key, cancellationToken))
         {
             throw new OfflineSyncBlobNotUploadedException(sha);
@@ -223,11 +272,8 @@ public sealed class OfflineSyncBatchService(
 
     public async Task<OfflineSyncBatchResource> ApplyAsync(Guid batchId, CancellationToken cancellationToken)
     {
-        var (tenantId, userId) = Caller();
-        await EnsureWriteBackAllowedAsync(tenantId, cancellationToken);
-        var batch = await dbContext.OfflineSyncBatches.AsNoTracking()
-            .SingleOrDefaultAsync(b => b.BatchId == batchId && b.UserId == userId, cancellationToken)
-            ?? throw new OfflineSyncBatchNotFoundException();
+        var batch = await LoadBatchForCallerAsync(batchId, tracking: false, cancellationToken);
+        await EnsureBatchMutationAllowedAsync(batch, cancellationToken);
         var now = clock.GetUtcNow();
         if (now > batch.ExpiresAt)
         {
@@ -258,40 +304,67 @@ public sealed class OfflineSyncBatchService(
             }
             catch (SyncException e)
             {
-                throw new OfflineSigningBatchException($"A stored journal entry is invalid: {e.Message}");
+                throw batch.SignerKind == OfflineSyncSignerKind.SourceExporter
+                    ? new MigrationBatchException($"A stored journal entry is invalid: {e.Message}")
+                    : new OfflineSigningBatchException($"A stored journal entry is invalid: {e.Message}");
             }
         }
 
         var signed = new OfflineSignedBatch
         {
-            Header = new OfflineSyncBatchHeader
-            {
-                BatchId = batch.BatchId,
-                JournalId = batch.JournalId,
-                FirstSequence = batch.FirstSequence,
-                LastSequence = batch.LastSequence,
-                EntriesHash = batch.EntriesHash,
-                DeviceId = batch.DeviceId,
-                CertificateThumbprint = batch.CertificateThumbprint,
-                Nonce = batch.Nonce,
-            },
+            Header = OfflineSyncBatchManifest.HeaderOf(batch),
             Algorithm = (OfflineSignatureAlgorithm)batch.Algorithm,
             Signature = batch.Signature,
             Entries = [.. parsed.Select(p => p.Entry)],
         };
-        await verifier.VerifyAsync(signed, cancellationToken);
 
-        var origin = new AuditOfflineOrigin(batch.BatchId, batch.DeviceId, batch.DeviceName, batch.CertificateThumbprint);
-        var blobs = new OfflineSyncBlobContext(batch.TenantId, batch.UserId, batch.BatchId,
-            blobRows.Select(b => b.Sha256).ToHashSet(StringComparer.Ordinal));
+        var migration = batch.SignerKind == OfflineSyncSignerKind.SourceExporter;
+        AuditOfflineOrigin origin;
+        OfflineSyncBlobContext blobContext;
+        MigrationBatchContext? migrationContext = null;
+        if (migration)
+        {
+            var verified = await exporterVerifier.VerifyAsync(signed, cancellationToken);
+            if (verified.SourceExporterId != batch.SourceExporterId)
+            {
+                throw new MigrationExporterRefusedException("The batch names a different source exporter than the signed header.");
+            }
+
+            var exporter = await dbContext.SourceExporters.AsNoTracking()
+                .SingleAsync(e => e.Id == batch.SourceExporterId, cancellationToken);
+            origin = new AuditOfflineOrigin(
+                batch.BatchId, exporter.Id, $"{exporter.Name} ({exporter.SourceSystem})", batch.CertificateThumbprint,
+                AuditOrigins.SourceExporter);
+            blobContext = new OfflineSyncBlobContext(
+                batch.TenantId, Guid.Empty, batch.BatchId, blobRows.Select(b => b.Sha256).ToHashSet(StringComparer.Ordinal),
+                OfflineSyncSignerKind.SourceExporter, exporter.Id);
+            migrationContext = new MigrationBatchContext(
+                batch.TenantId, batch.BatchId, exporter.Id, exporter.SourceSystem,
+                batch.MigrationTargetKind!.Value, batch.MigrationTargetFolderId, batch.MigrationTargetName,
+                currentServiceAccount.ServiceAccountId ?? Guid.Empty);
+            if (!entries.Any(e => e.Status == OfflineSyncEntryStatus.Applied))
+            {
+                await targetGuard.EnsureTargetAsync(
+                    migrationContext.TargetKind, migrationContext.TargetFolderId, migrationContext.TargetName, cancellationToken);
+            }
+        }
+        else
+        {
+            await verifier.VerifyAsync(signed, cancellationToken);
+            origin = new AuditOfflineOrigin(batch.BatchId, batch.DeviceId!.Value, batch.DeviceName, batch.CertificateThumbprint);
+            blobContext = new OfflineSyncBlobContext(
+                batch.TenantId, batch.UserId!.Value, batch.BatchId,
+                blobRows.Select(b => b.Sha256).ToHashSet(StringComparer.Ordinal));
+        }
+
         var statuses = entries.ToDictionary(e => e.Sequence, e => e.Status);
         var idMap = new Dictionary<Guid, Guid>();
         foreach (var (row, entry) in parsed.Where(p => p.Row.Status == OfflineSyncEntryStatus.Applied))
         {
-            RememberMapping(entry, row.DocumentId, row.ServerEntityId, idMap);
+            RememberMapping(entry, row.DocumentId, row.ServerEntityId, row.ResultJson, idMap);
         }
 
-        var etagContext = await BuildEtagContextAsync(parsed, cancellationToken);
+        var etagContext = migration ? null : await BuildEtagContextAsync(parsed, cancellationToken);
 
         var newlyApplied = 0;
         foreach (var (row, entry) in parsed)
@@ -308,8 +381,7 @@ public sealed class OfflineSyncBatchService(
                 continue;
             }
 
-            var ledger = await dbContext.OfflineSyncItemResults.AsNoTracking()
-                .SingleOrDefaultAsync(r => r.UserId == userId && r.IdempotencyKey == entry.IdempotencyKey, cancellationToken);
+            var ledger = await FindLedgerAsync(batch, entry.IdempotencyKey, cancellationToken);
             if (ledger is not null)
             {
                 if (ledger.Operation != (int)entry.Operation)
@@ -321,8 +393,8 @@ public sealed class OfflineSyncBatchService(
                 }
 
                 await SaveResultAsync(row.Id, e => SetAppliedFromLedger(e, ledger, now), cancellationToken);
-                RememberMapping(entry, ledger.DocumentId, ledger.ServerEntityId, idMap);
-                if (ProducesDocumentToken(entry.Operation))
+                RememberMapping(entry, ledger.DocumentId, ledger.ServerEntityId, ledger.ResultJson, idMap);
+                if (etagContext is not null && ProducesDocumentToken(entry.Operation))
                 {
                     etagContext.Record(ledger.DocumentId, ledger.Etag, fromLedger: true);
                 }
@@ -331,12 +403,13 @@ public sealed class OfflineSyncBatchService(
                 continue;
             }
 
-            var outcome = await ApplyOneAsync(row, entry, idMap, origin, blobs, now, etagContext, cancellationToken);
+            var outcome = await ApplyOneAsync(
+                batch, row, entry, idMap, origin, blobContext, migrationContext, now, etagContext, cancellationToken);
             if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
             {
                 newlyApplied++;
-                RememberMapping(entry, outcome.DocumentId, outcome.ServerEntityId, idMap);
-                if (ProducesDocumentToken(entry.Operation))
+                RememberMapping(entry, outcome.DocumentId, outcome.ServerEntityId, outcome.ResultJson, idMap);
+                if (etagContext is not null && ProducesDocumentToken(entry.Operation))
                 {
                     etagContext.Record(outcome.DocumentId, outcome.Etag);
                 }
@@ -377,16 +450,22 @@ public sealed class OfflineSyncBatchService(
                 + $"refused {counts.GetValueOrDefault(OfflineSyncEntryStatus.Refused)}, "
                 + $"waiting {counts.GetValueOrDefault(OfflineSyncEntryStatus.Waiting)}, "
                 + $"pending {counts.GetValueOrDefault(OfflineSyncEntryStatus.Pending)}";
-            await audit.RecordAsync(AuditActions.OfflineSyncBatchApplied, "OfflineSyncBatch", tracked.BatchId,
-                tracked.DeviceName ?? tracked.BatchId.ToString(), detail, cancellationToken: cancellationToken,
-                offlineOrigin: origin);
+            await audit.RecordAsync(
+                migration ? AuditActions.MigrationBatchApplied : AuditActions.OfflineSyncBatchApplied,
+                migration ? "MigrationBatch" : "OfflineSyncBatch",
+                tracked.BatchId,
+                migrationContext is { } mc
+                    ? $"{mc.SourceSystem} migration batch {tracked.BatchId:N}"
+                    : tracked.DeviceName ?? tracked.BatchId.ToString(),
+                detail, cancellationToken: cancellationToken, offlineOrigin: origin);
         }
 
         if (allApplied)
         {
             foreach (var blob in blobRows)
             {
-                var key = StagingKey(tracked.TenantId, tracked.UserId, tracked.BatchId, blob.Sha256);
+                var key = OfflineSyncBatchManifest.StagingKey(
+                    tracked.TenantId, tracked.SignerKind, tracked.UserId, tracked.SourceExporterId, tracked.BatchId, blob.Sha256);
                 try
                 {
                     await storage.DeleteObjectAsync(key, cancellationToken);
@@ -402,15 +481,17 @@ public sealed class OfflineSyncBatchService(
     }
 
     private async Task<OfflineSyncItemOutcome> ApplyOneAsync(
-        OfflineSyncBatchEntry row, SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap,
-        AuditOfflineOrigin origin, OfflineSyncBlobContext blobs, DateTimeOffset now,
-        OfflineSyncEtagContext etagContext, CancellationToken cancellationToken)
+        OfflineSyncBatch batch, OfflineSyncBatchEntry row, SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap,
+        AuditOfflineOrigin origin, OfflineSyncBlobContext blobs, MigrationBatchContext? migrationContext,
+        DateTimeOffset now, OfflineSyncEtagContext? etagContext, CancellationToken cancellationToken)
     {
         OfflineSyncItemOutcome outcome;
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            outcome = await applier.ApplyAsync(entry, idMap, origin, blobs, cancellationToken, etagContext);
+            outcome = migrationContext is not null
+                ? await migrationApplier.ApplyAsync(entry, idMap, origin, blobs, migrationContext, cancellationToken)
+                : await applier.ApplyAsync(entry, idMap, origin, blobs, cancellationToken, etagContext!);
             var tracked = await dbContext.OfflineSyncBatchEntries.SingleAsync(e => e.Id == row.Id, cancellationToken);
             if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
             {
@@ -419,12 +500,14 @@ public sealed class OfflineSyncBatchService(
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tracked.TenantId,
-                    UserId = (await dbContext.OfflineSyncBatches.Where(b => b.Id == tracked.BatchRowId)
-                        .Select(b => b.UserId).SingleAsync(cancellationToken)),
+                    SignerKind = batch.SignerKind,
+                    UserId = batch.UserId,
+                    SourceExporterId = batch.SourceExporterId,
                     IdempotencyKey = entry.IdempotencyKey,
                     Operation = (int)entry.Operation,
                     DocumentId = outcome.DocumentId,
                     ServerEntityId = outcome.ServerEntityId,
+                    ResultJson = outcome.ResultJson,
                     Etag = outcome.Etag,
                     AppliedAt = now,
                 });
@@ -506,12 +589,22 @@ public sealed class OfflineSyncBatchService(
         var blobs = await dbContext.OfflineSyncBatchBlobs.AsNoTracking()
             .Where(b => b.BatchRowId == batch.Id).OrderBy(b => b.Sha256).ToListAsync(cancellationToken);
         var active = batch.CompletedAt is null;
+        var exporterName = batch.SourceExporterId is { } exporterId
+            ? await dbContext.SourceExporters.AsNoTracking()
+                .Where(e => e.Id == exporterId).Select(e => e.Name).SingleOrDefaultAsync(cancellationToken)
+            : null;
         var resource = new OfflineSyncBatchResource
         {
             BatchId = batch.BatchId,
             JournalId = batch.JournalId,
-            DeviceId = batch.DeviceId,
+            DeviceId = batch.DeviceId ?? Guid.Empty,
             DeviceName = batch.DeviceName ?? string.Empty,
+            SignerKind = batch.SignerKind == OfflineSyncSignerKind.SourceExporter ? "sourceExporter" : "user",
+            SourceExporterId = batch.SourceExporterId,
+            SourceExporterName = exporterName,
+            MigrationTargetKind = batch.MigrationTargetKind?.ToString(),
+            MigrationTargetFolderId = batch.MigrationTargetFolderId,
+            MigrationTargetName = batch.MigrationTargetName,
             CertificateThumbprint = batch.CertificateThumbprint,
             Status = active ? "active" : "completed",
             FirstSequence = batch.FirstSequence,
@@ -540,7 +633,8 @@ public sealed class OfflineSyncBatchService(
             string? uploadUrl = null;
             if (active && !received)
             {
-                var key = StagingKey(batch.TenantId, batch.UserId, batch.BatchId, blob.Sha256);
+                var key = OfflineSyncBatchManifest.StagingKey(
+                    batch.TenantId, batch.SignerKind, batch.UserId, batch.SourceExporterId, batch.BatchId, blob.Sha256);
                 uploadUrl = (await storage.GetPresignedUploadUrlAsync(key, PresignExpiry, cancellationToken)).ToString();
             }
 
@@ -571,6 +665,7 @@ public sealed class OfflineSyncBatchService(
                 Conflict = ConflictOf(entry.ConflictJson),
                 DocumentId = entry.DocumentId,
                 ServerEntityId = entry.ServerEntityId,
+                ResultJson = entry.ResultJson,
                 Etag = entry.ResultEtag,
                 AppliedAt = entry.AppliedAt,
             });
@@ -611,6 +706,7 @@ public sealed class OfflineSyncBatchService(
         row.ConflictJson = null;
         row.DocumentId = outcome.DocumentId;
         row.ServerEntityId = outcome.ServerEntityId;
+        row.ResultJson = outcome.ResultJson;
         row.ResultEtag = outcome.Etag;
         row.AttemptedAt = now;
         row.AppliedAt = now;
@@ -625,6 +721,7 @@ public sealed class OfflineSyncBatchService(
         row.ConflictJson = null;
         row.DocumentId = ledger.DocumentId;
         row.ServerEntityId = ledger.ServerEntityId;
+        row.ResultJson = ledger.ResultJson;
         row.ResultEtag = ledger.Etag;
         row.AttemptedAt = now;
         row.AppliedAt = ledger.AppliedAt;
@@ -707,8 +804,21 @@ public sealed class OfflineSyncBatchService(
     }
 
     private static void RememberMapping(
-        SyncJournalEntry entry, Guid? documentId, Guid? serverEntityId, Dictionary<Guid, Guid> idMap)
+        SyncJournalEntry entry, Guid? documentId, Guid? serverEntityId, string? resultJson, Dictionary<Guid, Guid> idMap)
     {
+        if (MigrationOperations.IsMigration(entry.Operation))
+        {
+            if (MigrationOperations.ParseResult(resultJson) is { Ids: { } ids })
+            {
+                foreach (var (sourceId, targetId) in ids)
+                {
+                    idMap[sourceId] = targetId;
+                }
+            }
+
+            return;
+        }
+
         var target = entry.Target;
         switch (entry.Operation)
         {
@@ -755,107 +865,93 @@ public sealed class OfflineSyncBatchService(
         }
     }
 
-    private Task EnsureWriteBackAllowedAsync(Guid tenantId, CancellationToken cancellationToken) =>
-        OfflineSyncAccess.EnsureWriteBackAllowedAsync(dbContext, tenantId, cancellationToken);
+    private sealed record BatchCaller(
+        Guid TenantId, OfflineSyncSignerKind Kind, Guid? UserId, Guid? SourceExporterId, Guid? ServiceAccountId);
 
-    private (Guid TenantId, Guid UserId) Caller() =>
-        OfflineSyncAccess.Caller(currentTenant, currentUser)
-            ?? throw new OfflineSigningCertificateRefusedException("Only a signed-in user can use offline write-back.");
-
-    private static List<OfflineSyncBlobDeclaration> ValidateBlobs(IReadOnlyList<OfflineSyncBlobDeclaration>? blobs)
+    private BatchCaller CallerForCreate(OfflineSyncBatchHeader? header)
     {
-        var result = new List<(OfflineSyncBlobDeclaration Blob, string Sha)>();
-        foreach (var blob in blobs ?? [])
+        if (header is { SourceExporterId: { } exporterId })
         {
-            var sha = NormalizeSha(blob.Sha256);
-            if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
+            if (currentServiceAccount.ServiceAccountId is not { } serviceAccountId || currentTenant.TenantId is not { } tenantId)
             {
-                throw new OfflineSigningBatchException($"Blob '{blob.Sha256}' is not a SHA-256 hex digest.");
+                throw new MigrationExporterRefusedException("Only a service account acting as a source exporter can create a migration batch.");
             }
 
-            if (blob.SizeBytes < 0)
-            {
-                throw new OfflineSigningBatchException($"Blob '{sha}' cannot declare a negative size.");
-            }
-
-            var contentType = blob.ContentType?.Trim();
-            if (contentType is { Length: > 255 })
-            {
-                throw new OfflineSigningBatchException($"Blob '{sha}' declares a content type longer than 255 characters.");
-            }
-
-            if (result.Any(b => string.Equals(b.Sha, sha, StringComparison.Ordinal)))
-            {
-                throw new OfflineSigningBatchException($"Blob '{sha}' is declared more than once.");
-            }
-
-            result.Add((new OfflineSyncBlobDeclaration(sha, blob.SizeBytes, contentType is { Length: > 0 } ? contentType : null), sha));
+            return new BatchCaller(tenantId, OfflineSyncSignerKind.SourceExporter, null, exporterId, serviceAccountId);
         }
 
-        return [.. result.Select(r => r.Blob)];
+        if (currentTenant.TenantId is not { } userTenantId || currentUser.UserId is not { } userId)
+        {
+            throw new OfflineSigningCertificateRefusedException("Only a signed-in user can use offline write-back.");
+        }
+
+        return new BatchCaller(userTenantId, OfflineSyncSignerKind.User, userId, null, null);
     }
 
-    private static string NormalizeSha(string sha256) => (sha256 ?? string.Empty).Trim().ToLowerInvariant();
-
-    private static string StagingKey(Guid tenantId, Guid userId, Guid batchId, string sha256) =>
-        ObjectKeyPrefixes.OfflineSyncUploads(tenantId, userId) + $"{batchId:N}/{sha256}";
-
-    private static bool SameManifest(
-        OfflineSyncBatch existing, OfflineSignedBatch incoming, IReadOnlyList<OfflineSyncBatchEntry> storedEntries,
-        IReadOnlyList<OfflineSyncBatchBlob> storedBlobs, IReadOnlyList<OfflineSyncBlobDeclaration> incomingBlobs)
+    private async Task<OfflineSyncBatch> LoadBatchForCallerAsync(Guid batchId, bool tracking, CancellationToken cancellationToken)
     {
-        var header = incoming.Header!;
-        if (existing.JournalId != header.JournalId
-            || existing.DeviceId != header.DeviceId
-            || existing.FirstSequence != header.FirstSequence
-            || existing.LastSequence != header.LastSequence
-            || !string.Equals(existing.EntriesHash, header.EntriesHash, StringComparison.Ordinal)
-            || !string.Equals(existing.Nonce, header.Nonce, StringComparison.Ordinal)
-            || !string.Equals(existing.CertificateThumbprint, header.CertificateThumbprint, StringComparison.OrdinalIgnoreCase)
-            || existing.Algorithm != (int)incoming.Algorithm
-            || !string.Equals(existing.Signature, incoming.Signature, StringComparison.Ordinal))
+        if (currentTenant.TenantId is not { } tenantId)
         {
-            return false;
+            throw new OfflineSyncBatchNotFoundException();
         }
 
-        var ordered = incoming.Entries.OrderBy(e => e.Sequence).ToList();
-        if (ordered.Count != storedEntries.Count)
+        var query = dbContext.OfflineSyncBatches.AsQueryable();
+        if (!tracking)
         {
-            return false;
+            query = query.AsNoTracking();
         }
 
-        for (var i = 0; i < ordered.Count; i++)
+        var batch = await query.SingleOrDefaultAsync(b => b.BatchId == batchId && b.TenantId == tenantId, cancellationToken)
+            ?? throw new OfflineSyncBatchNotFoundException();
+
+        if (batch.SignerKind == OfflineSyncSignerKind.SourceExporter)
         {
-            var incomingEntry = ordered[i];
-            var stored = storedEntries[i];
-            if (stored.Sequence != incomingEntry.Sequence
-                || stored.IdempotencyKey != incomingEntry.IdempotencyKey
-                || stored.Operation != (int)incomingEntry.Operation
-                || !string.Equals(stored.EntryHash, incomingEntry.Hash ?? string.Empty, StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(stored.EntryJson, SyncJournal.SerializeEntry(incomingEntry), StringComparison.Ordinal))
+            if (currentServiceAccount.ServiceAccountId is not { } serviceAccountId || batch.SourceExporterId is not { } exporterId)
             {
-                return false;
+                throw new OfflineSyncBatchNotFoundException();
+            }
+
+            var bound = await dbContext.SourceExporters.AsNoTracking()
+                .Where(e => e.Id == exporterId && e.TenantId == tenantId)
+                .Select(e => e.ServiceAccountId)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (bound != serviceAccountId)
+            {
+                throw new OfflineSyncBatchNotFoundException();
             }
         }
-
-        var expectedBlobs = incomingBlobs.OrderBy(b => b.Sha256, StringComparer.Ordinal).ToList();
-        if (storedBlobs.Count != expectedBlobs.Count)
+        else if (batch.UserId is not { } ownerId || currentUser.UserId != ownerId)
         {
-            return false;
+            throw new OfflineSyncBatchNotFoundException();
         }
 
-        for (var i = 0; i < storedBlobs.Count; i++)
-        {
-            var stored = storedBlobs[i];
-            var incomingBlob = expectedBlobs[i];
-            if (!string.Equals(stored.Sha256, incomingBlob.Sha256, StringComparison.Ordinal)
-                || stored.SizeBytes != incomingBlob.SizeBytes
-                || !string.Equals(stored.ContentType, incomingBlob.ContentType, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return batch;
     }
+
+    private Task EnsureBatchMutationAllowedAsync(OfflineSyncBatch batch, CancellationToken cancellationToken) =>
+        batch.SignerKind == OfflineSyncSignerKind.SourceExporter
+            ? EnsureMigrationEnabledAsync(batch.TenantId, cancellationToken)
+            : OfflineSyncAccess.EnsureWriteBackAllowedAsync(dbContext, batch.TenantId, cancellationToken);
+
+    private async Task EnsureMigrationEnabledAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var enabled = await dbContext.Tenants.IgnoreQueryFilters(["TenantFilter"])
+            .Where(t => t.Id == tenantId).Select(t => t.MigrationEnabled).SingleOrDefaultAsync(cancellationToken);
+        if (!enabled)
+        {
+            throw new MigrationNotEnabledException();
+        }
+    }
+
+    private Task<OfflineSyncItemResult?> FindLedgerAsync(
+        OfflineSyncBatch batch, Guid idempotencyKey, CancellationToken cancellationToken) =>
+        batch.SignerKind == OfflineSyncSignerKind.SourceExporter
+            ? dbContext.OfflineSyncItemResults.AsNoTracking()
+                .SingleOrDefaultAsync(r => r.TenantId == batch.TenantId
+                    && r.SourceExporterId == batch.SourceExporterId
+                    && r.IdempotencyKey == idempotencyKey, cancellationToken)!
+            : dbContext.OfflineSyncItemResults.AsNoTracking()
+                .SingleOrDefaultAsync(r => r.TenantId == batch.TenantId
+                    && r.UserId == batch.UserId
+                    && r.IdempotencyKey == idempotencyKey, cancellationToken)!;
 }

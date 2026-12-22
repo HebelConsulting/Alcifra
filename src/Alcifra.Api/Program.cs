@@ -361,6 +361,7 @@ builder.Services.AddScoped<Alcifra.Api.Checkouts.CheckoutPageService>();
 builder.Services.AddScoped<Alcifra.Api.Checkouts.CheckoutStash>();
 builder.Services.AddScoped<Alcifra.Api.Documents.RepositoryExporter>();
 builder.Services.AddScoped<Alcifra.Api.Documents.RepositoryImporter>();
+builder.Services.AddScoped<Alcifra.Api.Documents.RepositoryImportWriter>();
 // Get-or-create the caller's personal repository — shared by PersonalRepositoryController and the WebDAV
 // gateway (which nests Intray / Check-out under Personal). See ADR "WebDAV Inbox/Check-out under Personal".
 builder.Services.AddScoped<Alcifra.Api.Documents.PersonalRepositoryProvisioner>();

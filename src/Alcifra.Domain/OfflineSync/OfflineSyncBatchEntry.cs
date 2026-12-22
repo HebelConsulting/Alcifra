@@ -52,6 +52,9 @@ public sealed class OfflineSyncBatchEntry : ITenantScoped, IConcurrencyTracked
     /// <summary>The server id assigned to an offline-created annotation, chat message or reference.</summary>
     public Guid? ServerEntityId { get; set; }
 
+    /// <summary>The typed id mapping a migration entry produced (ADR 1231, slice 3); null for ordinary write-back.</summary>
+    public string? ResultJson { get; set; }
+
     public string? ResultEtag { get; set; }
 
     public DateTimeOffset? AttemptedAt { get; set; }

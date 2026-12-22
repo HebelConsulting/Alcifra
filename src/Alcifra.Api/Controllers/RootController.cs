@@ -156,6 +156,8 @@ public class RootController : ControllerBase
                 // its href belongs here rather than being composed by each client.
                 new Link("externalLinks", "/api/external-links", "GET"),
                 new Link("tenantSettings", "/api/tenant-settings", "GET"),
+                // Source-exporter migration opt-in (ADR 1231, slice 3): a tenant administrator reads/updates it.
+                new Link("migrationPolicy", "/api/migration-policy", "GET"),
                 // The industry-module collection (ADR 0870). tenant-settings advertises it too, but that resource
                 // is tenant-admin only — and a service account granted CanManageModules is the one caller that
                 // needs `modules` while being refused the settings around it. A collection root, advertised to

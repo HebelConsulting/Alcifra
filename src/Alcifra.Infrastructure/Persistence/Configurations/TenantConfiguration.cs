@@ -96,6 +96,8 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         // the background unlock within a day: the database refuses what no client can do anything sensible with.
         builder.Property(t => t.OfflineCacheAllowed).HasDefaultValue(true);
         builder.Property(t => t.OfflineWriteBackAllowed).HasDefaultValue(true);
+        // Source-exporter migration operations (ADR 1231 slice 3): off until an administrator enables it.
+        builder.Property(t => t.MigrationEnabled).HasDefaultValue(false);
 
         // Off unless an administrator turns it on (ADR 1160): the column is the policy's ONE authority since the
         // Encryption Module's per-tenant answer was retired.

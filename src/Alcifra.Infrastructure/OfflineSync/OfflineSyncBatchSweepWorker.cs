@@ -56,7 +56,7 @@ public sealed class OfflineSyncBatchSweepWorker(IServiceScopeFactory scopeFactor
             .Where(b => b.ExpiresAt <= now && (b.SweepClaimedUntil == null || b.SweepClaimedUntil <= now))
             .OrderBy(b => b.ExpiresAt)
             .Take(BatchSize)
-            .Select(b => new { b.Id, b.TenantId, b.UserId, b.BatchId })
+            .Select(b => new { b.Id, b.TenantId, b.SignerKind, b.UserId, b.SourceExporterId, b.BatchId })
             .ToListAsync(cancellationToken);
 
         var swept = 0;
@@ -78,7 +78,9 @@ public sealed class OfflineSyncBatchSweepWorker(IServiceScopeFactory scopeFactor
             {
                 var hashes = await db.OfflineSyncBatchBlobs.IgnoreQueryFilters(tenantFilterOnly).AsNoTracking()
                     .Where(b => b.BatchRowId == candidate.Id).Select(b => b.Sha256).ToListAsync(cancellationToken);
-                var prefix = ObjectKeyPrefixes.OfflineSyncUploads(candidate.TenantId, candidate.UserId);
+                var prefix = candidate.SignerKind == Alcifra.Domain.OfflineSync.OfflineSyncSignerKind.SourceExporter
+                    ? ObjectKeyPrefixes.SourceExporterSyncUploads(candidate.TenantId, candidate.SourceExporterId!.Value)
+                    : ObjectKeyPrefixes.OfflineSyncUploads(candidate.TenantId, candidate.UserId!.Value);
                 foreach (var sha in hashes)
                 {
                     await storage.DeleteObjectAsync(prefix + $"{candidate.BatchId:N}/{sha}", cancellationToken);
