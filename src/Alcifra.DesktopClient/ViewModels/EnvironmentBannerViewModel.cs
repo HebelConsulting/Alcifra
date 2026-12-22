@@ -53,4 +53,11 @@ public sealed partial class EnvironmentBannerViewModel : ObservableObject
         Background = new SolidColorBrush(Color.Parse("#44586b"));
         Name = string.Format(Alcifra.Localization.Strings.Get("ArchiveBanner"), archiveName);
     }
+
+    /// <summary>The archive strip while its working store is being edited offline (ADR 1230).</summary>
+    public void SetArchiveEditing(string archiveName, int pendingCount)
+    {
+        Background = new SolidColorBrush(Color.Parse("#2f5d50"));
+        Name = string.Format(Alcifra.Localization.Strings.Get("ArchiveEditingBanner"), archiveName, pendingCount);
+    }
 }

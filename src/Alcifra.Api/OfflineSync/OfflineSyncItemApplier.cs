@@ -66,16 +66,18 @@ public sealed class OfflineSyncItemApplier(
 
     public async Task<OfflineSyncItemOutcome> ApplyAsync(
         SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap, AuditOfflineOrigin origin,
-        OfflineSyncBlobContext blobs, CancellationToken cancellationToken)
+        OfflineSyncBlobContext blobs, CancellationToken cancellationToken,
+        OfflineSyncEtagContext? etags = null)
     {
+        etags ??= OfflineSyncEtagContext.For(new Dictionary<Guid, Guid>());
         var target = MapTarget(entry.Target, idMap);
         return entry.Operation switch
         {
             SyncOperationKind.NewFolder => await NewFolderAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.NewDocument => await NewDocumentAsync(entry, target, origin, blobs, cancellationToken),
             SyncOperationKind.NewVersion => await NewVersionAsync(entry, target, origin, idMap, blobs, cancellationToken),
-            SyncOperationKind.Rename => await RenameAsync(entry, target, origin, cancellationToken),
-            SyncOperationKind.Move => await MoveAsync(entry, target, origin, idMap, cancellationToken),
+            SyncOperationKind.Rename => await RenameAsync(entry, target, origin, cancellationToken, etags),
+            SyncOperationKind.Move => await MoveAsync(entry, target, origin, idMap, cancellationToken, etags),
             SyncOperationKind.IndexFieldSet => await IndexFieldAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.AnnotationAdded => await AnnotationAddedAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.AnnotationUpdated => await AnnotationUpdatedAsync(entry, target, origin, cancellationToken),
@@ -85,7 +87,7 @@ public sealed class OfflineSyncItemApplier(
             SyncOperationKind.TagRemoved => await TagAsync(entry, target, add: false, origin, cancellationToken),
             SyncOperationKind.ReferenceAdded => await ReferenceAddedAsync(entry, target, origin, idMap, cancellationToken),
             SyncOperationKind.ReferenceRemoved => await ReferenceRemovedAsync(entry, target, origin, cancellationToken),
-            SyncOperationKind.Delete => await DeleteAsync(entry, target, origin, cancellationToken),
+            SyncOperationKind.Delete => await DeleteAsync(entry, target, origin, cancellationToken, etags),
             _ => Refused(Unsupported, $"The operation '{entry.Operation}' is not supported by write-back yet."),
         };
     }
@@ -543,7 +545,8 @@ public sealed class OfflineSyncItemApplier(
     }
 
     private async Task<OfflineSyncItemOutcome> DeleteAsync(
-        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin, CancellationToken cancellationToken)
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin, CancellationToken cancellationToken,
+        OfflineSyncEtagContext etags)
     {
         if (target.DocumentId is not { } documentId)
         {
@@ -576,7 +579,7 @@ public sealed class OfflineSyncItemApplier(
         }
 
         var currentEtag = Quote(document.ConcurrencyToken);
-        if (string.Equals(currentEtag, baseEtag, StringComparison.OrdinalIgnoreCase))
+        if (etags.BaseStillValid(documentId, baseEtag, currentEtag))
         {
             await deletes.DeleteAsync(documentId, document.ConcurrencyToken, origin, cancellationToken);
             return Applied(documentId, null, null);
@@ -763,7 +766,8 @@ public sealed class OfflineSyncItemApplier(
     }
 
     private async Task<OfflineSyncItemOutcome> RenameAsync(
-        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin, CancellationToken cancellationToken)
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin, CancellationToken cancellationToken,
+        OfflineSyncEtagContext etags)
     {
         if (target.DocumentId is not { } documentId)
         {
@@ -800,7 +804,7 @@ public sealed class OfflineSyncItemApplier(
             return Refused(new DocumentAccessDeniedException("rename"));
         }
 
-        if (!string.Equals(Quote(document.ConcurrencyToken), baseEtag, StringComparison.OrdinalIgnoreCase))
+        if (!etags.BaseStillValid(documentId, baseEtag, Quote(document.ConcurrencyToken)))
         {
             return Conflict(documentId, Quote(document.ConcurrencyToken), OfflineSyncConflictState.Document(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
         }
@@ -811,7 +815,7 @@ public sealed class OfflineSyncItemApplier(
 
     private async Task<OfflineSyncItemOutcome> MoveAsync(
         SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin,
-        IReadOnlyDictionary<Guid, Guid> idMap, CancellationToken cancellationToken)
+        IReadOnlyDictionary<Guid, Guid> idMap, CancellationToken cancellationToken, OfflineSyncEtagContext etags)
     {
         if (target.DocumentId is not { } documentId)
         {
@@ -848,7 +852,7 @@ public sealed class OfflineSyncItemApplier(
             return Refused(new DocumentAccessDeniedException("move"));
         }
 
-        if (!string.Equals(Quote(document.ConcurrencyToken), baseEtag, StringComparison.OrdinalIgnoreCase))
+        if (!etags.BaseStillValid(documentId, baseEtag, Quote(document.ConcurrencyToken)))
         {
             return Conflict(documentId, Quote(document.ConcurrencyToken), OfflineSyncConflictState.Document(documentId, document.Name, document.ParentId, document.ConcurrencyToken, present: true));
         }

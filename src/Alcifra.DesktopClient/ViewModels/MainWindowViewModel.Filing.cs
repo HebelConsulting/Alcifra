@@ -33,6 +33,12 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        if (IsOfflineEditing)
+        {
+            await UploadOfflineDroppedFilesAsync(files, folderLinks);
+            return;
+        }
+
         // A POST to the `children` address IS the create (ADR 0637) — the separate `create-child` rel that
         // question the drop target and the menu entry were gated on. It is also the backstop for the path
         // neither of those covers — a drop on the EMPTY list area falls back to the open folder, which with
@@ -164,6 +170,12 @@ public sealed partial class MainWindowViewModel
     {
         if (_api is null || files.Count == 0)
         {
+            return;
+        }
+
+        if (IsOfflineEditing)
+        {
+            await FileOfflineDroppedFilesAsync(files, result);
             return;
         }
 

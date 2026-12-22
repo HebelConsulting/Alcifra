@@ -989,10 +989,14 @@ names the archive and its export date before anything is decrypted. Then your en
 for its PIN.
 
 The workbench then shows the archive, with *Archive: <name>*#idx("archive banner") across the top. An archive is a
-copy: nothing is written back. What needs the installation is absent — filing, workflow, the intray, WebDAV — and
-what the file carries is there: the tree and its folder contents, the documents with their details, previews and
-comments, the contacts and calendars, the password stores, and — where the Messenger is offered — the conversations
-of the last 90 days you hold the keys for, with the attachments the copy carries.
+copy, and in the desktop you can edit it offline: *Edit offline* creates a sealed working store beside it in the
+app's data folder, the usual editing tools become available, and *Sync offline changes…* signs the pending changes
+with your enrolled offline-signing card key and sends them back when you are online. Conflicts and duplicate content
+are listed per change in the sync dialog for you to resolve; the archive file itself is never modified. What needs
+the installation is absent — filing, workflow, the intray, WebDAV — and what the file carries is there: the tree and
+its folder contents, the documents with their details, previews and comments, the contacts and calendars, the
+password stores, and — where the Messenger is offered — the conversations of the last 90 days you hold the keys for,
+with the attachments the copy carries.
 
 == Searching a copy
 

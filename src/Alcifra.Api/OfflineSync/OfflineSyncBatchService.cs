@@ -291,6 +291,8 @@ public sealed class OfflineSyncBatchService(
             RememberMapping(entry, row.DocumentId, row.ServerEntityId, idMap);
         }
 
+        var etagContext = await BuildEtagContextAsync(parsed, cancellationToken);
+
         var newlyApplied = 0;
         foreach (var (row, entry) in parsed)
         {
@@ -320,15 +322,25 @@ public sealed class OfflineSyncBatchService(
 
                 await SaveResultAsync(row.Id, e => SetAppliedFromLedger(e, ledger, now), cancellationToken);
                 RememberMapping(entry, ledger.DocumentId, ledger.ServerEntityId, idMap);
+                if (ProducesDocumentToken(entry.Operation))
+                {
+                    etagContext.Record(ledger.DocumentId, ledger.Etag, fromLedger: true);
+                }
+
                 statuses[entry.Sequence] = OfflineSyncEntryStatus.Applied;
                 continue;
             }
 
-            var outcome = await ApplyOneAsync(row, entry, idMap, origin, blobs, now, cancellationToken);
+            var outcome = await ApplyOneAsync(row, entry, idMap, origin, blobs, now, etagContext, cancellationToken);
             if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
             {
                 newlyApplied++;
                 RememberMapping(entry, outcome.DocumentId, outcome.ServerEntityId, idMap);
+                if (ProducesDocumentToken(entry.Operation))
+                {
+                    etagContext.Record(outcome.DocumentId, outcome.Etag);
+                }
+
                 statuses[entry.Sequence] = OfflineSyncEntryStatus.Applied;
             }
             else if (outcome.Kind == OfflineSyncItemOutcomeKind.Conflicted)
@@ -391,13 +403,14 @@ public sealed class OfflineSyncBatchService(
 
     private async Task<OfflineSyncItemOutcome> ApplyOneAsync(
         OfflineSyncBatchEntry row, SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap,
-        AuditOfflineOrigin origin, OfflineSyncBlobContext blobs, DateTimeOffset now, CancellationToken cancellationToken)
+        AuditOfflineOrigin origin, OfflineSyncBlobContext blobs, DateTimeOffset now,
+        OfflineSyncEtagContext etagContext, CancellationToken cancellationToken)
     {
         OfflineSyncItemOutcome outcome;
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            outcome = await applier.ApplyAsync(entry, idMap, origin, blobs, cancellationToken);
+            outcome = await applier.ApplyAsync(entry, idMap, origin, blobs, cancellationToken, etagContext);
             var tracked = await dbContext.OfflineSyncBatchEntries.SingleAsync(e => e.Id == row.Id, cancellationToken);
             if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
             {
@@ -439,11 +452,7 @@ public sealed class OfflineSyncBatchService(
                     OfflineSyncItemOutcomeKind.Conflicted,
                     ResultCode: OfflineSyncItemApplier.ConflictCode,
                     Detail: "The content duplicates existing documents.",
-                    Conflict: new OfflineSyncConflict
-                    {
-                        Kind = "content",
-                        Duplicates = [.. duplicate.Candidates.Select(c => new OfflineSyncDuplicateCandidate { Id = c.Id, Name = c.Name })],
-                    }),
+                    Conflict: OfflineSyncConflictState.Duplicate(null, duplicate.Candidates)),
                 _ when exception.ErrorCode == "ETAG_MISMATCH" => new OfflineSyncItemOutcome(
                     OfflineSyncItemOutcomeKind.Conflicted,
                     ResultCode: OfflineSyncItemApplier.ConflictCode,
@@ -645,6 +654,45 @@ public sealed class OfflineSyncBatchService(
         row.AttemptedAt = now;
         row.AppliedAt = null;
         row.UpdatedAt = now;
+    }
+
+
+    private static bool ProducesDocumentToken(SyncOperationKind operation) =>
+        operation is SyncOperationKind.NewFolder or SyncOperationKind.NewDocument or SyncOperationKind.NewVersion
+            or SyncOperationKind.IndexFieldSet or SyncOperationKind.TagAdded or SyncOperationKind.TagRemoved
+            or SyncOperationKind.Rename or SyncOperationKind.Move;
+
+    private async Task<OfflineSyncEtagContext> BuildEtagContextAsync(
+        IReadOnlyList<(OfflineSyncBatchEntry Row, SyncJournalEntry Entry)> parsed, CancellationToken cancellationToken)
+    {
+        var resumed = new Dictionary<Guid, string>();
+        foreach (var (row, entry) in parsed.Where(p => p.Row.Status == OfflineSyncEntryStatus.Applied))
+        {
+            if (ProducesDocumentToken(entry.Operation) && row.DocumentId is { } docId && row.ResultEtag is { Length: > 0 } etag)
+            {
+                resumed[docId] = etag;
+            }
+        }
+
+        var guarded = parsed.Where(p => p.Entry.Operation is SyncOperationKind.Rename or SyncOperationKind.Move or SyncOperationKind.Delete
+                && !string.IsNullOrEmpty(p.Entry.Base?.DocumentEtag) && p.Entry.Target.DocumentId is { } id && !resumed.ContainsKey(id))
+            .Select(p => p.Entry.Target.DocumentId!.Value).Distinct().ToList();
+        var initial = guarded.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"])
+                .Where(d => guarded.Contains(d.Id))
+                .Select(d => new { d.Id, d.ConcurrencyToken })
+                .ToDictionaryAsync(d => d.Id, d => d.ConcurrencyToken, cancellationToken);
+        var context = OfflineSyncEtagContext.For(initial);
+        foreach (var (row, entry) in parsed.Where(p => p.Row.Status == OfflineSyncEntryStatus.Applied))
+        {
+            if (ProducesDocumentToken(entry.Operation) && row.DocumentId is { } docId && row.ResultEtag is { Length: > 0 } etag)
+            {
+                context.Record(docId, etag, fromLedger: true);
+            }
+        }
+
+        return context;
     }
 
     private static void SetWaiting(OfflineSyncBatchEntry row, string detail, DateTimeOffset now)

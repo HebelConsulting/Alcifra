@@ -28,7 +28,11 @@ public sealed class OfflineArchive
     public sealed record ArchivedVersion(Guid Id, Guid DocumentId, int Number, string? DocumentDate, DateTimeOffset FiledAt, string CreatedBy, string Sha256, string FileExtension,
         string? ContentType = null);
 
-    public sealed record ArchivedField(string Name, string DataType, IReadOnlyList<string> Values);
+    public sealed record ArchivedField(string Name, string DataType, IReadOnlyList<string> Values, Guid? FieldDefinitionId = null);
+
+    /// <summary>The mask a document wears in the copy (ADR 1230): identity, name and field definitions.</summary>
+    public sealed record ArchivedMask(Guid? MaskId, Guid MaskVersionId, string Name, int? VersionNumber,
+        IReadOnlyList<(Guid Id, string Name, string DataType)> Fields);
 
     /// <summary>One exported preview page of a version (a converted kind's rendition; the exporter writes them only where
     /// the displayed pages differ from the content itself). <paramref name="ContentType"/> is the type the blob is
@@ -62,9 +66,12 @@ public sealed class OfflineArchive
     private readonly ILookup<Guid, ArchivedVersion> _versions;
     private readonly Dictionary<Guid, IReadOnlyList<ArchivedField>> _fields;
     private readonly Dictionary<Guid, string> _maskNames;
+    private readonly Dictionary<Guid, ArchivedMask> _masksByVersion;
     private readonly ILookup<Guid, ArchivedMessage> _chat;
     private readonly ILookup<Guid, ArchivedAnnotation> _annotations;
     private readonly ILookup<Guid, ArchivedReference> _references;
+    private readonly ILookup<Guid, string> _tags;
+    private readonly Dictionary<Guid, SyncCapability> _capabilities;
     private readonly IReadOnlyList<ArchivedNotification>? _notifications;
     private readonly ILookup<Guid, ArchivedPreview> _previews;
     private readonly Dictionary<string, int> _labelRanks = new(StringComparer.OrdinalIgnoreCase);
@@ -104,20 +111,38 @@ public sealed class OfflineArchive
 
         var masks = Json("masks/masks.json");
         _maskNames = [];
+        _masksByVersion = [];
         var fieldDefinitions = new Dictionary<Guid, (string Name, string Type, int Order)>();
         if (masks is { ValueKind: JsonValueKind.Array } maskList)
         {
             foreach (var mask in maskList.EnumerateArray())
             {
                 var version = mask.GetProperty("version");
-                _maskNames[version.GetProperty("maskVersionId").GetGuid()] = version.GetProperty("name").GetString() ?? string.Empty;
+                var maskVersionId = version.GetProperty("maskVersionId").GetGuid();
+                var maskName = version.GetProperty("name").GetString() ?? string.Empty;
+                _maskNames[maskVersionId] = maskName;
+                var maskId = mask.TryGetProperty("maskId", out var mid) && mid.ValueKind == JsonValueKind.String && mid.TryGetGuid(out var parsedMask) ? parsedMask : (Guid?)null;
+                int? versionNumber = version.TryGetProperty("versionNumber", out var vn) && vn.TryGetInt32(out var number) ? number : null;
+                var maskFields = new List<(Guid Id, string Name, string DataType)>();
                 var order = 0;
-                foreach (var field in mask.GetProperty("fields").EnumerateArray())
+                if (mask.TryGetProperty("fields", out var fieldsElement) && fieldsElement.ValueKind == JsonValueKind.Array)
                 {
-                    var type = field.GetProperty("dataType").GetInt32();
-                    fieldDefinitions[field.GetProperty("fieldDefinitionId").GetGuid()] =
-                        (field.GetProperty("name").GetString() ?? string.Empty, type >= 0 && type < FieldTypeNames.Length ? FieldTypeNames[type] : "Text", order++);
+                    foreach (var field in fieldsElement.EnumerateArray())
+                    {
+                        var typeIndex = field.TryGetProperty("dataType", out var dt) && dt.TryGetInt32(out var dtValue)
+                            ? dtValue
+                            : field.TryGetProperty("dataType", out var dtText) && dtText.ValueKind == JsonValueKind.String
+                                ? Array.IndexOf(FieldTypeNames, dtText.GetString())
+                                : 0;
+                        var fieldName = field.GetProperty("name").GetString() ?? string.Empty;
+                        var fieldId = field.GetProperty("fieldDefinitionId").GetGuid();
+                        var typeName = typeIndex >= 0 && typeIndex < FieldTypeNames.Length ? FieldTypeNames[typeIndex] : "Text";
+                        fieldDefinitions[fieldId] = (fieldName, typeName, order++);
+                        maskFields.Add((fieldId, fieldName, typeName));
+                    }
                 }
+
+                _masksByVersion[maskVersionId] = new ArchivedMask(maskId, maskVersionId, maskName, versionNumber, maskFields);
             }
         }
 
@@ -156,7 +181,24 @@ public sealed class OfflineArchive
             .GroupBy(x => x.Document)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<ArchivedField>)[.. g.GroupBy(x => x.Field)
                 .OrderBy(fg => fieldDefinitions[fg.Key].Order)
-                .Select(fg => new ArchivedField(fieldDefinitions[fg.Key].Name, fieldDefinitions[fg.Key].Type, [.. fg.OrderBy(x => x.Ordinal).Select(x => x.Value)]))]);
+                .Select(fg => new ArchivedField(fieldDefinitions[fg.Key].Name, fieldDefinitions[fg.Key].Type,
+                    [.. fg.OrderBy(x => x.Ordinal).Select(x => x.Value)], fg.Key))]);
+
+        _tags = Lines("tree/document-tags.jsonl")
+            .Select(x => (DocumentId: x.GetProperty("documentId").GetGuid(),
+                Tag: x.TryGetProperty("tag", out var tag) && tag.ValueKind == JsonValueKind.String ? tag.GetString() ?? string.Empty : string.Empty))
+            .Where(x => x.Tag.Length > 0)
+            .ToLookup(x => x.DocumentId, x => x.Tag);
+
+        _capabilities = [];
+        var capabilityJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        foreach (var row in Lines("sync/capabilities.jsonl"))
+        {
+            if (JsonSerializer.Deserialize<SyncCapability>(row.GetRawText(), capabilityJson) is { } capability && capability.DocumentId != Guid.Empty)
+            {
+                _capabilities[capability.DocumentId] = capability;
+            }
+        }
 
         // Cache-only (AlcifraMobile #5): absent from an export, and then no notifications link is offered at all.
         _notifications = files["tree/notifications.jsonl"] is null ? null : [.. Lines("tree/notifications.jsonl").Select(x => new ArchivedNotification(
@@ -256,7 +298,8 @@ public sealed class OfflineArchive
     /// <summary>The index files the model is built from, read once.</summary>
     private static readonly string[] IndexFiles =
         ["manifest.json", "principals/principals.json", "masks/masks.json", "labels/labels.json", "tree/documents.jsonl", "tree/versions.jsonl",
-         "tree/index-data.jsonl", "tree/chat.jsonl", "tree/annotations.jsonl", "tree/notifications.jsonl", "tree/references.jsonl", "tree/previews.jsonl"];
+         "tree/index-data.jsonl", "tree/chat.jsonl", "tree/annotations.jsonl", "tree/notifications.jsonl", "tree/references.jsonl", "tree/previews.jsonl",
+         "tree/document-tags.jsonl", "sync/capabilities.jsonl"];
 
     public static async Task<OfflineArchive> OpenAsync(IArchiveStorage storage, CancellationToken cancellationToken = default)
     {
@@ -299,6 +342,30 @@ public sealed class OfflineArchive
 
     public string MaskName(ArchivedDocument document) =>
         document.MaskVersionId is { } mv ? _maskNames.GetValueOrDefault(mv) ?? string.Empty : string.Empty;
+
+    /// <summary>The mask a document wears, or null when the copy carries no such mask version.</summary>
+    public ArchivedMask? MaskOf(Guid documentId) =>
+        Document(documentId)?.MaskVersionId is { } mv && _masksByVersion.TryGetValue(mv, out var mask) ? mask : null;
+
+    /// <summary>The mask version id a mask id names in the copy, or null when the copy does not carry that mask.</summary>
+    public Guid? MaskVersionIdFor(Guid maskId) =>
+        _masksByVersion.Values.FirstOrDefault(m => m.MaskId == maskId)?.MaskVersionId;
+
+    /// <summary>The document's free-form tags in the copy (ADR 1230).</summary>
+    public IReadOnlyList<string> Tags(Guid documentId) => [.. _tags[documentId]];
+
+    /// <summary>The caller's capability snapshot for the document (ADR 1230), inherited from its parent for a locally created item, or null when the copy carries none.</summary>
+    public SyncCapability? Capability(Guid documentId) => CapabilityOf(documentId, 0);
+
+    private SyncCapability? CapabilityOf(Guid documentId, int depth)
+    {
+        if (_capabilities.TryGetValue(documentId, out var capability))
+        {
+            return capability;
+        }
+
+        return depth < 64 && Document(documentId)?.ParentId is { } parent ? CapabilityOf(parent, depth + 1) : null;
+    }
 
     /// <summary>The document's label rank, joined by the NAME the row carries, or null when the archive does not say.</summary>
     public int? SensitivityRank(ArchivedDocument document) =>

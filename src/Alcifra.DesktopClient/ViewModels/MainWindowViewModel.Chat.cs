@@ -103,7 +103,14 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            await _api.Documents.PostCommentAsync(DetailHref("chat"), message.ReplyText, parentCommentId: message.Id);
+            if (IsOfflineEditing)
+            {
+                await OfflineAddChatAsync(documentId, message.ReplyText, message.Id);
+            }
+            else
+            {
+                await _api.Documents.PostCommentAsync(DetailHref("chat"), message.ReplyText, parentCommentId: message.Id);
+            }
 
             // Reloading rebuilds the collection, so the open reply box disappears with it — no need to reset the
             // flag on an instance that is about to be replaced.
@@ -125,7 +132,15 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            await _api.Documents.PostCommentAsync(DetailHref("chat"), NewComment, parentCommentId: null);
+            if (IsOfflineEditing)
+            {
+                await OfflineAddChatAsync(documentId, NewComment, null);
+            }
+            else
+            {
+                await _api.Documents.PostCommentAsync(DetailHref("chat"), NewComment, parentCommentId: null);
+            }
+
             NewComment = string.Empty;
             await LoadCommentsAsync(DetailHref("chat"));
         }

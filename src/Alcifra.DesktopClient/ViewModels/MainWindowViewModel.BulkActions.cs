@@ -91,16 +91,30 @@ public sealed partial class MainWindowViewModel
     }
 
     public Task BulkMoveAsync(Guid targetFolderId) =>
-        RunBulkAsync(ids => _api!.Documents.BulkMoveAsync(ids, targetFolderId), "moved");
+        IsOfflineEditing
+            ? OfflineBulkMoveAsync([.. _bulkSelection.Select(n => n.Id)], targetFolderId)
+            : RunBulkAsync(ids => _api!.Documents.BulkMoveAsync(ids, targetFolderId), "moved");
 
     public Task BulkDeleteAsync() =>
-        RunBulkAsync(ids => _api!.Documents.BulkDeleteAsync(ids), "deleted");
+        IsOfflineEditing
+            ? OfflineBulkDeleteAsync([.. _bulkSelection.Select(n => n.Id)])
+            : RunBulkAsync(ids => _api!.Documents.BulkDeleteAsync(ids), "deleted");
 
     public Task BulkAddTagsAsync(IReadOnlyList<string> tags) =>
-        RunBulkAsync(ids => _api!.Documents.BulkAddTagsAsync(ids, tags), "tagged");
+        IsOfflineEditing
+            ? OfflineBulkAddTagsAsync([.. _bulkSelection.Select(n => n.Id)], tags)
+            : RunBulkAsync(ids => _api!.Documents.BulkAddTagsAsync(ids, tags), "tagged");
 
-    public Task BulkSetSensitivityAsync(Guid? labelId) =>
-        RunBulkAsync(ids => _api!.Documents.BulkSetSensitivityAsync(ids, labelId), "classified");
+    public async Task BulkSetSensitivityAsync(Guid? labelId)
+    {
+        if (IsOfflineEditing)
+        {
+            ReportError(Strings.Get("OfflineDetailUnsupported"));
+            return;
+        }
+
+        await RunBulkAsync(ids => _api!.Documents.BulkSetSensitivityAsync(ids, labelId), "classified");
+    }
 
     private async Task RunBulkAsync(Func<IReadOnlyList<Guid>, Task<BulkResult>> action, string verb)
     {
@@ -139,6 +153,13 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflinePlaceReferenceAsync(targetReferencesHref, node.Id);
+                Status = string.Format(Strings.Get("StPlacedRef"), node.Name);
+                return;
+            }
+
             await _api.References.CreateReferenceAsync(targetReferencesHref, node.Id);
             Status = string.Format(Strings.Get("StPlacedRef"), node.Name);
             await LoadFolderContentsAsync(folderId);
@@ -156,10 +177,14 @@ public sealed partial class MainWindowViewModel
     // Move / reference a specific set of dragged item ids into a target folder — used by drag-drop, which operates
     // on the DRAGGED selection (which may differ from the persisted multi-selection that RunBulkAsync uses).
     public Task BulkMoveNodesAsync(IReadOnlyList<Guid> ids, Guid targetFolderId) =>
-        RunDroppedBulkAsync(() => _api!.Documents.BulkMoveAsync(ids, targetFolderId), "moved", ids.Count);
+        IsOfflineEditing
+            ? OfflineBulkMoveAsync(ids, targetFolderId)
+            : RunDroppedBulkAsync(() => _api!.Documents.BulkMoveAsync(ids, targetFolderId), "moved", ids.Count);
 
     public Task BulkReferenceNodesAsync(IReadOnlyList<Guid> ids, Guid targetFolderId) =>
-        RunDroppedBulkAsync(() => _api!.Documents.BulkReferenceAsync(ids, targetFolderId), "referenced", ids.Count);
+        IsOfflineEditing
+            ? OfflineBulkReferenceAsync(ids, targetFolderId)
+            : RunDroppedBulkAsync(() => _api!.Documents.BulkReferenceAsync(ids, targetFolderId), "referenced", ids.Count);
 
     private async Task RunDroppedBulkAsync(Func<Task<BulkResult>> action, string verb, int count)
     {

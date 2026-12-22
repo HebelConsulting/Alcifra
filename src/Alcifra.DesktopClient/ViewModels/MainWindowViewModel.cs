@@ -87,6 +87,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
     private void UseApi(AlcifraApiClient api)
     {
         _api = api;
+        Preview.OfflineEdits = IsOfflineEditing ? this : null;
         UseSessionInSurfaces(api);
         _ocrLanguages = new OcrLanguageCatalog(api);
         RecycleBin.SetApi(api);
@@ -724,6 +725,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflineCreateFolderAsync(folderLinks.Href("children")!, name);
+                Status = string.Format(Strings.Get("StCreatedFolder"), name);
+                return;
+            }
+
             // The `folders` rel the button is gated on, not `children` (#634): same address, different method,
             // and following the one that enabled the affordance keeps gate and action from drifting.
             await _api.Documents.CreateFolderAsync(folderLinks.Href("children")!, name);

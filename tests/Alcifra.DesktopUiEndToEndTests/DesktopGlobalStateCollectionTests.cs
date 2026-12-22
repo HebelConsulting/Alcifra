@@ -39,6 +39,7 @@ public class DesktopGlobalStateCollectionTests
     private static readonly string[] Globals =
     [
         "DesktopClientOptions.ApiBaseUrl",
+        "ArchiveWorkingStores.RootDirectory",
         "ServerProfileStore.PathOverride",
         "NativeFileOpener.TempDirectoryOverride",
         "ApiCore.Authenticated",

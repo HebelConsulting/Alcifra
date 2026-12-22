@@ -23,16 +23,34 @@ public sealed partial class MainWindowViewModel
 {
     // Create a subfolder directly under a tree folder (not necessarily the currently-open one) — through the
     // node's own children address (ADR 0555); the id only drives the local tree refresh.
-    public Task CreateSubfolderAsync(Guid parentId, string childrenHref, string name, Guid? maskId = null) =>
-        CreateChildAsync(parentId, api => api.Documents.CreateFolderAsync(childrenHref, name, maskId), "StCreatedFolder", "StErrCreateFolder", name);
+    public async Task CreateSubfolderAsync(Guid parentId, string childrenHref, string name, Guid? maskId = null)
+    {
+        if (IsOfflineEditing)
+        {
+            await OfflineCreateSubfolderAsync(parentId, name, maskId);
+            Status = string.Format(Strings.Get("StCreatedFolder"), name);
+            return;
+        }
+
+        await CreateChildAsync(parentId, api => api.Documents.CreateFolderAsync(childrenHref, name, maskId), "StCreatedFolder", "StErrCreateFolder", name);
+    }
 
     /// <summary>
     /// The same create WITH the mask's index data (#2217): what the New dialog sends for a kind with required fields, in
     /// the one request (ADR 0794), so the server never refuses it for values it had no way to send.
     /// </summary>
-    public Task CreateSubfolderAsync(
-        Guid parentId, string childrenHref, string name, Guid maskId, IReadOnlyList<(Guid FieldDefinitionId, IReadOnlyList<string> Values)> fields) =>
-        CreateChildAsync(parentId, api => api.Documents.CreateFolderAsync(childrenHref, name, maskId, fields), "StCreatedFolder", "StErrCreateFolder", name);
+    public async Task CreateSubfolderAsync(
+        Guid parentId, string childrenHref, string name, Guid maskId, IReadOnlyList<(Guid FieldDefinitionId, IReadOnlyList<string> Values)> fields)
+    {
+        if (IsOfflineEditing)
+        {
+            await OfflineCreateSubfolderAsync(parentId, name, maskId, fields);
+            Status = string.Format(Strings.Get("StCreatedFolder"), name);
+            return;
+        }
+
+        await CreateChildAsync(parentId, api => api.Documents.CreateFolderAsync(childrenHref, name, maskId, fields), "StCreatedFolder", "StErrCreateFolder", name);
+    }
 
     /// <summary>
     /// The New dialog's form for an admitted kind, or null where its mask has no required field and the plain name
@@ -156,6 +174,14 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflineRenameAsync(documentSelfHref, newName);
+                Status = string.Format(Strings.Get("StRenamedTo"), newName);
+                await ReloadTreeAsync();
+                return;
+            }
+
             await _api.Documents.RenameAsync(documentSelfHref, newName);
             Status = string.Format(Strings.Get("StRenamedTo"), newName);
             await ReloadTreeAsync();
@@ -180,6 +206,14 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflineMoveAsync(documentSelfHref, targetFolderId);
+                Status = string.Format(Strings.Get("StMoved"), folderName);
+                await ReloadTreeAsync();
+                return;
+            }
+
             await _api.Documents.MoveAsync(documentSelfHref, targetFolderId);
             Status = string.Format(Strings.Get("StMoved"), folderName);
             await ReloadTreeAsync();
@@ -204,6 +238,14 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflinePlaceReferenceAsync(targetReferencesHref, folderId);
+                Status = string.Format(Strings.Get("StPlacedRef"), folderName);
+                await ReloadTreeAsync();
+                return;
+            }
+
             await _api.References.CreateReferenceAsync(targetReferencesHref, folderId);
             Status = string.Format(Strings.Get("StPlacedRef"), folderName);
             await ReloadTreeAsync();
@@ -226,6 +268,21 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflineDeleteAsync(documentSelfHref);
+                Status = Strings.Get("StFolderDeleted");
+                if (_currentFolderId == folderId)
+                {
+                    _currentFolderId = null;
+                    Items.Clear();
+                    ClearDetail();
+                }
+
+                await ReloadTreeAsync();
+                return;
+            }
+
             await _api.Documents.DeleteAsync(documentSelfHref);
             Status = Strings.Get("StFolderDeleted");
             if (_currentFolderId == folderId)
@@ -274,6 +331,13 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflineRenameAsync(node.DocumentSelfHref, newName);
+                Status = string.Format(Strings.Get("StRenamedTo"), newName);
+                return;
+            }
+
             await _api.Documents.RenameAsync(node.DocumentSelfHref, newName);
             Status = string.Format(Strings.Get("StRenamedTo"), newName);
             await LoadFolderContentsAsync(folderId);
@@ -312,12 +376,28 @@ public sealed partial class MainWindowViewModel
                     return;
                 }
 
-                await _api.References.DeleteReferenceAsync(referenceDeleteHref);
+                if (IsOfflineEditing)
+                {
+                    await OfflineRemoveReferenceAsync(referenceDeleteHref);
+                }
+                else
+                {
+                    await _api.References.DeleteReferenceAsync(referenceDeleteHref);
+                }
+
                 Status = string.Format(Strings.Get("StRemovedRef"), node.Name);
             }
             else
             {
-                await _api.Documents.DeleteAsync(node.DocumentSelfHref);
+                if (IsOfflineEditing)
+                {
+                    await OfflineDeleteAsync(node.DocumentSelfHref);
+                }
+                else
+                {
+                    await _api.Documents.DeleteAsync(node.DocumentSelfHref);
+                }
+
                 if (_selectedDocumentId == node.Id)
                 {
                     ClearDetail();
@@ -326,7 +406,10 @@ public sealed partial class MainWindowViewModel
                 Status = string.Format(Strings.Get("StDeleted"), node.Name);
             }
 
-            await LoadFolderContentsAsync(folderId);
+            if (!IsOfflineEditing)
+            {
+                await LoadFolderContentsAsync(folderId);
+            }
         }
         catch (Alcifra.ApiClient.ApiActionException e)
         {
@@ -348,6 +431,13 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsOfflineEditing)
+            {
+                await OfflineMoveAsync(node.DocumentSelfHref, targetFolderId);
+                Status = string.Format(Strings.Get("StMoved"), node.Name);
+                return;
+            }
+
             await _api.Documents.MoveAsync(node.DocumentSelfHref, targetFolderId);
             Status = string.Format(Strings.Get("StMoved"), node.Name);
             await LoadFolderContentsAsync(folderId);

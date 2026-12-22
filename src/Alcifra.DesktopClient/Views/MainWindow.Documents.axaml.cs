@@ -502,6 +502,18 @@ public partial class MainWindow
 
     // The user's devices (#1970): each one's own password for mail, files, calendars and contacts, replacing the WebDAV
     // and IMAP access dialogs. The WebDAV button's state follows, since a device that reaches files may have come or gone.
+    internal void OnOfflineSync(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
+    {
+        if (DataContext is not MainWindowViewModel vm || vm.CreateOfflineSyncViewModel() is not { } sync)
+        {
+            return;
+        }
+
+        var dialog = new OfflineSyncDialog { DataContext = sync };
+        await sync.InitializeAsync();
+        await dialog.ShowDialog(this);
+    });
+
     internal void OnManageDevices(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
         if (DataContext is MainWindowViewModel { Api: { } api } vm)

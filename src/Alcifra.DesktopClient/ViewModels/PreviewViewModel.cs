@@ -21,6 +21,9 @@ public sealed partial class PreviewViewModel : ObservableObject
     // the multi-page/preview-pages, download, and text-layout calls.
     public AlcifraApiClient? Api { get; set; }
 
+    /// <summary>The offline working-store edit bridge (ADR 1230); null when browsing a live session or a read-only copy.</summary>
+    public IOfflinePreviewEdits? OfflineEdits { get; set; }
+
     // Optional status sink (the owner's status bar) — used for the "copied to clipboard" confirmation.
     private readonly IStatusReporter _status;
 

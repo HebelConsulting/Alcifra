@@ -24,7 +24,7 @@ namespace Alcifra.ApiClient.Offline;
 /// the links it advertises, not a copy of the server's routes, and a client never composes them.
 /// </para>
 /// </remarks>
-public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandler
+public sealed partial class OfflineResponder(OfflineArchive archive, bool editable = false) : HttpMessageHandler
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -98,6 +98,7 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                 {
                     children = BrowsableChildren(f).OrderByDescending(c => archive.IsFolder(c.Id)).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).Select(Row),
                     contentsSortOrder = 1,
+                    canCreateChildren = editable && archive.Capability(f)?.CanCreateSubItems == true,
                     links = new[] { Link("self", $"/offline/documents/{f}/children") },
                 })
                 : NotFound(),
@@ -106,7 +107,7 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                 {
                     references = archive.References(rf)
                         .Where(r => archive.Document(r.TargetId) is not { } target || !IsMessageObject(target))
-                        .Select(Reference),
+                        .Select(r => Reference(rf, r)),
                     links = new[] { Link("self", $"/offline/documents/{rf}/references") },
                 })
                 : NotFound(),
@@ -142,20 +143,45 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
                             color = a.Color,
                             authorName = a.Author,
                             createdAt = a.CreatedAt,
-                            etag = string.Empty,
-                            canEdit = false,
-                            canDelete = false,
+                            etag = editable ? a.Id.ToString() : string.Empty,
+                            canEdit = editable && archive.Capability(anDoc)?.CanAnnotate == true,
+                            canDelete = editable && archive.Capability(anDoc)?.CanAnnotate == true,
+                            links = editable
+                                ? new[] { Link("self", $"/offline/documents/{anDoc}/versions/{anVersion}/annotations/{a.Id}") }
+                                : Array.Empty<object>(),
                         }).ToArray(),
-                        canCreate = false,
-                        canEditContent = false,
+                        canCreate = editable && archive.Capability(anDoc)?.CanAnnotate == true,
+                        canEditContent = editable && archive.Capability(anDoc)?.CanEditContent == true,
                         links = new[] { Link("self", $"/offline/documents/{anDoc}/versions/{anVersion}/annotations") },
                     })
                     : NotFound(),
+            ["offline", "documents", var id, "editor"] => Guid.TryParse(id, out var det) && archive.Document(det) is { } detailDoc
+                ? Json(DetailBaseline(detailDoc))
+                : NotFound(),
+            ["offline", "documents", var id, "tags"] => Guid.TryParse(id, out var tdoc) && archive.Document(tdoc) is not null
+                ? Json(new { tags = archive.Tags(tdoc), links = new[] { Link("self", $"/offline/documents/{tdoc}/tags") } })
+                : NotFound(),
+            ["offline", "documents", var id, "mask-definition"] => Guid.TryParse(id, out var mdef) && archive.MaskOf(mdef) is { } maskDef
+                ? Json(new
+                {
+                    fields = maskDef.Fields.Select(f => new { id = f.Id, name = f.Name, dataType = f.DataType }),
+                    links = new[] { Link("self", $"/offline/documents/{mdef}/mask-definition") },
+                })
+                : NotFound(),
             ["offline", "documents", var id, "index-data"] => Guid.TryParse(id, out var x) && archive.Document(x) is not null
                 ? Json(new { fields = archive.Fields(x).Select(field => new { fieldName = field.Name, values = field.Values, dataType = field.DataType }) })
                 : NotFound(),
             ["offline", "documents", var id, "mask"] => Guid.TryParse(id, out var m) && archive.Document(m) is { } worn && archive.MaskName(worn) is { Length: > 0 } maskName
-                ? Json(new { name = maskName, links = new[] { Link("self", $"/offline/documents/{m}/mask") } })
+                ? Json(editable && archive.MaskOf(m) is { } maskInfo
+                    ? new
+                    {
+                        maskId = maskInfo.MaskId,
+                        name = maskName,
+                        versionNumber = maskInfo.VersionNumber,
+                        choices = new[] { new { id = maskInfo.MaskId ?? Guid.Empty, name = maskName, links = new[] { Link("self", $"/offline/documents/{m}/mask-definition") } } },
+                        links = new[] { Link("self", $"/offline/documents/{m}/mask") },
+                    }
+                    : (object)new { name = maskName, links = new[] { Link("self", $"/offline/documents/{m}/mask") } })
                 : NotFound(),
             ["offline", "documents", var id, "contact-card"] => Guid.TryParse(id, out var cc) ? ContactCardOf(cc) : NotFound(),
             ["offline", "documents", var id, "appointment-card"] => Guid.TryParse(id, out var ac) ? AppointmentCardOf(ac) : NotFound(),
@@ -798,6 +824,7 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
     {
         var folder = archive.IsFolder(d.Id);
         var current = archive.Versions(d.Id).FirstOrDefault();
+        var capability = archive.Capability(d.Id);
         return new
         {
             id = d.Id,
@@ -807,11 +834,18 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             hasChildren = BrowsableChildren(d.Id).Any() || archive.References(d.Id).Any(),
             hasSubfolders = BrowsableChildren(d.Id).Any(c => archive.IsFolder(c.Id)),
             hasVersions = !folder,
+            tags = archive.Tags(d.Id),
             versionCount = archive.Versions(d.Id).Count,
             documentType = archive.MaskName(d),
             documentDate = current?.DocumentDate,
             createdBy = d.CreatedBy,
             versionCreatedAt = current?.FiledAt,
+            canDelete = editable && capability?.CanDelete == true,
+            canEditIndexData = editable && capability?.CanEditIndexData == true,
+            canMove = editable && capability?.CanMove == true,
+            canManagePermissions = false,
+            canCreateChildren = editable && capability?.CanCreateSubItems == true,
+            canEditContent = editable && capability?.CanEditContent == true,
             links = Links(d, folder),
         };
     }
@@ -820,15 +854,21 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
     /// A reference row as the server's folder references listing has it (core ADR 0959): the target's row with the
     /// reference's own fields, its links the target's in the copy. A target the copy does not hold is listed with no
     /// link and says why in <c>offlineUnavailable</c>: <c>NotInCopy</c> (not brought in, or evicted). A reference whose
-    /// target the user may not see is not in the copy at all, as online (ADR 0765). No <c>delete</c>: nothing is written offline.
+    /// target the user may not see is not in the copy at all, as online (ADR 0765). Read-only rows carry no
+    /// <c>delete</c>; editable rows add it.
     /// </summary>
-    private object Reference(OfflineArchive.ArchivedReference r)
+    private object Reference(Guid parentFolderId, OfflineArchive.ArchivedReference r)
     {
         if (archive.Document(r.TargetId) is { } target)
         {
             var folder = archive.IsFolder(target.Id);
             var current = archive.Versions(target.Id).FirstOrDefault();
             var links = Links(target, folder).ToList();
+            if (editable)
+            {
+                links.Add(Link("delete", $"/offline/documents/{parentFolderId}/references/{r.Id}"));
+            }
+
             if (target.ParentId is { } parent && archive.Document(parent) is not null)
             {
                 links.Add(Link("go-to", $"/offline/documents/{parent}"));
@@ -866,7 +906,9 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             hasSubfolders = false,
             hasVersions = !isFolder,
             offlineUnavailable = "NotInCopy",
-            links = Array.Empty<object>(),
+            links = editable
+                ? new[] { Link("delete", $"/offline/documents/{parentFolderId}/references/{r.Id}") }
+                : Array.Empty<object>(),
         };
     }
 
@@ -912,43 +954,6 @@ public sealed class OfflineResponder(OfflineArchive archive) : HttpMessageHandle
             previewConverted = previews.Count > 0,
             links = links.ToArray(),
         };
-    }
-
-    private object[] Links(OfflineArchive.ArchivedDocument d, bool folder)
-    {
-        var self = $"/offline/documents/{d.Id}";
-        // `ancestors` advertised on every node: revealing a search hit in the tree walks it (GetAncestorChainAsync),
-        // whether the hit is a document or a folder (owner's walk, 2026-12-03).
-        var links = new List<object> { Link("self", self), Link("chat", $"{self}/chat"), Link("ancestors", $"{self}/ancestors") };
-        if (folder)
-        {
-            links.Add(Link("children", $"{self}/children"));
-            links.Add(Link("references", $"{self}/references"));
-        }
-        else
-        {
-            links.Add(Link("versions", $"{self}/versions"));
-        }
-
-        links.Add(Link("index-data", $"{self}/index-data"));
-        if (archive.MaskName(d).Length > 0)
-        {
-            links.Add(Link("mask", $"{self}/mask"));
-        }
-
-        // A contact's or appointment's typed card (the structured editors' read, #2587): the server advertises it on
-        // the document's own detail, and the copy answers the card from the fields it keeps.
-        switch (archive.MaskName(d))
-        {
-            case ContactMask:
-                links.Add(Link("contact-card", $"{self}/contact-card"));
-                break;
-            case AppointmentMask:
-                links.Add(Link("appointment-card", $"{self}/appointment-card"));
-                break;
-        }
-
-        return [.. links];
     }
 
     private async Task<HttpResponseMessage> BlobAsync(string name, bool head, CancellationToken cancellationToken)

@@ -200,6 +200,55 @@ public static partial class EnvelopeOpener
         throw Refusal(recipients, enrolled);
     }
 
+    /// <summary>
+    /// The local reader certificates the archive cover names (by thumbprint): software keys, composite keys and cards
+    /// last seen — the certificates a working store key may be sealed to. Clones are returned so the caller owns them.
+    /// </summary>
+    public static IReadOnlyList<X509Certificate2> ReaderCertificatesFor(Alcifra.SealedArchive.ArchiveCover cover)
+    {
+        var wanted = cover.Recipients.Select(r => r.Thumbprint).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var found = new List<X509Certificate2>();
+        void Add(X509Certificate2 certificate)
+        {
+            if (wanted.Contains(certificate.Thumbprint)
+                && !found.Any(c => string.Equals(c.Thumbprint, certificate.Thumbprint, StringComparison.OrdinalIgnoreCase)))
+            {
+                found.Add(X509CertificateLoader.LoadCertificate(certificate.RawData));
+            }
+        }
+
+        foreach (var certificate in Keys())
+        {
+            Add(certificate);
+        }
+
+        var composite = CompositeKeys();
+        try
+        {
+            foreach (var key in composite)
+            {
+                if (key.HasCertificate)
+                {
+                    Add(key.Certificate);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var key in composite)
+            {
+                key.Dispose();
+            }
+        }
+
+        foreach (var certificate in CardCertificatesSeen())
+        {
+            Add(certificate);
+        }
+
+        return found;
+    }
+
     /// <summary>The envelope's own recipients as the admitted set, standing in for a session's answer where there is none.</summary>
     internal static EnrolledKeysAnswer SelfAddressed(IReadOnlyList<(string Issuer, string Serial)> recipients) =>
         new([.. recipients.Select(r => new EnrolledKey(r.Issuer, r.Serial, Label: string.Empty))]);

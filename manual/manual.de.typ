@@ -998,11 +998,16 @@ Sie wählen also Ihre Sprache, bevor das Archiv aufgeht. Zuerst wird der Umschla
 Installation tragen, aus der er stammt, und er nennt das Archiv und sein Ausfuhrdatum, bevor irgendetwas
 entschlüsselt wird. Dann öffnet Ihr eingetragener Schlüssel das Archiv; eine Karte fragt nach ihrer PIN.
 
-Die Arbeitsfläche zeigt dann das Archiv, mit *Archiv: <name>*#idx("Archiv-Banner") oben. Ein Archiv ist eine Kopie:
-Nichts wird zurückgeschrieben. Was die Installation braucht, fehlt — Ablegen, Workflow, Eingangskorb, WebDAV — und
-was die Datei trägt, ist da: der Baum mit seinen Ordnerinhalten, die Dokumente mit Details, Vorschauen und
-Kommentaren, die Kontakte und Kalender, die Passwortspeicher und – wo der Messenger angeboten wird – die Unterhaltungen
-der letzten 90 Tage, für die Sie die Schlüssel besitzen, mit den Anhängen, die die Kopie mitführt.
+Die Arbeitsfläche zeigt dann das Archiv, mit *Archiv: <name>*#idx("Archiv-Banner") oben. Ein Archiv ist eine Kopie,
+und im Desktop können Sie es offline bearbeiten: *Offline bearbeiten* legt daneben im Datenordner der App einen
+versiegelten Arbeitsspeicher an, die üblichen Werkzeuge zum Bearbeiten werden verfügbar, und *Offline-Änderungen
+synchronisieren…* signiert die ausstehenden Änderungen mit Ihrem eingetragenen Offline-Signierzertifikat auf einer
+Karte und sendet sie zurück, sobald Sie online sind. Konflikte und Dubletten werden im Synchronisierungsdialog pro
+Änderung aufgelistet, damit Sie sie auflösen können; die Archivdatei selbst wird nie verändert. Was die Installation
+braucht, fehlt — Ablegen, Workflow, Eingangskorb, WebDAV — und was die Datei trägt, ist da: der Baum mit seinen
+Ordnerinhalten, die Dokumente mit Details, Vorschauen und Kommentaren, die Kontakte und Kalender, die Passwörter,
+und – wo der Messenger angeboten wird – die Unterhaltungen der letzten 90 Tage, für die Sie die Schlüssel besitzen,
+mit den Anhängen, die die Kopie mitführt.
 
 == Eine Kopie durchsuchen
 

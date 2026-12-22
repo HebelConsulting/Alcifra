@@ -47,6 +47,8 @@ public partial class RepositoriesRibbon : UserControl
     // mount could use, so the choice belongs where the devices are.
     private void OnDevices(object? sender, RoutedEventArgs e) => Window()?.OnManageDevices(sender, e);
 
+    private void OnSyncOffline(object? sender, RoutedEventArgs e) => Window()?.OnOfflineSync(sender, e);
+
     // Null in the headless screenshot renders, which host panes without a window.
     private MainWindow? Window() => TopLevel.GetTopLevel(this) as MainWindow;
 }

@@ -8708,4 +8708,250 @@ Se envió a través de {0}, como {1}.</value>
   <data name="TenantOcWriteBackInfo" xml:space="preserve">
     <value>Los archivos y cachés offline pueden resincronizar cambios locales firmados con una clave de firma offline vinculada al dispositivo. Independiente del interruptor de caché offline del teléfono.</value>
   </data>
+  <data name="ArchiveEditingBanner" xml:space="preserve">
+    <value>Archivo sin conexión: {0} — editando sin conexión ({1} cambios pendientes)</value>
+  </data>
+  <data name="OfflineEditingStarted" xml:space="preserve">
+    <value>Está editando la copia sin conexión. Los cambios se guardan en el almacén de trabajo hasta sincronizarlos.</value>
+  </data>
+  <data name="OfflineEditingCancelled" xml:space="preserve">
+    <value>Edición sin conexión cancelada; el archivo permanece de solo lectura.</value>
+  </data>
+  <data name="OfflineEditingStopped" xml:space="preserve">
+    <value>Edición sin conexión detenida. El almacén de trabajo se conserva.</value>
+  </data>
+  <data name="OfflineEditingStoppedPending" xml:space="preserve">
+    <value>Edición sin conexión detenida; quedan {0} cambio(s) pendientes en el almacén de trabajo.</value>
+  </data>
+  <data name="OfflineDetailUnsupported" xml:space="preserve">
+    <value>Sin conexión solo se guardan el nombre, las etiquetas y los campos de índice. Fechas, sensibilidad, OCR y máscara se cambian en línea.</value>
+  </data>
+  <data name="OfflineSavedPending" xml:space="preserve">
+    <value>Guardado sin conexión — sincronización pendiente.</value>
+  </data>
+  <data name="OfflineEditButton" xml:space="preserve">
+    <value>Editar sin conexión</value>
+  </data>
+  <data name="OfflineSyncButton" xml:space="preserve">
+    <value>Sincronizar cambios sin conexión…</value>
+  </data>
+  <data name="OfflineStopButton" xml:space="preserve">
+    <value>Dejar de editar sin conexión</value>
+  </data>
+  <data name="OfflineSyncTitle" xml:space="preserve">
+    <value>Cambios sin conexión</value>
+  </data>
+  <data name="OfflineTabChanges" xml:space="preserve">
+    <value>Cambios</value>
+  </data>
+  <data name="OfflineTabConflicts" xml:space="preserve">
+    <value>Conflictos</value>
+  </data>
+  <data name="OfflineTabSettings" xml:space="preserve">
+    <value>Ajustes</value>
+  </data>
+  <data name="OfflineSelectAll" xml:space="preserve">
+    <value>Seleccionar todo</value>
+  </data>
+  <data name="OfflineSelectNone" xml:space="preserve">
+    <value>Deseleccionar todo</value>
+  </data>
+  <data name="OfflineSyncButtonDialog" xml:space="preserve">
+    <value>Sincronizar seleccionados…</value>
+  </data>
+  <data name="OfflineRefresh" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="OfflineNoChanges" xml:space="preserve">
+    <value>No hay cambios sin conexión pendientes.</value>
+  </data>
+  <data name="OfflineNoConflicts" xml:space="preserve">
+    <value>No hay conflictos ni cambios rechazados que resolver.</value>
+  </data>
+  <data name="OfflineColumnChange" xml:space="preserve">
+    <value>Cambio</value>
+  </data>
+  <data name="OfflineColumnTarget" xml:space="preserve">
+    <value>Destino</value>
+  </data>
+  <data name="OfflineColumnPrevious" xml:space="preserve">
+    <value>Anterior</value>
+  </data>
+  <data name="OfflineColumnNew" xml:space="preserve">
+    <value>Nuevo</value>
+  </data>
+  <data name="OfflineColumnState" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="OfflineOpNewDocument" xml:space="preserve">
+    <value>Nuevo documento</value>
+  </data>
+  <data name="OfflineOpNewFolder" xml:space="preserve">
+    <value>Nueva carpeta</value>
+  </data>
+  <data name="OfflineOpNewVersion" xml:space="preserve">
+    <value>Nueva versión</value>
+  </data>
+  <data name="OfflineOpAnnotationAdded" xml:space="preserve">
+    <value>Anotación añadida</value>
+  </data>
+  <data name="OfflineOpAnnotationUpdated" xml:space="preserve">
+    <value>Anotación editada</value>
+  </data>
+  <data name="OfflineOpAnnotationDeleted" xml:space="preserve">
+    <value>Anotación eliminada</value>
+  </data>
+  <data name="OfflineOpChatMessageAdded" xml:space="preserve">
+    <value>Mensaje de chat</value>
+  </data>
+  <data name="OfflineOpChatMessageEdited" xml:space="preserve">
+    <value>Mensaje de chat editado</value>
+  </data>
+  <data name="OfflineOpIndexFieldSet" xml:space="preserve">
+    <value>Campo de índice</value>
+  </data>
+  <data name="OfflineOpTagAdded" xml:space="preserve">
+    <value>Etiqueta añadida</value>
+  </data>
+  <data name="OfflineOpTagRemoved" xml:space="preserve">
+    <value>Etiqueta eliminada</value>
+  </data>
+  <data name="OfflineOpReferenceAdded" xml:space="preserve">
+    <value>Referencia colocada</value>
+  </data>
+  <data name="OfflineOpReferenceRemoved" xml:space="preserve">
+    <value>Referencia eliminada</value>
+  </data>
+  <data name="OfflineOpRename" xml:space="preserve">
+    <value>Renombrado</value>
+  </data>
+  <data name="OfflineOpMove" xml:space="preserve">
+    <value>Movido</value>
+  </data>
+  <data name="OfflineOpDelete" xml:space="preserve">
+    <value>Eliminado</value>
+  </data>
+  <data name="OfflineState_pending" xml:space="preserve">
+    <value>Pendiente</value>
+  </data>
+  <data name="OfflineState_conflicted" xml:space="preserve">
+    <value>Conflicto</value>
+  </data>
+  <data name="OfflineState_refused" xml:space="preserve">
+    <value>Rechazado</value>
+  </data>
+  <data name="OfflineState_waiting" xml:space="preserve">
+    <value>En espera</value>
+  </data>
+  <data name="OfflineKeepLocal" xml:space="preserve">
+    <value>Mantener local</value>
+  </data>
+  <data name="OfflineKeepServer" xml:space="preserve">
+    <value>Mantener servidor</value>
+  </data>
+  <data name="OfflineKeepBoth" xml:space="preserve">
+    <value>Mantener ambos</value>
+  </data>
+  <data name="OfflineEditMerged" xml:space="preserve">
+    <value>Aplicar valor</value>
+  </data>
+  <data name="OfflineEditMergedHint" xml:space="preserve">
+    <value>Un valor por línea</value>
+  </data>
+  <data name="OfflineFileAsNew" xml:space="preserve">
+    <value>Archivar de todos modos</value>
+  </data>
+  <data name="OfflineMergeDuplicate" xml:space="preserve">
+    <value>Combinar en documento</value>
+  </data>
+  <data name="OfflineDuplicateCandidate" xml:space="preserve">
+    <value>Documento existente</value>
+  </data>
+  <data name="OfflineMergeTool" xml:space="preserve">
+    <value>Combinar con herramienta…</value>
+  </data>
+  <data name="OfflineRetarget" xml:space="preserve">
+    <value>Reasignar</value>
+  </data>
+  <data name="OfflineRetargetFolder" xml:space="preserve">
+    <value>Carpeta de destino</value>
+  </data>
+  <data name="OfflineRetargetDocumentHint" xml:space="preserve">
+    <value>O ID de documento existente</value>
+  </data>
+  <data name="OfflineDiscard" xml:space="preserve">
+    <value>Descartar cambio local</value>
+  </data>
+  <data name="OfflineChooseDuplicate" xml:space="preserve">
+    <value>Elija el documento existente en el que combinar.</value>
+  </data>
+  <data name="OfflineChooseFolder" xml:space="preserve">
+    <value>Elija una carpeta de destino.</value>
+  </data>
+  <data name="OfflineDuplicateMerged" xml:space="preserve">
+    <value>Los elementos seleccionados se han combinado en el documento existente.</value>
+  </data>
+  <data name="OfflineMergeToolNotConfigured" xml:space="preserve">
+    <value>Configure primero un comando de combinación en Ajustes.</value>
+  </data>
+  <data name="OfflineMergeToolDone" xml:space="preserve">
+    <value>Contenido combinado con la herramienta configurada.</value>
+  </data>
+  <data name="OfflineResolved" xml:space="preserve">
+    <value>Resuelto; sincronice de nuevo para aplicar el resultado.</value>
+  </data>
+  <data name="OfflineSelectAtLeastOne" xml:space="preserve">
+    <value>Seleccione al menos un cambio para sincronizar.</value>
+  </data>
+  <data name="OfflineSyncDone" xml:space="preserve">
+    <value>Aplicados {0}, conflictos {1}, rechazados {2}, en espera {3}.</value>
+  </data>
+  <data name="OfflineSettingsSaved" xml:space="preserve">
+    <value>Ajustes de sincronización sin conexión guardados.</value>
+  </data>
+  <data name="OfflineSyncSignInCancelled" xml:space="preserve">
+    <value>Inicio de sesión cancelado; no se sincronizó nada.</value>
+  </data>
+  <data name="OfflineNoSigningCard" xml:space="preserve">
+    <value>No hay ningún certificado de firma sin conexión inscrito en una tarjeta. Inscriba primero una clave de firma sin conexión en una tarjeta.</value>
+  </data>
+  <data name="OfflineConflictIndexField" xml:space="preserve">
+    <value>Valor del servidor: {0}</value>
+  </data>
+  <data name="OfflineConflictAnnotation" xml:space="preserve">
+    <value>Anotación del servidor: {0}</value>
+  </data>
+  <data name="OfflineConflictChat" xml:space="preserve">
+    <value>El mensaje de chat cambió en el servidor.</value>
+  </data>
+  <data name="OfflineConflictTag" xml:space="preserve">
+    <value>La etiqueta '{0}' cambió en el servidor.</value>
+  </data>
+  <data name="OfflineConflictReference" xml:space="preserve">
+    <value>La referencia cambió en el servidor.</value>
+  </data>
+  <data name="OfflineConflictDocument" xml:space="preserve">
+    <value>El documento '{0}' cambió en el servidor.</value>
+  </data>
+  <data name="OfflineConflictVersion" xml:space="preserve">
+    <value>Existe una versión más reciente en el servidor.</value>
+  </data>
+  <data name="OfflineConflictContent" xml:space="preserve">
+    <value>El mismo contenido ya está archivado en el servidor.</value>
+  </data>
+  <data name="OfflineSettingsIntro" xml:space="preserve">
+    <value>Estos ajustes se aplican a este dispositivo. La sincronización automática prepara el lote y pide confirmación al volver la conexión.</value>
+  </data>
+  <data name="OfflineAutoSync" xml:space="preserve">
+    <value>Ofrecer automáticamente sincronizar cambios sin conexión al volver la conexión</value>
+  </data>
+  <data name="OfflineMergeToolCommand" xml:space="preserve">
+    <value>Comando de la herramienta de combinación</value>
+  </data>
+  <data name="OfflineMergeToolHint" xml:space="preserve">
+    <value>Use {base}, {local}, {server} y {result} como marcadores de archivo.</value>
+  </data>
+  <data name="OfflineSaveSettings" xml:space="preserve">
+    <value>Guardar ajustes</value>
+  </data>
 </root>

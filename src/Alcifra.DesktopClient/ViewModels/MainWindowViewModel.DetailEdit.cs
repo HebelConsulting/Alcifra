@@ -105,14 +105,26 @@ public sealed partial class MainWindowViewModel
             }
 
             // What this document may wear is the server's answer (#2169, ADR 1049); an older server gives none, so the catalogue.
-            var currentMask = await _api.Documents.GetMaskAsync(DetailHref("mask"));
+            // No `mask` rel means an unclassified document (the offline copy omits it); it edits under "(No mask)".
             AvailableMasks.Clear();
-            foreach (var mask in currentMask.Choices ?? await _api.Masks.GetMasksAsync())
+            MaskChoiceViewModel selectedMask;
+            if (_detailLinks?.Href("mask") is { } maskHref)
             {
-                AvailableMasks.Add(new MaskChoiceViewModel(mask.Id, mask.Name, mask));
+                var currentMask = await _api.Documents.GetMaskAsync(maskHref);
+                foreach (var mask in currentMask.Choices ?? await _api.Masks.GetMasksAsync())
+                {
+                    AvailableMasks.Add(new MaskChoiceViewModel(mask.Id, mask.Name, mask));
+                }
+
+                selectedMask = MaskChoices.Select(AvailableMasks, currentMask);
+            }
+            else
+            {
+                selectedMask = new MaskChoiceViewModel(null, "(No mask)");
+                AvailableMasks.Add(selectedMask);
             }
 
-            SelectedMaskChoice = MaskChoices.Select(AvailableMasks, currentMask);
+            SelectedMaskChoice = selectedMask;
             _originalMaskId = SelectedMaskChoice.MaskId; // Select always answers the document's own mask
             await LoadMaskEditFieldsAsync(SelectedMaskChoice.Mask, withCurrentValues: true);
 
@@ -266,6 +278,12 @@ public sealed partial class MainWindowViewModel
             confirmDuplicateClaims,
         };
 
+        if (IsOfflineEditing)
+        {
+            await SaveOfflineDetailAsync(documentId, newName, editTags, chosenLabelId, utcDateStr, timeStr, newMaskId, sortOrderChanged);
+            return;
+        }
+
         JsonElement saved;
         try
         {
@@ -294,6 +312,41 @@ public sealed partial class MainWindowViewModel
         {
             await ReloadTreeAsync();
             await LoadFolderContentsAsync(_currentFolderId ?? documentId);
+        }
+    }
+
+    private async Task SaveOfflineDetailAsync(Guid documentId, string newName, List<string> editTags, Guid? chosenLabelId,
+        string? utcDateStr, string? timeStr, Guid? newMaskId, bool sortOrderChanged)
+    {
+        if (_detailBaseline is { } baseline)
+        {
+            string? BaseStr(string property) =>
+                baseline.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetString() : null;
+            var ocrNow = string.Join('+', _stagedOcrCodes);
+            var unsupported =
+                (utcDateStr ?? BaseStr("documentDate")) != BaseStr("documentDate")
+                || (timeStr ?? BaseStr("documentTime")) != BaseStr("documentTime")
+                || (ocrNow.Length == 0 ? null : ocrNow) != BaseStr("ocrLanguages")
+                || (chosenLabelId?.ToString() ?? string.Empty) != (BaseStr("sensitivityLabelId") ?? string.Empty)
+                || (newMaskId?.ToString() ?? string.Empty) != (BaseStr("maskId") ?? string.Empty)
+                || sortOrderChanged;
+            if (unsupported)
+            {
+                ReportError(Strings.Get("OfflineDetailUnsupported"));
+                return;
+            }
+        }
+
+        try
+        {
+            var fields = MaskEditFields.Select(f => new Alcifra.ApiClient.Offline.OfflineIndexFieldEdit(f.FieldDefinitionId, f.ToValues())).ToList();
+            await OfflineSaveDetailAsync(documentId, newName, fields, editTags);
+            IsEditing = false;
+            Status = Strings.Get("OfflineSavedPending");
+        }
+        catch (Exception e)
+        {
+            ReportError(string.Format(Strings.Get("StErrSaveJoin"), e.Message));
         }
     }
 
@@ -383,8 +436,10 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var mask = await _api.Documents.GetMaskAsync(DetailHref("mask"));
-        MaskLine = mask.Name is null ? "No mask" : $"Mask: {mask.Name}" + (mask.VersionNumber is { } v ? $" · version {v}" : "");
+        var mask = _detailLinks?.Href("mask") is { } maskHref
+            ? await _api.Documents.GetMaskAsync(maskHref)
+            : null;
+        MaskLine = mask?.Name is null ? "No mask" : $"Mask: {mask.Name}" + (mask.VersionNumber is { } v ? $" · version {v}" : "");
 
         IndexFields.Clear();
         foreach (var field in await _api.Documents.GetIndexDataAsync(DetailHref("index-data")))

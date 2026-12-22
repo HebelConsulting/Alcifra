@@ -30,7 +30,8 @@ public static class ArchiveOpener
     /// say which keys are the user's, and the verified cover's recipients are the audience (ADR 0961/0969).</param>
     public sealed record Opened(
         AlcifraApiClient Api, string Name, IDisposable Handle, Func<CancellationToken, Task> ReconfirmAsync,
-        OfflineArchive Archive, string CallerEmail, EnrolledKeysAnswer Audience);
+        OfflineArchive Archive, string CallerEmail, EnrolledKeysAnswer Audience,
+        ArchiveCover Cover, IArchiveStorage Storage, IReadOnlyList<X509Certificate2> ReaderCertificates);
 
     /// <summary>
     /// Opens <paramref name="path"/> under <paramref name="trustedSigningKeys"/> (the installation's public signing
@@ -67,8 +68,10 @@ public static class ArchiveOpener
         }
 
         var handle = new CompositeHandle(file, opened);
-        var archive = await OfflineArchive.OpenAsync(new SealedArchiveStorage(opened));
+        var storage = new SealedArchiveStorage(opened);
+        var archive = await OfflineArchive.OpenAsync(storage);
         var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive));
+        var readerCertificates = EnvelopeOpener.ReaderCertificatesFor(opened.Cover);
         var exporter = opened.Cover.Recipients.FirstOrDefault(r => r.Kind == ArchiveRecipientKind.Exporter)?.Label;
         var callerEmail = await CallerEmailAsync(archive, exporter, cancellationToken);
         var audience = keyEnvelope is null ? EnrolledKeysAnswer.Unknown : EnvelopeOpener.SelfAddressed(EnvelopeRecipients.Of(keyEnvelope));
@@ -78,7 +81,7 @@ public static class ArchiveOpener
             {
                 _ = await EnvelopeOpener.OpenRawSelfAddressedAsync(envelope, ct);
             }
-        }, archive, callerEmail, audience);
+        }, archive, callerEmail, audience, opened.Cover, storage, readerCertificates);
     }
 
     // The exporting person's e-mail: the archive's principals carry every referenced user's e-mail, and the

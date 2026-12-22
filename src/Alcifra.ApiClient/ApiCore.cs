@@ -262,6 +262,13 @@ public sealed class ApiCore
         sessions.For(apiRootUrl) is { AccessToken.Length: > 0 } ? new ApiCore(apiRootUrl, sessions) : null;
 
     /// <summary>
+    /// A client over a session restored from the store — one carrying only a refresh token, whose access token is
+    /// renewed on the first request. Null when the store holds no session for the installation.
+    /// </summary>
+    public static ApiCore? Restored(string apiRootUrl, ITokenSessionStore sessions) =>
+        sessions.For(apiRootUrl) is not null ? new ApiCore(apiRootUrl, sessions) : null;
+
+    /// <summary>
     /// A client over an archive instead of a server (#1697): every request goes to <paramref name="responder"/>, in
     /// process, which answers the same links the server would. It IS the session while the device is offline, so it
     /// publishes itself as <see cref="Authenticated"/> for the content funnel, which then reads blobs from the archive.

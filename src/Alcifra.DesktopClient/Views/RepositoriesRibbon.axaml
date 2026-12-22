@@ -103,6 +103,13 @@
                 </Button>
             </StackPanel>
 
+            <!-- Offline archive editing (ADR 1230): Edit offline, Sync changes and stop editing. -->
+            <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,12,4">
+                <Button IsVisible="{Binding ShowEditOffline}" IsEnabled="{Binding CanEditOffline}" Command="{Binding EditOfflineCommand}" AutomationProperties.AutomationId="ribbon-edit-offline" ToolTip.Tip="{loc:Tr OfflineEditButton}"><i:Icon Value="mdi-pencil-lock-outline" FontSize="18" /></Button>
+                <Button IsVisible="{Binding ShowOfflineSync}" IsEnabled="{Binding CanSyncOffline}" Click="OnSyncOffline" AutomationProperties.AutomationId="ribbon-sync-offline" ToolTip.Tip="{loc:Tr OfflineSyncButton}"><i:Icon Value="mdi-cloud-upload-outline" FontSize="18" /></Button>
+                <Button IsVisible="{Binding ShowOfflineSync}" Command="{Binding StopOfflineEditingCommand}" AutomationProperties.AutomationId="ribbon-stop-offline" ToolTip.Tip="{loc:Tr OfflineStopButton}"><i:Icon Value="mdi-pencil-off-outline" FontSize="18" /></Button>
+            </StackPanel>
+
             <!-- General group: view actions. -->
             <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,12,4">
                 <Button Command="{Binding RefreshCommand}" ToolTip.Tip="{loc:Tr RibbonRefresh}"><i:Icon Value="mdi-refresh" FontSize="18" /></Button>

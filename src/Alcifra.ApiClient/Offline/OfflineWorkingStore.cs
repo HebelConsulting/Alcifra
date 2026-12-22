@@ -421,6 +421,134 @@ public sealed class OfflineWorkingStore
         }
     }
 
+
+    // ---- sync coordinator helpers (ADR 1230 client UI) ------------------------------------------------
+
+    /// <summary>Reads one base-snapshot file (plaintext, through the store's open callback).</summary>
+    internal async Task<byte[]?> ReadBaseFileAsync(string path, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await ReadSealedAsync($"{BasePrefix}/{path}", cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Writes one base-snapshot file after an applied sync entry (sealed and atomic).</summary>
+    internal async Task WriteBaseFileAsync(string path, byte[] bytes, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            WriteSealed($"{BasePrefix}/{path}", bytes);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Copies an applied local blob into the base snapshot's blobs so it stays readable after pruning.</summary>
+    internal async Task WriteBaseBlobAsync(string sha256, byte[] bytes, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            WriteSealed($"{BasePrefix}/{LocalBlobsPrefix}/{sha256}", bytes);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Deletes local blobs no journal entry or preserved base row needs any more (ADR 1230 lifecycle).</summary>
+    internal async Task PruneLocalBlobsAsync(IReadOnlySet<string> keep, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var directory = FullPath(LocalBlobsPrefix);
+            if (!Directory.Exists(directory))
+            {
+                return;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                var name = Path.GetFileName(file);
+                if (!keep.Contains(name))
+                {
+                    File.Delete(file);
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Reads a sealed auxiliary sync document (the last sync report or a pending signed batch), or null.</summary>
+    internal async Task<byte[]?> ReadSyncStateAsync(string name, CancellationToken cancellationToken = default)
+    {
+        RequireSyncStateName(name);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await ReadSealedAsync($"sync/{name}", cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Writes a sealed auxiliary sync document atomically.</summary>
+    internal async Task WriteSyncStateAsync(string name, byte[] bytes, CancellationToken cancellationToken = default)
+    {
+        RequireSyncStateName(name);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            WriteSealed($"sync/{name}", bytes);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    internal async Task DeleteSyncStateAsync(string name, CancellationToken cancellationToken = default)
+    {
+        RequireSyncStateName(name);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var target = FullPath($"sync/{name}");
+            if (File.Exists(target))
+            {
+                File.Delete(target);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static void RequireSyncStateName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\') || name is "." or "..")
+        {
+            throw new OfflineWorkingStoreException($"'{name}' is not a valid sync state document name.");
+        }
+    }
+
     private Func<string, byte[], CancellationToken, Task<byte[]>> OpenFor(string prefix) =>
         (path, bytes, cancellationToken) => _open($"{prefix}/{path}", bytes, cancellationToken);
 

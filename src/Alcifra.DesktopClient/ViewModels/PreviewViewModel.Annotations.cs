@@ -87,7 +87,7 @@ public sealed partial class PreviewViewModel
         {
             // Create the note with a default size (kind 0 + width/height) so it renders as an always-visible box
             // (ADR "Post-it note boxes"); the overlay grows the height to fit the text and the user can resize it.
-            await Api.Annotations.CreateAnnotationAsync(_annotationsUrl, placement.PageIndex, 0, placement.X, placement.Y, 0.22, 0.06, result.Text, result.Color);
+            await CreateAnnotationAsync(_annotationsUrl, placement.PageIndex, 0, placement.X, placement.Y, 0.22, 0.06, result.Text, result.Color);
             await LoadAnnotationsAsync();
         }
         catch (Exception e)
@@ -115,11 +115,11 @@ public sealed partial class PreviewViewModel
         {
             if (result.Action == "delete")
             {
-                await Api.Annotations.DeleteAnnotationAsync(note, note.Etag);
+                await DeleteAnnotationAsync(note, note.Etag);
             }
             else if (result.Action == "save")
             {
-                await Api.Annotations.UpdateAnnotationAsync(note, note.PageIndex, note.PositionX, note.PositionY, note.Width, note.Height, result.Text, result.Color, note.Etag);
+                await UpdateAnnotationAsync(note, note.PageIndex, note.PositionX, note.PositionY, note.Width, note.Height, result.Text, result.Color, note.Etag);
             }
             else
             {
@@ -153,7 +153,7 @@ public sealed partial class PreviewViewModel
 
         try
         {
-            await Api.Annotations.UpdateAnnotationAsync(note, note.PageIndex, move.X, move.Y, note.Width, note.Height, note.Text, note.Color, note.Etag);
+            await UpdateAnnotationAsync(note, note.PageIndex, move.X, move.Y, note.Width, note.Height, note.Text, note.Color, note.Etag);
         }
         catch (Exception e)
         {
@@ -181,7 +181,7 @@ public sealed partial class PreviewViewModel
 
         try
         {
-            await Api.Annotations.UpdateAnnotationAsync(note, note.PageIndex, note.PositionX, note.PositionY, resize.Width, resize.Height, note.Text, note.Color, note.Etag);
+            await UpdateAnnotationAsync(note, note.PageIndex, note.PositionX, note.PositionY, resize.Width, resize.Height, note.Text, note.Color, note.Etag);
         }
         catch (Exception e)
         {
@@ -263,7 +263,7 @@ public sealed partial class PreviewViewModel
         {
             foreach (var a in targets)
             {
-                await Api.Annotations.UpdateAnnotationAsync(a, a.PageIndex, a.PositionX, a.PositionY, a.Width, a.Height, a.Text, color, a.Etag);
+                await UpdateAnnotationAsync(a, a.PageIndex, a.PositionX, a.PositionY, a.Width, a.Height, a.Text, color, a.Etag);
             }
         }
         catch (Exception e)
@@ -318,7 +318,7 @@ public sealed partial class PreviewViewModel
 
         try
         {
-            await Api.Annotations.CreateAnnotationAsync(_annotationsUrl, draw.PageIndex, draw.Kind, draw.X, draw.Y, draw.W, draw.H, "", AnnotationColor);
+            await CreateAnnotationAsync(_annotationsUrl, draw.PageIndex, draw.Kind, draw.X, draw.Y, draw.W, draw.H, "", AnnotationColor);
             await LoadAnnotationsAsync();
         }
         catch (Exception e)
@@ -461,7 +461,7 @@ public sealed partial class PreviewViewModel
         var (x, y) = session.Strokes[0][0];
         try
         {
-            await Api.Annotations.CreateAnnotationAsync(_annotationsUrl, page, session.Kind, x, y, null, null, text, session.Colour, session.Canonical());
+            await CreateAnnotationAsync(_annotationsUrl, page, session.Kind, x, y, null, null, text, session.Colour, session.Canonical());
         }
         catch (Exception e)
         {
@@ -499,7 +499,12 @@ public sealed partial class PreviewViewModel
                 : Alcifra.Presentation.VersionComments.AnnotationsEmbeddedToken;
             // A version the client GENERATES from an editing act (ADR 1118): nothing to ask — the bake is the user's act —
             // so it states the duplicate decision itself.
-            await Api.Documents.UploadNewVersionAsync(versionsHref, baked, ".pdf", comment, allowDuplicate: true);
+            if (OfflineEdits is not { } offline
+                || !await offline.UploadNewVersionAsync(versionsHref, baked, ".pdf", comment, CancellationToken.None))
+            {
+                await Api.Documents.UploadNewVersionAsync(versionsHref, baked, ".pdf", comment, allowDuplicate: true);
+            }
+
             _status.Report(Strings.Get("PhoneCompleteSignaturesDone"));
 
             // The pane must show the NEW current version's page — the baked one — not the one the marks lived on.
@@ -524,6 +529,41 @@ public sealed partial class PreviewViewModel
         {
             _status.Report(e is ApiActionException ae ? ae.Message : Strings.Get("StErrCompleteSignatures"));
         }
+    }
+
+    private async Task CreateAnnotationAsync(string annotationsUrl, int pageIndex, int kind, double x, double y,
+        double? width, double? height, string text, string color, string? points = null)
+    {
+        if (OfflineEdits is { OfflineEditing: true } offline
+            && await offline.CreateAnnotationAsync(annotationsUrl, pageIndex, kind, x, y, width, height, text, color, points))
+        {
+            return;
+        }
+
+        await Api!.Annotations.CreateAnnotationAsync(annotationsUrl, pageIndex, kind, x, y, width, height, text, color, points);
+    }
+
+    private async Task UpdateAnnotationAsync(AnnotationsClient.AnnotationInfo annotation, int pageIndex, double x, double y,
+        double? width, double? height, string text, string color, string etag)
+    {
+        if (OfflineEdits is { OfflineEditing: true } offline && _annotationsUrl is { } annotationsUrl
+            && await offline.UpdateAnnotationAsync(annotation, annotationsUrl, pageIndex, x, y, width, height, text, color))
+        {
+            return;
+        }
+
+        await Api!.Annotations.UpdateAnnotationAsync(annotation, pageIndex, x, y, width, height, text, color, etag);
+    }
+
+    private async Task DeleteAnnotationAsync(AnnotationsClient.AnnotationInfo annotation, string etag)
+    {
+        if (OfflineEdits is { OfflineEditing: true } offline && _annotationsUrl is { } annotationsUrl
+            && await offline.DeleteAnnotationAsync(annotation, annotationsUrl))
+        {
+            return;
+        }
+
+        await Api!.Annotations.DeleteAnnotationAsync(annotation, etag);
     }
 
     private async Task LoadAnnotationsAsync()
@@ -659,7 +699,7 @@ public sealed partial class PreviewViewModel
             {
                 var nx = Math.Clamp(a.PositionX + move.Dx, 0, 1);
                 var ny = Math.Clamp(a.PositionY + move.Dy, 0, 1);
-                await Api.Annotations.UpdateAnnotationAsync(a, a.PageIndex, nx, ny, a.Width, a.Height, a.Text, a.Color, a.Etag);
+                await UpdateAnnotationAsync(a, a.PageIndex, nx, ny, a.Width, a.Height, a.Text, a.Color, a.Etag);
             }
         }
         catch (Exception e)
@@ -684,7 +724,7 @@ public sealed partial class PreviewViewModel
         {
             foreach (var a in targets)
             {
-                await Api.Annotations.DeleteAnnotationAsync(a, a.Etag);
+                await DeleteAnnotationAsync(a, a.Etag);
             }
         }
         catch (Exception e)
@@ -729,7 +769,7 @@ public sealed partial class PreviewViewModel
                 // Freehand (kind 7) has no box extent — carry its poly-line points instead of a width/height.
                 var w = a.Kind is 7 or 8 ? (double?)null : a.Width ?? (a.Kind == 0 ? 0.22 : 0.1);
                 var h = a.Kind is 7 or 8 ? (double?)null : a.Height ?? (a.Kind == 0 ? 0.06 : 0.05);
-                await Api.Annotations.CreateAnnotationAsync(_annotationsUrl, a.PageIndex, a.Kind, nx, ny, w, h, a.Text, a.Color, a.Points);
+                await CreateAnnotationAsync(_annotationsUrl, a.PageIndex, a.Kind, nx, ny, w, h, a.Text, a.Color, a.Points);
             }
         }
         catch (Exception e)
