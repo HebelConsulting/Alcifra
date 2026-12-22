@@ -78,5 +78,9 @@ internal sealed class LegacySchemaContext(
         // Offline write-back (ADR 1230 slice 3, #2951): the tenant's write-back switch is additive too; fixtures at
         // an earlier revision write a Tenant row without it.
         modelBuilder.Entity<Tenant>().Ignore(t => t.OfflineWriteBackAllowed);
+
+        // Source-exporter batch migration (ADR 1231/1241, #2979): the tenant's migration switch is additive like the
+        // rest; the migration fixtures write Tenant rows at revisions that predate it (42703 caught on main CI).
+        modelBuilder.Entity<Tenant>().Ignore(t => t.MigrationEnabled);
     }
 }
