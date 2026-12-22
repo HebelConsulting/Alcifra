@@ -13,8 +13,10 @@ namespace Alcifra.Infrastructure.Masks;
 /// removes the possibility rather than testing for it.
 /// </para>
 /// <para>
-/// Scoped, so the lifetime is one request or one unit of work. A mask edit is therefore picked up by the next
-/// request with no invalidation to get wrong — see ADR 0655 for why a process-wide cache was rejected.
+/// The rules live in the request's <see cref="AlcifraDbContext.LookupCache"/>, keyed by tenant, so they are
+/// read once per request and cleared by a <c>SaveChanges</c> in that request. A mask edit is therefore picked
+/// up by the next request with no cross-request invalidation to get wrong — see ADR 0655 for why a
+/// process-wide cache was rejected.
 /// </para>
 /// </remarks>
 public interface IMaskContainmentProvider
@@ -30,19 +32,10 @@ public interface IMaskContainmentProvider
 /// <inheritdoc />
 public sealed class MaskContainmentProvider : IMaskContainmentProvider
 {
-    // Keyed by tenant: one request can legitimately touch more than one, and a single slot would hand the
-    // wrong tenant's rules to the second — permissive or restrictive at random, and silent either way.
-    private readonly Dictionary<Guid, MaskContainmentRules> _byTenant = [];
-
-    public async Task<MaskContainmentRules> ForAsync(
-        AlcifraDbContext dbContext, Guid tenantId, CancellationToken cancellationToken)
-    {
-        if (!_byTenant.TryGetValue(tenantId, out var rules))
-        {
-            rules = await MaskContainmentRules.LoadAsync(dbContext, tenantId, cancellationToken);
-            _byTenant[tenantId] = rules;
-        }
-
-        return rules;
-    }
+    public Task<MaskContainmentRules> ForAsync(
+        AlcifraDbContext dbContext, Guid tenantId, CancellationToken cancellationToken) =>
+        dbContext.LookupCache.GetOrAddAsync(
+            $"containment:{tenantId:N}",
+            token => MaskContainmentRules.LoadAsync(dbContext, tenantId, token),
+            cancellationToken);
 }

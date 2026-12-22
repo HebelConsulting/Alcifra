@@ -69,6 +69,10 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     // What loaded modules declare on their masks (ABI 1.18): the folders they provision at a personal space's first level.
     private readonly IModuleMaskDeclarations? _moduleMasks;
 
+    // The request-scoped lookup memo (#2988): DI supplies the one scoped instance, while a manually constructed
+    // context (tests, design time) gets its own so no two contexts ever share cached values.
+    private readonly RequestLookupCache _lookupCache;
+
     public AlcifraDbContext(
         DbContextOptions<AlcifraDbContext> options,
         ICurrentTenantAccessor currentTenantAccessor,
@@ -79,7 +83,8 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         IModuleProjectionDispatcher? moduleProjections = null,
         IPhonePushNotifier? phonePush = null,
         IModuleMaskDeclarations? moduleMasks = null,
-        IModuleDocumentWriteReviewer? moduleWriteReviews = null)
+        IModuleDocumentWriteReviewer? moduleWriteReviews = null,
+        RequestLookupCache? lookupCache = null)
         : base(options)
     {
         _moduleMasks = moduleMasks;
@@ -91,7 +96,11 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         _davChangeNotifier = davChangeNotifier;
         _davCollectionKinds = davCollectionKinds;
         _moduleProjections = moduleProjections;
+        _lookupCache = lookupCache ?? new RequestLookupCache();
     }
+
+    /// <summary>The request-scoped lookup memo every Infrastructure read path shares through this context (#2988).</summary>
+    public RequestLookupCache LookupCache => _lookupCache;
 
     /// <summary>The kinds the change recorder records against — the registry's when present, else the core set.</summary>
     /// <remarks>
@@ -348,123 +357,6 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     {
         modelBuilder.Entity<TEntity>().HasQueryFilter("SoftDeleteFilter", (TEntity e) => e.DeletedAt == null);
     }
-
-    public override int SaveChanges()
-    {
-        GroupInvariants.ValidateAsync(this, CancellationToken.None).GetAwaiter().GetResult();
-        IdentityAddressInvariants.ValidateAsync(this, CancellationToken.None).GetAwaiter().GetResult();
-        PersonalRootName.FollowDisplayNameAsync(this, CancellationToken.None).GetAwaiter().GetResult();
-        ProvisionBookableCollectionsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        // The standard repository FIRST (ADRs 0892/1095): deleting one cascades into the core's protected container, and
-        // the refusal a person can act on is "make another repository the standard one first", not the container's.
-        CoreOwnedDocumentInvariants.EnforceStandardRepositoryAsync(this, CancellationToken.None).GetAwaiter().GetResult();
-        CoreOwnedDocumentInvariants.EnforceProtectedFoldersAsync(this, CancellationToken.None).GetAwaiter().GetResult();
-        ValidateDocumentsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        SingleVersionMaskRule.ValidateAsync(this, CancellationToken.None).GetAwaiter().GetResult();
-        ValidateFieldValuesAsync(CancellationToken.None).GetAwaiter().GetResult();
-        ValidateRequiredFieldsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        SyncBookingDocumentsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        // Blocks sync BEFORE bookings validate: a save that clears a block and rebooks the freed window in one
-        // go must judge the booking against the block's new state, not the state it had on entry.
-        SyncBlockDocumentsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        ValidateResourceBlocksAsync(CancellationToken.None).GetAwaiter().GetResult();
-        SyncAvailabilityDocumentsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        ValidateResourceAvailabilityAsync(CancellationToken.None).GetAwaiter().GetResult();
-        ValidateResourceBookingsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        SyncResourcePrincipalsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        PrepareMaskVersionsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        DavChangeRecorder.RecordAsync(this, DavKinds, CancellationToken.None).GetAwaiter().GetResult();
-        EmailOutboxEnqueuer.Enqueue(this, ChangeTracker);
-        DocumentChangeStamper.StampAsync(this, CancellationToken.None).GetAwaiter().GetResult();
-        RegenerateConcurrencyTokens();
-        ModuleDocumentWriteReviews.Review(this, _moduleWriteReviews);
-        return base.SaveChanges();
-    }
-
-    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-    {
-        await GroupInvariants.ValidateAsync(this, cancellationToken);
-        await IdentityAddressInvariants.ValidateAsync(this, cancellationToken);
-        await PersonalRootName.FollowDisplayNameAsync(this, cancellationToken);
-        // BEFORE the document validations, so the collections it adds are judged by them like any other
-        // write — sibling names, containment, cycles (#1097).
-        await ProvisionBookableCollectionsAsync(cancellationToken);
-        // The standard repository FIRST (ADRs 0892/1095): deleting one cascades into the core's protected container, and
-        // the refusal a person can act on is "make another repository the standard one first", not the container's.
-        await CoreOwnedDocumentInvariants.EnforceStandardRepositoryAsync(this, cancellationToken);
-        // Before the containment rules (ADR 1066): a protected folder's move is refused for being protected, the reason a
-        // person can act on, not for landing where it is not admitted.
-        await CoreOwnedDocumentInvariants.EnforceProtectedFoldersAsync(this, cancellationToken);
-        await ValidateDocumentsAsync(cancellationToken);
-        await SingleVersionMaskRule.ValidateAsync(this, cancellationToken);
-        await ValidateFieldValuesAsync(cancellationToken);
-        await ValidateRequiredFieldsAsync(cancellationToken);
-        await SyncBookingDocumentsAsync(cancellationToken);
-        await SyncBlockDocumentsAsync(cancellationToken);
-        await ValidateResourceBlocksAsync(cancellationToken);
-        await SyncAvailabilityDocumentsAsync(cancellationToken);
-        await ValidateResourceAvailabilityAsync(cancellationToken);
-        await ValidateResourceBookingsAsync(cancellationToken);
-        await SyncResourcePrincipalsAsync(cancellationToken);
-        await PrepareMaskVersionsAsync(cancellationToken);
-
-        // DAV collection changes, recorded at the one door every write path uses (#806, DavChangeRecorder).
-        var davChanges = await DavChangeRecorder.RecordAsync(this, DavKinds, cancellationToken);
-
-        // A queue row for every notification being inserted, so the email it owes commits in the SAME transaction
-        // as the notification itself (ADR 0840). Here rather than at the six creation sites because a forgotten
-        // enqueue sends no mail, silently — see EmailOutboxEnqueuer for why that argument does not apply to the
-        // two outboxes that ARE enqueued by their callers.
-        EmailOutboxEnqueuer.Enqueue(this, ChangeTracker);
-
-        // What a reader sees of a document changed: stamped for "changes since" (ADR 0925).
-        await DocumentChangeStamper.StampAsync(this, cancellationToken);
-
-        RegenerateConcurrencyTokens();
-        await ModuleDocumentWriteReviews.ReviewAsync(this, _moduleWriteReviews, cancellationToken);
-
-        // Snapshot the notifications being inserted BEFORE the save (so the state is still Added), then push them
-        // live AFTER the commit — a single choke point covering every write path (ADR "Real-time notifications").
-        var pushes = RealtimeChangePusher.Collect(_realtimeNotifier, ChangeTracker);
-
-        // The same notifications for the recipients' phones, but only the NEW ones: a coalesced row's bump refreshes
-        // a live bell, while a phone would buzz again for something it already showed.
-        var phonePushes = _phonePush is null
-            ? []
-            : ChangeTracker.Entries<Domain.Notifications.Notification>()
-                .Where(e => e.State == EntityState.Added)
-                .Select(e => new PhonePushItem(e.Entity.TenantId, e.Entity.RecipientUserId, e.Entity.Id, (int)e.Entity.Type))
-                .ToList();
-
-        // Saves, and re-derives any module read model over the documents this save touched, in ONE transaction
-        // (ABI 1.1, ADR 0848). A plain base.SaveChangesAsync when no module projects anything, which is most.
-        var saved = await ModuleProjectionSave.SaveAsync(
-            this, base.SaveChangesAsync, _moduleProjections, cancellationToken);
-
-        await RealtimeChangePusher.PushAsync(_realtimeNotifier, pushes, cancellationToken);
-        if (phonePushes.Count > 0)
-        {
-            _phonePush!.Notify(phonePushes);
-        }
-        await DavChangeRecorder.NotifyAsync(_davChangeNotifier, davChanges, cancellationToken);
-        return saved;
-    }
-
-    // Regenerates ConcurrencyToken to a fresh value for every Added/Modified IConcurrencyTracked entity —
-    // see ADR: ETag / If-Match optimistic concurrency. Pure ChangeTracker inspection, no I/O, so unlike
-    // the other maintenance methods this one is synchronous and doesn't need a cancellation token.
-    private void RegenerateConcurrencyTokens()
-    {
-        foreach (var entry in ChangeTracker.Entries<IConcurrencyTracked>())
-        {
-            // A document touched only by the change stamp keeps its ETag (ADR 0925): nothing an editor edits moved.
-            if (entry.State is EntityState.Added or EntityState.Modified && !DocumentChangeStamper.IsStampOnly(entry))
-            {
-                entry.Entity.ConcurrencyToken = Guid.NewGuid();
-            }
-        }
-    }
-
 
     // Single enforcement point for two invariants about Document, mirroring the Group precedent exactly
     // (see ADR: Document parent integrity and sibling name uniqueness): a document cannot contain itself,

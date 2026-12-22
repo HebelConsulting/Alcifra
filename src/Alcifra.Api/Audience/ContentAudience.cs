@@ -77,6 +77,14 @@ public sealed class ContentAudience(
         : null;
 
     /// <summary>
+    /// Whether a document wearing this mask can have an audience root at all. Used to skip the root lookup
+    /// query entirely for ordinary masks (and the <see cref="PasswordStoreTree"/> lookup for a store's
+    /// children): a null answer is the same one <see cref="RootOfAsync"/> would reach after querying.
+    /// </summary>
+    public static bool MayHaveAudience(Guid? maskId) =>
+        maskId is { } mask && (DeclaredBy(mask) is not null || PasswordStoreTree.KindOf(mask) is not null);
+
+    /// <summary>
     /// The document whose audience decides who decrypts <paramref name="documentId"/>: itself for a store or a Sealed
     /// document, the store for a folder or entry inside one; null for anything sealed to no audience.
     /// </summary>

@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Infrastructure.Persistence;
 
@@ -20,38 +19,16 @@ public class ClearanceResolver : IClearanceResolver
 
     public async Task<EffectiveClearance> GetForUserAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var own = await _dbContext.Users
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.IsTenantAdmin, u.ClearanceRank })
-            .SingleAsync(cancellationToken);
-
-        var rank = own.ClearanceRank;
-        var bypasses = own.IsTenantAdmin;
-
-        var effectiveGroupIds = await GroupMembershipExpansion.GetEffectiveGroupIdsForUserAsync(_dbContext, userId, cancellationToken);
-        if (effectiveGroupIds.Count > 0)
-        {
-            var groups = await _dbContext.Groups
-                .Where(g => effectiveGroupIds.Contains(g.Id))
-                .Select(g => new { g.IsTenantAdmin, g.ClearanceRank })
-                .ToListAsync(cancellationToken);
-            foreach (var g in groups)
-            {
-                rank = Math.Max(rank, g.ClearanceRank);
-                bypasses = bypasses || g.IsTenantAdmin;
-            }
-        }
-
-        return new EffectiveClearance(rank, bypasses);
+        var user = await PrincipalLookup.GetUserAsync(_dbContext, userId, cancellationToken);
+        var groups = await PrincipalLookup.GetEffectiveGroupsAsync(_dbContext, userId, cancellationToken);
+        return new EffectiveClearance(
+            Math.Max(user.ClearanceRank, groups.MaxClearanceRank),
+            user.IsTenantAdmin || groups.AnyIsTenantAdmin);
     }
 
     public async Task<EffectiveClearance> GetForServiceAccountAsync(Guid serviceAccountId, CancellationToken cancellationToken = default)
     {
-        var rank = await _dbContext.ServiceAccounts
-            .Where(s => s.Id == serviceAccountId)
-            .Select(s => s.ClearanceRank)
-            .SingleAsync(cancellationToken);
-
-        return new EffectiveClearance(rank, Bypasses: false);
+        var serviceAccount = await PrincipalLookup.GetServiceAccountAsync(_dbContext, serviceAccountId, cancellationToken);
+        return new EffectiveClearance(serviceAccount.ClearanceRank, Bypasses: false);
     }
 }

@@ -43,7 +43,9 @@ config:
     certificateFingerprints: []
   database:
     # Maximum PostgreSQL connections THIS POD may open. Empty = the application's own conservative default (40),
-    # which is deliberately far below Npgsql's built-in 100.
+    # which is deliberately far below Npgsql's built-in 100. The compose and kiosk stacks run two named instances
+    # at 40 each and start their Postgres services with max_connections=200 (ADR 1248) so two instances plus a
+    # rolling replacement's third pool (120) still leave room for OpenBao, pgAdmin, postfix and migrations.
     #
     # SET THIS whenever replicaCount or autoscaling.maxReplicas is raised. The pool is per pod, so what the
     # database sees is the pool MULTIPLIED by the replica count, and the budget must satisfy:
@@ -56,7 +58,7 @@ config:
     # down for eight minutes under load (issue #750).
     #
     # Worked example — a 2 GiB managed instance (max_connections ≈ 225, reserved 3) with maxReplicas 6:
-    #   (225 − 3 − 10 for the migration Job and OpenBao) / 6 ≈ 35  →  maxPoolSize: 30
+    #   (225 − 3 − 10 for the migration Job and OpenBao) / 6 ≈ 35  →  maxPoolSize: 35
     maxPoolSize: ""
   objectStorage:
     serviceUrl: ""        # server-side S3 endpoint (e.g. https://s3.eu-central-1.amazonaws.com)

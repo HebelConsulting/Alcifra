@@ -8,6 +8,7 @@ using Alcifra.Api.Hypermedia;
 using Alcifra.Api.Pagination;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
+using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Persistence;
 
 using Alcifra.Api.Documents;
@@ -134,10 +135,6 @@ public class DocumentReferencesController : ControllerBase
         public Guid TargetId { get; set; }
     }
 
-    private record ReferenceRow(
-        Guid ReferenceId, DateTimeOffset CreatedAt, Guid TargetId, string Name,
-        bool HasChildren, bool HasVersions, bool HasSubfolders, bool HasReferences, Guid? RealParentId);
-
     // Cursor-based pagination (?cursor=&limit=) — see ADR "Pagination for list endpoints". Sorted CreatedAt
     // ascending, Id ascending as tiebreaker. A reference whose target is soft-deleted is excluded (the join
     // to Documents applies the soft-delete query filter), and reappears when the target is restored.
@@ -145,10 +142,28 @@ public class DocumentReferencesController : ControllerBase
     public async Task<IActionResult> List(Guid folderId, [FromQuery] string? cursor, [FromQuery] int? limit,
         [FromQuery] bool? foldersOnly, CancellationToken cancellationToken)
     {
-        if (!await _dbContext.Documents.AnyAsync(d => d.Id == folderId, cancellationToken))
+        var folder = await _dbContext.Documents
+            .Where(d => d.Id == folderId)
+            .Select(d => new
+            {
+                d.MaskVersionId,
+                d.ParentId,
+                d.BreaksInheritance,
+                d.PersonalRootOwnerId,
+                d.SensitivityLabelId,
+                MaskId = _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (folder is null)
         {
             return NotFound();
         }
+
+        DocumentLookup.Prime(
+            _dbContext,
+            new DocumentFacts(
+                folderId, folder.ParentId, folder.BreaksInheritance, folder.PersonalRootOwnerId,
+                folder.SensitivityLabelId, folder.MaskVersionId));
 
         if (!await CanSeeAsync(folderId, cancellationToken))
         {
@@ -183,34 +198,18 @@ public class DocumentReferencesController : ControllerBase
         // Per-row visibility (ADR 0765): a reference whose TARGET the caller cannot see is not listed — the
         // row's display name IS the target's name, the same leak one level removed. Walk-and-collect, like
         // the children listing: batches, drop invisible, until the page fills and one extra proves hasMore.
-        var page = new List<ReferenceRow>(pageSize);
+        var page = new List<ReferencePageRow>(pageSize);
         var hasMore = false;
         var scan = query;
         while (true)
         {
-            var batch = await scan
-                .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
-                .Take(pageSize + 1)
-                .Select(r => new ReferenceRow(
-                    r.Id,
-                    r.CreatedAt,
-                    r.TargetDocumentId,
-                    _dbContext.Documents.Where(d => d.Id == r.TargetDocumentId).Select(d => d.Name).FirstOrDefault()!,
-                    // Anything filed here at all: a child document/subfolder, or a REFERENCE filed into it (issue
-                    // #376). A folder holding only shortcuts still has contents the list shows.
-                    _dbContext.Documents.Any(c => c.ParentId == r.TargetDocumentId)
-                        || _dbContext.DocumentReferences.Any(x => x.ParentFolderId == r.TargetDocumentId),
-                    _dbContext.DocumentVersions.Any(v => v.DocumentId == r.TargetDocumentId),
-                    _dbContext.Documents.Any(c => c.ParentId == r.TargetDocumentId && !_dbContext.DocumentVersions.Any(v => v.DocumentId == c.Id))
-                        || _dbContext.DocumentReferences.Any(x => x.ParentFolderId == r.TargetDocumentId && !_dbContext.DocumentVersions.Any(v => v.DocumentId == x.TargetDocumentId)),
-                    _dbContext.DocumentReferences.Any(other => other.TargetDocumentId == r.TargetDocumentId),
-                    _dbContext.Documents.Where(d => d.Id == r.TargetDocumentId).Select(d => d.ParentId).FirstOrDefault()))
-                .ToListAsync(cancellationToken);
+            var batch = await DocumentSummaryQueries.ReferencePageAsync(_dbContext, scan, pageSize + 1, cancellationToken);
             if (batch.Count == 0)
             {
                 break;
             }
 
+            DocumentSummaryQueries.PrimeFacts(_dbContext, batch.Select(b => b.BaseRow));
             var targetRights = await _access.GetCallerRightsForManyAsync([.. batch.Select(b => b.TargetId)], cancellationToken);
             foreach (var row in batch)
             {
@@ -245,25 +244,20 @@ public class DocumentReferencesController : ControllerBase
             links.Add(new Link("next", Url.Action(nameof(List), new { folderId, cursor = nextCursor, limit = pageSize, foldersOnly })!, "GET"));
         }
 
-        // The TARGETS' list-row columns, from the SAME projection a child row uses (#768). Batched over the
-        // page rather than a correlated set per row, and — the point — one definition of what a list row carries,
-        // so a column added to children cannot silently skip references.
-        var targetIds = page.Select(p => p.TargetId).ToList();
-        var targetBaseRows = await _dbContext.Documents
-            .Where(d => targetIds.Contains(d.Id))
-            .Select(DocumentSummaryQueries.BaseRow)
-            .ToListAsync(cancellationToken);
-        var columns = (await DocumentSummaryQueries.CompleteAsync(_dbContext, targetBaseRows, cancellationToken))
+        // The TARGETS' list-row columns, from the SAME projection a child row uses (#768). The base columns came
+        // with the reference batch; CompleteAsync adds the version/fact columns in two queries (#2988).
+        var columns = (await DocumentSummaryQueries.CompleteAsync(
+                _dbContext, [.. page.Select(p => p.BaseRow)], cancellationToken))
             .ToDictionary(r => r.Id);
 
-        var tagsByDoc = await DocumentSummaryQueries.TagsForAsync(_dbContext, targetIds, cancellationToken);
-
-        var references = page.Select(row => BuildResource(folderId, row, columns.GetValueOrDefault(row.TargetId), tagsByDoc, rules)).ToList();
+        var references = page
+            .Select(row => BuildResource(folderId, row.ReferenceId, row.BaseRow, columns.GetValueOrDefault(row.TargetId), rules))
+            .ToList();
 
         // The Users folder (ADR 1066) is where an administrator reaches other people's spaces: its rows are where
         // `take-over` lives, and listing it is the audited act the retired admin listing used to be — access to
         // private spaces is not silent (ADR 0377), wherever the list is read from.
-        if (await UsersFolderListing.IsUsersFolderAsync(_dbContext, folderId, cancellationToken))
+        if (folder.MaskId == WellKnownMaskIds.Users)
         {
             await UsersFolderListing.AdvertiseTakeOverAsync(references, _dbContext, _currentUser, _userSystemRights, cancellationToken);
             await _audit.RecordAsync(
@@ -298,31 +292,19 @@ public class DocumentReferencesController : ControllerBase
         var result = await _referenceOperation.CreateAsync(folderId, request.TargetId,
             proposedId: null, origin: null, cancellationToken);
         var reference = result.Reference;
-        var target = await _dbContext.Documents
-            .Where(d => d.Id == request.TargetId)
-            .Select(d => new { d.Name, d.ParentId })
-            .SingleAsync(cancellationToken);
-
-        var row = new ReferenceRow(
-            reference.Id, reference.CreatedAt, request.TargetId, target.Name,
-            await _dbContext.Documents.AnyAsync(c => c.ParentId == request.TargetId, cancellationToken),
-            await _dbContext.DocumentVersions.AnyAsync(v => v.DocumentId == request.TargetId, cancellationToken),
-            await _dbContext.Documents.AnyAsync(c => c.ParentId == request.TargetId && !_dbContext.DocumentVersions.Any(v => v.DocumentId == c.Id), cancellationToken),
-            await _dbContext.DocumentReferences.AnyAsync(other => other.TargetDocumentId == request.TargetId, cancellationToken),
-            target.ParentId);
-
-        var createdBaseRows = await _dbContext.Documents
-            .Where(d => d.Id == request.TargetId)
-            .Select(DocumentSummaryQueries.BaseRow)
+        var targetBaseRows = await DocumentSummaryQueries.BaseRows(
+                _dbContext, _dbContext.Documents.Where(d => d.Id == request.TargetId))
             .ToListAsync(cancellationToken);
-        var created = (await DocumentSummaryQueries.CompleteAsync(_dbContext, createdBaseRows, cancellationToken))
-            .FirstOrDefault();
+        var target = targetBaseRows.Single();
+
+        var created = (await DocumentSummaryQueries.CompleteAsync(_dbContext, targetBaseRows, cancellationToken))
+            .Single();
 
         return CreatedAtAction(nameof(List), new { folderId }, BuildResource(
             folderId,
-            row,
+            reference.Id,
+            target,
             created,
-            await DocumentSummaryQueries.TagsForAsync(_dbContext, [request.TargetId], cancellationToken),
             await _containment.ForAsync(_dbContext, _currentTenantAccessor.TenantId!.Value, cancellationToken)));
     }
 
@@ -336,7 +318,7 @@ public class DocumentReferencesController : ControllerBase
     }
 
     private static ReferenceResource BuildResource(
-        Guid folderId, ReferenceRow row, DocumentSummaryRow? columns, IReadOnlyDictionary<Guid, List<string>> tagsByDoc, MaskContainmentRules rules)
+        Guid folderId, Guid referenceId, DocumentBaseRow row, DocumentSummaryRow? columns, MaskContainmentRules rules)
     {
         // A reference row stands for a REAL document, so it advertises the same unconditional target
         // sub-resources a children row does (issue #416) — without them, a client that selects a reference has
@@ -346,49 +328,49 @@ public class DocumentReferencesController : ControllerBase
         // wrong place to answer "may I?".
         var links = new List<Link>
         {
-            new("delete", $"/api/documents/{folderId}/references/{row.ReferenceId}", "DELETE"),
-            new("self", $"/api/documents/{row.TargetId}", "GET"),
-            new("chat", $"/api/documents/{row.TargetId}/chat", "GET"),
-            new("versions", $"/api/documents/{row.TargetId}/versions", "GET"),
-            new("children", $"/api/documents/{row.TargetId}/children", "GET"),
-            new("mask", $"/api/documents/{row.TargetId}/mask", "GET"),
-            new("index-data", $"/api/documents/{row.TargetId}/index-data", "GET"),
-            new("references", $"/api/documents/{row.TargetId}/references", "GET"),
-            new("referencing-folders", $"/api/documents/{row.TargetId}/referencing-folders", "GET"),
+            new("delete", $"/api/documents/{folderId}/references/{referenceId}", "DELETE"),
+            new("self", $"/api/documents/{row.Id}", "GET"),
+            new("chat", $"/api/documents/{row.Id}/chat", "GET"),
+            new("versions", $"/api/documents/{row.Id}/versions", "GET"),
+            new("children", $"/api/documents/{row.Id}/children", "GET"),
+            new("mask", $"/api/documents/{row.Id}/mask", "GET"),
+            new("index-data", $"/api/documents/{row.Id}/index-data", "GET"),
+            new("references", $"/api/documents/{row.Id}/references", "GET"),
+            new("referencing-folders", $"/api/documents/{row.Id}/referencing-folders", "GET"),
         };
 
-        if (row.RealParentId is { } realParentId)
+        if (row.ParentId is { } realParentId)
         {
             links.Add(new Link("go-to", $"/api/documents/{realParentId}", "GET"));
         }
 
         return new ReferenceResource
         {
-            ReferenceId = row.ReferenceId,
-            Id = row.TargetId,
+            ReferenceId = referenceId,
+            Id = row.Id,
             Name = row.Name,
-            HasChildren = row.HasChildren,
-            HasVersions = row.HasVersions,
-            IsFolder = rules.IsFolderRow(columns?.MaskId, row.HasVersions),
-            HasSubfolders = row.HasSubfolders,
-            HasReferences = row.HasReferences,
-            RealParentId = row.RealParentId,
+            HasChildren = columns?.HasChildren ?? false,
+            HasVersions = columns?.HasVersions ?? false,
+            IsFolder = rules.IsFolderRow(columns?.MaskId, columns?.HasVersions ?? false),
+            HasSubfolders = columns?.HasSubfolders ?? false,
+            HasReferences = columns?.HasReferences ?? false,
+            RealParentId = row.ParentId,
             IsReference = true,
 
             // The target's columns. Absent only if the target vanished between the two queries, in which case
             // the row keeps its defaults rather than failing the whole listing.
-            FileExtension = Path.GetExtension(columns?.LatestObjectKey ?? ""),
-            DocumentType = columns?.DocumentType ?? "",
+            FileExtension = Path.GetExtension(columns?.LatestObjectKey ?? string.Empty),
+            DocumentType = columns?.DocumentType ?? string.Empty,
             DocumentDate = columns?.DocumentDate,
             DocumentTime = columns?.DocumentTime,
             SizeBytes = columns?.SizeBytes,
-            Tags = tagsByDoc.TryGetValue(row.TargetId, out var tags) ? tags : [],
-            SensitivityLabelName = columns?.SensitivityLabelName ?? "",
+            Tags = columns?.Tags ?? [],
+            SensitivityLabelName = columns?.SensitivityLabelName ?? string.Empty,
             SensitivityLabelColor = columns?.SensitivityLabelColor,
             VersionCount = columns?.VersionCount ?? 0,
             VersionCreatedAt = columns?.VersionCreatedAt,
             Icon = columns is null ? null : rules.IconOf(columns.MaskId),
-            CreatedBy = columns?.CreatedByName ?? "",
+            CreatedBy = columns?.CreatedByName ?? string.Empty,
             Links = links,
         };
     }

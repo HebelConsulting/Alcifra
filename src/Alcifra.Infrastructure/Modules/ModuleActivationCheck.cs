@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Alcifra.Domain.Modules;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Infrastructure.Modules;
@@ -11,11 +12,37 @@ namespace Alcifra.Infrastructure.Modules;
 /// </summary>
 public static class ModuleActivationCheck
 {
+    private static string ActivationsKey(AlcifraDbContext db) =>
+        LookupKeys.Scoped(db, "module-activations", "all");
+
+    private static Task<Dictionary<string, ModuleActivation>> ActivationsAsync(
+        AlcifraDbContext dbContext, CancellationToken cancellationToken) =>
+        dbContext.LookupCache.GetOrAddAsync(
+            ActivationsKey(dbContext),
+            async token =>
+            {
+                var rows = await dbContext.ModuleActivations
+                    .AsNoTracking()
+                    .Select(a => new { a.ModuleId, a.SupportContractEndDate })
+                    .ToListAsync(token);
+                return rows
+                    .GroupBy(a => a.ModuleId, StringComparer.Ordinal)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => new ModuleActivation
+                        {
+                            ModuleId = g.Key,
+                            SupportContractEndDate = g.First().SupportContractEndDate,
+                        },
+                        StringComparer.Ordinal);
+            },
+            cancellationToken);
+
     /// <summary>True when the ambient tenant holds an activation whose derived state is active.</summary>
     public static async Task<bool> IsActiveAsync(
         AlcifraDbContext dbContext, string moduleId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        await dbContext.ModuleActivations.FirstOrDefaultAsync(a => a.ModuleId == moduleId, cancellationToken)
-            is { } activation && ModuleActivationPolicy.IsActive(activation, now);
+        (await ActivationsAsync(dbContext, cancellationToken)).TryGetValue(moduleId, out var activation)
+        && ModuleActivationPolicy.IsActive(activation, now);
 
     /// <summary>
     /// Which of <paramref name="moduleIds"/> are active for the ambient tenant — the same question as
@@ -37,13 +64,9 @@ public static class ModuleActivationCheck
             return [];
         }
 
-        var activations = await dbContext.ModuleActivations
-            .Where(a => moduleIds.Contains(a.ModuleId))
-            .ToListAsync(cancellationToken);
-
-        return activations
-            .Where(a => ModuleActivationPolicy.IsActive(a, now))
-            .Select(a => a.ModuleId)
+        var activations = await ActivationsAsync(dbContext, cancellationToken);
+        return moduleIds
+            .Where(id => activations.TryGetValue(id, out var activation) && ModuleActivationPolicy.IsActive(activation, now))
             .ToHashSet(StringComparer.Ordinal);
     }
 }

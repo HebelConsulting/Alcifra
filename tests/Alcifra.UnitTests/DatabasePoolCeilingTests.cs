@@ -41,6 +41,24 @@ public class DatabasePoolCeilingTests
     }
 
     [Fact]
+    public void The_local_stacks_two_instances_and_a_rolling_replacement_fit_the_200_connection_server()
+    {
+        // ADR 1248: compose and the kiosk run two instances at 40 and briefly a third pool during a rolling
+        // replacement, against a Postgres started with max_connections=200 (197 usable), leaving room for
+        // postfix, pgAdmin, OpenBao and the migration step. InstanceParityTests reads the shipped files.
+        const int serverMaxConnections = 200;
+        const int superuserReserved = 3;
+        const int sidecarHeadroom = 20;
+        const int pools = 3;
+
+        var demanded = DatabasePoolCeiling.DefaultMaxPoolSize * pools;
+
+        Assert.True(demanded + sidecarHeadroom < serverMaxConnections - superuserReserved,
+            $"{pools} pools × {DatabasePoolCeiling.DefaultMaxPoolSize} = {demanded} plus {sidecarHeadroom} sidecar "
+            + $"headroom must fit inside {serverMaxConnections - superuserReserved} usable slots");
+    }
+
+    [Fact]
     public void A_configured_size_is_used_because_the_installer_has_done_the_arithmetic()
     {
         // A deployment that scales cannot use the default: the installer knows the tier, the instance class and

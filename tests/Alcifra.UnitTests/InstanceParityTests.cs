@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.UnitTests;
 
@@ -151,20 +152,32 @@ public class InstanceParityTests
 
         var text = Read(file);
 
-        // The ceiling is PER PROCESS, so the database sees it multiplied by the instance count. The application
-        // default is 40, which two instances turn into 80 against a stock max_connections of 100 — and a
-        // PostgreSQL server that runs out answers 53300 and 500s rather than queueing (#750 took the public demo
-        // down for eight minutes on exactly this arithmetic, one instance earlier).
+        // The ceiling is PER PROCESS, so the database sees it multiplied by the instance count. Both stacks run
+        // two named instances at the application default of 40 (ADR 1248), and a rolling replacement briefly adds
+        // a third pool; the db service carries matching headroom so those 120 connections plus postfix, pgAdmin,
+        // OpenBao and the migration step fit below the server's max_connections (200, 197 usable).
         var match = Regex.Match(text, @"Database__MaxPoolSize: ""(\d+)""");
         Assert.True(match.Success,
-            $"{file}: Database__MaxPoolSize must be set explicitly now that there are two instances — the "
-            + "application default of 40 becomes 80 against the database, which is not what anyone chose.");
+            $"{file}: Database__MaxPoolSize must be set explicitly now that there are two instances.");
 
         var perInstance = int.Parse(match.Groups[1].Value);
-        Assert.True(perInstance * 2 <= 70,
-            $"{file}: {perInstance} per instance is {perInstance * 2} connections across two, which leaves too "
-            + "little of a stock max_connections=100 (97 usable) for postfix, pgAdmin, OpenBao and the "
-            + "migration step.");
+        Assert.Equal(DatabasePoolCeiling.DefaultMaxPoolSize, perInstance);
+
+        // db is ALSO a dependency key under x-api-deps; scope to the services section so the service block wins.
+        var servicesText = text[text.IndexOf("\nservices:", StringComparison.Ordinal)..];
+        var dbBlock = ServiceBlock(servicesText, "db");
+        var maxConnections = Regex.Match(dbBlock, @"max_connections=(\d+)");
+        Assert.True(maxConnections.Success,
+            $"{file}: the db service must start Postgres with an explicit max_connections so the two instances' "
+            + "pools, a rolling replacement and the sidecars fit (ADR 1248).");
+
+        var serverLimit = int.Parse(maxConnections.Groups[1].Value);
+        const int superuserReserved = 3;
+        const int sidecarHeadroom = 20;
+        Assert.True(perInstance * 3 + sidecarHeadroom <= serverLimit - superuserReserved,
+            $"{file}: {perInstance} per instance, two instances plus a rolling replacement is {perInstance * 3} "
+            + $"connections; max_connections={serverLimit} ({serverLimit - superuserReserved} usable) must leave "
+            + $"at least {sidecarHeadroom} for postfix, pgAdmin, OpenBao and the migration step.");
     }
 
     [Theory]

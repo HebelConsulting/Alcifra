@@ -146,10 +146,10 @@ public sealed class DocumentAccessService(
 
     // One implementation for the per-right lookups above — the per-right surface forwards with two lambdas
     // (read the User's effective right; read the ServiceAccount's column), per CLAUDE.md's type-specific-action
-    // principle. The ServiceAccount selector is an expression so EF translates the column read.
+    // principle. The ServiceAccount facts are memoised per request like the User's (#2988).
     private async Task<bool> HasSystemRightAsync(
         Func<SystemRightsSet, bool> userRight,
-        System.Linq.Expressions.Expression<Func<Domain.ServiceAccounts.ServiceAccount, bool>> serviceAccountRight,
+        Func<Alcifra.Infrastructure.Acl.ServiceAccountPrincipal, bool> serviceAccountRight,
         CancellationToken cancellationToken)
     {
         if (currentUserAccessor.UserId is { } userId)
@@ -159,7 +159,8 @@ public sealed class DocumentAccessService(
 
         if (currentServiceAccountAccessor.ServiceAccountId is { } serviceAccountId)
         {
-            return await dbContext.ServiceAccounts.Where(s => s.Id == serviceAccountId).Select(serviceAccountRight).SingleOrDefaultAsync(cancellationToken);
+            return serviceAccountRight(await Alcifra.Infrastructure.Acl.PrincipalLookup.GetServiceAccountAsync(
+                dbContext, serviceAccountId, cancellationToken));
         }
 
         return false;

@@ -77,6 +77,9 @@ public sealed class DocumentResourceLinks
         bool isFolder,
         bool isArchive,
         bool externalLinksAllowed,
+        Guid? maskId,
+        bool isBookable,
+        bool isPersonalRoot,
         CancellationToken cancellationToken)
     {
         var links = new List<Link>
@@ -136,12 +139,11 @@ public sealed class DocumentResourceLinks
         // IsBookable — a missing rel means "not available" (ADR 0543), so a non-bookable document simply has
         // no bookings surface, and the endpoint 404s to match. One rel: GET lists, POST books (ADR 0719);
         // both are gated by CanSee, which the caller holding this resource already passed.
-        var maskFacts = await _dbContext.Documents
-            .Where(d => d.Id == documentId)
-            .Join(_dbContext.MaskVersions, d => d.MaskVersionId, v => (Guid?)v.Id, (d, v) => v)
-            .Join(_dbContext.Masks, v => new { v.TenantId, Id = v.MaskId }, m => new { m.TenantId, m.Id }, (v, m) => new { m.IsBookable, MaskId = m.Id })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (maskFacts?.IsBookable == true)
+        // The resource's bookings (ADR 0735; endpoints interview 2026-09-03). CONDITIONAL on the mask's
+        // IsBookable — a missing rel means "not available" (ADR 0543), so a non-bookable document simply has
+        // no bookings surface, and the endpoint 404s to match. One rel: GET lists, POST books (ADR 0719);
+        // both are gated by CanSee, which the caller holding this resource already passed.
+        if (isBookable)
         {
             links.Add(new Link("bookings", $"/api/documents/{documentId}/bookings", "GET"));
         }
@@ -153,10 +155,10 @@ public sealed class DocumentResourceLinks
         // button would read as a missing feature. Emitted only where the caller could execute
         // (TransitionInvocationRule, the same rule the POST enforces) and where the declaring module is ACTIVE —
         // for anyone else the machine does not exist (ADR 0543).
-        if (maskFacts is not null)
+        if (maskId is { } subjectMaskId)
         {
             var now = DateTimeOffset.UtcNow;
-            foreach (var machine in _machines.Machines.Values.Where(m => m.SubjectMaskId == maskFacts.MaskId))
+            foreach (var machine in _machines.Machines.Values.Where(m => m.SubjectMaskId == subjectMaskId))
             {
                 if (machine.ModuleId is { } declaringModule
                     && !await Alcifra.Infrastructure.Modules.ModuleActivationCheck
@@ -326,12 +328,7 @@ public sealed class DocumentResourceLinks
         // whether to offer "New section" / "New note". Without them each client would read a mask name off a
         // row and decide for itself — the same rule implemented twice, differently, and drifting from the
         // containment invariant that actually enforces it.
-        // DocumentRow is a projection and does not carry the mask — one small query rather than widening the
-        // row for every read that does not need it.
-        var folderMaskId = await _dbContext.Documents
-            .Where(d => d.Id == documentId)
-            .Join(_dbContext.MaskVersions, d => d.MaskVersionId, v => v.Id, (_, v) => (Guid?)v.MaskId)
-            .SingleOrDefaultAsync(cancellationToken);
+        var folderMaskId = maskId;
 
         if (WellKnownMaskIds.TypedFolderRules.FirstOrDefault(r => r.FolderMaskId == folderMaskId) is { } typedRule
             && typedRule.Admits.Any(a => a.MaskId == WellKnownMaskIds.Note))
@@ -368,9 +365,6 @@ public sealed class DocumentResourceLinks
         //
         // The href is the children collection, which is also its GET rel — the METHOD is what differs, and a
         // separate rel name is what keeps a client's lookup-by-rel unambiguous.
-        var isPersonalRoot = await _dbContext.Documents
-            .AnyAsync(d => d.Id == documentId && d.PersonalOfUserId != null, cancellationToken);
-
         // Was the `create-child` rel, pointing at the SAME address as `children` and differing only by method
         // — one URL under two names (#854, ADR 0719). It is a capability, so it now says so.
         var canCreateChildren = rights.CanCreateSubItems && ChildCreationPolicy.AdmitsPlainChild(folderMaskId, isPersonalRoot);
@@ -428,10 +422,9 @@ public sealed class DocumentResourceLinks
         // "available to you, here, now" (ADR 0543), so the honest answer is to withhold it: both clients
         // already gate the affordance on its presence, and neither needs changing.
         //
-        // Reusing maskFacts from above rather than asking again — the mask is already resolved for the
-        // bookings and machine gates, so this costs no query.
-        var takesOneVersionOnly = maskFacts is not null
-            && WellKnownMaskIds.SingleVersionMasks.Contains(maskFacts.MaskId);
+        // The mask is already resolved for the bookings and machine gates, so this costs no query.
+        var takesOneVersionOnly = maskId is { } singleVersionMask
+            && WellKnownMaskIds.SingleVersionMasks.Contains(singleVersionMask);
 
         if (checkedOut is null && rights.CanEditContent && !takesOneVersionOnly)
         {

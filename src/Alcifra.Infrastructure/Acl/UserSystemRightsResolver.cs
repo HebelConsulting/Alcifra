@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Infrastructure.Persistence;
 
@@ -19,35 +18,6 @@ public class UserSystemRightsResolver : IUserSystemRightsResolver
         _dbContext = dbContext;
     }
 
-    public async Task<SystemRightsSet> GetEffectiveSystemRightsAsync(Guid userId, CancellationToken cancellationToken = default)
-    {
-        var own = await _dbContext.Users
-            .Where(u => u.Id == userId)
-            .Select(u => new SystemRightsSet(
-                u.IsTenantAdmin, u.CanImpersonate, u.CanOverrideCheckout, u.CanLegalHold,
-                u.CanManageClassification, u.CanResetMfa, u.CanManageRepositories, u.CanManageMasks,
-                u.CanManageServiceAccounts, u.CanManageUsers, u.CanViewAuditLog, u.CanExport, u.CanImport,
-                u.CanManageIntrays, u.CanCreateExternalLink, u.CanAccessWithoutGrant, u.CanManageMailRouting,
-                u.CanBlockResources, u.CanReleaseResources))
-            .SingleAsync(cancellationToken);
-
-        var effectiveGroupIds = await GroupMembershipExpansion.GetEffectiveGroupIdsForUserAsync(_dbContext, userId, cancellationToken);
-
-        if (effectiveGroupIds.Count == 0)
-        {
-            return own;
-        }
-
-        var groupRights = await _dbContext.Groups
-            .Where(g => effectiveGroupIds.Contains(g.Id))
-            .Select(g => new SystemRightsSet(
-                g.IsTenantAdmin, g.CanImpersonate, g.CanOverrideCheckout, g.CanLegalHold,
-                g.CanManageClassification, g.CanResetMfa, g.CanManageRepositories, g.CanManageMasks,
-                g.CanManageServiceAccounts, g.CanManageUsers, g.CanViewAuditLog, g.CanExport, g.CanImport,
-                g.CanManageIntrays, g.CanCreateExternalLink, g.CanAccessWithoutGrant, g.CanManageMailRouting,
-                g.CanBlockResources, g.CanReleaseResources))
-            .ToListAsync(cancellationToken);
-
-        return groupRights.Aggregate(own, (acc, rights) => acc.Union(rights));
-    }
+    public Task<SystemRightsSet> GetEffectiveSystemRightsAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        PrincipalLookup.GetEffectiveSystemRightsAsync(_dbContext, userId, cancellationToken);
 }

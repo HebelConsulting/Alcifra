@@ -91,30 +91,24 @@ public class DocumentsController : ControllerBase
     // The retention schedule for the detail pane (ADR "Retention policies (auto-disposition)") — null when the
     // document has no mask or its mask carries no retention period. The clock starts at the record's own issuing
     // date (latest confirmed version's DocumentDate), falling back to when it was filed.
-    private async Task<RetentionInfo?> BuildRetentionInfoAsync(Guid documentId, CancellationToken cancellationToken)
+    private async Task<RetentionInfo?> BuildRetentionInfoAsync(
+        DocumentRow document, Guid documentId, CancellationToken cancellationToken)
     {
-        var row = await (
-            from d in _dbContext.Documents
-            where d.Id == documentId
-            join mv in _dbContext.MaskVersions on d.MaskVersionId equals mv.Id
-            where mv.RetentionYears != null
-            select new { d.CreatedAt, d.CurrentVersionId, RetentionYears = mv.RetentionYears!.Value }).FirstOrDefaultAsync(cancellationToken);
-
-        if (row is null)
+        if (document.RetentionYears is not { } retentionYears)
         {
             return null;
         }
 
         // Anchor on the current version's DocumentDate honoring the CurrentVersionId pointer (issue #265), else
         // the latest confirmed, falling back to when the document was filed.
-        var currentVersion = await CurrentVersion.ResolveAsync(_dbContext.DocumentVersions, documentId, row.CurrentVersionId, cancellationToken);
-        var anchor = currentVersion?.DocumentDate ?? DateOnly.FromDateTime(row.CreatedAt.UtcDateTime);
+        var currentVersion = await CurrentVersion.ResolveAsync(_dbContext.DocumentVersions, documentId, document.CurrentVersionId, cancellationToken);
+        var anchor = currentVersion?.DocumentDate ?? DateOnly.FromDateTime(document.CreatedAt.UtcDateTime);
 
         return new RetentionInfo
         {
-            RetentionYears = row.RetentionYears,
+            RetentionYears = retentionYears,
             // The shared rule, not a third copy of it (#871).
-            DispositionDate = Documents.RetentionSchedule.DispositionDateOf(anchor, row.RetentionYears).ToString("yyyy-MM-dd"),
+            DispositionDate = Documents.RetentionSchedule.DispositionDateOf(anchor, retentionYears).ToString("yyyy-MM-dd"),
             SuspendedByHold = await _legalHold.IsFrozenAsync(documentId, cancellationToken),
         };
     }
@@ -245,17 +239,29 @@ public class DocumentsController : ControllerBase
     private readonly Documents.MachineStatusEvaluator _machineStatuses;
     private readonly Documents.ModuleActionEvaluator _moduleActions;
 
-    private record DocumentRow(string Name, Guid ConcurrencyToken, Guid? SensitivityLabelId, string? SensitivityLabelName, string? SensitivityLabelColor, bool SensitivityWatermark, bool BreaksInheritance, FolderContentsSortOrder ContentsSortOrder, Guid? ParentId, Guid? MaskVersionId);
+    private record DocumentRow(
+        string Name, Guid ConcurrencyToken, Guid? SensitivityLabelId, string? SensitivityLabelName,
+        string? SensitivityLabelColor, bool SensitivityWatermark, bool BreaksInheritance,
+        FolderContentsSortOrder ContentsSortOrder, Guid? ParentId, Guid MaskVersionId, bool IsPersonalRoot,
+        Guid? PersonalRootOwnerId, Guid? MaskId, bool IsFolder, bool IsBookable, int? RetentionYears,
+        bool OnLegalHold, Guid? CheckedOutByUserId, DateTimeOffset? CheckedOutAt, string? CheckedOutByName,
+        string? LatestConfirmedObjectKey, DateTimeOffset CreatedAt, Guid? CurrentVersionId);
 
     [HttpGet]
     public async Task<IActionResult> Get(Guid documentId, CancellationToken cancellationToken)
     {
-        var document = await LoadForReadAsync(documentId, cancellationToken);
+        var document = await LoadForGetAsync(documentId, cancellationToken);
 
         if (document is null)
         {
             return NotFound();
         }
+
+        DocumentLookup.Prime(
+            _dbContext,
+            new DocumentFacts(
+                documentId, document.ParentId, document.BreaksInheritance, document.PersonalRootOwnerId,
+                document.SensitivityLabelId, document.MaskVersionId));
 
         var rights = await _access.GetCallerRightsAsync(documentId, cancellationToken);
         if (!rights.CanSee)
@@ -265,10 +271,8 @@ public class DocumentsController : ControllerBase
 
         SetETag(document.ConcurrencyToken);
 
-        var onLegalHold = await _dbContext.LegalHoldItems
-            .AnyAsync(i => i.DocumentId == documentId && _dbContext.LegalHolds.Any(h => h.Id == i.LegalHoldId && h.ReleasedAt == null), cancellationToken);
-
-        var checkedOut = await BuildCheckoutInfoAsync(documentId, cancellationToken);
+        var onLegalHold = document.OnLegalHold;
+        var checkedOut = BuildCheckoutInfo(documentId, document);
 
         // The document's external links (ADR 0546, issue #385). CONDITIONAL, unlike the rels around it: a missing
         // rel means "not available to you, here, now" (ADR 0543), so a client hides the affordance instead of
@@ -288,37 +292,37 @@ public class DocumentsController : ControllerBase
         // The latest confirmed version's object key answers BOTH questions in one query: whether this is a
         // folder (no confirmed version) and whether it is a zip (issue #416). Both clients decided the latter by
         // string-comparing a file extension they carried around — an inference a rel should make for them.
-        var latestKey = await _dbContext.DocumentVersions
-            .Where(v => v.DocumentId == documentId && v.Status == DocumentVersionStatus.Confirmed)
-            .OrderByDescending(v => v.CreatedAt).ThenByDescending(v => v.Id)
-            .Select(v => v.ObjectKey)
-            .FirstOrDefaultAsync(cancellationToken);
+        var latestKey = document.LatestConfirmedObjectKey;
 
         // A folder by its mask, not by "has no file" (#1708): a file-less record is a document and gets a document's
         // rels. The archive test below still reads the file, which is what it is about.
-        var isFolder = await _dbContext.IsFolderAsync(document.MaskVersionId, cancellationToken);
+        var isFolder = document.IsFolder;
         var isArchive = latestKey is not null
             && Path.GetExtension(latestKey).Equals(".zip", StringComparison.OrdinalIgnoreCase);
 
+        var tenant = _currentTenantAccessor.TenantId is { } tenantId
+            ? await TenantLookup.GetAsync(_dbContext, tenantId, cancellationToken)
+            : null;
         var externalLinksAllowed = !isFolder
             && rights.CanReadContent
-            && await _dbContext.Tenants.AnyAsync(t => t.Id == _currentTenantAccessor.TenantId && t.AllowExternalLinks, cancellationToken);
+            && tenant?.AllowExternalLinks == true;
 
         // The rels this caller may follow, and the one capability that is not a rel (ADR 0719). Assembled by
         // DocumentResourceLinks: 210 lines of conditional emission, each condition mirroring what its endpoint
         // enforces, which is the reasoning ADR 0543 requires and not the HTTP edge's business.
         var (links, canCreateChildren) = await _resourceLinks.BuildAsync(
-            Url, documentId, document.ParentId, rights, checkedOut, isFolder, isArchive, externalLinksAllowed, cancellationToken);
+            Url, documentId, document.ParentId, rights, checkedOut, isFolder, isArchive, externalLinksAllowed,
+            document.MaskId, document.IsBookable, document.IsPersonalRoot, cancellationToken);
 
-        var maskId = document.MaskVersionId is { } mvId
-            ? await _dbContext.MaskVersions.Where(v => v.Id == mvId).Select(v => (Guid?)v.MaskId).SingleOrDefaultAsync(cancellationToken)
-            : null;
+        var maskId = document.MaskId;
 
         // "Change audience…" is an AUDIENCE MANAGER's act (ADR 0983, replacing ADR 0975's author rule), and every
         // condition the version upload would enforce is asked HERE so the flag cannot promise a click that refuses:
         // the sealed document, an effective manager as the caller, content editing allowed, neither checked out nor
         // under a hold. The audience itself is reached by its own rel, for whoever may see the document.
-        var audienceRoot = await _audience.RootOfAsync(documentId, cancellationToken);
+        var audienceRoot = Audience.ContentAudience.MayHaveAudience(maskId)
+            ? await _audience.RootOfAsync(documentId, cancellationToken)
+            : null;
         var canChangeAudience = maskId == WellKnownMaskIds.SealedDocument
             && audienceRoot is { IsPersonal: false }
             && await _audience.IsManagerAsync(audienceRoot, _access.GetCallerIdentity().UserId, cancellationToken)
@@ -353,7 +357,7 @@ public class DocumentsController : ControllerBase
             SensitivityWatermark = document.SensitivityWatermark,
             OnLegalHold = onLegalHold,
             CheckedOut = checkedOut,
-            Retention = await BuildRetentionInfoAsync(documentId, cancellationToken),
+            Retention = await BuildRetentionInfoAsync(document, documentId, cancellationToken),
             CanManagePermissions = rights.CanManagePermissions,
             CanDelete = rights.CanDelete,
             CanEditIndexData = rights.CanEditIndexData,
@@ -369,25 +373,19 @@ public class DocumentsController : ControllerBase
 
     // The check-out state block for a document (ADR "Document check-out / check-in"), or null when not checked
     // out. ByMe distinguishes the caller's own lock (offer check-in) from someone else's (offer override).
-    private async Task<CheckoutInfo?> BuildCheckoutInfoAsync(Guid documentId, CancellationToken cancellationToken)
+    private CheckoutInfo? BuildCheckoutInfo(Guid documentId, DocumentRow document)
     {
-        var row = await _dbContext.Documents
-            .Where(d => d.Id == documentId && d.CheckedOutByUserId != null)
-            .Select(d => new { HolderId = d.CheckedOutByUserId!.Value, At = d.CheckedOutAt!.Value })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (row is null)
+        if (document.CheckedOutByUserId is not { } holderId || document.CheckedOutAt is not { } at)
         {
             return null;
         }
 
-        var byName = await _dbContext.Users.Where(u => u.Id == row.HolderId).Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken) ?? "";
         return new CheckoutInfo
         {
-            ByUserId = row.HolderId,
-            ByName = byName,
-            At = row.At,
-            ByMe = row.HolderId == _currentUserAccessor.UserId,
+            ByUserId = holderId,
+            ByName = document.CheckedOutByName ?? string.Empty,
+            At = at,
+            ByMe = holderId == _currentUserAccessor.UserId,
         };
     }
 
@@ -528,19 +526,36 @@ public class DocumentsController : ControllerBase
     [HttpHead]
     public async Task<IActionResult> Head(Guid documentId, CancellationToken cancellationToken)
     {
-        var document = await LoadForReadAsync(documentId, cancellationToken);
+        var row = await _dbContext.Documents
+            .Where(d => d.Id == documentId)
+            .Select(d => new
+            {
+                d.ConcurrencyToken,
+                d.ParentId,
+                d.BreaksInheritance,
+                d.PersonalRootOwnerId,
+                d.SensitivityLabelId,
+                d.MaskVersionId,
+            })
+            .SingleOrDefaultAsync(cancellationToken);
 
-        if (document is null)
+        if (row is null)
         {
             return NotFound();
         }
+
+        DocumentLookup.Prime(
+            _dbContext,
+            new DocumentFacts(
+                documentId, row.ParentId, row.BreaksInheritance, row.PersonalRootOwnerId,
+                row.SensitivityLabelId, row.MaskVersionId));
 
         if (!await _access.CanSeeAsync(documentId, cancellationToken))
         {
             return Forbid();
         }
 
-        SetETag(document.ConcurrencyToken);
+        SetETag(row.ConcurrencyToken);
 
         return NoContent();
     }
@@ -725,22 +740,63 @@ public class DocumentsController : ControllerBase
     // Note: the mask / index-data / versions / comments reads serve soft-deleted (recycle-bin) documents (ADR
     // "Recycle bin tab") so the recycle-bin detail pane can inspect a deleted item; GET /documents/{id} itself
     // stays soft-delete-filtered (a "gone" document should 404, and the recycle-bin detail doesn't need it).
-    private async Task<DocumentRow?> LoadForReadAsync(Guid documentId, CancellationToken cancellationToken)
+    // The richer detail row is ONE query (#2988): mask facts, the direct legal-hold check, the latest confirmed
+    // object key and the checkout holder name ride along as scalar subqueries of the single indexed row.
+    private async Task<DocumentRow?> LoadForGetAsync(Guid documentId, CancellationToken cancellationToken)
     {
-        return await _dbContext.Documents
+        var row = await _dbContext.Documents
             .Where(d => d.Id == documentId)
-            .Select(d => new DocumentRow(
+            .Select(d => new
+            {
                 d.Name,
                 d.ConcurrencyToken,
                 d.SensitivityLabelId,
-                d.SensitivityLabelId == null ? null : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Name).FirstOrDefault(),
-                d.SensitivityLabelId == null ? null : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Color).FirstOrDefault(),
-                d.SensitivityLabelId != null && _dbContext.SensitivityLabelDefinitions.Any(l => l.Id == d.SensitivityLabelId && l.Watermark),
+                SensitivityLabelName = d.SensitivityLabelId == null
+                    ? null
+                    : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Name).FirstOrDefault(),
+                SensitivityLabelColor = d.SensitivityLabelId == null
+                    ? null
+                    : _dbContext.SensitivityLabelDefinitions.Where(l => l.Id == d.SensitivityLabelId).Select(l => l.Color).FirstOrDefault(),
+                SensitivityWatermark = d.SensitivityLabelId != null
+                    && _dbContext.SensitivityLabelDefinitions.Any(l => l.Id == d.SensitivityLabelId && l.Watermark),
                 d.BreaksInheritance,
                 d.ContentsSortOrder,
                 d.ParentId,
-                d.MaskVersionId))
+                d.MaskVersionId,
+                IsPersonalRoot = d.PersonalOfUserId != null,
+                d.PersonalRootOwnerId,
+                MaskId = _dbContext.MaskVersions.Where(v => v.Id == d.MaskVersionId).Select(v => (Guid?)v.MaskId).FirstOrDefault(),
+                RetentionYears = _dbContext.MaskVersions.Where(v => v.Id == d.MaskVersionId).Select(v => v.RetentionYears).FirstOrDefault(),
+                OnLegalHold = _dbContext.LegalHoldItems.Any(i => i.DocumentId == d.Id
+                    && _dbContext.LegalHolds.Any(h => h.Id == i.LegalHoldId && h.ReleasedAt == null)),
+                d.CheckedOutByUserId,
+                d.CheckedOutAt,
+                CheckedOutByName = _dbContext.Users
+                    .Where(u => u.Id == d.CheckedOutByUserId)
+                    .Select(u => u.DisplayName)
+                    .FirstOrDefault(),
+                LatestConfirmedObjectKey = _dbContext.DocumentVersions
+                    .Where(v => v.DocumentId == d.Id && v.Status == DocumentVersionStatus.Confirmed)
+                    .OrderByDescending(v => v.CreatedAt).ThenByDescending(v => v.Id)
+                    .Select(v => v.ObjectKey)
+                    .FirstOrDefault(),
+                d.CreatedAt,
+                d.CurrentVersionId,
+            })
             .SingleOrDefaultAsync(cancellationToken);
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        var maskFacts = await MaskLookup.GetForVersionAsync(_dbContext, row.MaskVersionId, cancellationToken);
+        return new DocumentRow(
+            row.Name, row.ConcurrencyToken, row.SensitivityLabelId, row.SensitivityLabelName, row.SensitivityLabelColor,
+            row.SensitivityWatermark, row.BreaksInheritance, row.ContentsSortOrder, row.ParentId, row.MaskVersionId,
+            row.IsPersonalRoot, row.PersonalRootOwnerId, row.MaskId, maskFacts?.IsFolderMask == true,
+            maskFacts?.IsBookable == true, row.RetentionYears, row.OnLegalHold, row.CheckedOutByUserId,
+            row.CheckedOutAt, row.CheckedOutByName, row.LatestConfirmedObjectKey, row.CreatedAt, row.CurrentVersionId);
     }
 
     // Walks up from startId via ParentId; true if candidateAncestorId is startId itself or any of its

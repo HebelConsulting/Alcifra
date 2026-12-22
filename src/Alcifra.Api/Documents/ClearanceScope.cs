@@ -88,11 +88,8 @@ public sealed class ClearanceScopeResolver : IClearanceScopeResolver
             return ClearanceScope.Unrestricted;
         }
 
-        var enforce = await _dbContext.Tenants
-            .Where(t => t.Id == tenantId)
-            .Select(t => t.EnforceClearance)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (!enforce)
+        var tenant = await TenantLookup.GetAsync(_dbContext, tenantId, cancellationToken);
+        if (tenant is not { EnforceClearance: true })
         {
             return ClearanceScope.Unrestricted;
         }
@@ -110,10 +107,8 @@ public sealed class ClearanceScopeResolver : IClearanceScopeResolver
             return ClearanceScope.Unrestricted;
         }
 
-        var forbidden = await _dbContext.SensitivityLabelDefinitions
-            .Where(l => l.Rank > clearance.Rank)
-            .Select(l => l.Id)
-            .ToListAsync(cancellationToken);
+        var labels = await SensitivityLabelLookup.GetAllAsync(_dbContext, cancellationToken);
+        var forbidden = labels.Where(l => l.Rank > clearance.Rank).Select(l => l.Id).ToList();
 
         return forbidden.Count == 0
             ? ClearanceScope.Unrestricted

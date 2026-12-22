@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
-using Alcifra.Domain.Acl;
 using Alcifra.Domain.Booking;
-using Alcifra.Domain.Groups;
 using Alcifra.Domain.Tenants;
 using Alcifra.Infrastructure.Persistence;
 
@@ -55,16 +53,14 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
     /// <para>
     /// The saving comes from noticing which inputs are per-PRINCIPAL and which are per-DOCUMENT. The user row,
     /// the tenant row, the expanded group set, the group-conferred admin flag, the clearance ceiling and
-    /// CanAccessWithoutGrant are all constant across the page and are read once. Only three things vary per
+    /// CanAccessWithoutGrant are constant across the page and are read once. Only three things vary per
     /// document — where it sits in a personal space, its own sensitivity label, and its governing ACL scope —
     /// and each collapses into a single set-based query.
     /// </para>
     /// <para>
-    /// The ancestor walk is done LEVEL BY LEVEL over the whole set rather than per document: every id still
-    /// walking advances one parent per query, so the cost is the tree's DEPTH regardless of page size. A
-    /// recursive CTE would be one query instead of a handful, and is deliberately not used — the model must
-    /// stay provider-agnostic (PostgreSQL in production, SQLite in the integration tests), and a raw recursive
-    /// query is exactly the provider-specific SQL that rules out.
+    /// #2988 adds a request-scoped memo on top of that: principal facts, effective groups, document facts,
+    /// governing scopes and the direct ACL result of each scope are read once per request through
+    /// <see cref="AlcifraDbContext.LookupCache"/>, and every result is cleared on SaveChanges.
     /// </para>
     /// <para>
     /// The ORDER of the checks is load-bearing and mirrors the single-document path exactly: tenant/user
@@ -82,7 +78,7 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
     /// </remarks>
     public Task<IReadOnlyDictionary<Guid, EffectiveRights>> GetEffectiveRightsForManyAsync(
         Guid userId, IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken = default) =>
-        ComputeForManyAsync(userId, documentIds, grantsOnly: false, cancellationToken);
+        GetCachedUserRightsAsync(userId, documentIds, grantsOnly: false, cancellationToken);
 
     /// <summary>
     /// What the user's explicit ACL grants alone give on a document (ADR 0964): their own and their groups' entries at
@@ -95,7 +91,46 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
     /// disagree about where a grant applies; only the implicit ways in are left out.
     /// </remarks>
     public async Task<EffectiveRights> GetGrantedRightsAsync(Guid userId, Guid documentId, CancellationToken cancellationToken = default) =>
-        (await ComputeForManyAsync(userId, [documentId], grantsOnly: true, cancellationToken))[documentId];
+        (await GetCachedUserRightsAsync(userId, [documentId], grantsOnly: true, cancellationToken))[documentId];
+
+    private async Task<IReadOnlyDictionary<Guid, EffectiveRights>> GetCachedUserRightsAsync(
+        Guid userId, IReadOnlyCollection<Guid> documentIds, bool grantsOnly, CancellationToken cancellationToken)
+    {
+        var ids = documentIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, EffectiveRights>();
+        }
+
+        var results = new Dictionary<Guid, EffectiveRights>(ids.Count);
+        var missing = new List<Guid>();
+        foreach (var id in ids)
+        {
+            var key = RightsKey(userId, serviceAccountId: null, grantsOnly, id);
+            if (_dbContext.LookupCache.TryGet<EffectiveRights>(key, out var cached))
+            {
+                results[id] = cached;
+            }
+            else
+            {
+                missing.Add(id);
+            }
+        }
+
+        if (missing.Count == 0)
+        {
+            return results;
+        }
+
+        var computed = await ComputeForManyAsync(userId, missing, grantsOnly, cancellationToken);
+        foreach (var (id, rights) in computed)
+        {
+            _dbContext.LookupCache.Set(RightsKey(userId, serviceAccountId: null, grantsOnly, id), rights);
+            results[id] = rights;
+        }
+
+        return results;
+    }
 
     private async Task<IReadOnlyDictionary<Guid, EffectiveRights>> ComputeForManyAsync(
         Guid userId, IReadOnlyCollection<Guid> documentIds, bool grantsOnly, CancellationToken cancellationToken)
@@ -106,15 +141,8 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             return new Dictionary<Guid, EffectiveRights>();
         }
 
-        var user = await _dbContext.Users
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.TenantId, u.IsActive, u.IsTenantAdmin, u.ClearanceRank, u.CanAccessWithoutGrant })
-            .SingleAsync(cancellationToken);
-
-        var tenant = await _dbContext.Tenants
-            .Where(t => t.Id == user.TenantId)
-            .Select(t => new { t.Status, t.EnforceClearance })
-            .SingleAsync(cancellationToken);
+        var user = await PrincipalLookup.GetUserAsync(_dbContext, userId, cancellationToken);
+        var tenant = user.Tenant;
 
         // FIRST, and must stay first (ADRs 0174/0153).
         if (tenant.Status == TenantStatus.Deactivated || !user.IsActive)
@@ -122,25 +150,26 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             return ids.ToDictionary(id => id, _ => NoRights);
         }
 
-        // Per-document: whose personal space each id sits in (ADR 0670). One column read for the whole page.
-        var personalRootOwners = await _dbContext.Documents
-            .IgnoreQueryFilters(["SoftDeleteFilter"])
-            .Where(d => ids.Contains(d.Id))
-            .Select(d => new { d.Id, d.PersonalRootOwnerId })
-            .ToDictionaryAsync(x => x.Id, x => x.PersonalRootOwnerId, cancellationToken);
+        var factsById = await DocumentLookup.GetManyAsync(_dbContext, ids, cancellationToken);
 
-        var effectiveGroupIds = await GroupMembershipExpansion.GetEffectiveGroupIdsForUserAsync(_dbContext, userId, cancellationToken);
+        EffectiveGroups? cachedGroups = null;
+        async Task<EffectiveGroups> GroupsAsync() =>
+            cachedGroups ??= await PrincipalLookup.GetEffectiveGroupsAsync(_dbContext, userId, cancellationToken);
 
-        // Own IsTenantAdmin and a group-conferred one are the same total bypass, and both are per-principal —
-        // so the group lookup happens once here rather than once per row.
-        var isAdmin = user.IsTenantAdmin || await AnyGroupIsTenantAdminAsync(effectiveGroupIds, cancellationToken);
+        // Own IsTenantAdmin and a group-conferred one are the same total bypass. A tenant admin outside a
+        // foreign personal space never needs the group set at all, so it is loaded lazily (#2988).
+        var isAdmin = user.IsTenantAdmin;
+        if (!isAdmin)
+        {
+            isAdmin = (await GroupsAsync()).AnyIsTenantAdmin;
+        }
 
         var results = new Dictionary<Guid, EffectiveRights>(ids.Count);
         var remaining = new List<Guid>(ids.Count);
 
         foreach (var id in ids)
         {
-            personalRootOwners.TryGetValue(id, out var owner);
+            var owner = factsById.TryGetValue(id, out var facts) ? facts.PersonalRootOwnerId : null;
             var insideForeignPersonalSpace = owner is { } ownerId && ownerId != userId;
 
             // The bypass is narrowed per document, which is exactly why this cannot be hoisted out of the loop.
@@ -159,19 +188,13 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             return results;
         }
 
+        var effectiveGroups = await GroupsAsync();
+        var effectiveGroupIds = effectiveGroups.Ids;
+
         if (tenant.EnforceClearance)
         {
-            var clearance = user.ClearanceRank;
-            if (effectiveGroupIds.Count > 0)
-            {
-                var groupMax = await _dbContext.Groups
-                    .Where(g => effectiveGroupIds.Contains(g.Id))
-                    .Select(g => (int?)g.ClearanceRank)
-                    .MaxAsync(cancellationToken) ?? 0;
-                clearance = Math.Max(clearance, groupMax);
-            }
-
-            var blocked = await BlockedByClearanceAsync(remaining, clearance, cancellationToken);
+            var clearance = Math.Max(user.ClearanceRank, effectiveGroups.MaxClearanceRank);
+            var blocked = await BlockedByClearanceAsync(remaining, factsById, clearance, cancellationToken);
             if (blocked.Count > 0)
             {
                 foreach (var id in blocked)
@@ -188,37 +211,22 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             return results;
         }
 
-        var governingScopes = await ResolveGoverningAclScopesAsync(remaining, cancellationToken);
+        var governingScopes = await AclScopeLookup.ResolveManyAsync(_dbContext, remaining, cancellationToken);
         var distinctScopes = governingScopes.Values.Distinct().ToList();
-
-        var matchingEntries = await _dbContext.AclEntries
-            .Where(a => distinctScopes.Contains(a.DocumentId)
-                && (a.UserId == userId || (a.GroupId.HasValue && effectiveGroupIds.Contains(a.GroupId.Value))))
-            .ToListAsync(cancellationToken);
-
-        var entriesByScope = matchingEntries
-            .GroupBy(a => a.DocumentId)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        var aclRights = await GetUserAclRightsAsync(userId, effectiveGroupIds, distinctScopes, cancellationToken);
 
         // Per-principal, so it is resolved at most once for the page — and only if some row actually lacks
         // CanSee, preserving the single-document path's "don't ask unless it matters".
-        bool? holdsAccessWithoutGrant = null;
+        var holdsAccessWithoutGrant = user.CanAccessWithoutGrant || effectiveGroups.AnyCanAccessWithoutGrant;
         HashSet<Guid>? claimedByCaller = null;
 
         foreach (var id in remaining)
         {
-            var rights = BuildEffectiveRights(
-                entriesByScope.TryGetValue(governingScopes[id], out var entries) ? entries : []);
+            var rights = aclRights.TryGetValue(governingScopes[id], out var scopeRights) ? scopeRights : NoRights;
 
-            if (!rights.CanSee && !grantsOnly)
+            if (!rights.CanSee && !grantsOnly && holdsAccessWithoutGrant)
             {
-                holdsAccessWithoutGrant ??=
-                    await HoldsAccessWithoutGrantAsync(user.CanAccessWithoutGrant, effectiveGroupIds, cancellationToken);
-
-                if (holdsAccessWithoutGrant.Value)
-                {
-                    rights = rights with { CanSee = true, CanReadContent = true };
-                }
+                rights = rights with { CanSee = true, CanReadContent = true };
             }
 
             // A CLAIMANT reads the booking they are part of (ADR 0775). The document is the record of a
@@ -272,127 +280,150 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             .Distinct()
             .ToListAsync(cancellationToken)];
 
-    // Deliberately conditioned on "lacks CanSee" rather than topping every right up: a caller granted CanSee
-    // without CanReadContent keeps exactly that. A real grant is somebody's decision, and a blanket right that
-    // quietly widened it would make grants unreadable.
-    private async Task<bool> HoldsAccessWithoutGrantAsync(
-        bool ownRight, HashSet<Guid> effectiveGroupIds, CancellationToken cancellationToken) =>
-        ownRight
-        || (effectiveGroupIds.Count > 0
-            && await _dbContext.Groups.AnyAsync(
-                g => effectiveGroupIds.Contains(g.Id) && g.CanAccessWithoutGrant, cancellationToken));
-
-    // The owner of the personal space this document sits in, or null outside every personal space (ADR 0670).
-    // IgnoreQueryFilters(["SoftDeleteFilter"]) mirrors the other reads here, so a rights check against an
-    // already-soft-deleted document (restore, recycle bin) still resolves where it lives.
-    private async Task<Guid?> PersonalRootOwnerOfAsync(Guid documentId, CancellationToken cancellationToken) =>
-        await _dbContext.Documents
-            .IgnoreQueryFilters(["SoftDeleteFilter"])
-            .Where(d => d.Id == documentId)
-            .Select(d => d.PersonalRootOwnerId)
-            .FirstOrDefaultAsync(cancellationToken);
-
-    // Clearance is about the document's OWN sensitivity label (Rank), not the inherited ACL scope — so this
-    // reads the target document's label, not the governing document. Unlabelled (SensitivityLabelId == null) ⇒
-    // rank 0 ⇒ never blocked. IgnoreQueryFilters(["SoftDeleteFilter"]) mirrors ResolveGoverningAclScopeAsync so
-    // a rights check against an already-soft-deleted document (e.g. restore) still resolves the label.
-    private async Task<bool> IsBlockedByClearanceAsync(Guid documentId, int effectiveClearance, CancellationToken cancellationToken) =>
-        (await BlockedByClearanceAsync([documentId], effectiveClearance, cancellationToken)).Count > 0;
-
-    // The same question for a whole page, in one query: which of these documents does this clearance not reach?
-    // Unlabelled (SensitivityLabelId == null) never appears, which is what makes "absent" mean rank 0.
+    // The same question for a whole page: the document facts are memoised, and the tenant's label set is read
+    // once per request. Unlabelled (SensitivityLabelId == null) never appears, which is what makes "absent"
+    // mean rank 0.
     private async Task<HashSet<Guid>> BlockedByClearanceAsync(
-        IReadOnlyCollection<Guid> documentIds, int effectiveClearance, CancellationToken cancellationToken)
+        IReadOnlyCollection<Guid> documentIds,
+        IReadOnlyDictionary<Guid, DocumentFacts> factsById,
+        int effectiveClearance,
+        CancellationToken cancellationToken)
     {
-        var ids = documentIds.ToList();
+        var labels = await SensitivityLabelLookup.GetAllAsync(_dbContext, cancellationToken);
+        var rankById = labels.ToDictionary(l => l.Id, l => l.Rank);
+        var blocked = new HashSet<Guid>();
 
-        var blocked = await _dbContext.Documents
-            .IgnoreQueryFilters(["SoftDeleteFilter"])
-            .Where(d => ids.Contains(d.Id) && d.SensitivityLabelId != null)
-            .Join(_dbContext.SensitivityLabelDefinitions, d => d.SensitivityLabelId, l => l.Id, (d, l) => new { d.Id, l.Rank })
-            .Where(x => x.Rank > effectiveClearance)
-            .Select(x => x.Id)
-            .ToListAsync(cancellationToken);
-
-        return [.. blocked];
-    }
-
-    private async Task<bool> AnyGroupIsTenantAdminAsync(HashSet<Guid> effectiveGroupIds, CancellationToken cancellationToken) =>
-        effectiveGroupIds.Count > 0
-        && await _dbContext.Groups.AnyAsync(g => effectiveGroupIds.Contains(g.Id) && g.IsTenantAdmin, cancellationToken);
-
-    // Walks from documentId up via ParentId to the nearest ancestor (or the document itself) with
-    // BreaksInheritance = true, returning that document's id as the governing scope; falls back to the
-    // root document (ParentId == null) if the walk reaches it with no override found anywhere along the
-    // way. One query per ancestor level (bounded by tree depth) rather than loading every document in the
-    // tenant — unlike ExpandToDescendantsAsync below (which genuinely needs every group to expand
-    // descendants), this walk only ever needs a single ancestor chain, so loading the whole tenant's
-    // documents (no more RepositoryId to bound the load by, since Repository no longer exists — ADR
-    // "Repository/Document unification") would load many unrelated documents for nothing. The walk
-    // terminates safely without its own cycle guard, since Document cycles are already rejected at write
-    // time (ADR "Document parent integrity and sibling name uniqueness"). IgnoreQueryFilters(["SoftDeleteFilter"])
-    // only (tenant filter still applies) — cascade delete means a soft-deleted document's whole ancestor
-    // chain is also soft-deleted, so the walk needs to see them too, or it throws for exactly the documents
-    // a restore's own rights check needs to resolve — see ADR "Document delete/restore (recycle bin)
-    // implementation".
-    private async Task<Guid> ResolveGoverningAclScopeAsync(Guid documentId, CancellationToken cancellationToken) =>
-        (await ResolveGoverningAclScopesAsync([documentId], cancellationToken))[documentId];
-
-    /// <summary>The same walk for many documents at once — one query per tree LEVEL, not per document.</summary>
-    /// <remarks>
-    /// Every id still walking advances one parent per round, so a page of 50 siblings costs the same as one
-    /// document at the same depth. Deliberately NOT a recursive CTE: the model stays provider-agnostic across
-    /// PostgreSQL and SQLite, and raw recursive SQL is precisely what that rules out.
-    ///
-    /// Siblings converge on the same ancestor after one round, so the per-round id set collapses fast — which
-    /// is also why the caller can group the ACL read by the DISTINCT scopes rather than per row.
-    ///
-    /// Terminates without a cycle guard for the same reason the single-document walk did: Document cycles are
-    /// rejected at write time (ADR "Document parent integrity and sibling name uniqueness").
-    /// </remarks>
-    private async Task<Dictionary<Guid, Guid>> ResolveGoverningAclScopesAsync(
-        IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken)
-    {
-        var resolved = new Dictionary<Guid, Guid>(documentIds.Count);
-
-        // original id -> where its walk currently stands.
-        var walking = documentIds.Distinct().ToDictionary(id => id, id => id);
-
-        while (walking.Count > 0)
+        foreach (var id in documentIds)
         {
-            var level = walking.Values.Distinct().ToList();
-
-            var rows = await _dbContext.Documents
-                .IgnoreQueryFilters(["SoftDeleteFilter"])
-                .Where(d => level.Contains(d.Id))
-                .Select(d => new { d.Id, d.ParentId, d.BreaksInheritance })
-                .ToDictionaryAsync(d => d.Id, cancellationToken);
-
-            var next = new Dictionary<Guid, Guid>();
-
-            foreach (var (original, currentId) in walking)
+            if (factsById.TryGetValue(id, out var facts)
+                && facts.SensitivityLabelId is { } labelId
+                && rankById.TryGetValue(labelId, out var rank)
+                && rank > effectiveClearance)
             {
-                if (!rows.TryGetValue(currentId, out var current))
-                {
-                    // The single-document walk used SingleAsync here, which threw for a missing row; keep that.
-                    throw new InvalidOperationException(
-                        $"Document {currentId} was not found while resolving the governing ACL scope of {original}.");
-                }
-
-                if (current.BreaksInheritance || current.ParentId is not { } parentId)
-                {
-                    resolved[original] = currentId;
-                }
-                else
-                {
-                    next[original] = parentId;
-                }
+                blocked.Add(id);
             }
-
-            walking = next;
         }
 
-        return resolved;
+        return blocked;
+    }
+
+    private string RightsKey(Guid? userId, Guid? serviceAccountId, bool grantsOnly, Guid documentId) =>
+        LookupKeys.Scoped(
+            _dbContext,
+            $"rights:{(grantsOnly ? "g" : "e")}:{(userId is { } user ? $"u:{user:N}" : $"s:{serviceAccountId:N}")}",
+            documentId.ToString("N"));
+
+    private string AclRightsKey(Guid? userId, Guid? serviceAccountId, Guid scope) =>
+        LookupKeys.Scoped(
+            _dbContext,
+            $"acl:{(userId is { } user ? $"u:{user:N}" : $"s:{serviceAccountId:N}")}",
+            scope.ToString("N"));
+
+    private sealed record AclFlags(
+        Guid DocumentId,
+        bool CanSee,
+        bool CanReadContent,
+        bool CanEditContent,
+        bool CanEditIndexData,
+        bool CanDelete,
+        bool CanCreateSubItems,
+        bool CanManagePermissions,
+        bool CanMove,
+        bool CanAnnotate);
+
+    private static EffectiveRights RightsOf(IReadOnlyCollection<AclFlags> rows) =>
+        rows.Count == 0
+            ? NoRights
+            : new EffectiveRights(
+                CanSee: rows.Any(a => a.CanSee),
+                CanReadContent: rows.Any(a => a.CanReadContent),
+                CanEditContent: rows.Any(a => a.CanEditContent),
+                CanEditIndexData: rows.Any(a => a.CanEditIndexData),
+                CanDelete: rows.Any(a => a.CanDelete),
+                CanCreateSubItems: rows.Any(a => a.CanCreateSubItems),
+                CanManagePermissions: rows.Any(a => a.CanManagePermissions),
+                CanMove: rows.Any(a => a.CanMove),
+                CanAnnotate: rows.Any(a => a.CanAnnotate));
+
+    private async Task<Dictionary<Guid, EffectiveRights>> GetUserAclRightsAsync(
+        Guid userId, HashSet<Guid> effectiveGroupIds, IReadOnlyCollection<Guid> scopes, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, EffectiveRights>();
+        var missing = new List<Guid>();
+        foreach (var scope in scopes.Distinct())
+        {
+            if (_dbContext.LookupCache.TryGet<EffectiveRights>(AclRightsKey(userId, null, scope), out var cached))
+            {
+                result[scope] = cached;
+            }
+            else
+            {
+                missing.Add(scope);
+            }
+        }
+
+        if (missing.Count == 0)
+        {
+            return result;
+        }
+
+        var rows = await _dbContext.AclEntries
+            .Where(a => missing.Contains(a.DocumentId)
+                && (a.UserId == userId || (a.GroupId.HasValue && effectiveGroupIds.Contains(a.GroupId.Value))))
+            .Select(a => new AclFlags(
+                a.DocumentId, a.CanSee, a.CanReadContent, a.CanEditContent, a.CanEditIndexData,
+                a.CanDelete, a.CanCreateSubItems, a.CanManagePermissions, a.CanMove, a.CanAnnotate))
+            .ToListAsync(cancellationToken);
+        var byScope = rows.GroupBy(r => r.DocumentId).ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var scope in missing)
+        {
+            var rights = RightsOf(byScope.TryGetValue(scope, out var entries) ? entries : []);
+            _dbContext.LookupCache.Set(AclRightsKey(userId, null, scope), rights);
+            result[scope] = rights;
+        }
+
+        return result;
+    }
+
+    private async Task<Dictionary<Guid, EffectiveRights>> GetServiceAccountAclRightsAsync(
+        Guid serviceAccountId, IReadOnlyCollection<Guid> scopes, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, EffectiveRights>();
+        var missing = new List<Guid>();
+        foreach (var scope in scopes.Distinct())
+        {
+            if (_dbContext.LookupCache.TryGet<EffectiveRights>(AclRightsKey(null, serviceAccountId, scope), out var cached))
+            {
+                result[scope] = cached;
+            }
+            else
+            {
+                missing.Add(scope);
+            }
+        }
+
+        if (missing.Count == 0)
+        {
+            return result;
+        }
+
+        var rows = await _dbContext.AclEntries
+            .Where(a => missing.Contains(a.DocumentId) && a.ServiceAccountId == serviceAccountId)
+            .Select(a => new AclFlags(
+                a.DocumentId, a.CanSee, a.CanReadContent, a.CanEditContent, a.CanEditIndexData,
+                a.CanDelete, a.CanCreateSubItems, a.CanManagePermissions, a.CanMove, a.CanAnnotate))
+            .ToListAsync(cancellationToken);
+        var byScope = rows.GroupBy(r => r.DocumentId).ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var scope in missing)
+        {
+            var rights = RightsOf(byScope.TryGetValue(scope, out var entries) ? entries : []);
+            _dbContext.LookupCache.Set(AclRightsKey(null, serviceAccountId, scope), rights);
+            result[scope] = rights;
+        }
+
+        return result;
     }
 
     // See ADR "ServiceAccount effective rights computation", ADR "ServiceAccount Document-scope effective
@@ -419,15 +450,47 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             return new Dictionary<Guid, EffectiveRights>();
         }
 
-        var serviceAccount = await _dbContext.ServiceAccounts
-            .Where(s => s.Id == serviceAccountId)
-            .Select(s => new { s.TenantId, s.IsActive, s.ClearanceRank, s.CanAccessWithoutGrant })
-            .SingleAsync(cancellationToken);
+        var results = new Dictionary<Guid, EffectiveRights>(ids.Count);
+        var missing = new List<Guid>();
+        foreach (var id in ids)
+        {
+            var key = RightsKey(userId: null, serviceAccountId, grantsOnly: false, id);
+            if (_dbContext.LookupCache.TryGet<EffectiveRights>(key, out var cached))
+            {
+                results[id] = cached;
+            }
+            else
+            {
+                missing.Add(id);
+            }
+        }
 
-        var tenant = await _dbContext.Tenants
-            .Where(t => t.Id == serviceAccount.TenantId)
-            .Select(t => new { t.Status, t.EnforceClearance })
-            .SingleAsync(cancellationToken);
+        if (missing.Count == 0)
+        {
+            return results;
+        }
+
+        var computed = await ComputeForManyForServiceAccountAsync(serviceAccountId, missing, cancellationToken);
+        foreach (var (id, rights) in computed)
+        {
+            _dbContext.LookupCache.Set(RightsKey(userId: null, serviceAccountId, grantsOnly: false, id), rights);
+            results[id] = rights;
+        }
+
+        return results;
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, EffectiveRights>> ComputeForManyForServiceAccountAsync(
+        Guid serviceAccountId, IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken)
+    {
+        var ids = documentIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, EffectiveRights>();
+        }
+
+        var serviceAccount = await PrincipalLookup.GetServiceAccountAsync(_dbContext, serviceAccountId, cancellationToken);
+        var tenant = serviceAccount.Tenant;
 
         if (tenant.Status == TenantStatus.Deactivated || !serviceAccount.IsActive)
         {
@@ -439,7 +502,8 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
 
         if (tenant.EnforceClearance)
         {
-            var blocked = await BlockedByClearanceAsync(remaining, serviceAccount.ClearanceRank, cancellationToken);
+            var factsById = await DocumentLookup.GetManyAsync(_dbContext, remaining, cancellationToken);
+            var blocked = await BlockedByClearanceAsync(remaining, factsById, serviceAccount.ClearanceRank, cancellationToken);
             if (blocked.Count > 0)
             {
                 foreach (var id in blocked)
@@ -456,21 +520,13 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             return results;
         }
 
-        var governingScopes = await ResolveGoverningAclScopesAsync(remaining, cancellationToken);
+        var governingScopes = await AclScopeLookup.ResolveManyAsync(_dbContext, remaining, cancellationToken);
         var distinctScopes = governingScopes.Values.Distinct().ToList();
-
-        var matchingEntries = await _dbContext.AclEntries
-            .Where(a => distinctScopes.Contains(a.DocumentId) && a.ServiceAccountId == serviceAccountId)
-            .ToListAsync(cancellationToken);
-
-        var entriesByScope = matchingEntries
-            .GroupBy(a => a.DocumentId)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        var aclRights = await GetServiceAccountAclRightsAsync(serviceAccountId, distinctScopes, cancellationToken);
 
         foreach (var id in remaining)
         {
-            var rights = BuildEffectiveRights(
-                entriesByScope.TryGetValue(governingScopes[id], out var entries) ? entries : []);
+            var rights = aclRights.TryGetValue(governingScopes[id], out var scopeRights) ? scopeRights : NoRights;
 
             // CanAccessWithoutGrant (ADR 0670): its own column is the whole answer — no group union, because a
             // ServiceAccount cannot belong to a group.
@@ -482,21 +538,13 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
         return results;
     }
 
-    private async Task<List<AclEntry>> GetMatchingEntriesForServiceAccountAsync(
-        Guid serviceAccountId, Guid governingDocumentId, CancellationToken cancellationToken)
-    {
-        return await _dbContext.AclEntries
-            .Where(a => a.DocumentId == governingDocumentId && a.ServiceAccountId == serviceAccountId)
-            .ToListAsync(cancellationToken);
-    }
-
     // Indexed-ACL (ADR "Indexed ACL in search"): the CanSee grantees on the document's governing scope, as
     // prefixed tokens. Groups are emitted as-granted (not expanded to members) — the caller is expanded to
     // their group set at query time instead, so a membership change never requires reindexing. A tenant
     // admin isn't represented here (they bypass the filter at query time). Empty ⇒ only admins can see it.
     public async Task<IReadOnlyCollection<string>> GetVisibilityPrincipalsAsync(Guid documentId, CancellationToken cancellationToken = default)
     {
-        var governingDocumentId = await ResolveGoverningAclScopeAsync(documentId, cancellationToken);
+        var governingDocumentId = await AclScopeLookup.ResolveAsync(_dbContext, documentId, cancellationToken);
 
         var grantees = await _dbContext.AclEntries
             .Where(a => a.DocumentId == governingDocumentId && a.CanSee)
@@ -528,29 +576,20 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
     // the same expansion GetMatchingEntriesAsync uses).
     public async Task<SearchAccess> GetSearchAccessForUserAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var user = await _dbContext.Users
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.TenantId, u.IsActive, u.IsTenantAdmin, u.CanAccessWithoutGrant })
-            .SingleAsync(cancellationToken);
-
-        var tenantStatus = await _dbContext.Tenants
-            .Where(t => t.Id == user.TenantId)
-            .Select(t => t.Status)
-            .SingleAsync(cancellationToken);
-
-        if (tenantStatus == TenantStatus.Deactivated || !user.IsActive)
+        var user = await PrincipalLookup.GetUserAsync(_dbContext, userId, cancellationToken);
+        if (user.Tenant.Status == TenantStatus.Deactivated || !user.IsActive)
         {
             return SearchAccess.None;
         }
 
-        var effectiveGroupIds = await GroupMembershipExpansion.GetEffectiveGroupIdsForUserAsync(_dbContext, userId, cancellationToken);
-        var accessWithoutGrant = await HoldsAccessWithoutGrantAsync(user.CanAccessWithoutGrant, effectiveGroupIds, cancellationToken);
+        var effectiveGroups = await PrincipalLookup.GetEffectiveGroupsAsync(_dbContext, userId, cancellationToken);
+        var accessWithoutGrant = user.CanAccessWithoutGrant || effectiveGroups.AnyCanAccessWithoutGrant;
 
         // A group-conferred tenant admin bypasses the search ACL filter too (ADR "Enforce group system rights
         // for members"), same as an own IsTenantAdmin. Both are computed before the branch now, because
         // CanAccessWithoutGrant can confer the bypass on a caller who is no kind of admin at all (ADR 0670) —
         // an auditor who may read the archive without being able to touch it.
-        var isAdmin = user.IsTenantAdmin || await AnyGroupIsTenantAdminAsync(effectiveGroupIds, cancellationToken);
+        var isAdmin = user.IsTenantAdmin || effectiveGroups.AnyIsTenantAdmin;
 
         if (isAdmin || accessWithoutGrant)
         {
@@ -561,7 +600,7 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
         }
 
         var tokens = new List<string> { PrincipalToken.User(userId) };
-        tokens.AddRange(effectiveGroupIds.Select(PrincipalToken.Group));
+        tokens.AddRange(effectiveGroups.Ids.Select(PrincipalToken.Group));
         return new SearchAccess(BypassAcl: false, tokens);
     }
 
@@ -569,17 +608,8 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
     // if it/its tenant is inactive.
     public async Task<SearchAccess> GetSearchAccessForServiceAccountAsync(Guid serviceAccountId, CancellationToken cancellationToken = default)
     {
-        var serviceAccount = await _dbContext.ServiceAccounts
-            .Where(s => s.Id == serviceAccountId)
-            .Select(s => new { s.TenantId, s.IsActive, s.CanAccessWithoutGrant })
-            .SingleAsync(cancellationToken);
-
-        var tenantStatus = await _dbContext.Tenants
-            .Where(t => t.Id == serviceAccount.TenantId)
-            .Select(t => t.Status)
-            .SingleAsync(cancellationToken);
-
-        if (tenantStatus == TenantStatus.Deactivated || !serviceAccount.IsActive)
+        var serviceAccount = await PrincipalLookup.GetServiceAccountAsync(_dbContext, serviceAccountId, cancellationToken);
+        if (serviceAccount.Tenant.Status == TenantStatus.Deactivated || !serviceAccount.IsActive)
         {
             return SearchAccess.None;
         }
@@ -592,15 +622,4 @@ public class EffectiveRightsCalculator : IEffectiveRightsCalculator
             ? new SearchAccess(BypassAcl: true, [])
             : new SearchAccess(BypassAcl: false, [PrincipalToken.ServiceAccount(serviceAccountId)]);
     }
-
-    private static EffectiveRights BuildEffectiveRights(List<AclEntry> matchingEntries) => new(
-        CanSee: matchingEntries.Any(a => a.CanSee),
-        CanReadContent: matchingEntries.Any(a => a.CanReadContent),
-        CanEditContent: matchingEntries.Any(a => a.CanEditContent),
-        CanEditIndexData: matchingEntries.Any(a => a.CanEditIndexData),
-        CanDelete: matchingEntries.Any(a => a.CanDelete),
-        CanCreateSubItems: matchingEntries.Any(a => a.CanCreateSubItems),
-        CanManagePermissions: matchingEntries.Any(a => a.CanManagePermissions),
-        CanMove: matchingEntries.Any(a => a.CanMove),
-        CanAnnotate: matchingEntries.Any(a => a.CanAnnotate));
 }

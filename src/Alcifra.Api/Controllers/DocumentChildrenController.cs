@@ -232,8 +232,11 @@ public partial class DocumentChildrenController : ControllerBase
         public DateTimeOffset? VersionCreatedAt { get; set; }
     }
 
-    /// <summary>The listed folder itself — its sort order, and what the `create-child` rel needs to decide.</summary>
-    private record FolderRow(FolderContentsSortOrder ContentsSortOrder, Guid? MaskId, bool IsPersonalRoot);
+    /// <summary>The listed folder itself — its sort order, what the `create-child` rel needs to decide, and the
+    /// facts the permission lookups share.</summary>
+    private record FolderRow(
+        FolderContentsSortOrder ContentsSortOrder, Guid? MaskId, bool IsPersonalRoot, Guid? ParentId,
+        bool BreaksInheritance, Guid? PersonalRootOwnerId, Guid? SensitivityLabelId, Guid MaskVersionId);
 
 
     public class DocumentChildrenResource : HypermediaResource
@@ -277,12 +280,23 @@ public partial class DocumentChildrenController : ControllerBase
             .Select(d => new FolderRow(
                 d.ContentsSortOrder,
                 _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault(),
-                d.PersonalOfUserId != null))
+                d.PersonalOfUserId != null,
+                d.ParentId,
+                d.BreaksInheritance,
+                d.PersonalRootOwnerId,
+                d.SensitivityLabelId,
+                d.MaskVersionId))
             .FirstOrDefaultAsync(cancellationToken);
         if (folder is null)
         {
             return NotFound();
         }
+
+        DocumentLookup.Prime(
+            _dbContext,
+            new DocumentFacts(
+                documentId, folder.ParentId, folder.BreaksInheritance, folder.PersonalRootOwnerId,
+                folder.SensitivityLabelId, folder.MaskVersionId));
 
         var folderSortOrder = folder.ContentsSortOrder;
 
@@ -429,8 +443,8 @@ public partial class DocumentChildrenController : ControllerBase
             var rawOffset = int.TryParse(cursor, out var parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
             while (true)
             {
-                var baseRows = await sorted.Skip(rawOffset).Take(pageSize + 1)
-                    .Select(DocumentSummaryQueries.BaseRow)
+                var baseRows = await DocumentSummaryQueries.BaseRows(
+                        _dbContext, sorted.Skip(rawOffset).Take(pageSize + 1))
                     .ToListAsync(cancellationToken);
                 var batch = await DocumentSummaryQueries.CompleteAsync(_dbContext, baseRows, cancellationToken);
                 if (batch.Count == 0)
@@ -476,10 +490,8 @@ public partial class DocumentChildrenController : ControllerBase
             var scan = query;
             while (true)
             {
-                var baseRows = await scan
-                    .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id)
-                    .Take(pageSize + 1)
-                    .Select(DocumentSummaryQueries.BaseRow)
+                var baseRows = await DocumentSummaryQueries.BaseRows(
+                        _dbContext, scan.OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Take(pageSize + 1))
                     .ToListAsync(cancellationToken);
                 var batch = await DocumentSummaryQueries.CompleteAsync(_dbContext, baseRows, cancellationToken);
                 if (batch.Count == 0)
@@ -519,9 +531,6 @@ public partial class DocumentChildrenController : ControllerBase
                 nextCursor = Cursor.Encode(page[^1].CreatedAt, page[^1].Id);
             }
         }
-
-        // Tags per row (ADR "List-row columns and sorting") — a single batched query over the page's ids.
-        var tagsByDoc = await DocumentSummaryQueries.TagsForAsync(_dbContext, page.Select(p => p.Id).ToList(), cancellationToken);
 
         string Href(string? at) => Url.Action(nameof(ListChildren), new
         {
@@ -579,7 +588,7 @@ public partial class DocumentChildrenController : ControllerBase
             DocumentDate = d.DocumentDate,
             DocumentTime = d.DocumentTime,
             SizeBytes = d.SizeBytes,
-            Tags = tagsByDoc.TryGetValue(d.Id, out var tags) ? tags : [],
+            Tags = d.Tags,
             CreatedBy = d.CreatedByName ?? "",
             // isPersonalRoot is false by construction: a personal space is a ROOT document, so it is never
             // itself a listed child. Its own resource answers this separately.

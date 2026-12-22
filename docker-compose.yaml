@@ -124,15 +124,12 @@ x-api-env: &api-env
   # attestation's rpId hash, so the spelling must be exact.
   AppAttest__AllowedAppIds: ${APPATTEST_ALLOWED_APP_IDS:-}
   # SET EXPLICITLY BECAUSE THERE ARE TWO INSTANCES (#1245). The pool ceiling is PER PROCESS, so the database
-  # sees it multiplied by the instance count — and the application default is 40, which two instances turn
-  # into 80 against a stock `max_connections` of 100 (97 usable after the superuser reserve). That leaves
-  # almost nothing for postfix, pgAdmin, OpenBao and the migration step, and a PostgreSQL server that runs
-  # out answers `53300` and 500s rather than queueing. An uncapped pool already took the public demo down
-  # once for eight minutes (#750); this is the same arithmetic one instance further on.
-  #
-  #   30 x 2 instances = 60, leaving ~37 for everything else — MORE total app capacity than the single
-  #   instance had at 40, not less.
-  Database__MaxPoolSize: "30"
+  # sees it multiplied by the instance count — 40 x 2 instances = 80, and a rolling replacement briefly adds
+  # a third pool (+40 = 120). The db service is started with `max_connections=200` (197 usable after the
+  # superuser reserve; ADR 1248) so those 120 connections plus postfix, pgAdmin, OpenBao and the migration
+  # step fit comfortably. A PostgreSQL server that runs out answers `53300` and 500s rather than queueing, and
+  # an uncapped pool already took the public demo down once for eight minutes (#750).
+  Database__MaxPoolSize: "40"
   # Secrets come from OpenBao (ADR "Secrets management with OpenBao"): ConnectionStrings:Default is built
   # from a DYNAMIC Postgres credential (host/port/db from the template below + username/password minted per
   # startup), and ObjectStorage:AccessKey/SecretKey + Bootstrap:...:ClientSecret come from KV — so those
@@ -238,6 +235,13 @@ services:
   db:
     image: postgres:${POSTGRES_TAG:-16.16-alpine}
     restart: unless-stopped
+    # The two API instances each carry a 40-connection ceiling (Database__MaxPoolSize) and a rolling replacement
+    # briefly holds a third pool, so 200 connections (197 usable) leave room for postfix, pgAdmin, OpenBao and
+    # the migration step (ADR 1248, superseding ADR 0808's 30-per-instance sizing).
+    command:
+      - postgres
+      - -c
+      - max_connections=200
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres

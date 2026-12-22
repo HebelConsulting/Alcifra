@@ -285,8 +285,6 @@ public partial class ConcurrencyContractRatchetTests
         ["DocumentExternalLinksController.cs:Tenant"] =
             "Reads only: CurrentTenantAsync materialises the tenant to read its external-link policy "
             + "(AllowExternalLinks, ExternalLinkMaxDays, ExternalLinkDefaultAccesses). No property is assigned.",
-        ["DocumentsController.cs:Tenant"] =
-            "Reads only: one AnyAsync asking whether the tenant allows external links, gating a rel.",
         ["UsersController.cs:Tenant"] =
             "Reads only: one ImapShowAllDocumentsDefault projection, seeding a NEW user's preference (#793). "
             + "It reads the tenant to write a USER.",

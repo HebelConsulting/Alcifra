@@ -107,6 +107,10 @@ public static class DependencyInjection
             sp.GetRequiredService<RefreshableDatabasePassword>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("Alcifra.Infrastructure.DatabaseReadiness")));
 
+        // One memo per request (and per background-job scope), injected into the scope's DbContext so every
+        // lookup a request repeats reads the database once; SaveChanges clears it (#2988).
+        services.AddScoped<RequestLookupCache>();
+
         var databaseTiming = DatabaseTimingOptions.FromConfiguration(configuration);
         services.AddDbContext<AlcifraDbContext>((sp, options) =>
         {

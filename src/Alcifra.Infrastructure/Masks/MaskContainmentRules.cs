@@ -58,7 +58,10 @@ public sealed class MaskContainmentRules
         _requiredFields = requiredFields;
     }
 
-    /// <summary>Reads a tenant's containment: four queries, and the caller is expected to cache the result.</summary>
+    /// <summary>
+    /// Reads a tenant's containment in two queries (masks with current names and required fields; allowed parents
+    /// and admitted children together), and the caller caches the result for the request.
+    /// </summary>
     /// <remarks>
     /// Every query is explicitly scoped by <paramref name="tenantId"/> and therefore ignores the tenant filter,
     /// which is redundant here and actively wrong when no <c>ICurrentTenantAccessor.TenantId</c> is set — its
@@ -68,39 +71,76 @@ public sealed class MaskContainmentRules
     public static async Task<MaskContainmentRules> LoadAsync(
         AlcifraDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
-        var masks = await db.Masks.IgnoreQueryFilters(["TenantFilter"])
-            .Where(m => m.TenantId == tenantId)
-            .Select(m => new { m.Id, m.IsFolderMask, m.IsBookable, m.AdmitsOnlyDeclaredChildren, m.AdmitsNoSubfolders, m.Icon, m.UserCreatable })
+        var currentVersions = db.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
+            .Where(v => v.TenantId == tenantId && v.IsCurrent);
+        var requiredDefinitions = db.FieldDefinitions.IgnoreQueryFilters(["TenantFilter"])
+            .Where(f => f.TenantId == tenantId && f.IsRequired);
+        var rows = await (
+                from m in db.Masks.IgnoreQueryFilters(["TenantFilter"]).Where(m => m.TenantId == tenantId)
+                join v in currentVersions on new { m.TenantId, MaskId = m.Id } equals new { v.TenantId, v.MaskId } into versions
+                from v in versions.DefaultIfEmpty()
+                join f in requiredDefinitions on (Guid?)v.Id equals f.MaskVersionId into fields
+                from f in fields.DefaultIfEmpty()
+                select new
+                {
+                    m.Id,
+                    m.IsFolderMask,
+                    m.IsBookable,
+                    m.AdmitsOnlyDeclaredChildren,
+                    m.AdmitsNoSubfolders,
+                    m.Icon,
+                    m.UserCreatable,
+                    VersionName = v != null ? v.Name : null,
+                    RequiredName = f != null ? f.Name : null,
+                    RequiredSortOrder = f != null ? f.SortOrder : 0,
+                    RequiredCreatedAt = f != null ? (DateTimeOffset?)f.CreatedAt : null,
+                    RequiredId = f != null ? (Guid?)f.Id : null,
+                })
             .ToListAsync(cancellationToken);
+
+        var masks = rows
+            .GroupBy(r => r.Id)
+            .Select(g => g.First())
+            .ToList();
 
         // The CURRENT version's name, so a refusal names the mask as it is called today. The static tables
         // carried their own display names, which a rename left stale — "Note Folder" outlived the rename to
         // "Notebook" everywhere but the seeder.
-        var names = (await db.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
-            .Where(v => v.TenantId == tenantId && v.IsCurrent)
-            .Select(v => new { v.MaskId, v.Name })
-            .ToListAsync(cancellationToken))
-            .ToDictionary(v => v.MaskId, v => v.Name);
+        var names = rows
+            .Where(r => r.VersionName is not null)
+            .GroupBy(r => r.Id)
+            .ToDictionary(g => g.Key, g => g.First().VersionName!);
 
         // The fields a mask REQUIRES at creation (#2216): what an admits entry tells a client before it offers a
         // name-only create, in the definition's order (the mask endpoint's: sort order, then creation, then id).
-        var requiredFields = (await db.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
-            .Where(v => v.TenantId == tenantId && v.IsCurrent)
-            .Join(db.FieldDefinitions.IgnoreQueryFilters(["TenantFilter"]).Where(f => f.IsRequired),
-                v => v.Id, f => f.MaskVersionId, (v, f) => new { v.MaskId, f.Name, f.SortOrder, f.CreatedAt, f.Id })
-            .ToListAsync(cancellationToken))
-            .GroupBy(f => f.MaskId)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.OrderBy(f => f.SortOrder).ThenBy(f => f.CreatedAt).ThenBy(f => f.Id).Select(f => f.Name)]);
+        var requiredFields = rows
+            .Where(r => r.RequiredName is not null)
+            .GroupBy(r => r.Id)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<string>)[.. g
+                    .OrderBy(f => f.RequiredSortOrder)
+                    .ThenBy(f => f.RequiredCreatedAt)
+                    .ThenBy(f => f.RequiredId)
+                    .Select(f => f.RequiredName!)]);
 
-        var parents = (await db.MaskAllowedParents.IgnoreQueryFilters(["TenantFilter"])
+        // One command for both containment tables: UNION ALL over the same three-column shape.
+        var edges = await db.MaskAllowedParents.IgnoreQueryFilters(["TenantFilter"])
             .Where(p => p.TenantId == tenantId)
-            .Select(p => new { p.MaskId, p.ParentMaskId })
-            .ToListAsync(cancellationToken)).ToList();
+            .Select(p => new { Kind = 0, MaskId = p.MaskId, TargetMaskId = p.ParentMaskId })
+            .Concat(db.MaskAdmittedChildren.IgnoreQueryFilters(["TenantFilter"])
+                .Where(c => c.TenantId == tenantId)
+                .Select(c => new { Kind = 1, MaskId = c.FolderMaskId, TargetMaskId = c.ChildMaskId }))
+            .ToListAsync(cancellationToken);
 
-        var children = (await db.MaskAdmittedChildren.IgnoreQueryFilters(["TenantFilter"])
-            .Where(c => c.TenantId == tenantId)
-            .Select(c => new { c.FolderMaskId, c.ChildMaskId })
-            .ToListAsync(cancellationToken)).ToList();
+        var parents = edges
+            .Where(e => e.Kind == 0)
+            .Select(e => (MaskId: e.MaskId, ParentMaskId: e.TargetMaskId))
+            .ToList();
+        var children = edges
+            .Where(e => e.Kind == 1)
+            .Select(e => (FolderMaskId: e.MaskId, ChildMaskId: e.TargetMaskId))
+            .ToList();
 
         // A BOOKABLE mask holds its Schedule — the booking primitive's own semantics (ADR 0762), DERIVED from
         // IsBookable rather than seeded as rows. The static table's "Schedule only in a Meeting room" was
@@ -114,16 +154,16 @@ public sealed class MaskContainmentRules
         // the Schedule did before this loop existed.
         foreach (var bookable in masks.Where(m => m.IsBookable))
         {
-            parents.Add(new { MaskId = WellKnownMaskIds.Schedule, ParentMaskId = bookable.Id });
-            children.Add(new { FolderMaskId = bookable.Id, ChildMaskId = WellKnownMaskIds.Schedule });
-            parents.Add(new { MaskId = WellKnownMaskIds.Blockers, ParentMaskId = bookable.Id });
-            children.Add(new { FolderMaskId = bookable.Id, ChildMaskId = WellKnownMaskIds.Blockers });
+            parents.Add((MaskId: WellKnownMaskIds.Schedule, ParentMaskId: bookable.Id));
+            children.Add((FolderMaskId: bookable.Id, ChildMaskId: WellKnownMaskIds.Schedule));
+            parents.Add((MaskId: WellKnownMaskIds.Blockers, ParentMaskId: bookable.Id));
+            children.Add((FolderMaskId: bookable.Id, ChildMaskId: WellKnownMaskIds.Blockers));
             // ...and its Availability collection (ADR 0780) — the third question about one timeline. Derived
             // for EVERY bookable mask rather than only for person-representing ones: "offered time" is
             // meaningful for a rental aircraft as much as for an instructor, and one clean rule beats a
             // second declaration nobody would remember to make.
-            parents.Add(new { MaskId = WellKnownMaskIds.Availability, ParentMaskId = bookable.Id });
-            children.Add(new { FolderMaskId = bookable.Id, ChildMaskId = WellKnownMaskIds.Availability });
+            parents.Add((MaskId: WellKnownMaskIds.Availability, ParentMaskId: bookable.Id));
+            children.Add((FolderMaskId: bookable.Id, ChildMaskId: WellKnownMaskIds.Availability));
         }
 
         string NameOf(Guid maskId) => names.TryGetValue(maskId, out var name) ? name : maskId.ToString();
@@ -132,8 +172,8 @@ public sealed class MaskContainmentRules
         // of the database is not defined, and a message that lists the same masks in a different order each
         // time is one nobody can quote in a bug report.
         IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> Group<T>(
-            IEnumerable<T> rows, Func<T, Guid> key, Func<T, Guid> value) =>
-            rows.GroupBy(key).ToDictionary(
+            IEnumerable<T> pairRows, Func<T, Guid> key, Func<T, Guid> value) =>
+            pairRows.GroupBy(key).ToDictionary(
                 g => g.Key,
                 g => (IReadOnlyList<Guid>)[.. g.Select(value).Distinct().OrderBy(NameOf, StringComparer.Ordinal)]);
 
