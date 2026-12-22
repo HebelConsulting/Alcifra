@@ -2,8 +2,9 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
-namespace Alcifra.DesktopClient.Services;
+namespace Alcifra.ApiClient.Offline;
 
 /// <summary>
 /// How a composite key file is kept at rest (#2710 owed piece 3, owner decision 2026-12-10: DPAPI and the Keychain
@@ -134,7 +135,7 @@ public static class CompositeKeyCustody
             }
             catch (Exception e) when (e is InvalidOperationException or IOException)
             {
-                DesktopLog.Warn("Saving a composite key UNSEALED: the keychain answered: {Reason}", e.Message);
+                ApiClientSettings.Logger.LogWarning("Saving a composite key UNSEALED: the keychain answered: {Reason}", e.Message);
                 return null;
             }
         }

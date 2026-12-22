@@ -8,6 +8,7 @@ using Projektanker.Icons.Avalonia.MaterialDesign;
 using Alcifra.DesktopClient.ViewModels;
 using Alcifra.DesktopClient.Views;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 
 namespace Alcifra.DesktopClient;
 
@@ -893,10 +894,10 @@ internal static class HeadlessHooks
         Services.DesktopLog.Info("envelope         : {Bytes} bytes; plaintext present: {Leaked}", served.Length, leaked);
 
         // A hardware check outside any session: the card's own key is the enrolled one here (ADR 0969).
-        Services.EnvelopeOpener.SignedIn = _ => Task.FromResult(new EnrolledKeysAnswer([EnrolledKey.Of(onCard.Certificate, "card")]));
+        EnvelopeOpener.SignedIn = _ => Task.FromResult(new EnrolledKeysAnswer([EnrolledKey.Of(onCard.Certificate, "card")]));
         try
         {
-            var (bytes, contentType) = await Services.EnvelopeOpener.OpenAsync(served, "application/pkcs7-mime");
+            var (bytes, contentType) = await EnvelopeOpener.OpenAsync(served, "application/pkcs7-mime");
             var text = System.Text.Encoding.ASCII.GetString(bytes);
             Services.DesktopLog.Info("opened as        : {ContentType}", contentType);
             // The comparison is the proof; the decrypted text itself is not logged, as no payload is (ADR 0626).
@@ -930,8 +931,8 @@ internal static class HeadlessHooks
             return;
         }
 
-        Services.EnvelopeOpener.Openers = Services.EnvelopeOpener.SoftwareOpeners;
-        Services.EnvelopeOpener.CompositeKeys = static () => Array.Empty<Alcifra.ApiClient.SoftwareCompositeKey>();
+        EnvelopeOpener.Openers = EnvelopeOpener.SoftwareOpeners;
+        EnvelopeOpener.CompositeKeys = static () => Array.Empty<Alcifra.ApiClient.SoftwareCompositeKey>();
         var keys = !string.IsNullOrEmpty(keyFile)
             ? new Lazy<System.Security.Cryptography.X509Certificates.X509Certificate2Collection>(() =>
             {
@@ -943,12 +944,12 @@ internal static class HeadlessHooks
             })
             : new Lazy<System.Security.Cryptography.X509Certificates.X509Certificate2Collection>(
                 static () => []);
-        Services.EnvelopeOpener.Keys = () => keys.Value;
+        EnvelopeOpener.Keys = () => keys.Value;
 
         // The capture's password-store figure (#2590) opens its entry with the same throwaway reader key. Normally
         // the Passwords tab opens entries with the card alone (ADR 0968); this changes that ONLY inside the
         // headless live-screenshot process the harness started with its capture variables, never a normal launch.
-        Services.PasswordKeyOpener.Openers = Services.EnvelopeOpener.SoftwareOpeners;
+        Services.PasswordKeyOpener.Openers = EnvelopeOpener.SoftwareOpeners;
         Services.PasswordKeyOpener.Present = () => [.. keys.Value.Cast<System.Security.Cryptography.X509Certificates.X509Certificate2>()];
         Services.PasswordKeyOpener.Declined = static () => false;
     }

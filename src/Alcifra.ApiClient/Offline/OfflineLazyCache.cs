@@ -28,10 +28,10 @@ public sealed record OfflineLazyCacheIdentity(
 /// </summary>
 public sealed class OfflineLazyCache : IDisposable
 {
-    private const string MetadataFile = "cache.json";
-    private const string KeyFile = "store-key.p7m";
-    private const string PublicKeyFile = "store-key.pub";
-    private const string StoreFolder = "store";
+    internal const string MetadataFile = "cache.json";
+    internal const string KeyFile = "store-key.p7m";
+    internal const string PublicKeyFile = "store-key.pub";
+    internal const string StoreFolder = "store";
 
     private readonly byte[] _privateKey;
 
@@ -49,6 +49,9 @@ public sealed class OfflineLazyCache : IDisposable
 
     public OfflineWorkingStore Store { get; }
 
+    /// <summary>True when <see cref="OpenOrCreateAsync"/> created this cache rather than reusing and refreshing one.</summary>
+    public bool WasCreated { get; private set; }
+
     /// <summary>The directory a cache identity names beneath the host's cache root.</summary>
     public static string DirectoryFor(string rootDirectory, OfflineLazyCacheIdentity identity)
     {
@@ -60,18 +63,51 @@ public sealed class OfflineLazyCache : IDisposable
     }
 
     /// <summary>Opens the cache already kept for <paramref name="identity"/>, or null when none was created yet.</summary>
-    public static async Task<OfflineLazyCache?> TryOpenExistingAsync(
+    public static Task<OfflineLazyCache?> TryOpenExistingAsync(
         string rootDirectory,
         OfflineLazyCacheIdentity identity,
         Func<byte[], CancellationToken, Task<byte[]>> openKeyEnvelope,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(rootDirectory);
+        ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(openKeyEnvelope);
-        var directory = DirectoryFor(rootDirectory, identity);
+        return TryOpenDirectoryAsync(DirectoryFor(rootDirectory, identity), openKeyEnvelope, cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens the cache stored in a known directory (its <c>cache.json</c> names its identity), or null when the
+    /// directory holds no intact cache. Used by a host resuming a kept copy without deriving it from an identity.
+    /// </summary>
+    public static async Task<OfflineLazyCache?> TryOpenDirectoryAsync(
+        string directory,
+        Func<byte[], CancellationToken, Task<byte[]>> openKeyEnvelope,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(openKeyEnvelope);
         var keyPath = Path.Combine(directory, KeyFile);
         var publicPath = Path.Combine(directory, PublicKeyFile);
+        var metadataPath = Path.Combine(directory, MetadataFile);
         var storeDirectory = Path.Combine(directory, StoreFolder);
-        if (!File.Exists(keyPath) || !File.Exists(publicPath) || !File.Exists(Path.Combine(storeDirectory, "store.json")))
+        if (!File.Exists(metadataPath) || !File.Exists(keyPath) || !File.Exists(publicPath)
+            || !File.Exists(Path.Combine(storeDirectory, "store.json")))
+        {
+            return null;
+        }
+
+        OfflineLazyCacheIdentity? identity;
+        try
+        {
+            identity = JsonSerializer.Deserialize<OfflineLazyCacheIdentity>(
+                await File.ReadAllBytesAsync(metadataPath, cancellationToken), SyncJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            throw new OfflineLazyCacheException($"The cache metadata in '{metadataPath}' is not valid JSON.", exception);
+        }
+
+        if (identity is null)
         {
             return null;
         }
@@ -140,7 +176,7 @@ public sealed class OfflineLazyCache : IDisposable
             JsonSerializer.SerializeToUtf8Bytes(identity with { SavedAt = DateTimeOffset.UtcNow }, SyncJson.Options), cancellationToken);
         await WriteAtomicAsync(Path.Combine(directory, PublicKeyFile), publicKey, cancellationToken);
         await WriteAtomicAsync(Path.Combine(directory, KeyFile), sealedKey, cancellationToken);
-        return new OfflineLazyCache(directory, identity, store, privateKey);
+        return new OfflineLazyCache(directory, identity, store, privateKey) { WasCreated = true };
     }
 
     /// <summary>The metadata of every intact cache beneath <paramref name="rootDirectory"/>, newest first.</summary>
@@ -158,7 +194,8 @@ public sealed class OfflineLazyCache : IDisposable
             var metadata = Path.Combine(directory, MetadataFile);
             if (!File.Exists(metadata) || !File.Exists(Path.Combine(directory, KeyFile))
                 || !File.Exists(Path.Combine(directory, PublicKeyFile))
-                || !File.Exists(Path.Combine(directory, StoreFolder, "store.json")))
+                || !File.Exists(Path.Combine(directory, StoreFolder, "store.json"))
+                || !File.Exists(Path.Combine(directory, StoreFolder, SyncMetadata.JournalPath)))
             {
                 continue;
             }

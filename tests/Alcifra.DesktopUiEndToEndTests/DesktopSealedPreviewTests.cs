@@ -6,6 +6,7 @@ using System.Text;
 using MimeKit;
 using MimeKit.Cryptography;
 using Alcifra.HardwareKeys;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;

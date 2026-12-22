@@ -1,17 +1,15 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using Alcifra.ApiClient;
-using Alcifra.ApiClient.Offline;
 using Alcifra.SealedArchive;
 
-namespace Alcifra.DesktopClient.Services;
+namespace Alcifra.ApiClient.Offline;
 
 /// <summary>
-/// Opens a <c>.alcifra</c> offline archive for browsing (ADR 0961, owner 2026-12-03): the signed cover verifies
+/// Opens a <c>.alcifra</c> offline archive for browsing or offline editing (ADR 0961, ADR 1230, ADR 1246): the signed cover verifies
 /// against the installation's signing keys — cached at sign-in, so nothing live is needed — and the payload opens at
-/// the ONE content funnel with the user's key, exactly as a sealed document does. The result is a workbench session
-/// over <see cref="OfflineResponder"/>: every tab follows the server's links against the archive instead.
+/// the ONE content funnel with the user's key, exactly as a sealed document does. The host wraps the opened archive in
+/// an <see cref="OfflineResponder"/> (desktop) or edits its sealed working store directly (CLI).
 /// </summary>
 public static class ArchiveOpener
 {
@@ -29,7 +27,7 @@ public static class ArchiveOpener
     /// <param name="Audience">The keys the archive's payload key envelope is addressed to: there is no server here to
     /// say which keys are the user's, and the verified cover's recipients are the audience (ADR 0961/0969).</param>
     public sealed record Opened(
-        AlcifraApiClient Api, string Name, IDisposable Handle, Func<CancellationToken, Task> ReconfirmAsync,
+        string Name, IDisposable Handle, Func<CancellationToken, Task> ReconfirmAsync,
         OfflineArchive Archive, string CallerEmail, EnrolledKeysAnswer Audience,
         ArchiveCover Cover, IArchiveStorage Storage, IReadOnlyList<X509Certificate2> ReaderCertificates);
 
@@ -70,12 +68,11 @@ public static class ArchiveOpener
         var handle = new CompositeHandle(file, opened);
         var storage = new SealedArchiveStorage(opened);
         var archive = await OfflineArchive.OpenAsync(storage);
-        var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive));
         var readerCertificates = EnvelopeOpener.ReaderCertificatesFor(opened.Cover);
         var exporter = opened.Cover.Recipients.FirstOrDefault(r => r.Kind == ArchiveRecipientKind.Exporter)?.Label;
         var callerEmail = await CallerEmailAsync(archive, exporter, cancellationToken);
         var audience = keyEnvelope is null ? EnrolledKeysAnswer.Unknown : EnvelopeOpener.SelfAddressed(EnvelopeRecipients.Of(keyEnvelope));
-        return new Opened(api, opened.Cover.Name, handle, async ct =>
+        return new Opened(opened.Cover.Name, handle, async ct =>
         {
             if (keyEnvelope is { } envelope)
             {
@@ -86,7 +83,7 @@ public static class ArchiveOpener
 
     // The exporting person's e-mail: the archive's principals carry every referenced user's e-mail, and the
     // Messenger transcript repeats them in its members; the cover names the exporter by display name (#2646).
-    internal static async Task<string> CallerEmailAsync(OfflineArchive archive, string? exporterLabel, CancellationToken cancellationToken)
+    public static async Task<string> CallerEmailAsync(OfflineArchive archive, string? exporterLabel, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(exporterLabel))
         {
@@ -159,13 +156,6 @@ public static class ArchiveOpener
 
     private static string Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
-
-    // The archive's payload, by the export-layout paths the responder asks for (ADR 0347).
-    private sealed class SealedArchiveStorage(OpenedSealedArchive opened) : IArchiveStorage
-    {
-        public Task<byte[]?> ReadAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(opened.Read(path));
-    }
 
     private sealed class CompositeHandle(Stream file, IDisposable opened) : IDisposable
     {

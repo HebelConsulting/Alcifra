@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Text.Json;
 using System.Windows.Input;
 using Alcifra.ApiClient;
 using Alcifra.ApiClient.Offline;
@@ -47,7 +46,7 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
         _apiRoot = apiRoot;
         _refreshAfter = refreshAfter;
         _refreshStatus = refreshStatus;
-        var settings = DesktopOfflineSyncSettings.Load();
+        var settings = OfflineSyncDeviceSettingsFile.Load();
         _autoSyncEnabled = settings.AutoSyncEnabled;
         _mergeToolCommand = settings.MergeToolCommand ?? string.Empty;
     }
@@ -118,6 +117,11 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
         await RunBusyAsync(async () =>
         {
             await ReloadAsync();
+            if (PendingLoaded)
+            {
+                await LoadPendingAsync();
+            }
+
             StatusIsError = false;
             StatusText = string.Empty;
         });
@@ -192,7 +196,7 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
             AutoSyncEnabled = AutoSyncEnabled,
             MergeToolCommand = string.IsNullOrWhiteSpace(MergeToolCommand) ? null : MergeToolCommand.Trim(),
         };
-        DesktopOfflineSyncSettings.Save(settings);
+        OfflineSyncDeviceSettingsFile.Save(settings);
         SetStatus(Strings.Get("OfflineSettingsSaved"), error: false);
     }
 
@@ -273,30 +277,14 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
     private static string DuplicateHref(OfflineSyncDuplicateCandidate duplicate) =>
         duplicate.Href ?? throw new OfflineSyncClientException("The duplicate candidate advertised no document address.");
 
-    private async Task<byte[]> DownloadServerVersionAsync(ApiCore core, Guid documentId, OfflineSyncConflict conflict)
+    private static async Task<byte[]> DownloadServerVersionAsync(ApiCore core, Guid documentId, OfflineSyncConflict conflict)
     {
         if (conflict.VersionId is not { } versionId)
         {
             throw new OfflineMergeToolException("The conflict names no server version to merge against.");
         }
 
-        var template = await core.RootHrefAsync("document");
-        using var documentResponse = await core.Http.GetAsync(template.Replace("{id}", documentId.ToString()));
-        documentResponse.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await documentResponse.Content.ReadAsStringAsync());
-        var versionsHref = ApiCore.RelHref(document.RootElement, "versions")
-            ?? throw new OfflineMergeToolException("The server document advertised no versions rel.");
-        var versions = await new VersionsClient(core).GetVersionsAsync(versionsHref);
-        var version = versions.FirstOrDefault(v => v.Id == versionId)
-            ?? throw new OfflineMergeToolException("The server version is no longer available.");
-        if (version.DownloadUrl is null)
-        {
-            throw new OfflineMergeToolException("The server version offers no download.");
-        }
-
-        using var response = await core.Http.GetAsync(version.DownloadUrl);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsByteArrayAsync();
+        return await OfflineServerContent.DownloadVersionAsync(core, documentId, versionId);
     }
 
     internal SyncJournalBase? BaseStateForTarget(Guid documentId) => _editor.BaseState.DocumentVersionBase(documentId);
@@ -349,7 +337,8 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
         foreach (var certificate in enrolled.Where(e => string.Equals(e.Purpose, "offlineSigning", StringComparison.OrdinalIgnoreCase)
             && e.RevokedAt is null))
         {
-            if (cards.FirstOrDefault(c => string.Equals(c.Certificate.Thumbprint, certificate.Thumbprint, StringComparison.OrdinalIgnoreCase)) is { } card)
+            if (cards.FirstOrDefault(c => string.Equals(
+                    EnvelopeOpener.Sha256Thumbprint(c.Certificate), certificate.Thumbprint, StringComparison.OrdinalIgnoreCase)) is { } card)
             {
                 var deviceId = certificate.DeviceId ?? OfflineDeviceIdentity.Current().DeviceId;
                 return new CardOfflineSigningKey(card, deviceId);

@@ -5,6 +5,7 @@ using MimeKit;
 using MimeKit.Cryptography;
 using Alcifra.DesktopClient.Services;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 
 namespace Alcifra.UiEndToEndTests;
 

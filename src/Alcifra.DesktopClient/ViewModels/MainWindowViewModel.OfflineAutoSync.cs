@@ -74,7 +74,7 @@ public sealed partial class MainWindowViewModel
     internal async Task<bool> RunAutoSyncCheckAsync(CancellationToken cancellationToken = default)
     {
         if (!IsOfflineEditing || _offlineStore is not { } store || _offlineSync is null
-            || !DesktopOfflineSyncSettings.Load().AutoSyncEnabled)
+            || !OfflineSyncDeviceSettingsFile.Load().AutoSyncEnabled)
         {
             return false;
         }

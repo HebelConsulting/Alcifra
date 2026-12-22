@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# benchmark-sampler.sh — sample the kiosk's host and shared dependencies DURING a benchmark run (#2916 T3).
+# benchmark-sampler.sh — sample the kiosk's host and shared dependencies DURING a benchmark run (#2916 T3, #2990).
 #
 # The 2026-12-19 night showed 451 API requests >1 s clustered in minutes and 987 slow database commands
 # (single-table SELECTs taking 3 s) across both API instances, with no slow database connection — the database
@@ -11,14 +11,129 @@
 # answers *where* a DB stall is (wait event, lock, IO, host pressure, checkpoint or a specific query).
 #
 # Usage:
-#   scripts/benchmark-sampler.sh <out.csv> [interval-seconds=5]
+#   scripts/benchmark-sampler.sh <out.csv> [options]
 #
-# One CSV row per sample; the first row is the header. Writes nothing until the kiosk answers; exits cleanly on
-# TERM/INT so the benchmark step can stop it. No secrets are read or written here.
+# Options:
+#   --interval <seconds>        normal cadence between sample starts (default: 2, or BENCHMARK_SAMPLER_INTERVAL)
+#   --burst-interval <seconds>  cadence while a burst is active (default: 0.5, or BENCHMARK_SAMPLER_BURST_INTERVAL)
+#   --burst-window <seconds>    keep burst cadence this long after the last trigger (default: 15)
+#   --burst-load <load1>        load1 at or above which a sample triggers burst capture (default: 4)
+#   --burst-psi <avg10>         PSI some avg10 at or above which a sample triggers burst capture (default: 10)
+#   --no-burst                  disable burst capture (same as BENCHMARK_SAMPLER_BURST=0)
+#   --help                      show this help
+#   A legacy bare second positional argument is accepted as --interval.
+#
+# Environment:
+#   KIOSK_SSH                       ssh destination (default: kiosk)
+#   BENCHMARK_SAMPLER_INTERVAL      default --interval
+#   BENCHMARK_SAMPLER_BURST         set to 0 to disable burst capture
+#   BENCHMARK_SAMPLER_BURST_INTERVAL / _BURST_WINDOW / _BURST_LOAD / _BURST_PSI
+#
+# Cadence: one SSH client process per sample reuses a per-run multiplexed master connection (ControlMaster=auto,
+# ControlPath in a private temp folder, ControlPersist=60 s); the next sample starts interval seconds after the
+# previous sample STARTED, so probe time no longer stretches the cadence. A sample whose Postgres active waits or
+# waiting locks are non-zero, whose blocked processes are non-zero, whose load1 is at or above the threshold,
+# whose PSI some avg10 is at or above the threshold, or which itself took longer than interval+1 s switches to
+# burst cadence for --burst-window seconds. The CSV header and columns are unchanged. TERM/INT stops promptly,
+# kills an in-flight ssh child and closes the master; the temp folder is removed on exit.
+#
+# One CSV row per sample; the first row is the header. Only the header is written until the kiosk answers; exits
+# cleanly on TERM/INT so the benchmark step can stop it. Field reference and cadence details:
+# docs/benchmark/sampler.md. No secrets are read or written here.
 set -uo pipefail
 
-out="${1:?usage: benchmark-sampler.sh <out.csv> [interval-seconds]}"
-interval="${2:-5}"
+usage() {
+  cat <<'USAGE'
+usage: benchmark-sampler.sh <out.csv> [options]
+
+  --interval <seconds>        normal cadence between sample starts (default: 2)
+  --burst-interval <seconds>  cadence while a burst is active (default: 0.5)
+  --burst-window <seconds>    keep burst cadence this long after the last trigger (default: 15)
+  --burst-load <load1>        load1 at or above which a sample triggers burst capture (default: 4)
+  --burst-psi <avg10>         PSI some avg10 at or above which a sample triggers burst capture (default: 10)
+  --no-burst                  disable burst capture
+  --help                      show this help
+
+Environment: KIOSK_SSH (default: kiosk), BENCHMARK_SAMPLER_INTERVAL, BENCHMARK_SAMPLER_BURST=0,
+BENCHMARK_SAMPLER_BURST_INTERVAL, BENCHMARK_SAMPLER_BURST_WINDOW, BENCHMARK_SAMPLER_BURST_LOAD,
+BENCHMARK_SAMPLER_BURST_PSI. A legacy second positional argument is accepted as --interval.
+USAGE
+}
+
+out=""
+interval="${BENCHMARK_SAMPLER_INTERVAL:-2}"
+burst_interval="${BENCHMARK_SAMPLER_BURST_INTERVAL:-0.5}"
+burst_window="${BENCHMARK_SAMPLER_BURST_WINDOW:-15}"
+burst_load="${BENCHMARK_SAMPLER_BURST_LOAD:-4}"
+burst_psi="${BENCHMARK_SAMPLER_BURST_PSI:-10}"
+burst_enabled="${BENCHMARK_SAMPLER_BURST:-1}"
+legacy_interval_seen=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --interval)
+      [ $# -ge 2 ] || { echo "benchmark-sampler: --interval needs a value" >&2; exit 2; }
+      interval="$2"; shift 2 ;;
+    --burst-interval)
+      [ $# -ge 2 ] || { echo "benchmark-sampler: --burst-interval needs a value" >&2; exit 2; }
+      burst_interval="$2"; shift 2 ;;
+    --burst-window)
+      [ $# -ge 2 ] || { echo "benchmark-sampler: --burst-window needs a value" >&2; exit 2; }
+      burst_window="$2"; shift 2 ;;
+    --burst-load)
+      [ $# -ge 2 ] || { echo "benchmark-sampler: --burst-load needs a value" >&2; exit 2; }
+      burst_load="$2"; shift 2 ;;
+    --burst-psi)
+      [ $# -ge 2 ] || { echo "benchmark-sampler: --burst-psi needs a value" >&2; exit 2; }
+      burst_psi="$2"; shift 2 ;;
+    --no-burst)
+      burst_enabled=0; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    --)
+      shift
+      while [ $# -gt 0 ]; do
+        if [ -z "$out" ]; then out="$1"
+        elif [ "$legacy_interval_seen" = 0 ]; then interval="$1"; legacy_interval_seen=1
+        else echo "benchmark-sampler: unexpected argument: $1" >&2; exit 2
+        fi
+        shift
+      done ;;
+    -*)
+      echo "benchmark-sampler: unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *)
+      if [ -z "$out" ]; then
+        out="$1"
+      elif [ "$legacy_interval_seen" = 0 ]; then
+        interval="$1"; legacy_interval_seen=1
+      else
+        echo "benchmark-sampler: unexpected argument: $1" >&2; usage >&2; exit 2
+      fi
+      shift ;;
+  esac
+done
+
+if [ -z "$out" ]; then
+  usage >&2
+  exit 2
+fi
+
+require_positive() {
+  if ! awk -v v="$2" 'BEGIN { exit !(v ~ /^[0-9]+(\.[0-9]+)?$/ && v > 0) }'; then
+    echo "benchmark-sampler: $1 must be a positive number (got '$2')" >&2
+    exit 2
+  fi
+}
+require_positive "--interval" "$interval"
+require_positive "--burst-interval" "$burst_interval"
+require_positive "--burst-window" "$burst_window"
+require_positive "--burst-load" "$burst_load"
+require_positive "--burst-psi" "$burst_psi"
+case "$burst_enabled" in
+  0|false|no|off) burst_enabled=0 ;;
+  *) burst_enabled=1 ;;
+esac
+
 kiosk_ssh="${KIOSK_SSH:-kiosk}"
 
 mkdir -p "$(dirname "$out")"
@@ -28,11 +143,38 @@ mkdir -p "$(dirname "$out")"
 # top locktype/mode/status counts. All text cells are sanitized of commas/quotes/newlines, so every line is CSV.
 printf '%s\n' 'timestamp,load1,load5,load15,procs_running,procs_blocked,cpu_user,cpu_nice,cpu_system,cpu_idle,cpu_iowait,cpu_irq,cpu_softirq,cpu_steal,cpu_total,psi_cpu_avg10,psi_io_avg10,psi_mem_avg10,mem_used_mb,mem_total_mb,swap_used_mb,disk_sectors_read,disk_sectors_written,pg_active,pg_active_waits,pg_wait,pg_locks_waiting,pg_connections,pg_max_connections,pg_xact_commit,pg_xact_rollback,pg_checkpoints_timed,pg_checkpoints_req,pg_wait_events,pg_top_queries,pg_locks,pg_blks_read,pg_blks_hit,pg_blk_read_ms,pg_blk_write_ms,pg_temp_bytes,pg_deadlocks,pg_ckpt_write_ms,pg_ckpt_sync_ms,pg_buffers_backend,pg_buffers_backend_fsync,containers' > "$out"
 
+work_dir="$(mktemp -d "${TMPDIR:-/tmp}/alcifra-sampler.XXXXXX")" || {
+  echo "benchmark-sampler: cannot create a temp directory" >&2
+  exit 2
+}
+control_path="$work_dir/c"
+remote_script="$work_dir/remote.sh"
+sample_out="$work_dir/sample.out"
+
 stopping=0
+# shellcheck disable=SC2329  # invoked indirectly by the EXIT trap
+cleanup() {
+  if [ -n "${control_path:-}" ]; then
+    ssh -S "$control_path" -O exit -o BatchMode=yes "$kiosk_ssh" </dev/null >/dev/null 2>&1 || true
+  fi
+  if [ -n "${work_dir:-}" ] && [ -d "$work_dir" ]; then
+    rm -rf "$work_dir"
+  fi
+}
+trap cleanup EXIT
 trap 'stopping=1' TERM INT
-while [ "$stopping" = 0 ]; do
-  # One ssh call per sample, all values in ONE line; any failed probe becomes "na" rather than losing the sample.
-  line="$(ssh -o BatchMode=yes -o ConnectTimeout=8 "$kiosk_ssh" 'bash -s' 2>/dev/null <<'REMOTE'
+
+# One SSH call per sample; the master connection is opened once and reused (ControlPersist bounds a master left
+# behind by a hard kill; cleanup closes it cleanly on TERM/INT).
+ssh_opts=(
+  -o BatchMode=yes
+  -o ConnectTimeout=8
+  -o ControlMaster=auto
+  -o "ControlPath=$control_path"
+  -o ControlPersist=60
+)
+
+cat > "$remote_script" <<'REMOTE'
 set +e
 read -r l1 l5 l15 _ < /proc/loadavg
 pr=$(awk '/^procs_running/{print $2}' /proc/stat); pb=$(awk '/^procs_blocked/{print $2}' /proc/stat)
@@ -75,7 +217,7 @@ pg_top=$(section @@TOP | head -1); [ -n "$pg_top" ] || pg_top=na
 pg_locks=$(section @@LOCKS | head -1); [ -n "$pg_locks" ] || pg_locks=na
 pg_db=$(section @@DB | head -1); [ -n "$pg_db" ] || pg_db='na|na|na|na|na|na'
 pg_bg=$(section @@BG | head -1); [ -n "$pg_bg" ] || pg_bg='na|na|na|na'
-containers=$(docker stats --no-stream --format '{{.Name}}={{.CPUPerc}}/{{.MemUsage}}' 2>/dev/null | tr '\n' ';' | sed 's/ /_/g; s/;$//')
+containers=$(docker stats --no-stream --format '{{.Name}}={{.CPUPerc}}/{{.MemUsage}}' 2>/dev/null | tr '\n' ';' | sed 's/ /_/g; s/;$//' | tr ',' ';')
 ts=$(date -u +%FT%TZ)
 # Sanitize text cells: no commas/quotes/newlines, so every field joins as a plain CSV cell.
 pg_waits=$(printf '%s' "$pg_waits" | tr '\n\t' '  ' | tr ',' ';' | tr '"' "'")
@@ -92,12 +234,77 @@ row=("$ts" "$l1" "$l5" "$l15" "$pr" "$pb" "$(printf '%s' "$cpu" | tr '/' ',')" \
   "$containers")
 (IFS=,; printf '%s\n' "${row[*]}")
 REMOTE
-)"
-  [ -n "$line" ] && printf '%s\n' "$line" >> "$out"
-  # Sleep in short slices so a TERM stops promptly.
-  for _ in 1 2 3 4 5; do
-    [ "$stopping" != 0 ] && break
-    sleep "$(awk -v i="$interval" 'BEGIN{printf "%.1f", i/5}')"
+
+now() {
+  if [ -n "${EPOCHREALTIME:-}" ]; then
+    _now="${EPOCHREALTIME/,/.}"
+    printf '%s\n' "$_now"
+  elif command -v perl >/dev/null 2>&1; then
+    perl -MTime::HiRes=time -e 'printf "%.6f\n", time'
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import time; print("%.6f" % time.time())'
+  else
+    date +%s
+  fi
+}
+
+in_burst() { awk -v n="$1" -v u="$2" 'BEGIN { exit !(n < u) }'; }
+
+sleep_until() {
+  remaining="$1"
+  while [ "$stopping" = 0 ]; do
+    positive="$(awk -v r="$remaining" 'BEGIN { print (r > 0) ? 1 : 0 }')"
+    [ "$positive" = 1 ] || break
+    step="$(awk -v r="$remaining" 'BEGIN { printf "%.3f", (r > 0.25 ? 0.25 : (r < 0.001 ? 0.001 : r)) }')"
+    sleep "$step"
+    remaining="$(awk -v r="$remaining" -v s="$step" 'BEGIN { printf "%.3f", r - s }')"
   done
+}
+
+burst_until=0
+while [ "$stopping" = 0 ]; do
+  started="$(now)"
+  : > "$sample_out"
+  ssh "${ssh_opts[@]}" "$kiosk_ssh" 'bash -s' < "$remote_script" > "$sample_out" 2>/dev/null &
+  ssh_pid=$!
+  # Wait in a way a TERM/INT interrupts: bash returns from wait when a trapped signal arrives, then the child is
+  # killed so a stalled host does not delay shutdown until ConnectTimeout expires.
+  while :; do
+    wait "$ssh_pid" 2>/dev/null
+    wait_rc=$?
+    if [ "$stopping" != 0 ]; then
+      kill "$ssh_pid" 2>/dev/null || true
+      wait "$ssh_pid" 2>/dev/null || true
+      break
+    fi
+    if kill -0 "$ssh_pid" 2>/dev/null && [ "$wait_rc" -gt 128 ]; then
+      continue
+    fi
+    break
+  done
+  [ "$stopping" = 0 ] || break
+
+  line=""
+  IFS= read -r line < "$sample_out" || true
+  if [ -n "$line" ]; then
+    printf '%s\n' "$line" >> "$out"
+  fi
+  finished="$(now)"
+
+  if [ "$burst_enabled" != 0 ] && [ -n "$line" ]; then
+    trigger="$(printf '%s\n' "$line" | awk -F, -v load_th="$burst_load" -v psi_th="$burst_psi" '{ if (($2 + 0) >= load_th || ($6 + 0) > 0 || ($16 + 0) >= psi_th || ($17 + 0) >= psi_th || ($25 + 0) > 0 || ($27 + 0) > 0) print 1; else print 0; }')"
+    if [ "$trigger" = "1" ] || awk -v s="$started" -v f="$finished" -v i="$interval" 'BEGIN { exit !((f - s) > (i + 1)) }'; then
+      burst_until="$(awk -v f="$finished" -v w="$burst_window" 'BEGIN { printf "%.3f", f + w }')"
+    fi
+  fi
+
+  after="$(now)"
+  if [ "$burst_enabled" != 0 ] && in_burst "$after" "$burst_until"; then
+    target="$burst_interval"
+  else
+    target="$interval"
+  fi
+  wait_for="$(awk -v s="$started" -v a="$after" -v t="$target" 'BEGIN { d = t - (a - s); if (d < 0) d = 0; printf "%.3f", d }')"
+  sleep_until "$wait_for"
 done
 exit 0

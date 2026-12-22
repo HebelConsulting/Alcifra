@@ -1,4 +1,5 @@
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 
 namespace Alcifra.DesktopClient.Services;
 

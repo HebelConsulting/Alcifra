@@ -7,7 +7,8 @@ using MimeKit.Cryptography;
 using Alcifra.ApiClient;
 using Alcifra.DesktopClient.Services;
 using Alcifra.Keys.Envelopes;
-using EnvelopeOpener = Alcifra.DesktopClient.Services.EnvelopeOpener;
+using Alcifra.ApiClient.Offline;
+using EnvelopeOpener = Alcifra.ApiClient.Offline.EnvelopeOpener;
 
 namespace Alcifra.UiEndToEndTests;
 

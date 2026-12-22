@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using MimeKit.Cryptography;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 using Alcifra.ApiClient.PasswordStore;
 using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.Services;

@@ -11,7 +11,8 @@ namespace Alcifra.Api.Controllers;
 /// <summary>
 /// Staged pending-sync batches (ADR 1230 slice 6): a user-scoped transport store for unresolved journal entries,
 /// their dependency closure and opaque content blobs between the user's devices. The root advertises the collection
-/// as <c>offlinePendingBatches</c>; the batch resource advertises its <c>self</c> and per-blob <c>confirm</c> links.
+/// as <c>offlineSyncPendingBatches</c> (with the <c>offlinePendingBatches</c> alias); the batch resource advertises
+/// its <c>self</c> and per-blob <c>confirm</c> links.
 /// </summary>
 [ApiController]
 [ApiVersion("1.0")]

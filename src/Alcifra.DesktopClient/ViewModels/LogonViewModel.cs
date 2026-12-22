@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
 using Alcifra.Theming;
 using Alcifra.Localization;

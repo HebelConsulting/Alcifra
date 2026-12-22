@@ -96,7 +96,7 @@ public sealed class OfflinePendingSyncClient(ApiCore core)
             throw new OfflineSyncClientException("A pending sync batch needs at least one journal entry.");
         }
 
-        var href = await core.RootHrefAsync("offlinePendingBatches", cancellationToken);
+        var href = await PendingBatchesHrefAsync(cancellationToken);
         var body = new
         {
             batchId,
@@ -126,7 +126,7 @@ public sealed class OfflinePendingSyncClient(ApiCore core)
     /// <summary>Lists the caller's active staged pending batches (other devices and this one).</summary>
     public async Task<IReadOnlyList<OfflinePendingBatchSummary>> ListAsync(CancellationToken cancellationToken = default)
     {
-        var href = await core.RootHrefAsync("offlinePendingBatches", cancellationToken);
+        var href = await PendingBatchesHrefAsync(cancellationToken);
         using var response = await core.Http.GetAsync(href, cancellationToken);
         await ApiCore.ThrowIfProblemAsync(response, "The pending sync batches could not be listed.", cancellationToken);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
@@ -147,7 +147,10 @@ public sealed class OfflinePendingSyncClient(ApiCore core)
                     Int(row, "unresolvedCount"),
                     Int(row, "blobCount"),
                     ApiCore.ParseLinks(row)?.Href("self")
-                        ?? throw new OfflineSyncClientException("A pending batch row advertised no 'self' rel.")));
+                        ?? throw new OfflineSyncClientException("A pending batch row advertised no 'self' rel."))
+                {
+                    EntriesHash = Str(row, "entriesHash") ?? string.Empty,
+                });
             }
         }
 
@@ -258,6 +261,20 @@ public sealed class OfflinePendingSyncClient(ApiCore core)
     {
         ArgumentNullException.ThrowIfNull(summary);
         return DiscardAsync(summary.SelfHref, cancellationToken);
+    }
+
+    // The root advertises the staged pending-batch collection under the descriptive name `offlineSyncPendingBatches`
+    // and the original `offlinePendingBatches` alias (ADR 1230 slice 6); follow whichever this server advertises.
+    private async Task<string> PendingBatchesHrefAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await core.RootHrefAsync("offlineSyncPendingBatches", cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            return await core.RootHrefAsync("offlinePendingBatches", cancellationToken);
+        }
     }
 
     private static OfflinePendingBatchState ParseBatch(JsonElement json)

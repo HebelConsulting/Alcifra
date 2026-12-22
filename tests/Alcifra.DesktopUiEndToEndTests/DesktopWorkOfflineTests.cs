@@ -18,7 +18,7 @@ public class DesktopWorkOfflineTests : IDisposable
     private readonly Func<X509Certificate2Collection> _previousKeys = EnvelopeOpener.Keys;
     private readonly string _previousLazyRoot = LazyCacheStores.RootDirectory;
     private readonly string? _previousLayout = LayoutSettingsStore.PathOverride;
-    private readonly string _previousSyncSettings = DesktopOfflineSyncSettings.FilePath;
+    private readonly string _previousSyncSettings = OfflineSyncDeviceSettingsFile.FilePath;
     private readonly string _directory = Directory.CreateTempSubdirectory("desktop-work-offline-").FullName;
 
     public DesktopWorkOfflineTests(SelfHostedAppFixture app) => _app = app;
@@ -29,7 +29,7 @@ public class DesktopWorkOfflineTests : IDisposable
         EnvelopeOpener.Keys = _previousKeys;
         LazyCacheStores.RootDirectory = _previousLazyRoot;
         LayoutSettingsStore.PathOverride = _previousLayout;
-        DesktopOfflineSyncSettings.FilePath = _previousSyncSettings;
+        OfflineSyncDeviceSettingsFile.FilePath = _previousSyncSettings;
         Directory.Delete(_directory, recursive: true);
     }
 
@@ -39,7 +39,7 @@ public class DesktopWorkOfflineTests : IDisposable
         DesktopClientOptions.ApiBaseUrl = _app.BaseUrl;
         LazyCacheStores.RootDirectory = Path.Combine(_directory, "lazy-caches");
         LayoutSettingsStore.PathOverride = Path.Combine(_directory, "desktop-layout.json");
-        DesktopOfflineSyncSettings.FilePath = Path.Combine(_directory, "offline-sync-settings.json");
+        OfflineSyncDeviceSettingsFile.FilePath = Path.Combine(_directory, "offline-sync-settings.json");
 
         var token = await Ui.GetUserTokenAsync(_app.BaseUrl);
         using var http = new HttpClient { BaseAddress = new Uri(_app.BaseUrl) };
@@ -66,6 +66,7 @@ public class DesktopWorkOfflineTests : IDisposable
         vm.OpenOfflineCacheWindow = cache => opened = cache;
         await vm.WorkOfflineCommand.ExecuteAsync(null);
         Assert.NotNull(opened);
+        Assert.Contains(repoName, vm.Status, StringComparison.Ordinal);
         try
         {
             Assert.Equal(repo.Id, opened!.Identity.AnchorId);

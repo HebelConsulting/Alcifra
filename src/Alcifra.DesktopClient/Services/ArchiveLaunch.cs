@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Alcifra.ApiClient.Offline;
 using Alcifra.SealedArchive;
 using Alcifra.SealedArchive.Errors;
 

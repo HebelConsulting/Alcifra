@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Alcifra.EndToEndTests;
@@ -35,6 +36,48 @@ public class LoginLanguageSelectorTests
 
         Assert.Contains("class=\"lang-bar\"", html);
         Assert.Contains("/Account/SetLanguage?culture=de", html);
+    }
+
+    [Fact]
+    public async Task Login_page_has_no_inline_event_handler_attributes()
+    {
+        using var client = _factory.CreateClient();
+
+        var html = await (await client.GetAsync("/Account/Login")).Content.ReadAsStringAsync();
+
+        // The strict script-src policy refuses inline event-handler attributes (no 'unsafe-inline'), so an
+        // onclick/onload/... is dead code and logs a CSP violation on every page load (#2948).
+        var handlers = Regex.Matches(html, @"(?i)\son[a-z]+\s*=");
+        Assert.True(handlers.Count == 0,
+            "Inline event-handler attributes on the login page are blocked by the CSP: "
+            + string.Join(", ", handlers.Select(m => m.Value.Trim())));
+    }
+
+    [Fact]
+    public async Task Login_page_language_links_persist_through_a_nonce_script_not_an_inline_handler()
+    {
+        using var client = _factory.CreateClient();
+
+        var html = await (await client.GetAsync("/Account/Login")).Content.ReadAsStringAsync();
+
+        // The link still navigates through /Account/SetLanguage; the click handler that records localStorage lives
+        // in the nonce'd script, which the CSP allows.
+        Assert.Contains("/Account/SetLanguage?culture=de", html);
+        Assert.Contains("data-lang=\"de\"", html);
+        Assert.DoesNotContain("onclick=", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("localStorage.setItem('alcifra.lang'", html);
+        Assert.Contains("addEventListener('click'", html);
+
+        // Every inline script block carries this request's nonce; external scripts are covered by 'self'.
+        var scripts = Regex.Matches(html, @"<script\b[^>]*>", RegexOptions.IgnoreCase);
+        Assert.NotEmpty(scripts);
+        foreach (Match script in scripts)
+        {
+            var tag = script.Value;
+            var isExternal = tag.Contains("src=", StringComparison.OrdinalIgnoreCase);
+            Assert.True(isExternal || tag.Contains("nonce=\"", StringComparison.OrdinalIgnoreCase),
+                $"Inline script without a CSP nonce: {tag}");
+        }
     }
 
     [Fact]

@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
+using Alcifra.ApiClient.Offline;
 using Alcifra.Keys.Envelopes;
 using Alcifra.Messenger.Client;
+using EnvelopeOpener = Alcifra.ApiClient.Offline.EnvelopeOpener;
 
 namespace Alcifra.DesktopClient.Services;
 

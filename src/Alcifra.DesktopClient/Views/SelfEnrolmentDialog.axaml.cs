@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
 using Alcifra.Localization;
 

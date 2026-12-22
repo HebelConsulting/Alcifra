@@ -1,13 +1,14 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;
 using Alcifra.Keys.Envelopes;
 using Alcifra.Messenger.Client;
 using Alcifra.Messenger.Client.Display;
-using EnvelopeOpener = Alcifra.DesktopClient.Services.EnvelopeOpener;
+using EnvelopeOpener = Alcifra.ApiClient.Offline.EnvelopeOpener;
 
 namespace Alcifra.UiEndToEndTests;
 

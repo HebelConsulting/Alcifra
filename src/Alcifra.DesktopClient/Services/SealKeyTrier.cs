@@ -1,6 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.ApiClient;
 using Alcifra.ApiClient.Inspection;
+using Alcifra.ApiClient.Offline;
 using Alcifra.HardwareKeys;
 
 namespace Alcifra.DesktopClient.Services;

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;
 using Alcifra.Localization;

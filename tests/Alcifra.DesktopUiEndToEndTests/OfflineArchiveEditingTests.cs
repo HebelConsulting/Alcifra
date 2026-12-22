@@ -24,14 +24,14 @@ public sealed class OfflineArchiveEditingTests : IDisposable
     private readonly string _root = ArchiveWorkingStores.RootDirectory;
     private readonly string _lazyRoot = LazyCacheStores.RootDirectory;
     private readonly string? _layoutPath = LayoutSettingsStore.PathOverride;
-    private readonly string _syncSettingsPath = DesktopOfflineSyncSettings.FilePath;
+    private readonly string _syncSettingsPath = OfflineSyncDeviceSettingsFile.FilePath;
     private readonly string _directory = Directory.CreateTempSubdirectory("offline-working-store-").FullName;
     private readonly X509Certificate2 _certificate = NewCertificate();
 
     public OfflineArchiveEditingTests()
     {
         LayoutSettingsStore.PathOverride = Path.Combine(_directory, "desktop-layout.json");
-        DesktopOfflineSyncSettings.FilePath = Path.Combine(_directory, "offline-sync-settings.json");
+        OfflineSyncDeviceSettingsFile.FilePath = Path.Combine(_directory, "offline-sync-settings.json");
         LazyCacheStores.RootDirectory = _directory;
     }
 
@@ -41,7 +41,7 @@ public sealed class OfflineArchiveEditingTests : IDisposable
         ArchiveWorkingStores.RootDirectory = _root;
         LazyCacheStores.RootDirectory = _lazyRoot;
         LayoutSettingsStore.PathOverride = _layoutPath;
-        DesktopOfflineSyncSettings.FilePath = _syncSettingsPath;
+        OfflineSyncDeviceSettingsFile.FilePath = _syncSettingsPath;
         _certificate.Dispose();
         Directory.Delete(_directory, recursive: true);
     }
@@ -59,7 +59,7 @@ public sealed class OfflineArchiveEditingTests : IDisposable
             new ArchiveSource("https://api.test", Guid.NewGuid(), "Tenant", "1"),
             [new ArchiveRecipientLabel("Me", ArchiveRecipientKind.Exporter, _certificate.Thumbprint, _certificate.NotAfter)],
             "contents", "key-envelope", "signing-keys");
-        var opened = new ArchiveOpener.Opened(api, "Road copy", new DummyHandle(), _ => Task.CompletedTask, archive,
+        var opened = new ArchiveOpener.Opened("Road copy", new DummyHandle(), _ => Task.CompletedTask, archive,
             "me@example.com", EnrolledKeysAnswer.Unknown, cover, storage, [_certificate]);
 
         var store = await ArchiveWorkingStores.OpenOrCreateAsync(opened);
@@ -297,12 +297,11 @@ public sealed class OfflineArchiveEditingTests : IDisposable
     {
         var storage = new ZipArchiveStorage(Snapshot(rootId, documentId ?? Guid.NewGuid(), versionId ?? Guid.NewGuid()));
         var archive = OfflineArchive.OpenAsync(storage).GetAwaiter().GetResult();
-        var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive));
         var cover = new ArchiveCover("simplarchive", 1, "Road copy", DateTimeOffset.UtcNow,
             new ArchiveSource("https://api.test", Guid.NewGuid(), "Tenant", "1"),
             [new ArchiveRecipientLabel("Me", ArchiveRecipientKind.Exporter, _certificate.Thumbprint, _certificate.NotAfter)],
             "contents", "key-envelope", "signing-keys");
-        return new ArchiveOpener.Opened(api, "Road copy", new DummyHandle(), _ => Task.CompletedTask, archive,
+        return new ArchiveOpener.Opened("Road copy", new DummyHandle(), _ => Task.CompletedTask, archive,
             "me@example.com", EnrolledKeysAnswer.Unknown, cover, storage, [_certificate]);
     }
 

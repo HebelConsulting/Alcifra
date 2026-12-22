@@ -46,8 +46,9 @@ public sealed partial class MainWindowViewModel
                     await response.Content.CopyToAsync(file);
                 }
 
-                var cache = await LazyCacheStores.OpenOrCreateAsync(
+                var fill = await LazyCacheStores.OpenOrCreateWithReportAsync(
                     _api.Core, folderId, detail.Name, UserEmail, new ZipFileArchiveStorage(temporary));
+                var cache = fill.Cache;
                 if (OpenOfflineCacheWindow is { } open)
                 {
                     open(cache);
@@ -56,6 +57,8 @@ public sealed partial class MainWindowViewModel
                 {
                     cache.Dispose();
                 }
+
+                Status = OfflineCacheCopyText.FillSummary(fill.Report);
             }
             finally
             {

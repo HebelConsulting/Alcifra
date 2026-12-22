@@ -61,15 +61,27 @@ public partial class LogonWindow : Window
             return;
         }
 
-        var copies = Services.LazyCacheStores.List();
+        var report = await Alcifra.ApiClient.Offline.LazyCacheStores.BookkeepAsync();
+        var copies = Alcifra.ApiClient.Offline.LazyCacheStores.Inspect()
+            .Where(info => info.IsIntact && info.Identity is not null)
+            .Select(info => new ViewModels.OfflineCachePickerItem(info))
+            .ToList();
+        vm.HasOfflineCopies = copies.Count > 0;
         if (copies.Count == 0)
         {
+            var text = Alcifra.Localization.Strings.Get("OfflineCopyNothing");
+            if (report.Removed.Count > 0)
+            {
+                text = $"{text} {ViewModels.OfflineCacheCopyText.RemovedSummary(report)}";
+            }
+
             await ConfirmDialog.Notice(Alcifra.Localization.Strings.Get("OfflineCopyPickerTitle"),
-                Alcifra.Localization.Strings.Get("OfflineCopyNothing"), Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
+                text, Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
             return;
         }
 
-        var picked = await new OfflineCachePickerDialog(copies).ShowDialog<Alcifra.ApiClient.Offline.OfflineLazyCacheIdentity?>(this);
+        var status = ViewModels.OfflineCacheCopyText.PickerStatus(copies.Count, copies.Sum(c => c.SizeBytes), report);
+        var picked = await new OfflineCachePickerDialog(copies, status).ShowDialog<Alcifra.ApiClient.Offline.OfflineLazyCacheIdentity?>(this);
         if (picked is null)
         {
             return;
@@ -78,7 +90,7 @@ public partial class LogonWindow : Window
         Alcifra.Localization.Culture.Apply(vm.SelectedLanguage?.Code);
         try
         {
-            if (await Services.LazyCacheStores.OpenExistingAsync(picked) is not { } cache)
+            if (await Alcifra.ApiClient.Offline.LazyCacheStores.OpenExistingAsync(picked) is not { } cache)
             {
                 await ConfirmDialog.Notice(Alcifra.Localization.Strings.Get("OfflineCopyPickerTitle"),
                     Alcifra.Localization.Strings.Get("OfflineCopyMissing"), Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);

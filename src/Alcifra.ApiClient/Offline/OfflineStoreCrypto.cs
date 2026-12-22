@@ -16,6 +16,9 @@ public static class OfflineStoreCrypto
     /// <summary>The leading byte of a file sealed to the store key.</summary>
     public const byte ToStoreKey = 0x01;
 
+    /// <summary>The bytes a sealed file adds before its ciphertext: the marker byte, the ephemeral point, nonce and tag.</summary>
+    public const int SealedOverhead = 1 + 65 + 12 + 16;
+
     private static readonly byte[] Info = Encoding.ASCII.GetBytes("offline working store v1");
 
     /// <summary>A new store key pair: the public half (SubjectPublicKeyInfo) and the private half (PKCS#8).</summary>
@@ -54,7 +57,7 @@ public static class OfflineStoreCrypto
         ArgumentNullException.ThrowIfNull(storePrivate);
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(sealedFile);
-        if (sealedFile.Length < 1 + 65 + 12 + 16 || sealedFile[0] != ToStoreKey)
+        if (sealedFile.Length < SealedOverhead || sealedFile[0] != ToStoreKey)
         {
             throw new CryptographicException($"'{path}' is not sealed to the working-store key.");
         }

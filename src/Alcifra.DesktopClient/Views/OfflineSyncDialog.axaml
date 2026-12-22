@@ -13,7 +13,7 @@
             <Button Content="{loc:Tr OfflineRefresh}" Command="{Binding RefreshCommand}" IsEnabled="{Binding !Busy}" />
             <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="760" />
         </StackPanel>
-        <TabControl>
+        <TabControl x:Name="Tabs">
             <TabItem Header="{loc:Tr OfflineTabChanges}">
                 <DockPanel Margin="0,8,0,0">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
@@ -102,6 +102,110 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="PendingBatchesTab" Header="{loc:Tr OfflineTabPending}">
+                <DockPanel Margin="0,8,0,0">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                        <Button Content="{loc:Tr OfflinePendingRefresh}" Command="{Binding RefreshPendingCommand}" IsEnabled="{Binding !PendingBusy}" />
+                        <TextBlock Text="{Binding PendingStatusText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{loc:Tr OfflinePendingIntro}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource WbMuted}" Margin="0,0,0,6" />
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding PendingErrorText}" IsVisible="{Binding PendingHasError}"
+                               Foreground="#c62828" TextWrapping="Wrap" Margin="4,4,4,6" />
+                    <TextBlock DockPanel.Dock="Top" Text="{loc:Tr OfflinePendingEmpty}" IsVisible="{Binding HasNoPendingBatches}"
+                               Margin="4,8" />
+                    <ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding PendingBatches}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:OfflinePendingBatchRowViewModel">
+                                    <Border BorderBrush="{DynamicResource WbBorder}" BorderThickness="1" CornerRadius="4"
+                                            Padding="8" Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding DeviceNameText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding StateLabel}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="{loc:Tr OfflinePendingDiscard}"
+                                                        Command="{Binding DiscardCommand}" />
+                                            </Grid>
+                                            <WrapPanel Orientation="Horizontal">
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0"
+                                                            ToolTip.Tip="{Binding BatchKey}">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnBatchKey}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding BatchKeyShort}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0"
+                                                            ToolTip.Tip="{Binding EntriesHash}">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnEntriesHash}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding EntriesHashShort}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0"
+                                                            ToolTip.Tip="{Binding DeviceIdText}">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnDevice}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding DeviceNameText}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnEntries}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding EntryCountText}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnUnresolved}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding UnresolvedCountText}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnBlobs}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding BlobCountText}" />
+                                                </StackPanel>
+                                            </WrapPanel>
+                                            <WrapPanel Orientation="Horizontal">
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnCreated}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding CreatedText}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnUpdated}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding UpdatedText}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0">
+                                                    <TextBlock Text="{loc:Tr OfflinePendingColumnExpires}" Foreground="{DynamicResource WbMuted}" />
+                                                    <TextBlock Text="{Binding ExpiresText}" />
+                                                </StackPanel>
+                                            </WrapPanel>
+                                            <Button Content="{Binding InspectLabel}" Command="{Binding InspectCommand}"
+                                                    IsEnabled="{Binding !EntriesBusy}" HorizontalAlignment="Left" />
+                                            <TextBlock Text="{Binding EntriesErrorText}" IsVisible="{Binding HasEntriesError}"
+                                                       Foreground="#c62828" TextWrapping="Wrap" />
+                                            <StackPanel Spacing="3" IsVisible="{Binding IsExpanded}">
+                                                <Grid ColumnDefinitions="40,160,*,60,200">
+                                                    <TextBlock Grid.Column="0" Text="{loc:Tr OfflinePendingEntryColumnSequence}" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="1" Text="{loc:Tr OfflinePendingEntryColumnOperation}" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="2" Text="{loc:Tr OfflinePendingEntryColumnTarget}" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="3" Text="{loc:Tr OfflinePendingEntryColumnUnresolved}" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="4" Text="{loc:Tr OfflinePendingEntryColumnState}" FontWeight="SemiBold" />
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding Entries}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:OfflinePendingEntryRowViewModel">
+                                                            <Grid ColumnDefinitions="40,160,*,60,200">
+                                                                <TextBlock Grid.Column="0" Text="{Binding SequenceText}" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding OperationLabel}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding TargetText}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding UnresolvedText}" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding StateLabel}" TextTrimming="CharacterEllipsis" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
             <TabItem Header="{loc:Tr OfflineTabSettings}">
                 <StackPanel Spacing="8" Margin="4,10,4,0" MaxWidth="680" HorizontalAlignment="Left">

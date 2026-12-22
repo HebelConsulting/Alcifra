@@ -1,9 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="using:Alcifra.DesktopClient.Localization"
-        xmlns:api="using:Alcifra.ApiClient.Offline"
+        xmlns:vm="using:Alcifra.DesktopClient.ViewModels"
         x:Class="Alcifra.DesktopClient.Views.OfflineCachePickerDialog"
-        Title="{loc:Tr OfflineCopyPickerTitle}" Width="520" Height="420"
+        Title="{loc:Tr OfflineCopyPickerTitle}" Width="560" Height="440"
         WindowStartupLocation="CenterOwner">
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,12,0,0">
@@ -11,13 +11,22 @@
             <Button Content="{loc:Tr Open}" Click="OnOpen" IsDefault="True" />
         </StackPanel>
         <TextBlock DockPanel.Dock="Top" Text="{loc:Tr OfflineCopyPickerHint}" TextWrapping="Wrap" Foreground="{DynamicResource WbMuted}" />
+        <TextBlock x:Name="SummaryText" DockPanel.Dock="Top" Margin="0,6,0,0" TextWrapping="Wrap"
+                   Foreground="{DynamicResource WbMuted}" IsVisible="False" />
         <ListBox x:Name="CacheList" Margin="0,8,0,0">
             <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="api:OfflineLazyCacheIdentity">
+                <DataTemplate x:DataType="vm:OfflineCachePickerItem">
                     <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding AnchorName}" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="{Binding AnchorName}" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{Binding SizeText}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                        </Grid>
                         <TextBlock Text="{Binding ApiRoot}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
-                        <TextBlock Text="{Binding CallerEmail}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding CallerEmail}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                            <TextBlock Text="{Binding SavedText}" FontSize="11" Foreground="{DynamicResource WbMuted}" />
+                            <TextBlock Text="{Binding PendingText}" IsVisible="{Binding HasPendingJournal}" FontSize="11" Foreground="{DynamicResource WbAccent}" />
+                        </StackPanel>
                     </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>

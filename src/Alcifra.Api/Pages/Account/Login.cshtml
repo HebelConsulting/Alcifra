@@ -32,6 +32,22 @@
                         '&returnUrl=' + encodeURIComponent(ret));
                 }
             } catch (e) { /* ignore */ }
+            // Persist a clicked language link before its normal /Account/SetLanguage navigation (#2948). The
+            // handler lives in this nonce-approved script: an inline onclick attribute is refused by the strict
+            // script-src policy, so it never ran and logged a CSP violation on every page load.
+            document.addEventListener('click', function (event) {
+                var el = event.target;
+                while (el && el !== document) {
+                    if (el.classList && el.classList.contains('lang-link')) {
+                        try {
+                            var lang = el.getAttribute('data-lang');
+                            if (lang) localStorage.setItem('alcifra.lang', lang);
+                        } catch (e) { /* ignore */ }
+                        return;
+                    }
+                    el = el.parentNode;
+                }
+            });
         })();
     </script>
 </head>
@@ -46,7 +62,7 @@
         {
             <a class="lang-link@(code == currentLang ? " active" : "")"
                href="/Account/SetLanguage?culture=@code&returnUrl=@langReturnUrl"
-               onclick="try{localStorage.setItem('alcifra.lang','@code')}catch(e){}"
+               data-lang="@code"
                lang="@code" hreflang="@code">@label</a>
         }
     </nav>

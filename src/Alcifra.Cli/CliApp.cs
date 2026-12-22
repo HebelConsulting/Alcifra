@@ -39,6 +39,7 @@ public static class CliApp
 
     public static CommandApp Build(ILoggerFactory logging)
     {
+        OfflineCliHost.Install();
         var app = new CommandApp(TypeRegistrar.WithLogging(logging));
         app.Configure(config =>
         {
@@ -322,6 +323,83 @@ public static class CliApp
             // ACL: `set` states the complete set of rights (a replace, because the endpoint is a PUT), while
             // `grant` and `revoke` adjust what is there. Three verbs for one concept, owner-decided
             // 2026-10-01, because one verb makes one of the two intentions awkward or dishonest.
+            // OFFLINE write-back (ADR 1230, ADR 1246): the desktop's offline editing and sync surface as commands. All
+            // offline state lives in the sealed working store; the signed .alcifra container is never modified.
+            config.AddBranch("offline", offline =>
+            {
+                offline.SetDescription("Offline road copies: open an .alcifra archive or lazy cache, edit, resolve changes and sync back through signed batches (ADR 1230, ADR 1246).");
+                offline.AddCommand<OfflineOpenCommand>("open")
+                    .WithDescription("Open or resume an .alcifra archive's sealed working store or a lazy cache for offline editing.");
+                offline.AddCommand<OfflineStatusCommand>("status")
+                    .WithDescription("Show the opened offline copy, its pending changes and its last sync.");
+                offline.AddCommand<OfflineChangesCommand>("changes")
+                    .WithDescription("List pending, conflicted and refused changes with old and new values; one tab-separated row per change on stdout.");
+                offline.AddCommand<OfflineSyncCommand>("sync")
+                    .WithDescription("Sync selected (--change) or all clean pending changes as one signed batch; one card PIN prompt per batch.");
+                offline.AddCommand<OfflineDiscardCommand>("discard")
+                    .WithDescription("Discard one pending change (keep the server's side).");
+                offline.AddCommand<OfflineResolveCommand>("resolve")
+                    .WithDescription("Resolve one conflicted or refused change: keep server/local/both, edit a field, duplicate, merge tool, retarget or discard.");
+                offline.AddBranch("settings", settings =>
+                {
+                    settings.SetDescription("This device's offline-sync settings (ADR 1230, ADR 1246).");
+                    settings.AddCommand<OfflineSettingsShowCommand>("show")
+                        .WithDescription("Show auto-sync and the external merge-tool command.");
+                    settings.AddCommand<OfflineSettingsSetCommand>("set")
+                        .WithDescription("Change them; options left out keep their value.");
+                });
+                offline.AddCommand<OfflineFolderCommand>("folder")
+                    .WithDescription("Record a new folder; prints its id on stdout.");
+                offline.AddCommand<OfflineDocumentCommand>("document")
+                    .WithDescription("Record a new document (optionally with a local file); prints its id on stdout.");
+                offline.AddCommand<OfflineVersionCommand>("version")
+                    .WithDescription("Record a new version of a document from a local file; prints its version id on stdout.");
+                offline.AddCommand<OfflineRenameCommand>("rename")
+                    .WithDescription("Record a rename of a document or folder.");
+                offline.AddCommand<OfflineMoveCommand>("move")
+                    .WithDescription("Record a move of a document or folder.");
+                offline.AddCommand<OfflineDeleteCommand>("delete")
+                    .WithDescription("Record a delete of a document or folder. Needs --yes.");
+                offline.AddBranch("field", field =>
+                {
+                    field.SetDescription("Index fields of an offline document.");
+                    field.AddCommand<OfflineFieldSetCommand>("set")
+                        .WithDescription("Record a new value set for one index field, by mask field name or definition id.");
+                });
+                offline.AddBranch("tags", tags =>
+                {
+                    tags.SetDescription("Free-form tags of an offline document.");
+                    tags.AddCommand<OfflineTagsSetCommand>("set")
+                        .WithDescription("Record the document's complete tag set; no --tag clears it.");
+                });
+                offline.AddBranch("annotation", annotation =>
+                {
+                    annotation.SetDescription("Annotations (sticky notes and markup) on an offline document version.");
+                    annotation.AddCommand<OfflineAnnotationAddCommand>("add")
+                        .WithDescription("Record a new annotation; prints its id on stdout.");
+                    annotation.AddCommand<OfflineAnnotationUpdateCommand>("update")
+                        .WithDescription("Record a replacement for an annotation.");
+                    annotation.AddCommand<OfflineAnnotationDeleteCommand>("delete")
+                        .WithDescription("Record the deletion of an annotation.");
+                    annotation.AddCommand<OfflineAnnotationEmbedCommand>("embed")
+                        .WithDescription("Flatten a version's marks (including offline ones) into a new version; prints the new version id.");
+                });
+                offline.AddBranch("chat", chat =>
+                {
+                    chat.SetDescription("Chat messages on an offline document (append only; chat is never deleted).");
+                    chat.AddCommand<OfflineChatAddCommand>("add")
+                        .WithDescription("Record a chat message or a reply; prints its id on stdout.");
+                });
+                offline.AddBranch("reference", reference =>
+                {
+                    reference.SetDescription("References placed in offline folders.");
+                    reference.AddCommand<OfflineReferenceAddCommand>("add")
+                        .WithDescription("Record a reference to a document; prints its id on stdout.");
+                    reference.AddCommand<OfflineReferenceRemoveCommand>("remove")
+                        .WithDescription("Record the removal of a reference.");
+                });
+            });
+
             config.AddBranch("acl", acl =>
             {
                 acl.SetDescription("Who may do what to a document.");

@@ -49,6 +49,12 @@ configured from a terminal or a script:
 | `passwords store create`, `show`, `passwords entry create` | Set up a shared password store: create it, then file entries sealed on your machine to every certificate its readers hold. The password is read from stdin only (`printf '%s' "$pw" \| alcifra passwords entry create --store <id> --name … --password-stdin`); a re-run changes nothing |
 | `me certificate`, `intray previous` | A user's own certificate, and recovering intray content |
 | `inspect <file>`, `inspect --document <id>` | What a sealed file or document is (an encrypted or signed `.p7m`, an S/MIME message, a sealed archive, a password entry's content) and whom it is sealed to, without decrypting it. Signed in, recipients are matched to the installation's certificates (holder, key, revoked, attestation); `--certs <file or folder>` matches the rest; a document is compared with its declared audience (missing, extra). `--try-open` says which of your keys opens it (a hardware key, or `--key <file>`), never keeping the content. `-v` adds algorithms and references, `--extra-verbose` the ASN.1 tree; `--json` for a script. A local file needs no session (ADR 1029) |
+| `offline open <file.alcifra> \| --cache <name> \| --cache-dir <dir>` | Open or resume an installation `.alcifra` road copy's sealed working store or a kept lazy cache for offline editing (ADR 1246). Verifies the archive cover against the cached installation signing keys (refreshed while signed in, or `--signing-key <pem>`); a source-exporter-signed copy is read-only. Pending edits resume automatically; the signed container is never modified |
+| `offline status`, `offline changes` | Show the opened copy, pending/conflicted/refused counts and last sync; list changes with old and new values — one tab-separated row per change on stdout (idempotency key, sequence, state, operation, target, old, new, conflict/refusal code), summary on stderr |
+| `offline folder`, `document`, `version`, `rename`, `move`, `delete`, `field set`, `tags set`, `annotation add\|update\|delete\|embed`, `chat add`, `reference add\|remove` | Record offline edits through the shared edit journal (ADR 1230): new folders/documents/versions, renames/moves/deletes (`delete --yes`), index fields (by mask name or id), the complete tag set, annotations (and flattening marks into a new version), chat messages/replies (never deleted) and references. Created ids print on stdout. The copy's capability snapshot is enforced |
+| `offline sync [--change <id\|seq>]… \| --all` | Sync selected or all clean pending changes as ONE signed batch: one card PIN prompt per batch on the device's enrolled `offline-signing` certificate, upload/apply, base advancement. Conflicts/refusals stay pending and exit 1 (partial failure). Without a usable signing card it prints the exact `alcifra certificate enrol --purpose offline-signing …` command and fails exit 4 |
+| `offline resolve <change> --action …`, `offline discard <change>` | Resolve one conflicted/refused change: `keep-server`, `keep-local`, `keep-both`, `edit-field` (`--value`), `file-duplicate`, `merge-duplicate` (`--duplicate <id>`), `merge-tool` (the configured external three-way merge command with `{base}`, `{local}`, `{server}`, `{result}`), `retarget`, `retarget-version`, `retarget-new`, `discard` |
+| `offline settings show`, `set` | This device's offline-sync settings (shared with the desktop): auto-sync (`--auto-sync <true\|false>`) and the external merge-tool command (`--merge-tool '<command>'`, `none` clears) |
 
 Every command has `--help`. For example, to fix how phones unlock their offline cache and keep the rest:
 
@@ -67,6 +73,23 @@ alcifra inspect board-pack.p7m --certs ./readers/
 #   - Anna Muster <anna@example.test>
 #   - unknown recipient (issuer CN=Somebody Else, serial 4EEB…)
 ```
+
+Or to work on an offline road copy and sync it back:
+
+```sh
+alcifra offline open road.alcifra --signing-key installation-signing.pem
+alcifra offline rename <document-id> --name "Signed on the road"
+alcifra offline changes                 # id  state  operation  target  old  new  detail
+alcifra offline sync                    # one signed batch, one card PIN prompt
+alcifra offline settings set --merge-tool 'meld {base} {local} {server} {result}'
+```
+
+An installation archive opens read-only if it was signed by a source exporter (no installation to sync back to). A lazy
+cache kept by the desktop's **Work offline** is opened with `alcifra offline open --cache <anchor-name>` or
+`--cache-dir <directory>` on the same computer; the working store, lazy cache and per-device settings use the same local
+folders as the desktop. `offline sync` exits `1` when any item stayed conflicted or refused, and `4` (with the exact
+enrolment command) when no offline-signing card certificate is available. Diagnostics go to stderr; only change rows
+and created ids go to stdout.
 
 ## Install and sign in
 
@@ -90,7 +113,7 @@ Requires the .NET 10 runtime. Source, documentation and issues: <https://github.
 
 What is meant for a person goes to **stderr**, as plain lines (`warning:` and `error:` mark those levels); add
 `--verbose` for diagnostic detail. **stdout carries only a command's result**: the exports of `login`, the id of
-`repository create`, `passwords store create` and `entry create` and `tenant standard-repository show`, the entry names of `passwords store show`, the one-time password of `tenant create`. So
+`repository create`, `passwords store create` and `entry create` and `tenant standard-repository show`, the entry names of `passwords store show`, the one-time password of `tenant create`, and the change rows and created ids of `offline`. So
 `id=$(alcifra repository create --name Customers)` captures exactly the id, and `2>/dev/null` silences the rest.
 
 ## Exit codes

@@ -31,4 +31,11 @@ public sealed record OfflinePendingBatchState(
 public sealed record OfflinePendingBatchSummary(
     Guid BatchId, Guid JournalId, Guid DeviceId, string DeviceName,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset ExpiresAt,
-    int EntryCount, int UnresolvedCount, int BlobCount, string SelfHref);
+    int EntryCount, int UnresolvedCount, int BlobCount, string SelfHref)
+{
+    /// <summary>Lowercase SHA-256 hex over the staged entries in sequence order (the batch's content key), when the listing carries it.</summary>
+    public string EntriesHash { get; init; } = string.Empty;
+
+    /// <summary>True when the staging device could not resolve at least one entry (a conflict or refusal waiting for this device).</summary>
+    public bool HasUnresolved => UnresolvedCount > 0;
+}

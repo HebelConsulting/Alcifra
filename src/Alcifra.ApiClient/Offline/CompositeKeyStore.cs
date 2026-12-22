@@ -1,7 +1,7 @@
-using Alcifra.ApiClient;
+using Microsoft.Extensions.Logging;
+using Alcifra.Theming;
 
-
-namespace Alcifra.DesktopClient.Services;
+namespace Alcifra.ApiClient.Offline;
 
 /// <summary>
 /// Where the desktop keeps the user's software composite reader keys (#2710, slice 4): one typed key file per key under
@@ -19,7 +19,7 @@ public static class CompositeKeyStore
     public static Func<string> Folder { get; set; } = DefaultFolder;
 
     private static string DefaultFolder() => Path.Combine(
-        DesktopPaths.AppData, "composite-keys");
+        UserFolders.Get(Environment.SpecialFolder.ApplicationData), Brand.Shipped.FileStem, "composite-keys");
 
     /// <summary>The stored keys that carry an issued certificate, newest file last; unreadable files are skipped.</summary>
     public static IReadOnlyList<SoftwareCompositeKey> Load()
@@ -48,7 +48,7 @@ public static class CompositeKeyStore
             }
             catch (Exception e) when (e is InvalidDataException or FormatException or IOException)
             {
-                DesktopLog.Debug("Skipping composite key {File}: {Reason}", file, e.Message);
+                ApiClientSettings.Logger.LogDebug("Skipping composite key {File}: {Reason}", file, e.Message);
             }
         }
 

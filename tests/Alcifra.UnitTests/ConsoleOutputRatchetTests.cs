@@ -63,6 +63,7 @@ public class ConsoleOutputRatchetTests
         ["src/Alcifra.Pass/Commands/CompletionCommand.cs"] = 1,   // data output only: the completion script
         ["src/Alcifra.Pass/Infrastructure/Completion.cs"] = 1,   // data output only: candidates a shell captures
         ["src/Alcifra.Cli/Commands/LogsCommand.cs"] = 1,   // data output only: one diagnostic entry per line with --json (ADR 1146)
+        ["src/Alcifra.Cli/Commands/OfflineSurface.cs"] = 1,   // data output only (ADR 0906): `offline changes` rows and created ids (ADR 1246)
     };
 
     /// <summary>

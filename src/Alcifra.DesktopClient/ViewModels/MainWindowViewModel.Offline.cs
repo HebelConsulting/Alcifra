@@ -78,7 +78,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
             opened.Audience,
             ct => ArchiveWorkingStores.TryOpenExistingAsync(opened, ct),
             ct => ArchiveWorkingStores.OpenOrCreateAsync(opened, ct),
-            () => Task.FromResult((opened.Api, opened.Archive)));
+            () => Task.FromResult((AlcifraApiClient.FromArchive(new OfflineResponder(opened.Archive)), opened.Archive)));
         return InitializeOfflineWorkspaceAsync(workspace);
     }
 

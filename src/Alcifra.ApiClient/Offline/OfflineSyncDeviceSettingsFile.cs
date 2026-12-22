@@ -1,12 +1,13 @@
-using System.Text.Json;
-using Alcifra.ApiClient.Offline;
+using Microsoft.Extensions.Logging;
+using Alcifra.Theming;
 
-namespace Alcifra.DesktopClient.Services;
+namespace Alcifra.ApiClient.Offline;
 
-/// <summary>The desktop's per-device offline-sync settings (ADR 1230): auto-sync and the external merge-tool command.</summary>
-public static class DesktopOfflineSyncSettings
+/// <summary>The per-device offline-sync settings store (ADR 1230, ADR 1246): auto-sync and the external merge-tool command, persisted as one JSON file shared by the desktop and the CLI.</summary>
+public static class OfflineSyncDeviceSettingsFile
 {
-    public static string FilePath { get; set; } = Path.Combine(DesktopPaths.AppData, "offline-sync-settings.json");
+    public static string FilePath { get; set; } = Path.Combine(
+        UserFolders.Get(Environment.SpecialFolder.ApplicationData), Brand.Shipped.FileStem, "offline-sync-settings.json");
 
     public static OfflineSyncDeviceSettings Load()
     {
@@ -34,7 +35,7 @@ public static class DesktopOfflineSyncSettings
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            DesktopLog.Warn("Could not save the offline-sync device settings: {Error}", e.Message);
+            ApiClientSettings.Logger.LogWarning("Could not save the offline-sync device settings: {Error}", e.Message);
         }
     }
 }

@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.Extensions.Logging;
 using Alcifra.ApiClient;
-using Alcifra.HardwareKeys;
 using Alcifra.Keys.Envelopes;
 
-namespace Alcifra.DesktopClient.Services;
+namespace Alcifra.ApiClient.Offline;
 
 // Range decryption of a stored CMS envelope (#2316, option 1): the content key is unwrapped once (software key,
 // composite key or card), then EnvelopeRangeReader decrypts only the ranges the player asks for. Only an envelope
@@ -68,12 +68,12 @@ public static partial class EnvelopeOpener
                 {
                     // A key type this reader does not handle (an X25519 software key, say): open whole instead.
                     unsupported = true;
-                    DesktopLog.Debug("Certificate {Subject} is not supported for range decryption: {Reason}", certificate.Subject, e.Message);
+                    ApiClientSettings.Logger.LogDebug("Certificate {Subject} is not supported for range decryption: {Reason}", certificate.Subject, e.Message);
                     continue;
                 }
                 catch (CryptographicException e)
                 {
-                    DesktopLog.Debug("Skipping certificate {Subject} for range decryption: {Reason}", certificate.Subject, e.Message);
+                    ApiClientSettings.Logger.LogDebug("Skipping certificate {Subject} for range decryption: {Reason}", certificate.Subject, e.Message);
                     continue;
                 }
 
@@ -104,12 +104,12 @@ public static partial class EnvelopeOpener
                 }
                 catch (Exception e) when (e is EnvelopeException or CryptographicException or InvalidOperationException)
                 {
-                    DesktopLog.Debug("Composite key did not open the envelope for range decryption: {Reason}", e.Message);
+                    ApiClientSettings.Logger.LogDebug("Composite key did not open the envelope for range decryption: {Reason}", e.Message);
                 }
             }
 
             // The card last: it may ask for the PIN.
-            if (await CardEnvelopeOpener.TryOpenContentKeyAsync(prefix, recipients, Admitted) is { } cardContent)
+            if (CardOpenContentKey is { } cardOpen && await cardOpen(prefix, recipients, Admitted) is { } cardContent)
             {
                 using (cardContent)
                 {
@@ -119,7 +119,7 @@ public static partial class EnvelopeOpener
         }
         catch (EnvelopeRangeUnsupportedException e)
         {
-            DesktopLog.Debug("The envelope cannot be read by ranges ({Reason}); opening it whole.", e.Message);
+            ApiClientSettings.Logger.LogDebug("The envelope cannot be read by ranges ({Reason}); opening it whole.", e.Message);
             return null;
         }
 
@@ -143,7 +143,7 @@ public static partial class EnvelopeOpener
         }
         catch (Exception e) when (e is EnvelopeException or CryptographicException)
         {
-            DesktopLog.Debug("Key {Subject} did not open the envelope for range decryption: {Reason}", key.Certificate.Subject, e.Message);
+            ApiClientSettings.Logger.LogDebug("Key {Subject} did not open the envelope for range decryption: {Reason}", key.Certificate.Subject, e.Message);
             return null;
         }
     }

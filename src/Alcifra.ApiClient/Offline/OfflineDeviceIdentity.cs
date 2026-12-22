@@ -1,11 +1,14 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Alcifra.Theming;
 
-namespace Alcifra.DesktopClient.Services;
+namespace Alcifra.ApiClient.Offline;
 
 /// <summary>
-/// This desktop installation's stable identity for offline signing (ADR 1230): a random UUID generated once and kept in
-/// the settings folder, and the machine's name. One active offline-signing certificate per device is enforced by the server
-/// against this id; it is public metadata, not a secret.
+/// This device's stable identity for offline signing (ADR 1230): a random UUID generated once and kept in the
+/// settings folder, and the machine's name. One active offline-signing certificate per device is enforced by the server
+/// against this id; it is public metadata, not a secret. Shared by the desktop and the CLI on the same computer
+/// (ADR 1246), so both answer for the same device.
 /// </summary>
 public static class OfflineDeviceIdentity
 {
@@ -14,7 +17,8 @@ public static class OfflineDeviceIdentity
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Overridable for tests, so no test writes into the real settings folder.</summary>
-    public static string FilePath { get; set; } = Path.Combine(DesktopPaths.AppData, "offline-device.json");
+    public static string FilePath { get; set; } = Path.Combine(
+        UserFolders.Get(Environment.SpecialFolder.ApplicationData), Brand.Shipped.FileStem, "offline-device.json");
 
     public static (Guid DeviceId, string DeviceName) Current()
     {
@@ -51,7 +55,7 @@ public static class OfflineDeviceIdentity
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Services.DesktopLog.Warn("Could not save the offline device identity: {Error}", e.Message);
+            ApiClientSettings.Logger.LogWarning("Could not save the offline device identity: {Error}", e.Message);
         }
     }
 }

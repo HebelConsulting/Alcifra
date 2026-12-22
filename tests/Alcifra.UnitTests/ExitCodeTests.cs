@@ -15,6 +15,7 @@ namespace Alcifra.UnitTests;
 //
 // The USAGE scenario has no public exception constructor to hand (Spectre's CommandRuntimeException is thrown, never
 // built), so it is proven the way a user meets it: an unknown command, run through the tool.
+[Collection("console")]
 public class ExitCodeTests
 {
     public static TheoryData<Exception, int> AlcifraScenarios => new()

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Alcifra.ApiClient;
 using Alcifra.Keys.Envelopes;
+using EnvelopeOpener = Alcifra.ApiClient.Offline.EnvelopeOpener;
 
 namespace Alcifra.DesktopClient.Services;
 

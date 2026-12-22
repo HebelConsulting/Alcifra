@@ -9011,4 +9011,121 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="OfflineCopyMissing" xml:space="preserve">
     <value>Die gewählte Offline-Kopie ist auf diesem Gerät nicht mehr verfügbar.</value>
   </data>
+  <data name="OfflineTabPending" xml:space="preserve">
+    <value>Ausstehende Stapel</value>
+  </data>
+  <data name="OfflinePendingIntro" xml:space="preserve">
+    <value>Zwischengespeicherte Synchronisierungsstapel Ihrer anderen Geräte, die noch aufgelöst werden müssen. Verwerfen Sie einen Stapel, um ihn vom Server zu entfernen.</value>
+  </data>
+  <data name="OfflinePendingEmpty" xml:space="preserve">
+    <value>Keine ausstehenden Stapel von anderen Geräten.</value>
+  </data>
+  <data name="OfflinePendingRefresh" xml:space="preserve">
+    <value>Ausstehende Stapel aktualisieren</value>
+  </data>
+  <data name="OfflinePendingLoaded" xml:space="preserve">
+    <value>{0} ausstehende(r) Stapel.</value>
+  </data>
+  <data name="OfflinePendingColumnBatchKey" xml:space="preserve">
+    <value>Stapelschlüssel</value>
+  </data>
+  <data name="OfflinePendingColumnEntriesHash" xml:space="preserve">
+    <value>Eintragshash</value>
+  </data>
+  <data name="OfflinePendingColumnDevice" xml:space="preserve">
+    <value>Gerät</value>
+  </data>
+  <data name="OfflinePendingColumnCreated" xml:space="preserve">
+    <value>Erstellt</value>
+  </data>
+  <data name="OfflinePendingColumnUpdated" xml:space="preserve">
+    <value>Aktualisiert</value>
+  </data>
+  <data name="OfflinePendingColumnExpires" xml:space="preserve">
+    <value>Läuft ab</value>
+  </data>
+  <data name="OfflinePendingColumnEntries" xml:space="preserve">
+    <value>Einträge</value>
+  </data>
+  <data name="OfflinePendingColumnUnresolved" xml:space="preserve">
+    <value>Ungelöst</value>
+  </data>
+  <data name="OfflinePendingColumnBlobs" xml:space="preserve">
+    <value>Blobs</value>
+  </data>
+  <data name="OfflinePendingDiscard" xml:space="preserve">
+    <value>Stapel verwerfen</value>
+  </data>
+  <data name="OfflinePendingShowEntries" xml:space="preserve">
+    <value>Einträge anzeigen</value>
+  </data>
+  <data name="OfflinePendingHideEntries" xml:space="preserve">
+    <value>Einträge ausblenden</value>
+  </data>
+  <data name="OfflinePendingUnknownDevice" xml:space="preserve">
+    <value>Unbekanntes Gerät</value>
+  </data>
+  <data name="OfflinePendingUnknownOperation" xml:space="preserve">
+    <value>Vorgang {0}</value>
+  </data>
+  <data name="OfflinePendingStateUnresolved" xml:space="preserve">
+    <value>Ungelöst – Konflikt oder abgelehnt</value>
+  </data>
+  <data name="OfflinePendingStateReady" xml:space="preserve">
+    <value>Bereit</value>
+  </data>
+  <data name="OfflinePendingFlagYes" xml:space="preserve">
+    <value>Ja</value>
+  </data>
+  <data name="OfflinePendingFlagNo" xml:space="preserve">
+    <value>Nein</value>
+  </data>
+  <data name="OfflinePendingEntryStateUnresolved" xml:space="preserve">
+    <value>Konflikt oder abgelehnt</value>
+  </data>
+  <data name="OfflinePendingEntryStatePending" xml:space="preserve">
+    <value>Abhängigkeit</value>
+  </data>
+  <data name="OfflinePendingEntryColumnSequence" xml:space="preserve">
+    <value>Nr.</value>
+  </data>
+  <data name="OfflinePendingEntryColumnOperation" xml:space="preserve">
+    <value>Vorgang</value>
+  </data>
+  <data name="OfflinePendingEntryColumnTarget" xml:space="preserve">
+    <value>Ziel</value>
+  </data>
+  <data name="OfflinePendingEntryColumnUnresolved" xml:space="preserve">
+    <value>Ungelöst</value>
+  </data>
+  <data name="OfflinePendingEntryColumnState" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="OfflinePendingDiscarded" xml:space="preserve">
+    <value>Ausstehender Stapel von {0} verworfen.</value>
+  </data>
+  <data name="OfflineCopySavedAt" xml:space="preserve">
+    <value>Gespeichert {0}</value>
+  </data>
+  <data name="OfflineCopyPendingEdits" xml:space="preserve">
+    <value>Ausstehende Offline-Änderungen</value>
+  </data>
+  <data name="OfflineCacheFillCreated" xml:space="preserve">
+    <value>Offline-Kopie für {0} gespeichert ({1}).</value>
+  </data>
+  <data name="OfflineCacheFillUpdated" xml:space="preserve">
+    <value>Offline-Kopie für {0} aktualisiert ({1}).</value>
+  </data>
+  <data name="OfflineCacheBookkeepingReport" xml:space="preserve">
+    <value>{0} Offline-Kopie(n) behalten ({1}); {2} entfernt ({3}).</value>
+  </data>
+  <data name="OfflineCachePickerSummary" xml:space="preserve">
+    <value>{0} Offline-Kopie(n) behalten ({1}).</value>
+  </data>
+  <data name="OfflineCachePickerRemoved" xml:space="preserve">
+    <value>{0} alte Offline-Kopie(n) entfernt ({1}).</value>
+  </data>
+  <data name="OfflineCacheRemovedReasons" xml:space="preserve">
+    <value>Abgelaufen: {0}, über Grössenlimit: {1}.</value>
+  </data>
 </root>

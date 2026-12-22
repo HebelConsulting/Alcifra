@@ -16,6 +16,43 @@ public class WebLocalizationTests
     public WebLocalizationTests(SelfHostedAppFixture app) => _app = app;
 
     [Fact]
+    public async Task The_sign_in_page_persists_the_language_choice_without_csp_errors()
+    {
+        var context = await _app.Browser.NewContextAsync();
+        try
+        {
+            var page = await context.NewPageAsync();
+            var cspErrors = new List<string>();
+            page.Console += (_, message) =>
+            {
+                if (message.Type == "error" && message.Text.Contains("Content Security Policy", StringComparison.Ordinal))
+                {
+                    cspErrors.Add(message.Text);
+                }
+            };
+
+            await page.GotoAsync($"{_app.BaseUrl}/Account/Login", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+
+            // No inline event-handler attributes remain, and none of the CSP violations they logged appear (#2948).
+            var inlineHandlers = await page.EvaluateAsync<string[]>(
+                "() => Array.from(document.querySelectorAll('*')).flatMap(el => Array.from(el.attributes).map(a => a.name)).filter(name => /^on/i.test(name))");
+            Assert.Empty(inlineHandlers);
+            Assert.Empty(cspErrors);
+
+            await page.Locator(".lang-link[data-lang='de']").ClickAsync();
+
+            // The click persists the choice for the workbench and the SetLanguage navigation re-renders in German.
+            await Expect(page.Locator("html")).ToHaveAttributeAsync("lang", "de");
+            Assert.Equal("de", await page.EvaluateAsync<string>("() => localStorage.getItem('alcifra.lang')"));
+            Assert.Empty(cspErrors);
+        }
+        finally
+        {
+            await context.CloseAsync();
+        }
+    }
+
+    [Fact]
     public async Task Switching_the_language_localizes_the_workbench()
     {
         var page = await Ui.LoginAsync(_app);

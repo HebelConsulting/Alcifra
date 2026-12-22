@@ -74,12 +74,14 @@ jobs:
           [ -n "$label" ] || label="$(date +%F)"
           flags=()
           if [ "${{ inputs.rehearsal }}" != "true" ]; then flags+=(--require-night-window); fi
-          # Host/DB/container sampler (ADR 1216, #2916 T3): the 2026-12-19 night showed clustered 3 s database
-          # stalls with nothing recording why. It lands inside kiosk-logs/ so the existing artifact carries it.
+          # Host/DB/container sampler (ADR 1216, #2916 T3, #2990): the 2026-12-19 night showed clustered 3 s
+          # database stalls with nothing recording why. It samples every 2 s normally over a multiplexed SSH
+          # master and switches to 0.5 s burst cadence on Postgres wait/lock/load spikes (docs/benchmark/sampler.md);
+          # it lands inside kiosk-logs/ so the existing artifact carries it.
           # The runner-side health probe runs outside the kiosk: several-second probes in the same window say
           # the host/edge stopped answering, while fast probes beside slow API requests point inside the app.
           mkdir -p "$RUNNER_TEMP/kiosk-logs"
-          scripts/benchmark-sampler.sh "$RUNNER_TEMP/kiosk-logs/samples-system.csv" 5 &
+          scripts/benchmark-sampler.sh "$RUNNER_TEMP/kiosk-logs/samples-system.csv" --interval 2 &
           sampler_pid=$!
           python3 scripts/benchmark-health-probe.py "$RUNNER_TEMP/kiosk-logs/health-probe.csv" 0.5 &
           probe_pid=$!

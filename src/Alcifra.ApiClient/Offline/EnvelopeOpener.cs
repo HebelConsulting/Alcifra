@@ -2,12 +2,15 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using MimeKit;
 using MimeKit.Cryptography;
+using Microsoft.Extensions.Logging;
 using Alcifra.ApiClient;
 
-namespace Alcifra.DesktopClient.Services;
+namespace Alcifra.ApiClient.Offline;
 
 /// <summary>
 /// Opens the CMS envelope a strict-tier read arrives in, using a key this machine can reach (#1353, ADR 0830).
+/// Shared by every host (ADR 0917, ADR 1246): the card opener and prompt are host-supplied seams because the
+/// shared client library may not reference the PKCS#11 package the desktop and CLI load.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,13 +61,38 @@ public static partial class EnvelopeOpener
     public static Func<X509Certificate2Collection> Keys { get; set; } = FromUserStore;
 
     /// <summary>The openers, tried in order. Replaced in tests; the composite software keys and the card follow.</summary>
-    public static IReadOnlyList<Opener> Openers { get; set; } = [OpenWithSoftwareKey, OpenWithCompositeKey, CardEnvelopeOpener.TryOpenNamed];
+    public static IReadOnlyList<Opener> Openers { get; set; } = [OpenWithSoftwareKey, OpenWithCompositeKey, OpenWithCard];
+
+    /// <summary>The card's named-envelope opener, supplied by a host that references the hardware-key library (ADR 1246).</summary>
+    public static Func<ApplicationPkcs7Mime, IReadOnlyList<(string Issuer, string Serial)>, Func<X509Certificate2, bool>,
+        Task<(byte[] Bytes, string ContentType, string? FileName)?>>? CardOpenNamed
+    { get; set; }
+
+    /// <summary>The card's raw-envelope opener (a payload key or conversation key), supplied by the host (ADR 1246).</summary>
+    public static Func<byte[], IReadOnlyList<(string Issuer, string Serial)>, Func<X509Certificate2, bool>,
+        Task<byte[]?>>? CardOpenRaw
+    { get; set; }
+
+    /// <summary>The card's content-key opener for range decryption, supplied by the host (ADR 1246).</summary>
+    public static Func<byte[], IReadOnlyList<(string Issuer, string Serial)>, Func<X509Certificate2, bool>,
+        Task<Alcifra.Keys.Envelopes.EnvelopeContentKey?>>? CardOpenContentKey
+    { get; set; }
+
+    /// <summary>The message for "no key is present", supplied by the host's card library; a neutral sentence otherwise.</summary>
+    public static Func<string> CardMissingReason { get; set; } =
+        static () => "no certificate on this computer holds the key it was addressed to, and no card or token is reachable";
+
+    private static Task<(byte[] Bytes, string ContentType, string? FileName)?> OpenWithCard(
+        ApplicationPkcs7Mime enveloped, IReadOnlyList<(string Issuer, string Serial)> recipients, Func<X509Certificate2, bool> admitted) =>
+        CardOpenNamed is { } open
+            ? open(enveloped, recipients, admitted)
+            : Task.FromResult<(byte[] Bytes, string ContentType, string? FileName)?>(null);
 
     /// <summary>
     /// The software openers alone: the manual capture's headless strict figures (#2590) use this so a capture run
     /// never touches the machine's card reader or raises a PIN prompt it cannot answer. Production keeps the full list.
     /// </summary>
-    internal static IReadOnlyList<Opener> SoftwareOpeners => [OpenWithSoftwareKey, OpenWithCompositeKey];
+    public static IReadOnlyList<Opener> SoftwareOpeners => [OpenWithSoftwareKey, OpenWithCompositeKey];
 
     /// <summary>The user's software composite keys (#2710, slice 4) — loaded from <see cref="CompositeKeyStore"/> unless a test replaces this.</summary>
     public static Func<IReadOnlyList<Alcifra.ApiClient.SoftwareCompositeKey>> CompositeKeys { get; set; } = CompositeKeyStore.Load;
@@ -187,12 +215,12 @@ public static partial class EnvelopeOpener
 
         var candidates = EnvelopeRecipients.AddressedTo(recipients, Keys()).Where(Admitted).ToList();
         if (SoftwareKeyEnvelope.TryOpenRaw(cms, candidates,
-                (certificate, e) => DesktopLog.Debug("Skipping certificate {Subject}: {Reason}", certificate.Subject, e.Message)) is { } software)
+                (certificate, e) => ApiClientSettings.Logger.LogDebug("Skipping certificate {Subject}: {Reason}", certificate.Subject, e.Message)) is { } software)
         {
             return software;
         }
 
-        if (await CardEnvelopeOpener.TryOpenRawAsync(cms, recipients, Admitted) is { } card)
+        if (CardOpenRaw is { } cardOpen && await cardOpen(cms, recipients, Admitted) is { } card)
         {
             return card;
         }
@@ -210,6 +238,10 @@ public static partial class EnvelopeOpener
         return LocalReaderCertificates(wanted);
     }
 
+    /// <summary>The SHA-256 thumbprint, uppercase hex, as covers and the certificate registry name a certificate.</summary>
+    public static string Sha256Thumbprint(X509Certificate2 certificate) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(certificate.RawData));
+
     /// <summary>The local reader certificates this device holds (software, composite and cards last seen), as owned clones.</summary>
     public static IReadOnlyList<X509Certificate2> LocalReaderCertificates() => LocalReaderCertificates(wanted: null);
 
@@ -218,8 +250,11 @@ public static partial class EnvelopeOpener
         var found = new List<X509Certificate2>();
         void Add(X509Certificate2 certificate)
         {
-            if ((wanted is null || wanted.Contains(certificate.Thumbprint))
-                && !found.Any(c => string.Equals(c.Thumbprint, certificate.Thumbprint, StringComparison.OrdinalIgnoreCase)))
+            // Cover recipients are named by SHA-256 thumbprint (ADR 0793); X509Certificate2.Thumbprint is SHA-1.
+            var thumbprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(certificate.RawData));
+            if ((wanted is null || wanted.Contains(thumbprint))
+                && !found.Any(c => string.Equals(
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(c.RawData)), thumbprint, StringComparison.OrdinalIgnoreCase)))
             {
                 found.Add(X509CertificateLoader.LoadCertificate(certificate.RawData));
             }
@@ -258,14 +293,14 @@ public static partial class EnvelopeOpener
     }
 
     /// <summary>The envelope's own recipients as the admitted set, standing in for a session's answer where there is none.</summary>
-    internal static EnrolledKeysAnswer SelfAddressed(IReadOnlyList<(string Issuer, string Serial)> recipients) =>
+    public static EnrolledKeysAnswer SelfAddressed(IReadOnlyList<(string Issuer, string Serial)> recipients) =>
         new([.. recipients.Select(r => new EnrolledKey(r.Issuer, r.Serial, Label: string.Empty))]);
 
     /// <summary>
     /// What no admitted key opening an envelope means, for the documents' funnel and the Messages tab alike: a cancelled
     /// PIN prompt, or the state the shared rule names (<see cref="SealedContent.Judge"/>).
     /// </summary>
-    internal static Exception Refusal(IReadOnlyList<(string Issuer, string Serial)> recipients, EnrolledKeysAnswer enrolled)
+    public static Exception Refusal(IReadOnlyList<(string Issuer, string Serial)> recipients, EnrolledKeysAnswer enrolled)
     {
         var composite = CompositeKeys();
         try
@@ -274,7 +309,7 @@ public static partial class EnvelopeOpener
                 [.. Keys().Cast<X509Certificate2>(), .. composite.Select(k => k.Certificate), .. CardCertificatesSeen()], enrolled);
             return outcome.State == SealedContentState.Sealed && PromptDeclined()
                 ? new KeyPromptCancelledException(outcome)
-                : new EnvelopeStaysSealedException(CardEnvelopeOpener.WhatIsMissing(), outcome);
+                : new EnvelopeStaysSealedException(CardMissingReason(), outcome);
         }
         finally
         {
@@ -294,11 +329,11 @@ public static partial class EnvelopeOpener
     /// <summary>No session: nothing is known, so no key is used.</summary>
     public static Task<EnrolledKeysAnswer> NoSession(CancellationToken cancellationToken) => Task.FromResult(EnrolledKeysAnswer.Unknown);
 
-    /// <summary>The certificates on the cards the last read found in a reader. Replaced in tests.</summary>
-    public static Func<IReadOnlyList<X509Certificate2>> CardCertificatesSeen { get; set; } = () => CardEnvelopeOpener.LastSeen;
+    /// <summary>The certificates on the cards the last read found in a reader. Supplied by the host and replaced in tests.</summary>
+    public static Func<IReadOnlyList<X509Certificate2>> CardCertificatesSeen { get; set; } = static () => [];
 
-    /// <summary>Whether a PIN prompt was cancelled and is remembered (<see cref="CardSession.HasDeclined"/>). Replaced in tests.</summary>
-    public static Func<bool> PromptDeclined { get; set; } = () => CardSession.HasDeclined;
+    /// <summary>Whether a PIN prompt was cancelled and is remembered. Supplied by the host and replaced in tests.</summary>
+    public static Func<bool> PromptDeclined { get; set; } = static () => false;
 
     /// <summary>The user's own certificate store — the platform path, proven before any token is involved.</summary>
     /// <remarks>
@@ -352,7 +387,7 @@ public static partial class EnvelopeOpener
             }
             catch (Exception e) when (e is Alcifra.Keys.Envelopes.EnvelopeException or CryptographicException)
             {
-                DesktopLog.Debug("Composite key {Subject} did not open the envelope: {Reason}", certificate.Subject, e.Message);
+                ApiClientSettings.Logger.LogDebug("Composite key {Subject} did not open the envelope: {Reason}", certificate.Subject, e.Message);
             }
         }
 
@@ -385,14 +420,14 @@ public static partial class EnvelopeOpener
         // The opening itself is the shared one (Alcifra.ApiClient.SoftwareKeyEnvelope), which `alcifra inspect --try-open`
         // uses too; a certificate the platform will not hand over is skipped there, so the card is still the way in.
         return Alcifra.ApiClient.SoftwareKeyEnvelope.TryOpenNamed(enveloped, candidates,
-            (certificate, e) => DesktopLog.Debug("Skipping certificate {Subject}: {Reason}", certificate.Subject, e.Message));
+            (certificate, e) => ApiClientSettings.Logger.LogDebug("Skipping certificate {Subject}: {Reason}", certificate.Subject, e.Message));
     }
 }
 
-/// <summary>The desktop's opener as the shared content funnel sees it (ADR 0917): the certificate store, then the card.</summary>
-internal sealed class DesktopEnvelopeOpener : Alcifra.ApiClient.IEnvelopeOpener
+/// <summary>The standard envelope opener as the shared content funnel sees it (ADR 0917, ADR 1246): the certificate store, then the card (or whatever the host installed).</summary>
+public sealed class StandardEnvelopeOpener : IEnvelopeOpener
 {
-    public static readonly DesktopEnvelopeOpener Instance = new();
+    public static readonly StandardEnvelopeOpener Instance = new();
 
     public Task<(byte[] Bytes, string ContentType)> OpenAsync(byte[] envelope, string contentType) =>
         EnvelopeOpener.OpenAsync(envelope, contentType);

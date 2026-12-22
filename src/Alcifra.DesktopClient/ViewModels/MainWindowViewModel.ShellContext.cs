@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
 
 namespace Alcifra.DesktopClient.ViewModels;

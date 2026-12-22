@@ -9011,4 +9011,121 @@ Se envió a través de {0}, como {1}.</value>
   <data name="OfflineCopyMissing" xml:space="preserve">
     <value>La copia sin conexión elegida ya no está disponible en este dispositivo.</value>
   </data>
+  <data name="OfflineTabPending" xml:space="preserve">
+    <value>Lotes pendientes</value>
+  </data>
+  <data name="OfflinePendingIntro" xml:space="preserve">
+    <value>Lotes de sincronización en espera de sus otros dispositivos que aún deben resolverse. Descarte un lote para quitarlo del servidor.</value>
+  </data>
+  <data name="OfflinePendingEmpty" xml:space="preserve">
+    <value>No hay lotes pendientes de otros dispositivos.</value>
+  </data>
+  <data name="OfflinePendingRefresh" xml:space="preserve">
+    <value>Actualizar lotes pendientes</value>
+  </data>
+  <data name="OfflinePendingLoaded" xml:space="preserve">
+    <value>{0} lote(s) pendiente(s).</value>
+  </data>
+  <data name="OfflinePendingColumnBatchKey" xml:space="preserve">
+    <value>Clave del lote</value>
+  </data>
+  <data name="OfflinePendingColumnEntriesHash" xml:space="preserve">
+    <value>Hash de entradas</value>
+  </data>
+  <data name="OfflinePendingColumnDevice" xml:space="preserve">
+    <value>Dispositivo</value>
+  </data>
+  <data name="OfflinePendingColumnCreated" xml:space="preserve">
+    <value>Creado</value>
+  </data>
+  <data name="OfflinePendingColumnUpdated" xml:space="preserve">
+    <value>Actualizado</value>
+  </data>
+  <data name="OfflinePendingColumnExpires" xml:space="preserve">
+    <value>Caduca</value>
+  </data>
+  <data name="OfflinePendingColumnEntries" xml:space="preserve">
+    <value>Entradas</value>
+  </data>
+  <data name="OfflinePendingColumnUnresolved" xml:space="preserve">
+    <value>Sin resolver</value>
+  </data>
+  <data name="OfflinePendingColumnBlobs" xml:space="preserve">
+    <value>Blobs</value>
+  </data>
+  <data name="OfflinePendingDiscard" xml:space="preserve">
+    <value>Descartar lote</value>
+  </data>
+  <data name="OfflinePendingShowEntries" xml:space="preserve">
+    <value>Mostrar entradas</value>
+  </data>
+  <data name="OfflinePendingHideEntries" xml:space="preserve">
+    <value>Ocultar entradas</value>
+  </data>
+  <data name="OfflinePendingUnknownDevice" xml:space="preserve">
+    <value>Dispositivo desconocido</value>
+  </data>
+  <data name="OfflinePendingUnknownOperation" xml:space="preserve">
+    <value>Operación {0}</value>
+  </data>
+  <data name="OfflinePendingStateUnresolved" xml:space="preserve">
+    <value>Sin resolver: conflicto o rechazado</value>
+  </data>
+  <data name="OfflinePendingStateReady" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="OfflinePendingFlagYes" xml:space="preserve">
+    <value>Sí</value>
+  </data>
+  <data name="OfflinePendingFlagNo" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="OfflinePendingEntryStateUnresolved" xml:space="preserve">
+    <value>Conflicto o rechazado</value>
+  </data>
+  <data name="OfflinePendingEntryStatePending" xml:space="preserve">
+    <value>Dependencia</value>
+  </data>
+  <data name="OfflinePendingEntryColumnSequence" xml:space="preserve">
+    <value>N.º</value>
+  </data>
+  <data name="OfflinePendingEntryColumnOperation" xml:space="preserve">
+    <value>Operación</value>
+  </data>
+  <data name="OfflinePendingEntryColumnTarget" xml:space="preserve">
+    <value>Destino</value>
+  </data>
+  <data name="OfflinePendingEntryColumnUnresolved" xml:space="preserve">
+    <value>Sin resolver</value>
+  </data>
+  <data name="OfflinePendingEntryColumnState" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="OfflinePendingDiscarded" xml:space="preserve">
+    <value>Lote pendiente de {0} descartado.</value>
+  </data>
+  <data name="OfflineCopySavedAt" xml:space="preserve">
+    <value>Guardado {0}</value>
+  </data>
+  <data name="OfflineCopyPendingEdits" xml:space="preserve">
+    <value>Cambios sin conexión pendientes</value>
+  </data>
+  <data name="OfflineCacheFillCreated" xml:space="preserve">
+    <value>Copia sin conexión guardada para {0} ({1}).</value>
+  </data>
+  <data name="OfflineCacheFillUpdated" xml:space="preserve">
+    <value>Copia sin conexión actualizada para {0} ({1}).</value>
+  </data>
+  <data name="OfflineCacheBookkeepingReport" xml:space="preserve">
+    <value>Copias sin conexión conservadas: {0} ({1}); eliminadas: {2} ({3}).</value>
+  </data>
+  <data name="OfflineCachePickerSummary" xml:space="preserve">
+    <value>Copias sin conexión conservadas: {0} ({1}).</value>
+  </data>
+  <data name="OfflineCachePickerRemoved" xml:space="preserve">
+    <value>Copias sin conexión antiguas eliminadas: {0} ({1}).</value>
+  </data>
+  <data name="OfflineCacheRemovedReasons" xml:space="preserve">
+    <value>Caducadas: {0}, por límite de tamaño: {1}.</value>
+  </data>
 </root>

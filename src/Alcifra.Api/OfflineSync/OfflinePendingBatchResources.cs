@@ -88,6 +88,9 @@ public sealed class OfflinePendingBatchSummaryResource : HypermediaResource
 
     public string DeviceName { get; set; } = string.Empty;
 
+    /// <summary>Lowercase SHA-256 hex over the staged entries in sequence order (the batch's content key).</summary>
+    public string EntriesHash { get; set; } = string.Empty;
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

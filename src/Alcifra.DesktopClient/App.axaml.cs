@@ -133,7 +133,7 @@ public partial class App : Application
     /// with nothing live — no heartbeat, no hub, no sign-in — its title naming the archive and saying read-only. The
     /// crash guard still applies; the card PIN prompt binds to THIS window (the open itself happened before it).
     /// </summary>
-    public static void ShowArchiveWindow(Services.ArchiveOpener.Opened opened)
+    public static void ShowArchiveWindow(Alcifra.ApiClient.Offline.ArchiveOpener.Opened opened)
     {
         var viewModel = new ViewModels.MainWindowViewModel();
         var window = new Views.MainWindow { DataContext = viewModel };

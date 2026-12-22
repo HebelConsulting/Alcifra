@@ -1,5 +1,7 @@
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
+using Alcifra.HardwareKeys;
 
 namespace Alcifra.DesktopClient;
 
@@ -15,7 +17,8 @@ public static class DesktopClientOptions
     static DesktopClientOptions()
     {
         ApiClientSettings.ClientId = ClientId;
-        ApiClientSettings.EnvelopeOpener = DesktopEnvelopeOpener.Instance;
+        CardKeyHost.Install();
+        ApiClientSettings.EnvelopeOpener = StandardEnvelopeOpener.Instance;
         ApiClientSettings.Sessions = TokenSessions.Current;
     }
 
