@@ -2364,6 +2364,14 @@ document in their tenant: the bypass is deliberate, and what they *do* with it i
    and bound their lifetime, restrict tags to a catalogue, and set the retention and check-out defaults.],
 )
 
+== Bringing in an existing archive
+
+An administrator can load an existing archive system through a registered *source exporter*: a separate service identity with its own signing certificate, admitted by a tenant administrator for migration and then
+kept synchronised one way into a repository of your installation. The exporter runs as its own process; every batch
+is signed, every change appears in the audit trail under the exporter, and a change made both in the source and in
+#product is reported for an operator instead of overwriting either side. Once the archive is loaded, the same setup
+keeps it synchronised incrementally, and a sealed read-only road copy can be taken for readers on the road.
+
 == The platform administrator
 
 Runs the *installation* rather than any one organisation in it. They create and suspend tenants and provision

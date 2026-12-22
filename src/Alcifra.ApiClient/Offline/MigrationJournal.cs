@@ -241,6 +241,19 @@ public sealed record MigrationGroupMembershipChangePayload(
     bool Present);
 
 /// <summary>
+/// A view-only single-document source sharing link migrated to a read-only Alcifra external link (ADR 1231, slice 6).
+/// It carries no source URL or sharing token: the server generates both the token and the URL. <paramref name="DocumentId"/>
+/// is the mapped target document id, or the source id when the document is created in the same batch.
+/// </summary>
+public sealed record MigrationSourceExternalLinkPayload(
+    Guid SourceLinkId,
+    Guid DocumentId,
+    Guid? SharerSourceId,
+    string? SharerName,
+    string? SharerEmail,
+    DateTimeOffset? ExpiresAt);
+
+/// <summary>
 /// A safe change to a source-owned custom mask: a new version is created on the existing mask, same-name fields
 /// with the same data type keep their meaning, new fields are added and removed fields are omitted.
 /// </summary>
@@ -300,7 +313,8 @@ public static class MigrationOperations
             or SyncOperationKind.MigrationSourceReference or SyncOperationKind.MigrationAclSet
             or SyncOperationKind.MigrationLabelUpdate or SyncOperationKind.MigrationUserUpdate
             or SyncOperationKind.MigrationServiceAccountUpdate or SyncOperationKind.MigrationGroupUpdate
-            or SyncOperationKind.MigrationGroupMembershipChange or SyncOperationKind.MigrationMaskUpdate => true,
+            or SyncOperationKind.MigrationGroupMembershipChange or SyncOperationKind.MigrationMaskUpdate
+            or SyncOperationKind.MigrationSourceExternalLink => true,
         _ => false,
     };
 

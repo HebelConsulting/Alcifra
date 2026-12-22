@@ -120,6 +120,13 @@ public enum SyncOperationKind
 
     [JsonStringEnumMemberName("migrationMaskUpdate")]
     MigrationMaskUpdate,
+
+    // Source-exporter incremental sharing-link migration (ADR 1231, slice 6): a view-only single-document source
+    // link becomes a new read-only Alcifra external link with a server-generated token and URL. The payload never
+    // carries the source URL or sharing token.
+
+    [JsonStringEnumMemberName("migrationSourceExternalLink")]
+    MigrationSourceExternalLink,
 }
 
 /// <summary>What a journal entry acts on: the ids the operation names (client-created ids on the road).</summary>

@@ -2487,6 +2487,15 @@ wie alles andere protokolliert.
    und Auschecken festlegen.],
 )
 
+== Eine bestehende Archivierung übernehmen
+
+Eine Administration kann ein bestehendes Archivsystem über einen registrierten *Quell-Exporter* übernehmen: eine eigene Dienstidentität mit eigenem Signaturzertifikat, die die Mandantenadministration für die
+Migration freigibt und danach einseitig mit einem Repository der eigenen Installation synchron hält. Der Exporter läuft
+als eigener Prozess; jeder Stapel ist signiert, jede Änderung erscheint unter dem Exporter im Audit-Protokoll, und eine
+Änderung sowohl in der Quelle als auch in #product wird der Bedienung gemeldet, statt eine der beiden Seiten zu
+überschreiben. Nach der Übernahme hält dieselbe Einrichtung das Archiv schrittweise aktuell, und eine versiegelte
+schreibgeschützte Reisemappe lässt sich für unterwegs mitnehmen.
+
 == Die Plattformadministration
 
 Betreibt die *Installation*, nicht eine einzelne Organisation darin. Sie legt Mandanten an, sperrt sie und richtet

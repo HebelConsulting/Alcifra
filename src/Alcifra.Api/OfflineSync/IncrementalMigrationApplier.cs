@@ -1,11 +1,13 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Alcifra.Api.Controllers;
 using Alcifra.Api.Documents;
 using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Acl;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.OfflineSync;
+using Alcifra.Domain.SourceExporters;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.OfflineSync;
@@ -22,8 +24,14 @@ public sealed class IncrementalMigrationApplier(
     SourceExporterScope scope,
     IncrementalEntityApplier entities,
     OfflineSyncItemApplier normalApplier,
-    SourceExporterAccessGrant accessGrant)
+    SourceExporterAccessGrant accessGrant,
+    IAuditRecorder audit,
+    TimeProvider clock)
 {
+    private const string ExternalLinkSharerUnresolved = "MIGRATION_EXTERNAL_LINK_SHARER_UNRESOLVED";
+    private const string ExternalLinkIdConflict = "MIGRATION_EXTERNAL_LINK_ID_CONFLICT";
+    private const string ExternalLinkExpired = "MIGRATION_EXTERNAL_LINK_EXPIRED";
+
     /// <summary>Applies a normal write-back operation after proving its document(s) are inside the registered target.</summary>
     public async Task<OfflineSyncItemOutcome> ApplyNormalOperationAsync(
         SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap, AuditOfflineOrigin origin,
@@ -99,6 +107,7 @@ public sealed class IncrementalMigrationApplier(
             SyncOperationKind.MigrationSourceComment => await SourceCommentAsync(entry, idMap, context, cancellationToken),
             SyncOperationKind.MigrationSourceReference => await SourceReferenceAsync(entry, idMap, context, cancellationToken),
             SyncOperationKind.MigrationAclSet => await AclSetAsync(entry, idMap, context, cancellationToken),
+            SyncOperationKind.MigrationSourceExternalLink => await SourceExternalLinkAsync(entry, idMap, origin, context, cancellationToken),
             SyncOperationKind.MigrationLabelUpdate or SyncOperationKind.MigrationUserUpdate
                 or SyncOperationKind.MigrationServiceAccountUpdate or SyncOperationKind.MigrationGroupUpdate
                 or SyncOperationKind.MigrationGroupMembershipChange or SyncOperationKind.MigrationMaskUpdate =>
@@ -389,6 +398,167 @@ public sealed class IncrementalMigrationApplier(
             ResultJson: MigrationOperations.SerializeResult(
                 new MigrationResultMap(parentFolderId, newId, new Dictionary<Guid, Guid> { [payload.SourceReferenceId] = newId })));
     }
+
+    private async Task<OfflineSyncItemOutcome> SourceExternalLinkAsync(
+        SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap, AuditOfflineOrigin origin,
+        MigrationBatchContext context, CancellationToken ct)
+    {
+        if (!TryPayload<MigrationSourceExternalLinkPayload>(entry, out var payload, out var failure))
+        {
+            return failure!;
+        }
+
+        if (payload.SourceLinkId == Guid.Empty)
+        {
+            return Refused("MIGRATION_INVALID_ENTRY", "An external link needs a non-empty source link id.");
+        }
+
+        if (Map(payload.DocumentId, idMap) is not { } documentId || documentId == Guid.Empty)
+        {
+            return Refused("MIGRATION_REFERENCE_UNRESOLVED", "The external link references an unmapped document.");
+        }
+
+        var scopeResult = await scope.EnsureDocumentAsync(documentId, context, ct);
+        if (!scopeResult.Ok)
+        {
+            return Refused(scopeResult.Code, scopeResult.Detail);
+        }
+
+        var document = await dbContext.Documents.AsNoTracking().Where(d => d.Id == documentId)
+            .Select(d => new { d.Id, d.Name, d.DeletedAt }).SingleOrDefaultAsync(ct);
+        if (document is null)
+        {
+            return Refused("DOCUMENT_NOT_FOUND", "The document was not found.");
+        }
+
+        if (document.DeletedAt is not null)
+        {
+            return Refused("MIGRATION_EXTERNAL_LINK_DOCUMENT_DELETED", "The shared document is in the recycle bin.");
+        }
+
+        if (!await dbContext.DocumentVersions.AnyAsync(v => v.DocumentId == documentId, ct))
+        {
+            return Refused("CANNOT_SHARE_FOLDER", "Only a document can be shared with an external link; a folder has no content to serve.");
+        }
+
+        // The deterministic source link id makes a retry idempotent even if the ledger was not consulted: a link
+        // created for the same tenant and document is returned as applied instead of inserting a duplicate.
+        var existing = await dbContext.ExternalLinks.IgnoreQueryFilters(["TenantFilter"])
+            .SingleOrDefaultAsync(l => l.Id == payload.SourceLinkId, ct);
+        if (existing is not null)
+        {
+            return existing.TenantId == context.TenantId && existing.DocumentId == documentId
+                ? AppliedExternalLink(documentId, existing.Id, payload.SourceLinkId)
+                : Refused(ExternalLinkIdConflict, "An external link with this source link id already exists for a different target.");
+        }
+
+        var tenant = await dbContext.Tenants.IgnoreQueryFilters(["TenantFilter"])
+            .Where(t => t.Id == context.TenantId)
+            .Select(t => new { t.AllowExternalLinks, t.ExternalLinkMaxDays })
+            .SingleOrDefaultAsync(ct);
+        if (tenant is not { AllowExternalLinks: true })
+        {
+            return Refused("EXTERNAL_LINKS_DISABLED", "External links are switched off for this tenant.");
+        }
+
+        if (await ResolveExternalLinkSharerAsync(payload, context, ct) is not { } sharerUserId)
+        {
+            var sharer = !string.IsNullOrWhiteSpace(payload.SharerName)
+                ? payload.SharerName
+                : !string.IsNullOrWhiteSpace(payload.SharerEmail) ? payload.SharerEmail : "(unknown)";
+            return Refused(ExternalLinkSharerUnresolved,
+                $"The source sharer '{sharer}' is not a user of this tenant; resolve the user and retry.");
+        }
+
+        var now = clock.GetUtcNow();
+        if (tenant.ExternalLinkMaxDays <= 0)
+        {
+            return Refused(ExternalLinkExpired, "The tenant's external link maximum lifetime allows no future expiry.");
+        }
+
+        var cap = now.AddDays(tenant.ExternalLinkMaxDays);
+        DateTimeOffset expiresAt;
+        if (payload.ExpiresAt is { } sourceExpiresAt)
+        {
+            if (sourceExpiresAt <= now)
+            {
+                return Refused(ExternalLinkExpired, "The source sharing link has already expired.");
+            }
+
+            expiresAt = sourceExpiresAt < cap ? sourceExpiresAt : cap;
+        }
+        else
+        {
+            expiresAt = cap;
+        }
+
+        if (expiresAt <= now)
+        {
+            return Refused(ExternalLinkExpired, "An external link must expire in the future.");
+        }
+
+        var link = new ExternalLink
+        {
+            Id = payload.SourceLinkId,
+            TenantId = context.TenantId,
+            DocumentId = documentId,
+            Token = ExternalLinkToken.Create(),
+            ExpiresAt = expiresAt,
+            MaxAccesses = null,
+            AccessCount = 0,
+            CreatedByUserId = sharerUserId,
+            CreatedAt = now,
+            ConcurrencyToken = Guid.NewGuid(),
+        };
+        dbContext.ExternalLinks.Add(link);
+        await dbContext.SaveChangesAsync(ct);
+
+        // The link id and source link id identify the share; the token is never recorded in an audit log that is
+        // exported and streamed to a SIEM (ADR 0546).
+        await audit.RecordAsync(
+            AuditActions.ExternalLinkCreated, "Document", documentId, document.Name,
+            $"External link {link.Id} created from source link {payload.SourceLinkId} by source exporter "
+            + $"{context.SourceSystem} (batch {context.BatchId}), expires {expiresAt:u}, unlimited accesses",
+            cancellationToken: ct, offlineOrigin: origin);
+
+        return AppliedExternalLink(documentId, link.Id, payload.SourceLinkId);
+    }
+
+    private async Task<Guid?> ResolveExternalLinkSharerAsync(
+        MigrationSourceExternalLinkPayload payload, MigrationBatchContext context, CancellationToken ct)
+    {
+        if (payload.SharerSourceId is { } sourceSharerId && sourceSharerId != Guid.Empty && context.SourceArchiveId != Guid.Empty)
+        {
+            var linkedUserId = await dbContext.SourceExporterEntityLinks.AsNoTracking()
+                .Where(l => l.TenantId == context.TenantId
+                    && l.SourceExporterId == context.SourceExporterId
+                    && l.SourceArchiveId == context.SourceArchiveId
+                    && l.Kind == SourceExporterEntityKind.User
+                    && l.SourceEntityId == sourceSharerId)
+                .Select(l => (Guid?)l.TargetEntityId)
+                .FirstOrDefaultAsync(ct);
+            if (linkedUserId is { } linked && await dbContext.Users.AnyAsync(u => u.Id == linked, ct))
+            {
+                return linked;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(payload.SharerEmail))
+        {
+            var resolved = await dbContext.UserNamedByAsync(payload.SharerEmail.Trim(), ct);
+            if (resolved is not null)
+            {
+                return resolved;
+            }
+        }
+
+        return null;
+    }
+
+    private static OfflineSyncItemOutcome AppliedExternalLink(Guid documentId, Guid linkId, Guid sourceLinkId) =>
+        new(OfflineSyncItemOutcomeKind.Applied, documentId, linkId, null,
+            ResultJson: MigrationOperations.SerializeResult(
+                new MigrationResultMap(documentId, linkId, new Dictionary<Guid, Guid> { [sourceLinkId] = linkId })));
 
     private async Task<OfflineSyncItemOutcome> AclSetAsync(
         SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap, MigrationBatchContext context, CancellationToken ct)
