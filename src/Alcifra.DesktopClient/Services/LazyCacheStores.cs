@@ -17,6 +17,27 @@ public static class LazyCacheStores
     /// <summary>Overridable so tests never write into the real app-data folder.</summary>
     public static string RootDirectory { get; set; } = Path.Combine(DesktopPaths.LocalAppData, "offline", "lazy-caches");
 
+    /// <summary>Every intact lazy cache kept on this device, newest first — the logon window's offline-copy picker.</summary>
+    public static IReadOnlyList<OfflineLazyCacheIdentity> List()
+    {
+        try
+        {
+            return OfflineLazyCache.List(RootDirectory);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Opens an existing lazy cache with its key (asking for the card/PIN where it is sealed to one).</summary>
+    public static Task<OfflineLazyCache?> OpenExistingAsync(OfflineLazyCacheIdentity identity, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        return OfflineLazyCache.TryOpenExistingAsync(RootDirectory, identity,
+            (envelope, token) => EnvelopeOpener.OpenRawSelfAddressedAsync(envelope, token), cancellationToken);
+    }
+
     public static Task<OfflineLazyCache> OpenOrCreateAsync(
         ApiCore core, Guid anchorId, string anchorName, string callerEmail, byte[] exportSnapshot,
         CancellationToken cancellationToken = default)

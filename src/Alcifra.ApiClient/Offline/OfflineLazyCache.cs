@@ -13,7 +13,11 @@ public sealed record OfflineLazyCacheIdentity(
     Guid AnchorId,
     string AnchorName,
     string Name,
-    string CallerEmail);
+    string CallerEmail)
+{
+    /// <summary>When the cache was last written or refreshed, for ordering the offline picker; null on older caches.</summary>
+    public DateTimeOffset? SavedAt { get; init; }
+}
 
 /// <summary>
 /// The shared sealed lazy-cache working store for the live workbench (ADR 1234): a random P-256 store key whose private
@@ -115,6 +119,8 @@ public sealed class OfflineLazyCache : IDisposable
         if (await TryOpenExistingAsync(rootDirectory, identity, openKeyEnvelope, cancellationToken) is { } existing)
         {
             await existing.RefreshAsync(exportSnapshot, cancellationToken);
+            await WriteAtomicAsync(Path.Combine(existing.Directory, MetadataFile),
+                JsonSerializer.SerializeToUtf8Bytes(existing.Identity with { SavedAt = DateTimeOffset.UtcNow }, SyncJson.Options), cancellationToken);
             return existing;
         }
 
@@ -130,10 +136,47 @@ public sealed class OfflineLazyCache : IDisposable
         var store = await OfflineWorkingStore.CreateOrReuseAsync(
             exportSnapshot, storeDirectory, identity.Name, Seal(publicKey), Open(privateKey), cancellationToken);
         var sealedKey = OfflineStoreCrypto.SealKeyToCertificates(privateKey, readerCertificates);
-        await WriteAtomicAsync(Path.Combine(directory, MetadataFile), JsonSerializer.SerializeToUtf8Bytes(identity, SyncJson.Options), cancellationToken);
+        await WriteAtomicAsync(Path.Combine(directory, MetadataFile),
+            JsonSerializer.SerializeToUtf8Bytes(identity with { SavedAt = DateTimeOffset.UtcNow }, SyncJson.Options), cancellationToken);
         await WriteAtomicAsync(Path.Combine(directory, PublicKeyFile), publicKey, cancellationToken);
         await WriteAtomicAsync(Path.Combine(directory, KeyFile), sealedKey, cancellationToken);
         return new OfflineLazyCache(directory, identity, store, privateKey);
+    }
+
+    /// <summary>The metadata of every intact cache beneath <paramref name="rootDirectory"/>, newest first.</summary>
+    public static IReadOnlyList<OfflineLazyCacheIdentity> List(string rootDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(rootDirectory);
+        if (!System.IO.Directory.Exists(rootDirectory))
+        {
+            return [];
+        }
+
+        var found = new List<OfflineLazyCacheIdentity>();
+        foreach (var directory in System.IO.Directory.EnumerateDirectories(rootDirectory))
+        {
+            var metadata = Path.Combine(directory, MetadataFile);
+            if (!File.Exists(metadata) || !File.Exists(Path.Combine(directory, KeyFile))
+                || !File.Exists(Path.Combine(directory, PublicKeyFile))
+                || !File.Exists(Path.Combine(directory, StoreFolder, "store.json")))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (JsonSerializer.Deserialize<OfflineLazyCacheIdentity>(File.ReadAllBytes(metadata), SyncJson.Options) is { } identity)
+                {
+                    found.Add(identity);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // A damaged cache directory is skipped; the others stay openable.
+            }
+        }
+
+        return [.. found.OrderByDescending(c => c.SavedAt).ThenBy(c => c.AnchorName, StringComparer.CurrentCultureIgnoreCase)];
     }
 
     /// <summary>

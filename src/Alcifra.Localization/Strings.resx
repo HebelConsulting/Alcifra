@@ -8984,4 +8984,19 @@ It was submitted through {0}, as {1}.</value>
   <data name="OfflineWorkNoReaderKey" xml:space="preserve">
     <value>Working offline needs an enrolled reader certificate whose key is available on this device.</value>
   </data>
+  <data name="LogonOpenOfflineCopy" xml:space="preserve">
+    <value>Open offline copy…</value>
+  </data>
+  <data name="OfflineCopyPickerTitle" xml:space="preserve">
+    <value>Open an offline copy</value>
+  </data>
+  <data name="OfflineCopyPickerHint" xml:space="preserve">
+    <value>Choose a folder kept offline on this device. Its key is asked for when the copy is sealed to a card.</value>
+  </data>
+  <data name="OfflineCopyNothing" xml:space="preserve">
+    <value>No offline copies are kept on this device.</value>
+  </data>
+  <data name="OfflineCopyMissing" xml:space="preserve">
+    <value>The chosen offline copy is no longer available on this device.</value>
+  </data>
 </root>

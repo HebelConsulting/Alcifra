@@ -55,6 +55,9 @@ public sealed partial class LogonViewModel : ObservableObject
     private LanguageOption? _selectedLanguage;
     [ObservableProperty] private string _status = string.Empty;
 
+    /// <summary>Whether at least one sealed lazy cache is kept on this device (ADR 1234): offers the offline-copy button.</summary>
+    [ObservableProperty] private bool _hasOfflineCopies;
+
     private bool _languageInitialised;
     private bool _languageChosen;
 
@@ -199,6 +202,7 @@ public sealed partial class LogonViewModel : ObservableObject
         SelectedProfile = ServerProfileStore.LastSelectedProfile(_config);
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code == _config.LastLanguage) ?? Languages[0];
         _languageInitialised = true;
+        HasOfflineCopies = LazyCacheStores.List().Count > 0;
     }
 
     // Reloads the profile picker from the store after a profile dialog or the manager closed (the logon window's
@@ -226,6 +230,7 @@ public sealed partial class LogonViewModel : ObservableObject
     public void Activate()
     {
         _activated = true;
+        HasOfflineCopies = LazyCacheStores.List().Count > 0;
         _ = CheckForUpdatesAsync();
     }
 

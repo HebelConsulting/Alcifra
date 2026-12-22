@@ -8984,4 +8984,19 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="OfflineWorkNoReaderKey" xml:space="preserve">
     <value>Für das Offline-Arbeiten braucht es ein eingetragenes Leserzertifikat, dessen Schlüssel auf diesem Gerät verfügbar ist.</value>
   </data>
+  <data name="LogonOpenOfflineCopy" xml:space="preserve">
+    <value>Offline-Kopie öffnen…</value>
+  </data>
+  <data name="OfflineCopyPickerTitle" xml:space="preserve">
+    <value>Offline-Kopie öffnen</value>
+  </data>
+  <data name="OfflineCopyPickerHint" xml:space="preserve">
+    <value>Wählen Sie einen auf diesem Gerät offline gehaltenen Ordner. Der Schlüssel wird abgefragt, wenn die Kopie an eine Karte gebunden ist.</value>
+  </data>
+  <data name="OfflineCopyNothing" xml:space="preserve">
+    <value>Auf diesem Gerät sind keine Offline-Kopien gespeichert.</value>
+  </data>
+  <data name="OfflineCopyMissing" xml:space="preserve">
+    <value>Die gewählte Offline-Kopie ist auf diesem Gerät nicht mehr verfügbar.</value>
+  </data>
 </root>

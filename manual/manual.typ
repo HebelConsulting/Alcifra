@@ -994,7 +994,8 @@ app's data folder, the usual editing tools become available, and *Sync offline c
 with your enrolled offline-signing card key and sends them back when you are online. With automatic sync enabled on
 the device (the default), the desktop also offers the clean pending changes once when the connection returns.
 In the live workbench, *Work offline* keeps the folder you have open as a sealed offline copy and opens it in this
-offline view. Conflicts and duplicate content are listed per change in the sync dialog for you to resolve; the
+offline view; when the app starts without a connection, *Open offline copy…* on the sign-in window opens a kept copy.
+Conflicts and duplicate content are listed per change in the sync dialog for you to resolve; the
 archive file itself is never modified. What needs
 the installation is absent — filing, workflow, the intray, WebDAV — and what the file carries is there: the tree and
 its folder contents, the documents with their details, previews and comments, the contacts and calendars, the

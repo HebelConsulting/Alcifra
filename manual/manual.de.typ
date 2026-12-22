@@ -1005,7 +1005,8 @@ synchronisieren…* signiert die ausstehenden Änderungen mit Ihrem eingetragene
 Karte und sendet sie zurück, sobald Sie online sind. Ist die automatische Synchronisierung auf dem Gerät aktiviert
 (Standard), bietet der Desktop die sauberen ausstehenden Änderungen einmal an, sobald die Verbindung zurückkehrt.
 In der Live-Arbeitsfläche hält *Offline arbeiten* den geöffneten Ordner als versiegelte Offline-Kopie fest und öffnet
-ihn in dieser Offline-Ansicht. Konflikte und Dubletten werden im Synchronisierungsdialog pro Änderung aufgelistet,
+ihn in dieser Offline-Ansicht; startet die App ohne Verbindung, öffnet *Offline-Kopie öffnen…* im Anmeldefenster eine
+gespeicherte Kopie. Konflikte und Dubletten werden im Synchronisierungsdialog pro Änderung aufgelistet,
 damit Sie sie auflösen können; die Archivdatei selbst wird nie verändert. Was die Installation
 braucht, fehlt — Ablegen, Workflow, Eingangskorb, WebDAV — und was die Datei trägt, ist da: der Baum mit seinen
 Ordnerinhalten, die Dokumente mit Details, Vorschauen und Kommentaren, die Kontakte und Kalender, die Passwörter,

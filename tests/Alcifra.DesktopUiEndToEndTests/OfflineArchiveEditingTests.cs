@@ -22,6 +22,7 @@ public sealed class OfflineArchiveEditingTests : IDisposable
 {
     private readonly Func<X509Certificate2Collection> _keys = EnvelopeOpener.Keys;
     private readonly string _root = ArchiveWorkingStores.RootDirectory;
+    private readonly string _lazyRoot = LazyCacheStores.RootDirectory;
     private readonly string? _layoutPath = LayoutSettingsStore.PathOverride;
     private readonly string _syncSettingsPath = DesktopOfflineSyncSettings.FilePath;
     private readonly string _directory = Directory.CreateTempSubdirectory("offline-working-store-").FullName;
@@ -31,12 +32,14 @@ public sealed class OfflineArchiveEditingTests : IDisposable
     {
         LayoutSettingsStore.PathOverride = Path.Combine(_directory, "desktop-layout.json");
         DesktopOfflineSyncSettings.FilePath = Path.Combine(_directory, "offline-sync-settings.json");
+        LazyCacheStores.RootDirectory = _directory;
     }
 
     public void Dispose()
     {
         EnvelopeOpener.Keys = _keys;
         ArchiveWorkingStores.RootDirectory = _root;
+        LazyCacheStores.RootDirectory = _lazyRoot;
         LayoutSettingsStore.PathOverride = _layoutPath;
         DesktopOfflineSyncSettings.FilePath = _syncSettingsPath;
         _certificate.Dispose();
@@ -99,6 +102,25 @@ public sealed class OfflineArchiveEditingTests : IDisposable
             var editor = await OfflineEditSession.OpenAsync(cache.Store);
             await editor.CreateFolderAsync(rootId, "Cached folder");
             Assert.Single(await cache.Store.ReadJournalAsync());
+
+            var listed = Assert.Single(LazyCacheStores.List(), c => c.AnchorId == rootId);
+            Assert.Equal("Repository", listed.AnchorName);
+            Assert.NotNull(listed.SavedAt);
+            var previousProfiles = ServerProfileStore.PathOverride;
+            ServerProfileStore.PathOverride = Path.Combine(_directory, "servers.json");
+            try
+            {
+                Assert.True(new LogonViewModel().HasOfflineCopies);
+            }
+            finally
+            {
+                ServerProfileStore.PathOverride = previousProfiles;
+            }
+
+            var openedFromLogon = await LazyCacheStores.OpenExistingAsync(listed);
+            Assert.NotNull(openedFromLogon);
+            Assert.Single(await openedFromLogon!.Store.ReadJournalAsync());
+            openedFromLogon.Dispose();
 
             var reopened = await OfflineLazyCache.TryOpenExistingAsync(_directory, identity, openKey);
             Assert.NotNull(reopened);

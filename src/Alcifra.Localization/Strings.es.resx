@@ -8984,4 +8984,19 @@ Se envió a través de {0}, como {1}.</value>
   <data name="OfflineWorkNoReaderKey" xml:space="preserve">
     <value>Para trabajar sin conexión se necesita un certificado de lector registrado cuya clave esté disponible en este dispositivo.</value>
   </data>
+  <data name="LogonOpenOfflineCopy" xml:space="preserve">
+    <value>Abrir copia sin conexión…</value>
+  </data>
+  <data name="OfflineCopyPickerTitle" xml:space="preserve">
+    <value>Abrir una copia sin conexión</value>
+  </data>
+  <data name="OfflineCopyPickerHint" xml:space="preserve">
+    <value>Elija una carpeta guardada sin conexión en este dispositivo. Se pedirá la clave cuando la copia esté sellada a una tarjeta.</value>
+  </data>
+  <data name="OfflineCopyNothing" xml:space="preserve">
+    <value>No hay copias sin conexión guardadas en este dispositivo.</value>
+  </data>
+  <data name="OfflineCopyMissing" xml:space="preserve">
+    <value>La copia sin conexión elegida ya no está disponible en este dispositivo.</value>
+  </data>
 </root>

@@ -52,6 +52,54 @@ public partial class LogonWindow : Window
         await OpenArchivePathAsync(path);
     });
 
+    // A folder kept by Work offline (ADR 1234) is an offline copy openable without signing in: pick the cache, open
+    // its key (the PIN prompt already belongs to this window), and show the archive-like offline window.
+    private void OnOpenOfflineCopy(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (DataContext is not ViewModels.LogonViewModel vm)
+        {
+            return;
+        }
+
+        var copies = Services.LazyCacheStores.List();
+        if (copies.Count == 0)
+        {
+            await ConfirmDialog.Notice(Alcifra.Localization.Strings.Get("OfflineCopyPickerTitle"),
+                Alcifra.Localization.Strings.Get("OfflineCopyNothing"), Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
+            return;
+        }
+
+        var picked = await new OfflineCachePickerDialog(copies).ShowDialog<Alcifra.ApiClient.Offline.OfflineLazyCacheIdentity?>(this);
+        if (picked is null)
+        {
+            return;
+        }
+
+        Alcifra.Localization.Culture.Apply(vm.SelectedLanguage?.Code);
+        try
+        {
+            if (await Services.LazyCacheStores.OpenExistingAsync(picked) is not { } cache)
+            {
+                await ConfirmDialog.Notice(Alcifra.Localization.Strings.Get("OfflineCopyPickerTitle"),
+                    Alcifra.Localization.Strings.Get("OfflineCopyMissing"), Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
+                return;
+            }
+
+            App.ShowOfflineCacheWindow(cache);
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancelled PIN prompt is the user's decision (ADR 0967).
+        }
+        catch (Exception ex) when (ex is Alcifra.ApiClient.Offline.OfflineLazyCacheException or Alcifra.ApiClient.EnvelopeStaysSealedException
+            or Alcifra.ApiClient.KeyPromptCancelledException or Alcifra.ApiClient.EnvelopeNotOpenedException or System.Security.Cryptography.CryptographicException
+            or IOException or FormatException or InvalidOperationException)
+        {
+            await ConfirmDialog.Notice(Alcifra.Localization.Strings.Get("OfflineCopyPickerTitle"), ex.Message,
+                Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
+        }
+    });
+
     // The archive the app was LAUNCHED with (a file association hands the path as an argument; owner's walk, 2026-12-03):
     // offered above its button, opened HERE — after the language could be chosen — never grabbed at startup.
     private void OnOpenPendingArchive(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>

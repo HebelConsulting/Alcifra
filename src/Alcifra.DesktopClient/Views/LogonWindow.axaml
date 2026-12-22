@@ -98,6 +98,13 @@
                 <TextBlock Text="{loc:Tr LogonOpenArchive}" />
             </StackPanel>
         </Button>
+        <!-- A folder kept offline by Work offline (ADR 1234) is openable without a session too. -->
+        <Button Click="OnOpenOfflineCopy" IsVisible="{Binding HasOfflineCopies}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.AutomationId="open-offline-copy">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <i:Icon Value="mdi-cloud-download-outline" />
+                <TextBlock Text="{loc:Tr LogonOpenOfflineCopy}" />
+            </StackPanel>
+        </Button>
 
         <SelectableTextBlock Text="{Binding Status}" Foreground="{DynamicResource WbMuted}" FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center" />
         <TextBlock Text="{loc:Tr LogonManageServers}" Foreground="{DynamicResource WbFaint}" FontSize="11" HorizontalAlignment="Center" />

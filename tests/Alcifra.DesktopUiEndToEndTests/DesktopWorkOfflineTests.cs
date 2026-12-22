@@ -73,6 +73,12 @@ public class DesktopWorkOfflineTests : IDisposable
             Assert.Empty(await opened.Store.ReadJournalAsync());
             var archive = await opened.OpenSnapshotAsync();
             Assert.Contains(archive.AllDocuments(), d => d.Name.StartsWith(documentStem, StringComparison.Ordinal));
+
+            var listed = Assert.Single(LazyCacheStores.List(), c => c.AnchorId == repo.Id);
+            var reopened = await LazyCacheStores.OpenExistingAsync(listed);
+            Assert.NotNull(reopened);
+            Assert.Equal(repo.Id, reopened!.Identity.AnchorId);
+            reopened.Dispose();
         }
         finally
         {

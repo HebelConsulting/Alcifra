@@ -8984,4 +8984,19 @@
   <data name="OfflineWorkNoReaderKey" xml:space="preserve">
     <value>Per lavorare offline serve un certificato lettore registrato con la chiave disponibile su questo dispositivo.</value>
   </data>
+  <data name="LogonOpenOfflineCopy" xml:space="preserve">
+    <value>Apri copia offline…</value>
+  </data>
+  <data name="OfflineCopyPickerTitle" xml:space="preserve">
+    <value>Apri una copia offline</value>
+  </data>
+  <data name="OfflineCopyPickerHint" xml:space="preserve">
+    <value>Scegli una cartella tenuta offline su questo dispositivo. La chiave viene richiesta quando la copia è sigillata su una scheda.</value>
+  </data>
+  <data name="OfflineCopyNothing" xml:space="preserve">
+    <value>Su questo dispositivo non sono conservate copie offline.</value>
+  </data>
+  <data name="OfflineCopyMissing" xml:space="preserve">
+    <value>La copia offline scelta non è più disponibile su questo dispositivo.</value>
+  </data>
 </root>
