@@ -232,6 +232,21 @@ public static class CliApp
                     .WithDescription("Upload a file to a module's upload rel with a module credential (e.g. an app to the app repository).");
             });
 
+            // Source-exporter identities (ADR 1231, slice 1): the trusted signing certificates migration and export
+            // services act with. No client UI in slice 1; the tool follows the root's sourceExporters rel.
+            config.AddBranch("exporter", exporter =>
+            {
+                exporter.SetDescription("Source exporters: trusted signing identities for migration and source-sync services (ADR 1231).");
+                exporter.AddCommand<ExporterListCommand>("list")
+                    .WithDescription("List the registered source exporters, live and revoked.");
+                exporter.AddCommand<ExporterShowCommand>("show")
+                    .WithDescription("Show one source exporter by id, name or certificate thumbprint.");
+                exporter.AddCommand<ExporterRegisterCommand>("register")
+                    .WithDescription("Register a signing certificate, bound to an active service account with import rights.");
+                exporter.AddCommand<ExporterRevokeCommand>("revoke")
+                    .WithDescription("Revoke a source exporter; its certificate is refused from then on.");
+            });
+
             config.AddBranch("edition", edition =>
             {
                 edition.SetDescription("A white-label edition: publish a release to the vendor (Licensing ADR 0022).");

@@ -219,6 +219,40 @@ public sealed class AlcifraApi(HttpClient http)
         return string.IsNullOrWhiteSpace(body) ? default : JsonDocument.Parse(body).RootElement.Clone();
     }
 
+    /// <summary>A <c>POST</c> carrying the <c>If-Match</c> the resource was read with; 412 says somebody changed it.</summary>
+    /// <remarks>
+    /// For a transition that is an action rather than a full replace — revoking a source exporter, for instance.
+    /// The tag is the one read before the action (ADR 0794); a 412 means re-read and decide again.
+    /// </remarks>
+    public async Task<JsonElement> PostWithETagAsync<TRequest>(
+        string path, TRequest payload, string? etag, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = JsonContent.Create(payload, options: Json),
+        };
+
+        if (!string.IsNullOrWhiteSpace(etag))
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", etag);
+        }
+
+        using var response = await http.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+        {
+            throw new CliException($"{path} was changed by somebody else since it was read. Read it again and retry.");
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new CliException(Describe(response.StatusCode, body, path));
+        }
+
+        return string.IsNullOrWhiteSpace(body) ? default : JsonDocument.Parse(body).RootElement.Clone();
+    }
+
     /// <summary>
     /// Sends bytes to an address OUTSIDE the API — a presigned object-storage upload.
     /// </summary>

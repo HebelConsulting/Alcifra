@@ -193,6 +193,7 @@ public class RootController : ControllerBase
                 new Link("savedSearches", "/api/saved-searches", "GET"),
                 new Link("sensitivityLabels", "/api/sensitivity-labels", "GET"),
                 new Link("serviceAccounts", "/api/service-accounts", "GET"),
+                new Link("sourceExporters", "/api/source-exporters", "GET"),
                 new Link("tags", "/api/tags", "GET"),
                 new Link("users", "/api/users", "GET"),
                 // The caller's own account — everything that belongs to THEM rather than the tenant hangs

@@ -126,6 +126,9 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["HEAD api/offline-sync/pending-batches/{batchId:guid}"] = "needs a staged pending batch; the seed stages none — OfflinePendingSync tests follow the batch's self rel (ADR 1230)",
         ["DELETE api/offline-sync/pending-batches/{batchId:guid}"] = "needs a staged pending batch; the seed stages none — OfflinePendingSync tests discard through the self rel (ADR 1230)",
         ["PUT api/offline-sync/pending-batches/{batchId:guid}/blobs/{sha256}"] = "needs a staged pending batch with a missing blob; the seed stages none — OfflinePendingSync tests follow the blob's confirm rel (ADR 1230)",
+        ["GET api/source-exporters/{id:guid}"] = "needs a registered source exporter; the seed registers none — SourceExporterTests follows the listing's self rel (ADR 1239)",
+        ["HEAD api/source-exporters/{id:guid}"] = "needs a registered source exporter; the seed registers none — SourceExporterTests follows the listing's self rel (ADR 1239)",
+        ["POST api/source-exporters/{id:guid}/revoke"] = "needs a registered source exporter; the seed registers none — SourceExporterTests follows the resource's revoke rel (ADR 1239)",
     };
 
     private sealed record Link(string Href, string Method);

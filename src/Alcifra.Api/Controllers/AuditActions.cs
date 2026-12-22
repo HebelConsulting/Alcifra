@@ -183,6 +183,11 @@ public static class AuditActions
     public const string ServiceAccountSecretRotated = "ServiceAccount.SecretRotated";
     public const string ServiceAccountRevoked = "ServiceAccount.Revoked";
 
+    // Source-exporter identities (ADR 1231, slice 1): an administrator registers or revokes the signing
+    // certificate a migration/export service acts with. The event names the source system and the exporter.
+    public const string SourceExporterRegistered = "SourceExporter.Registered";
+    public const string SourceExporterRevoked = "SourceExporter.Revoked";
+
     public const string TenantCreated = "Tenant.Created";
 
     /// <summary>A batch of a tenant's objects moved to its bucket under the current prefix (ADR 1000).</summary>

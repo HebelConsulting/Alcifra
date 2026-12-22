@@ -309,6 +309,7 @@ builder.Services.AddScoped<Alcifra.Api.Concurrency.TenantMailDomainVerbs>();
 builder.Services.AddScoped<Alcifra.Api.Concurrency.UserIdentityAliasVerbs>();
 builder.Services.AddScoped<Alcifra.Api.Concurrency.ProtocolDeviceVerbs>();
 builder.Services.AddScoped<Alcifra.Api.Concurrency.ServiceAccountVerbs>();
+builder.Services.AddScoped<Alcifra.Api.Concurrency.SourceExporterVerbs>();
 builder.Services.AddScoped<Alcifra.Api.Concurrency.AclEntryVerbs>();
 builder.Services.AddScoped<Alcifra.Api.Concurrency.WorkflowStateVerbs>();
 builder.Services.AddScoped<Alcifra.Api.Documents.DocumentVersionResourceBuilder>();

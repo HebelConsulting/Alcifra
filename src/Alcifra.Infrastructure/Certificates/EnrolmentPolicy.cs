@@ -47,7 +47,9 @@ public static class EnrolmentPolicy
 
         var leaf = chain.Leaf!;
 
-        if ((purpose == CertificatePurpose.OfflineSigning ? SigningRefusal(leaf) : KeyUsageRefusal(leaf)) is { } refusal)
+        if ((purpose == CertificatePurpose.OfflineSigning
+                ? SigningRefusal(leaf, "offline-signing", "An", "ADR 1230", " beside the reader certificate")
+                : KeyUsageRefusal(leaf)) is { } refusal)
         {
             return new Result(null, refusal);
         }
@@ -56,16 +58,70 @@ public static class EnrolmentPolicy
     }
 
     /// <summary>
-    /// The product rules for an OFFLINE-SIGNING certificate (ADR 1230): a separate key pair and certificate with
-    /// DigitalSignature and no envelope usage, and a signing-capable algorithm. A reader certificate that also carries
-    /// DigitalSignature is still refused here when it carries KeyAgreement/KeyEncipherment — dual use is not key separation.
+    /// Applies the SOURCE-EXPORTER policy (ADR 1231, slice 1): a public, signing-only end-entity certificate.
+    /// A source exporter signs archive covers and batch-sync batches, never receives envelopes, so it is
+    /// deliberately separate from the reader registry: no private key, no CA, no envelope usage and a
+    /// signing-capable key. The certificate must also be valid at <paramref name="now"/>.
     /// </summary>
-    private static string? SigningRefusal(X509Certificate2 leaf)
+    public static Result CheckSourceExporter(string pem, DateTimeOffset now)
+    {
+        if (ContainsPrivateKey(pem))
+        {
+            return new Result(null,
+                "This file contains a PRIVATE KEY. Register the exporter's PUBLIC signing certificate only — "
+                + "the private key stays in the exporter's own keystore or HSM.");
+        }
+
+        var chain = CertificateChain.Read(pem);
+        if (!chain.Ok)
+        {
+            return new Result(null, chain.Refusal);
+        }
+
+        var leaf = chain.Leaf!;
+
+        if (leaf.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault() is { CertificateAuthority: true })
+        {
+            return new Result(null,
+                "A source-exporter certificate must be an end-entity signing certificate, not a certification authority's.");
+        }
+
+        if (SigningRefusal(leaf, "source-exporter", "A", "ADR 1231", string.Empty) is { } refusal)
+        {
+            return new Result(null, refusal);
+        }
+
+        var notBefore = leaf.NotBefore.ToUniversalTime();
+        var notAfter = leaf.NotAfter.ToUniversalTime();
+        var instant = now.UtcDateTime;
+        if (notAfter <= instant)
+        {
+            return new Result(null,
+                $"This source-exporter certificate expired on {notAfter:yyyy-MM-dd HH:mm:ss} UTC. Register a current certificate.");
+        }
+
+        if (notBefore > instant.AddMinutes(5))
+        {
+            return new Result(null,
+                $"This source-exporter certificate is not valid until {notBefore:yyyy-MM-dd HH:mm:ss} UTC.");
+        }
+
+        return new Result(leaf, null);
+    }
+
+    /// <summary>
+    /// The product rules for a signing-only certificate (offline signing ADR 1230, source exporters ADR 1231):
+    /// a separate key pair and certificate with DigitalSignature and no envelope usage, and a signing-capable
+    /// algorithm. A reader certificate that also carries DigitalSignature is still refused here when it carries
+    /// KeyAgreement/KeyEncipherment — dual use is not key separation.
+    /// </summary>
+    private static string? SigningRefusal(
+        X509Certificate2 leaf, string adjective, string article, string adr, string companionAdvice)
     {
         var usage = leaf.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault();
         if (usage is null || !usage.KeyUsages.HasFlag(X509KeyUsageFlags.DigitalSignature))
         {
-            return "An offline-signing certificate must declare the DigitalSignature key usage. "
+            return $"{article} {adjective} certificate must declare the DigitalSignature key usage. "
                 + "This one " + (usage is null ? "declares no key usage" : $"declares {usage.KeyUsages}") + ".";
         }
 
@@ -75,14 +131,14 @@ public static class EnrolmentPolicy
 
         if ((usage.KeyUsages & EnvelopeUsages) != 0)
         {
-            return "An offline-signing certificate must be a separate key for signing only (ADR 1230); this one declares "
-                + $"{usage.KeyUsages}, which includes envelope or encryption usage. Enrol a signing-only certificate beside "
-                + "the reader certificate, never a dual-use one.";
+            return $"{article} {adjective} certificate must be a separate key for signing only ({adr}); this one declares "
+                + $"{usage.KeyUsages}, which includes envelope or encryption usage. Enrol a signing-only certificate{companionAdvice}, "
+                + "never a dual-use one.";
         }
 
         if (EnvelopeKeys.IsX25519(leaf))
         {
-            return "An X25519 key can only agree a key and cannot sign. An offline-signing certificate needs an RSA or ECDSA key.";
+            return $"An X25519 key can only agree a key and cannot sign. {article} {adjective} certificate needs an RSA or ECDSA key.";
         }
 
         using var rsa = leaf.GetRSAPublicKey();
@@ -90,19 +146,19 @@ public static class EnrolmentPolicy
         {
             return rsa.KeySize >= 2048
                 ? null
-                : $"An offline-signing RSA key must be at least 2048 bits; this one is {rsa.KeySize}.";
+                : $"{article} {adjective} RSA key must be at least 2048 bits; this one is {rsa.KeySize}.";
         }
 
         using var ecdsa = leaf.GetECDsaPublicKey();
         if (ecdsa is null)
         {
-            return "An offline-signing certificate needs a signing-capable key: RSA (2048 bits or more) or ECDSA P-256/P-384. "
+            return $"{article} {adjective} certificate needs a signing-capable key: RSA (2048 bits or more) or ECDSA P-256/P-384. "
                 + "A key-agreement or post-quantum KEM key cannot sign.";
         }
 
         return ecdsa.KeySize is 256 or 384
             ? null
-            : $"An offline-signing ECDSA key must be P-256 or P-384; this one is {ecdsa.KeySize} bits.";
+            : $"{article} {adjective} ECDSA key must be P-256 or P-384; this one is {ecdsa.KeySize} bits.";
     }
 
     /// <summary>

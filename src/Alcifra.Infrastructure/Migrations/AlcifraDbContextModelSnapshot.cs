@@ -3190,6 +3190,101 @@ namespace Alcifra.Infrastructure.Migrations
                     b.ToTable("PlatformSettings", (string)null);
                 });
 
+            modelBuilder.Entity("Alcifra.Domain.SourceExporters.SourceExporter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CertificatePem")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("CertificateSerial")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("CertificateThumbprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByServiceAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("NotAfter")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("NotBefore")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RevokedByServiceAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RevokedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ServiceAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceSystem")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByServiceAccountId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("RevokedByServiceAccountId");
+
+                    b.HasIndex("RevokedByUserId");
+
+                    b.HasIndex("ServiceAccountId");
+
+                    b.HasIndex("TenantId", "CertificateThumbprint")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "ServiceAccountId");
+
+                    b.HasIndex("TenantId", "SourceSystem");
+
+                    b.ToTable("SourceExporters", t =>
+                        {
+                            t.HasCheckConstraint("CK_SourceExporters_ExactlyOneCreator", "(CASE WHEN \"CreatedByUserId\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"CreatedByServiceAccountId\" IS NOT NULL THEN 1 ELSE 0 END) = 1");
+
+                            t.HasCheckConstraint("CK_SourceExporters_RevocationShape", "(\"RevokedAt\" IS NULL AND \"RevokedByUserId\" IS NULL AND \"RevokedByServiceAccountId\" IS NULL AND \"RevocationReason\" IS NULL) OR (\"RevokedAt\" IS NOT NULL AND (CASE WHEN \"RevokedByUserId\" IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN \"RevokedByServiceAccountId\" IS NOT NULL THEN 1 ELSE 0 END) = 1)");
+                        });
+                });
+
             modelBuilder.Entity("Alcifra.Domain.Tenants.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5664,6 +5759,41 @@ namespace Alcifra.Infrastructure.Migrations
 
             modelBuilder.Entity("Alcifra.Domain.ServiceAccounts.ServiceAccount", b =>
                 {
+                    b.HasOne("Alcifra.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Alcifra.Domain.SourceExporters.SourceExporter", b =>
+                {
+                    b.HasOne("Alcifra.Domain.ServiceAccounts.ServiceAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByServiceAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Alcifra.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Alcifra.Domain.ServiceAccounts.ServiceAccount", null)
+                        .WithMany()
+                        .HasForeignKey("RevokedByServiceAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Alcifra.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("RevokedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Alcifra.Domain.ServiceAccounts.ServiceAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Alcifra.Domain.Tenants.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")

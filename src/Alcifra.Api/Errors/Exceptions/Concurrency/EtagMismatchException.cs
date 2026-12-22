@@ -73,4 +73,8 @@ public sealed class EtagMismatchException : ConcurrencyException
     // #1970: a protocol device, renamed, switched or revoked in another session meanwhile.
     public static EtagMismatchException ForProtocolDevice() =>
         new("The device has been modified since it was last read.");
+
+    // ADR 1231, slice 1: a source-exporter registration, revoked by another administrator meanwhile.
+    public static EtagMismatchException ForSourceExporter() =>
+        new("The source exporter has been modified since it was last read.");
 }

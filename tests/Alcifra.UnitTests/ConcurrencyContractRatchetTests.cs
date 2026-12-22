@@ -41,6 +41,7 @@ public partial class ConcurrencyContractRatchetTests
         ["Group"] = "GroupVerbs",
         ["TagDefinition"] = "TagDefinitionVerbs",
         ["TrustedAttestationRoot"] = "TrustedAttestationRootVerbs",
+        ["SourceExporter"] = "SourceExporterVerbs",
     };
 
     // The DbSet each entity actually lives in. Explicit, because naive pluralisation is WRONG for one of the
@@ -61,6 +62,7 @@ public partial class ConcurrencyContractRatchetTests
         ["Group"] = "Groups",
         ["TagDefinition"] = "TagDefinitions",
         ["TrustedAttestationRoot"] = "TrustedAttestationRoots",
+        ["SourceExporter"] = "SourceExporters",
     };
 
     // Pairs where the controller only ever CREATES that entity. A create has no prior version to conflict
@@ -159,6 +161,9 @@ public partial class ConcurrencyContractRatchetTests
     // claim is removed rather than left standing unverifiable.
     private static readonly Dictionary<string, string> ReadsOnly = new(StringComparer.Ordinal)
     {
+        ["SourceExportersController.cs:ServiceAccount"] =
+            "Reads only: resolves the service account an exporter is registered for and projects its name onto the "
+            + "listing. What it writes is SourceExporter, through SourceExporterVerbs.",
         ["PushRegistrationsController.cs:Tenant"] =
             "Reads only: the push offer reads the tenant's PushServerUrl override (ADR 1133) beside the platform default; "
             + "writing that column belongs to its own administration surface, deferred to #2619.",

@@ -49,6 +49,9 @@ public partial class ExemptControllerShapeTests
         // for. Nothing is stored; the verdict above is "not a mutation", and a second mutating action here must
         // come back to this line.
         ["DocumentVersionEnvelopedContentController.cs"] = 1,
+        // ADR 1231, slice 1. Register and revoke on SourceExporter through its verbs; ServiceAccount is only read
+        // to validate the account and name it on the listing.
+        ["SourceExportersController.cs"] = 2,
         // #2128, ADR 1043. Enrol, update, revoke and the IMAP settings PUT; the Tenant it touches is
         // only read, for the name that labels the account's WebDAV address.
         ["ProtocolDevicesController.cs"] = 4,

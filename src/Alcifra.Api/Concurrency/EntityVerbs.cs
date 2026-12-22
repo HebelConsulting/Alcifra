@@ -4,6 +4,7 @@ using Alcifra.Domain.Documents;
 using Alcifra.Domain.Groups;
 using Alcifra.Domain.Notifications;
 using Alcifra.Domain.ServiceAccounts;
+using Alcifra.Domain.SourceExporters;
 using Alcifra.Domain.Tenants;
 using Alcifra.Domain.Users;
 using Alcifra.Domain.Workflow;
@@ -60,6 +61,10 @@ public sealed class PhonePushRegistrationVerbs(AlcifraDbContext dbContext)
 /// <summary>The verb contract for <see cref="Domain.Certificates.TrustedAttestationRoot"/>: renamed and switched (ADR 0963).</summary>
 public sealed class TrustedAttestationRootVerbs(AlcifraDbContext dbContext)
     : EntityVerbContract<Domain.Certificates.TrustedAttestationRoot>(dbContext, EtagMismatchException.ForAttestationRoot);
+
+/// <summary>The verb contract for <see cref="SourceExporter"/>: revoked under its own ETag (ADR 1231, slice 1).</summary>
+public sealed class SourceExporterVerbs(AlcifraDbContext dbContext)
+    : EntityVerbContract<SourceExporter>(dbContext, EtagMismatchException.ForSourceExporter);
 
 public sealed class TenantMailDomainVerbs(AlcifraDbContext dbContext)
     : EntityVerbContract<TenantMailDomain>(dbContext, EtagMismatchException.ForMailDomain);
