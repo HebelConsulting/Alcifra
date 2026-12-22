@@ -54,11 +54,17 @@ public static partial class WebCapture
 
         // Between tiers, start from a clean page. The phone's detail overlay stays open across a resize and
         // covers everything — its find-in-document field then intercepts the click meant for the tree, which
-        // reads as a mysterious timeout rather than "something is on top".
+        // reads as a mysterious timeout rather than "something is on top". A reload now restores the open folder
+        // AND the selected document (#2947), so on a phone it re-opens that overlay; drop the stored place first
+        // so the capture actually starts clean between tiers.
         async Task ResetAsync()
         {
+            await page.EvaluateAsync(
+                "() => Object.keys(sessionStorage).filter(k => k.startsWith('alcifra.workbench.place.')).forEach(k => sessionStorage.removeItem(k))");
             await page.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator(".wb-tabs").First.WaitForAsync();
+            await page.Locator(".wb-detail.wb-phone-detail-open")
+                .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden });
             await page.WaitForTimeoutAsync(800);
         }
 
