@@ -334,8 +334,8 @@ public partial class DocumentChildrenController : ControllerBase
         // shape): fetch batches, drop invisible rows, until the page fills and one more visible row proves
         // hasMore. The rights batch is the SAME one the capability flags need, so the filter costs no extra
         // queries — the flags are stamped from it below instead of re-resolving.
-        // HasChildren/HasVersions are computed in SQL (two .Any() subqueries per row) — never stored. See
-        // ADR "Blazor repository/document browsing".
+        // HasChildren/HasVersions (and the other derived columns) are computed in batched queries over the
+        // page's ids — never stored. See ADR 1236 and DocumentSummaryQueries.
         var page = new List<DocumentSummaryRow>(pageSize);
         var rightsByRow = new Dictionary<Guid, Application.Abstractions.EffectiveRights>(pageSize);
         var hasMore = false;
@@ -429,7 +429,10 @@ public partial class DocumentChildrenController : ControllerBase
             var rawOffset = int.TryParse(cursor, out var parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
             while (true)
             {
-                var batch = await sorted.Skip(rawOffset).Take(pageSize + 1).AsSummaryRows(_dbContext).ToListAsync(cancellationToken);
+                var baseRows = await sorted.Skip(rawOffset).Take(pageSize + 1)
+                    .Select(DocumentSummaryQueries.BaseRow)
+                    .ToListAsync(cancellationToken);
+                var batch = await DocumentSummaryQueries.CompleteAsync(_dbContext, baseRows, cancellationToken);
                 if (batch.Count == 0)
                 {
                     break;
@@ -473,11 +476,12 @@ public partial class DocumentChildrenController : ControllerBase
             var scan = query;
             while (true)
             {
-                var batch = await scan
+                var baseRows = await scan
                     .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id)
                     .Take(pageSize + 1)
-                    .AsSummaryRows(_dbContext)
+                    .Select(DocumentSummaryQueries.BaseRow)
                     .ToListAsync(cancellationToken);
+                var batch = await DocumentSummaryQueries.CompleteAsync(_dbContext, baseRows, cancellationToken);
                 if (batch.Count == 0)
                 {
                     break;

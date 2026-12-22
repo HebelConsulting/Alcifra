@@ -245,14 +245,15 @@ public class DocumentReferencesController : ControllerBase
             links.Add(new Link("next", Url.Action(nameof(List), new { folderId, cursor = nextCursor, limit = pageSize, foldersOnly })!, "GET"));
         }
 
-        // The TARGETS' list-row columns, from the SAME projection a child row uses (#768). One batched query
-        // for the page rather than a correlated set per row, and — the point — one definition of what a list
-        // row carries, so a column added to children cannot silently skip references.
+        // The TARGETS' list-row columns, from the SAME projection a child row uses (#768). Batched over the
+        // page rather than a correlated set per row, and — the point — one definition of what a list row carries,
+        // so a column added to children cannot silently skip references.
         var targetIds = page.Select(p => p.TargetId).ToList();
-        var columns = (await _dbContext.Documents
-                .Where(d => targetIds.Contains(d.Id))
-                .AsSummaryRows(_dbContext)
-                .ToListAsync(cancellationToken))
+        var targetBaseRows = await _dbContext.Documents
+            .Where(d => targetIds.Contains(d.Id))
+            .Select(DocumentSummaryQueries.BaseRow)
+            .ToListAsync(cancellationToken);
+        var columns = (await DocumentSummaryQueries.CompleteAsync(_dbContext, targetBaseRows, cancellationToken))
             .ToDictionary(r => r.Id);
 
         var tagsByDoc = await DocumentSummaryQueries.TagsForAsync(_dbContext, targetIds, cancellationToken);
@@ -310,10 +311,12 @@ public class DocumentReferencesController : ControllerBase
             await _dbContext.DocumentReferences.AnyAsync(other => other.TargetDocumentId == request.TargetId, cancellationToken),
             target.ParentId);
 
-        var created = (await _dbContext.Documents
+        var createdBaseRows = await _dbContext.Documents
             .Where(d => d.Id == request.TargetId)
-            .AsSummaryRows(_dbContext)
-            .ToListAsync(cancellationToken)).FirstOrDefault();
+            .Select(DocumentSummaryQueries.BaseRow)
+            .ToListAsync(cancellationToken);
+        var created = (await DocumentSummaryQueries.CompleteAsync(_dbContext, createdBaseRows, cancellationToken))
+            .FirstOrDefault();
 
         return CreatedAtAction(nameof(List), new { folderId }, BuildResource(
             folderId,
