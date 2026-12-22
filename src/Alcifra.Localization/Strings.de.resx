@@ -8966,4 +8966,22 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="OfflineAutoSyncLater" xml:space="preserve">
     <value>Später</value>
   </data>
+  <data name="OfflineWorkButton" xml:space="preserve">
+    <value>Offline arbeiten</value>
+  </data>
+  <data name="OfflineWorkWindowTitle" xml:space="preserve">
+    <value>Offline arbeiten</value>
+  </data>
+  <data name="OfflineWorkSelectFolder" xml:space="preserve">
+    <value>Öffnen Sie ein Repository oder einen Ordner, bevor Sie offline arbeiten.</value>
+  </data>
+  <data name="OfflineWorkNotOffered" xml:space="preserve">
+    <value>Dieser Server bietet keinen Offline-Export dieses Ordners an.</value>
+  </data>
+  <data name="OfflineWorkNoIdentity" xml:space="preserve">
+    <value>Für das Offline-Arbeiten braucht es einen angemeldeten Benutzer in einem Mandanten.</value>
+  </data>
+  <data name="OfflineWorkNoReaderKey" xml:space="preserve">
+    <value>Für das Offline-Arbeiten braucht es ein eingetragenes Leserzertifikat, dessen Schlüssel auf diesem Gerät verfügbar ist.</value>
+  </data>
 </root>

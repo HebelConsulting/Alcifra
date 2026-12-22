@@ -8966,4 +8966,22 @@ Se envió a través de {0}, como {1}.</value>
   <data name="OfflineAutoSyncLater" xml:space="preserve">
     <value>Más tarde</value>
   </data>
+  <data name="OfflineWorkButton" xml:space="preserve">
+    <value>Trabajar sin conexión</value>
+  </data>
+  <data name="OfflineWorkWindowTitle" xml:space="preserve">
+    <value>Trabajar sin conexión</value>
+  </data>
+  <data name="OfflineWorkSelectFolder" xml:space="preserve">
+    <value>Abra un repositorio o una carpeta antes de trabajar sin conexión.</value>
+  </data>
+  <data name="OfflineWorkNotOffered" xml:space="preserve">
+    <value>Este servidor no ofrece una exportación sin conexión de esta carpeta.</value>
+  </data>
+  <data name="OfflineWorkNoIdentity" xml:space="preserve">
+    <value>Para trabajar sin conexión se necesita un usuario con sesión iniciada en un inquilino.</value>
+  </data>
+  <data name="OfflineWorkNoReaderKey" xml:space="preserve">
+    <value>Para trabajar sin conexión se necesita un certificado de lector registrado cuya clave esté disponible en este dispositivo.</value>
+  </data>
 </root>

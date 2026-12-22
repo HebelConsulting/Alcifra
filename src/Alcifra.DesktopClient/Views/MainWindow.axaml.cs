@@ -125,6 +125,7 @@ public partial class MainWindow : Window
                 };
                 vm.ShowExternalLinkDetailDialog = dvm => new ExternalLinkDetailDialog(dvm).ShowDialog(this);
                 vm.AutoSyncPrompt = offer => new OfflineAutoSyncDialog(offer).ShowDialog<bool>(this);
+                vm.OpenOfflineCacheWindow = cache => App.ShowOfflineCacheWindow(cache);
                 vm.Search.ShowShareSavedSearchDialog = svm => new ShareSavedSearchDialog(svm).ShowDialog<bool>(this);
                 // Where the reader-certificate folder goes (ADR 0936): the same folders-only picker Move uses.
                 vm.PickCertificateParentAsync = async () =>

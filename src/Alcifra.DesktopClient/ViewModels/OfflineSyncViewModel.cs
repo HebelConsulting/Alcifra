@@ -27,17 +27,24 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
 {
     private readonly OfflineSyncSession _sync;
     private readonly OfflineEditSession _editor;
-    private readonly ArchiveOpener.Opened _opened;
+    private readonly string _apiRoot;
     private readonly Func<Task> _refreshAfter;
     private readonly Func<Task> _refreshStatus;
 
     public OfflineSyncViewModel(
         OfflineSyncSession sync, OfflineEditSession editor, ArchiveOpener.Opened opened,
         Func<Task> refreshAfter, Func<Task> refreshStatus)
+        : this(sync, editor, opened.Cover.Source.ApiRoot, refreshAfter, refreshStatus)
+    {
+    }
+
+    public OfflineSyncViewModel(
+        OfflineSyncSession sync, OfflineEditSession editor, string apiRoot,
+        Func<Task> refreshAfter, Func<Task> refreshStatus)
     {
         _sync = sync;
         _editor = editor;
-        _opened = opened;
+        _apiRoot = apiRoot;
         _refreshAfter = refreshAfter;
         _refreshStatus = refreshStatus;
         var settings = DesktopOfflineSyncSettings.Load();
@@ -301,7 +308,7 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
             return await OnlineCoreProvider(cancellationToken);
         }
 
-        var apiRoot = _opened.Cover.Source.ApiRoot.TrimEnd('/');
+        var apiRoot = _apiRoot.TrimEnd('/');
         if (ApiCore.Restored(apiRoot, TokenSessions.Current) is { } core)
         {
             return core;

@@ -47,6 +47,32 @@ public sealed class ZipArchiveStorage(byte[] zip) : IArchiveStorage
     }
 }
 
+/// <summary>An archive zip read from disk one entry at a time, so an export download is never held whole in memory.</summary>
+public sealed class ZipFileArchiveStorage(string filePath) : IArchiveStorage
+{
+    public async Task<byte[]?> ReadAsync(string path, CancellationToken cancellationToken = default)
+    {
+        await using var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
+        if (archive.GetEntry(path) is not { } entry)
+        {
+            return null;
+        }
+
+        await using var stream = entry.Open();
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, cancellationToken);
+        return buffer.ToArray();
+    }
+
+    public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        using var archive = new ZipArchive(File.OpenRead(filePath), ZipArchiveMode.Read);
+        return Task.FromResult<IReadOnlyList<string>>([.. archive.Entries.Select(e => e.FullName)
+            .Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)]);
+    }
+}
+
 /// <summary>
 /// An archive read from a directory, each file passed through <paramref name="open"/> on the way out: the phone's
 /// cache keeps every file encrypted on its own (AlcifraMobile #5), and decrypts here, asking for the user's card

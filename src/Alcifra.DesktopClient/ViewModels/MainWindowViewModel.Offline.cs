@@ -14,7 +14,16 @@ namespace Alcifra.DesktopClient.ViewModels;
 // itself is never modified; its working store lives sealed in the app data folder.
 public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
 {
-    private ArchiveOpener.Opened? _archiveOpened;
+    private sealed record OfflineWorkspaceContext(
+        string Name,
+        string ApiRoot,
+        string CallerEmail,
+        EnrolledKeysAnswer? Audience,
+        Func<CancellationToken, Task<OfflineWorkingStore?>> TryOpenExistingAsync,
+        Func<CancellationToken, Task<OfflineWorkingStore>> OpenOrCreateAsync,
+        Func<Task<(AlcifraApiClient Api, OfflineArchive Archive)>> ReadOnlyAsync);
+
+    private OfflineWorkspaceContext? _archiveOpened;
     private OfflineWorkingStore? _offlineStore;
     private OfflineEditSession? _offlineEditor;
     private OfflineSyncSession? _offlineSync;
@@ -25,12 +34,15 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEditOffline))]
     [NotifyPropertyChangedFor(nameof(CanEditOffline))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkOffline))]
+    [NotifyPropertyChangedFor(nameof(CanWorkOffline))]
     [NotifyPropertyChangedFor(nameof(ShowOfflineSync))]
     [NotifyPropertyChangedFor(nameof(CanSyncOffline))]
     private bool _isOfflineEditing;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditOffline))]
+    [NotifyPropertyChangedFor(nameof(CanWorkOffline))]
     [NotifyPropertyChangedFor(nameof(CanSyncOffline))]
     private bool _offlineBusy;
 
@@ -42,6 +54,10 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
 
     public bool CanEditOffline => ShowEditOffline && !OfflineBusy;
 
+    public bool ShowWorkOffline => !IsArchive && !IsOfflineEditing && _api is not null;
+
+    public bool CanWorkOffline => ShowWorkOffline && _currentFolderId is not null && _currentFolderLinks is not null && !OfflineBusy;
+
     public bool ShowOfflineSync => IsOfflineEditing;
 
     public bool CanSyncOffline => IsOfflineEditing && OfflinePendingCount > 0 && !OfflineBusy;
@@ -50,18 +66,58 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
     bool IOfflinePreviewEdits.OfflineEditing => IsOfflineEditing;
 
     /// <summary>Bootstrap for an opened archive (ADR 0961/1230): resumes pending offline edits or shows it read-only.</summary>
-    public async Task InitializeOpenedArchiveAsync(ArchiveOpener.Opened opened)
+    public Task InitializeOpenedArchiveAsync(ArchiveOpener.Opened opened)
     {
-        _archiveOpened = opened;
-        _archiveName = opened.Name;
-        _archiveCallerEmail = opened.CallerEmail;
-        _archiveAudience = opened.Audience;
+        var workspace = new OfflineWorkspaceContext(
+            opened.Name,
+            opened.Cover.Source.ApiRoot,
+            opened.CallerEmail,
+            opened.Audience,
+            ct => ArchiveWorkingStores.TryOpenExistingAsync(opened, ct),
+            ct => ArchiveWorkingStores.OpenOrCreateAsync(opened, ct),
+            () => Task.FromResult((opened.Api, opened.Archive)));
+        return InitializeOfflineWorkspaceAsync(workspace);
+    }
+
+    /// <summary>Bootstrap for a live-workbench lazy cache (ADR 1234): resumes pending edits or shows the cached copy read-only.</summary>
+    public Task InitializeOfflineCacheAsync(OfflineLazyCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var workspace = new OfflineWorkspaceContext(
+            cache.Identity.AnchorName,
+            cache.Identity.ApiRoot,
+            cache.Identity.CallerEmail,
+            EnrolledKeysAnswer.Unknown,
+            _ => Task.FromResult<OfflineWorkingStore?>(cache.Store),
+            async ct =>
+            {
+                if ((await cache.Store.ReadJournalAsync(ct)).Count == 0)
+                {
+                    await cache.Store.PromoteServerCurrentToBaseAsync(ct);
+                }
+
+                return cache.Store;
+            },
+            async () =>
+            {
+                var archive = await cache.OpenSnapshotAsync();
+                return (AlcifraApiClient.FromArchive(new OfflineResponder(archive)), archive);
+            });
+        return InitializeOfflineWorkspaceAsync(workspace);
+    }
+
+    private async Task InitializeOfflineWorkspaceAsync(OfflineWorkspaceContext workspace)
+    {
+        _archiveOpened = workspace;
+        _archiveName = workspace.Name;
+        _archiveCallerEmail = workspace.CallerEmail;
+        _archiveAudience = workspace.Audience;
         try
         {
-            var existing = await ArchiveWorkingStores.TryOpenExistingAsync(opened);
+            var existing = await workspace.TryOpenExistingAsync(CancellationToken.None);
             if (existing is not null && (await existing.ReadJournalAsync()).Count > 0)
             {
-                await StartOfflineEditingAsync(opened, existing);
+                await StartOfflineEditingAsync(workspace, existing);
                 return;
             }
         }
@@ -69,12 +125,13 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         {
             // A declined key prompt falls through to read-only browsing.
         }
-        catch (Exception e) when (e is ArchiveWorkingStoreException or EnvelopeStaysSealedException or KeyPromptCancelledException)
+        catch (Exception e) when (e is ArchiveWorkingStoreException or OfflineLazyCacheException or EnvelopeStaysSealedException or KeyPromptCancelledException)
         {
             ReportError(e.Message);
         }
 
-        await InitializeArchiveAsync(opened.Api, opened.Name, opened.Archive, opened.CallerEmail, opened.Audience);
+        var (api, archive) = await workspace.ReadOnlyAsync();
+        await InitializeArchiveAsync(api, workspace.Name, archive, workspace.CallerEmail, workspace.Audience);
         OnPropertyChanged(nameof(ShowEditOffline));
         OnPropertyChanged(nameof(CanEditOffline));
     }
@@ -82,7 +139,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
     [RelayCommand]
     private async Task EditOfflineAsync()
     {
-        if (_archiveOpened is not { } opened || !ShowEditOffline)
+        if (_archiveOpened is not { } workspace || !ShowEditOffline)
         {
             return;
         }
@@ -90,8 +147,8 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         OfflineBusy = true;
         try
         {
-            var store = await ArchiveWorkingStores.OpenOrCreateAsync(opened);
-            await StartOfflineEditingAsync(opened, store);
+            var store = await workspace.OpenOrCreateAsync(CancellationToken.None);
+            await StartOfflineEditingAsync(workspace, store);
             Status = Strings.Get("OfflineEditingStarted");
         }
         catch (OperationCanceledException)
@@ -112,7 +169,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
     [RelayCommand]
     private async Task StopOfflineEditingAsync()
     {
-        if (!IsOfflineEditing || _archiveOpened is not { } opened)
+        if (!IsOfflineEditing || _archiveOpened is not { } workspace)
         {
             return;
         }
@@ -123,15 +180,16 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         _offlineStore = null;
         IsOfflineEditing = false;
         Preview.OfflineEdits = null;
-        await InitializeArchiveAsync(opened.Api, opened.Name, opened.Archive, opened.CallerEmail, opened.Audience);
-        EnvBanner.SetArchive(opened.Name);
+        var (api, archive) = await workspace.ReadOnlyAsync();
+        await InitializeArchiveAsync(api, workspace.Name, archive, workspace.CallerEmail, workspace.Audience);
+        EnvBanner.SetArchive(workspace.Name);
         Status = OfflinePendingCount > 0
             ? string.Format(Strings.Get("OfflineEditingStoppedPending"), OfflinePendingCount)
             : Strings.Get("OfflineEditingStopped");
         NotifyOfflineFlags();
     }
 
-    private async Task StartOfflineEditingAsync(ArchiveOpener.Opened opened, OfflineWorkingStore store)
+    private async Task StartOfflineEditingAsync(OfflineWorkspaceContext workspace, OfflineWorkingStore store)
     {
         _offlineStore = store;
         _offlineEditor = await OfflineEditSession.OpenAsync(store);
@@ -139,7 +197,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         var snapshot = await _offlineEditor.SnapshotAsync();
         var archive = await OfflineArchive.OpenAsync(snapshot);
         var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive, editable: true));
-        await InitializeArchiveAsync(api, opened.Name, archive, opened.CallerEmail, opened.Audience);
+        await InitializeArchiveAsync(api, workspace.Name, archive, workspace.CallerEmail, workspace.Audience);
         IsOfflineEditing = true;
         Preview.OfflineEdits = this;
         await RefreshOfflineStatusAsync();
@@ -151,6 +209,8 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
     {
         OnPropertyChanged(nameof(ShowEditOffline));
         OnPropertyChanged(nameof(CanEditOffline));
+        OnPropertyChanged(nameof(ShowWorkOffline));
+        OnPropertyChanged(nameof(CanWorkOffline));
         OnPropertyChanged(nameof(ShowOfflineSync));
         OnPropertyChanged(nameof(CanSyncOffline));
     }
@@ -201,8 +261,8 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
 
     /// <summary>Opens the sync dialog for the working store; the window supplies the view.</summary>
     public OfflineSyncViewModel? CreateOfflineSyncViewModel() =>
-        _offlineSync is { } sync && _offlineEditor is { } editor && _archiveOpened is { } opened
-            ? new OfflineSyncViewModel(sync, editor, opened, RefreshOfflineAfterEditAsync, RefreshOfflineStatusAsync)
+        _offlineSync is { } sync && _offlineEditor is { } editor && _archiveOpened is { } workspace
+            ? new OfflineSyncViewModel(sync, editor, workspace.ApiRoot, RefreshOfflineAfterEditAsync, RefreshOfflineStatusAsync)
             : null;
 
     // ---- href → id helpers (the offline responder's links) ------------------------------------------

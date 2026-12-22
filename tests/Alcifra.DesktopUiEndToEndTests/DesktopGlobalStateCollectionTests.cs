@@ -40,6 +40,7 @@ public class DesktopGlobalStateCollectionTests
     [
         "DesktopClientOptions.ApiBaseUrl",
         "ArchiveWorkingStores.RootDirectory",
+        "LazyCacheStores.RootDirectory",
         "DesktopOfflineSyncSettings.FilePath",
         "ServerProfileStore.PathOverride",
         "NativeFileOpener.TempDirectoryOverride",

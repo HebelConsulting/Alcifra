@@ -8966,4 +8966,22 @@ It was submitted through {0}, as {1}.</value>
   <data name="OfflineAutoSyncLater" xml:space="preserve">
     <value>Later</value>
   </data>
+  <data name="OfflineWorkButton" xml:space="preserve">
+    <value>Work offline</value>
+  </data>
+  <data name="OfflineWorkWindowTitle" xml:space="preserve">
+    <value>Work offline</value>
+  </data>
+  <data name="OfflineWorkSelectFolder" xml:space="preserve">
+    <value>Open a repository or folder before working offline.</value>
+  </data>
+  <data name="OfflineWorkNotOffered" xml:space="preserve">
+    <value>This server does not offer an offline export of this folder.</value>
+  </data>
+  <data name="OfflineWorkNoIdentity" xml:space="preserve">
+    <value>Working offline needs a signed-in user in a tenant.</value>
+  </data>
+  <data name="OfflineWorkNoReaderKey" xml:space="preserve">
+    <value>Working offline needs an enrolled reader certificate whose key is available on this device.</value>
+  </data>
 </root>

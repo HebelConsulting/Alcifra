@@ -124,6 +124,11 @@ public sealed class OfflineSyncSession
         }
 
         await OfflineBaseAdvancer.AdvanceAsync(_store, appliedPairs, _author, cancellationToken);
+        if (appliedPairs.Count > 0)
+        {
+            await _store.ClearServerCurrentAsync(cancellationToken);
+        }
+
         var appliedKeys = appliedPairs.Select(p => p.Entry.IdempotencyKey).ToHashSet();
         var remaining = await _store.CompactJournalAsync(appliedKeys, cancellationToken);
         state.Entries.Keys.Where(k => remaining.All(e => e.IdempotencyKey != k) && !resultByKey.ContainsKey(k)).ToList()

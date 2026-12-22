@@ -380,6 +380,78 @@ public sealed class OfflineWorkingStore
     }
 
     /// <summary>
+    /// Advances <c>base/</c> from a refreshed <c>server-current/</c> once the user enters editing and nothing is
+    /// pending, so edits are made against the state they saw. Refuses while the journal holds entries.
+    /// </summary>
+    public async Task PromoteServerCurrentToBaseAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var journal = SyncJournal.Parse(await ReadSealedAsync(SyncMetadata.JournalPath, cancellationToken));
+            if (journal.Count > 0)
+            {
+                throw new OfflineWorkingStoreException("The server-current snapshot cannot replace the base while pending edits exist.");
+            }
+
+            if (!HasServerCurrent)
+            {
+                return;
+            }
+
+            var current = new DirectoryArchiveStorage(Path.Combine(_directory, ServerCurrentPrefix), OpenFor(ServerCurrentPrefix));
+            var paths = await current.ListAsync(string.Empty, cancellationToken);
+            var baseDirectory = Path.Combine(_directory, BasePrefix);
+            if (Directory.Exists(baseDirectory))
+            {
+                Directory.Delete(baseDirectory, recursive: true);
+            }
+
+            Directory.CreateDirectory(baseDirectory);
+            foreach (var path in paths)
+            {
+                if (path == SyncMetadata.JournalPath)
+                {
+                    continue;
+                }
+
+                if (await current.ReadAsync(path, cancellationToken) is { } bytes)
+                {
+                    WriteSealed($"{BasePrefix}/{path}", bytes);
+                }
+            }
+
+            var currentDirectory = Path.Combine(_directory, ServerCurrentPrefix);
+            if (Directory.Exists(currentDirectory))
+            {
+                Directory.Delete(currentDirectory, recursive: true);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Drops a stale server-current snapshot after a sync advanced the base (the next refresh rebuilds it).</summary>
+    public async Task ClearServerCurrentAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var currentDirectory = Path.Combine(_directory, ServerCurrentPrefix);
+            if (Directory.Exists(currentDirectory))
+            {
+                Directory.Delete(currentDirectory, recursive: true);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
     /// Merges an opened export into <c>server-current/</c> (the lazy cache's snapshot semantics, ADR 0927), never
     /// changing <c>base/</c>, the journal or local blobs. The first refresh starts from a copy of the base snapshot.
     /// </summary>

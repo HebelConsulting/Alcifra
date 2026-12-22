@@ -87,7 +87,7 @@ public sealed partial class MainWindowViewModel
 
         var reachable = AutoSyncReachability is { } probe
             ? await probe(cancellationToken)
-            : await ServerReachability.CheckAsync(_archiveOpened?.Cover.Source.ApiRoot ?? DesktopClientOptions.ApiBaseUrl, cancellationToken);
+            : await ServerReachability.CheckAsync(_archiveOpened?.ApiRoot ?? DesktopClientOptions.ApiBaseUrl, cancellationToken);
         if (!reachable)
         {
             return false;

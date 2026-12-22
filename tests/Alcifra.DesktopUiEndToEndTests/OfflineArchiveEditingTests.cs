@@ -80,6 +80,106 @@ public sealed class OfflineArchiveEditingTests : IDisposable
     }
 
     [Fact]
+    public async Task Lazy_cache_seals_the_working_store_reopens_and_edits_offline()
+    {
+        EnvelopeOpener.Keys = () => [_certificate];
+        var rootId = Guid.NewGuid();
+        var docId = Guid.NewGuid();
+        var versionId = Guid.NewGuid();
+        var identity = new OfflineLazyCacheIdentity(
+            "https://api.test", Guid.NewGuid(), Guid.NewGuid(), rootId, "Repository", "Repository copy", "me@example.com");
+        var export = Snapshot(rootId, docId, versionId);
+        Func<byte[], CancellationToken, Task<byte[]>> openKey = (bytes, token) => EnvelopeOpener.OpenRawSelfAddressedAsync(bytes, token);
+
+        var cache = await OfflineLazyCache.OpenOrCreateAsync(_directory, identity, export, [_certificate], openKey);
+        try
+        {
+            var archive = await cache.OpenSnapshotAsync();
+            Assert.NotNull(archive.Document(docId));
+            var editor = await OfflineEditSession.OpenAsync(cache.Store);
+            await editor.CreateFolderAsync(rootId, "Cached folder");
+            Assert.Single(await cache.Store.ReadJournalAsync());
+
+            var reopened = await OfflineLazyCache.TryOpenExistingAsync(_directory, identity, openKey);
+            Assert.NotNull(reopened);
+            try
+            {
+                Assert.Single(await reopened!.Store.ReadJournalAsync());
+                var vm = new MainWindowViewModel();
+                await vm.InitializeOfflineCacheAsync(reopened);
+                try
+                {
+                    Assert.True(vm.IsArchive);
+                    Assert.True(vm.IsOfflineEditing);
+                    Assert.True(vm.ShowOfflineSync);
+                    Assert.Equal(1, vm.OfflinePendingCount);
+
+                    await vm.StopOfflineEditingCommand.ExecuteAsync(null);
+                    Assert.False(vm.IsOfflineEditing);
+                    Assert.True(vm.ShowEditOffline);
+                    Assert.Equal(1, vm.OfflinePendingCount);
+
+                    await vm.EditOfflineCommand.ExecuteAsync(null);
+                    Assert.True(vm.IsOfflineEditing);
+                    Assert.Equal(1, vm.OfflinePendingCount);
+                }
+                finally
+                {
+                    vm.StopOfflineBackgroundWork();
+                }
+            }
+            finally
+            {
+                reopened?.Dispose();
+            }
+        }
+        finally
+        {
+            cache.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Lazy_cache_refresh_serves_server_current_until_editing_promotes_it()
+    {
+        EnvelopeOpener.Keys = () => [_certificate];
+        var rootId = Guid.NewGuid();
+        var identity = new OfflineLazyCacheIdentity(
+            "https://api.test", Guid.NewGuid(), Guid.NewGuid(), rootId, "Repository", "Repository copy", "me@example.com");
+        var export = Snapshot(rootId, Guid.NewGuid(), Guid.NewGuid());
+        Func<byte[], CancellationToken, Task<byte[]>> openKey = (bytes, token) => EnvelopeOpener.OpenRawSelfAddressedAsync(bytes, token);
+
+        var cache = await OfflineLazyCache.OpenOrCreateAsync(_directory, identity, export, [_certificate], openKey);
+        try
+        {
+            var refreshed = await OfflineLazyCache.OpenOrCreateAsync(_directory, identity, export, [_certificate], openKey);
+            Assert.True(refreshed.Store.HasServerCurrent);
+            refreshed.Dispose();
+
+            var vm = new MainWindowViewModel();
+            await vm.InitializeOfflineCacheAsync(cache);
+            try
+            {
+                Assert.True(vm.IsArchive);
+                Assert.False(vm.IsOfflineEditing);
+                Assert.True(vm.ShowEditOffline);
+
+                await vm.EditOfflineCommand.ExecuteAsync(null);
+                Assert.True(vm.IsOfflineEditing);
+                Assert.False(cache.Store.HasServerCurrent);
+            }
+            finally
+            {
+                vm.StopOfflineBackgroundWork();
+            }
+        }
+        finally
+        {
+            cache.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Archive_window_auto_resumes_pending_edits_and_edits_on_demand()
     {
         EnvelopeOpener.Keys = () => [_certificate];

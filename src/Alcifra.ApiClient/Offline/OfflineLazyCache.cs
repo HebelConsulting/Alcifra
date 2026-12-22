@@ -1,0 +1,184 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+
+namespace Alcifra.ApiClient.Offline;
+
+/// <summary>The identity of one live-workbench offline cache (ADR 1230/1234): the installation, person, and anchor it was kept for.</summary>
+public sealed record OfflineLazyCacheIdentity(
+    string ApiRoot,
+    Guid TenantId,
+    Guid UserId,
+    Guid AnchorId,
+    string AnchorName,
+    string Name,
+    string CallerEmail);
+
+/// <summary>
+/// The shared sealed lazy-cache working store for the live workbench (ADR 1234): a random P-256 store key whose private
+/// half is sealed to the user's reader certificates and whose files are encrypted through
+/// <see cref="OfflineStoreCrypto"/>, plus the <see cref="OfflineWorkingStore"/> carrying base, journal and
+/// server-current. It is the same layout the phone cache extraction adapts to: the host supplies the key-envelope opener
+/// (card or software key) and the reader certificates the cache may seal to.
+/// </summary>
+public sealed class OfflineLazyCache : IDisposable
+{
+    private const string MetadataFile = "cache.json";
+    private const string KeyFile = "store-key.p7m";
+    private const string PublicKeyFile = "store-key.pub";
+    private const string StoreFolder = "store";
+
+    private readonly byte[] _privateKey;
+
+    private OfflineLazyCache(string directory, OfflineLazyCacheIdentity identity, OfflineWorkingStore store, byte[] privateKey)
+    {
+        Directory = directory;
+        Identity = identity;
+        Store = store;
+        _privateKey = privateKey;
+    }
+
+    public string Directory { get; }
+
+    public OfflineLazyCacheIdentity Identity { get; }
+
+    public OfflineWorkingStore Store { get; }
+
+    /// <summary>The directory a cache identity names beneath the host's cache root.</summary>
+    public static string DirectoryFor(string rootDirectory, OfflineLazyCacheIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(rootDirectory);
+        ArgumentNullException.ThrowIfNull(identity);
+        var material = $"{identity.ApiRoot.TrimEnd('/')}|{identity.TenantId:N}|{identity.UserId:N}|{identity.AnchorId:N}";
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(material)));
+        return Path.Combine(rootDirectory, hash);
+    }
+
+    /// <summary>Opens the cache already kept for <paramref name="identity"/>, or null when none was created yet.</summary>
+    public static async Task<OfflineLazyCache?> TryOpenExistingAsync(
+        string rootDirectory,
+        OfflineLazyCacheIdentity identity,
+        Func<byte[], CancellationToken, Task<byte[]>> openKeyEnvelope,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(openKeyEnvelope);
+        var directory = DirectoryFor(rootDirectory, identity);
+        var keyPath = Path.Combine(directory, KeyFile);
+        var publicPath = Path.Combine(directory, PublicKeyFile);
+        var storeDirectory = Path.Combine(directory, StoreFolder);
+        if (!File.Exists(keyPath) || !File.Exists(publicPath) || !File.Exists(Path.Combine(storeDirectory, "store.json")))
+        {
+            return null;
+        }
+
+        var privateKey = await openKeyEnvelope(await File.ReadAllBytesAsync(keyPath, cancellationToken), cancellationToken);
+        var publicKey = await File.ReadAllBytesAsync(publicPath, cancellationToken);
+        var store = await OfflineWorkingStore.OpenAsync(storeDirectory, Seal(publicKey), Open(privateKey), cancellationToken);
+        return new OfflineLazyCache(directory, identity, store, privateKey);
+    }
+
+    /// <summary>
+    /// Opens the cache kept for <paramref name="identity"/>, or creates it from <paramref name="exportSnapshot"/> with
+    /// a fresh key sealed to <paramref name="readerCertificates"/>. An existing cache is reused as it stands (its
+    /// pending journal and base are never replaced by a new export).
+    /// </summary>
+    public static Task<OfflineLazyCache> OpenOrCreateAsync(
+        string rootDirectory,
+        OfflineLazyCacheIdentity identity,
+        byte[] exportSnapshot,
+        IReadOnlyList<X509Certificate2> readerCertificates,
+        Func<byte[], CancellationToken, Task<byte[]>> openKeyEnvelope,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exportSnapshot);
+        return OpenOrCreateAsync(rootDirectory, identity, new ZipArchiveStorage(exportSnapshot), readerCertificates, openKeyEnvelope, cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens the cache kept for <paramref name="identity"/>, or creates it from <paramref name="exportSnapshot"/> with
+    /// a fresh key sealed to <paramref name="readerCertificates"/>. An existing cache is reused as it stands (its
+    /// pending journal and base are never replaced by a new export).
+    /// </summary>
+    public static async Task<OfflineLazyCache> OpenOrCreateAsync(
+        string rootDirectory,
+        OfflineLazyCacheIdentity identity,
+        IArchiveStorage exportSnapshot,
+        IReadOnlyList<X509Certificate2> readerCertificates,
+        Func<byte[], CancellationToken, Task<byte[]>> openKeyEnvelope,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        ArgumentNullException.ThrowIfNull(exportSnapshot);
+        ArgumentNullException.ThrowIfNull(readerCertificates);
+        ArgumentNullException.ThrowIfNull(openKeyEnvelope);
+        if (await TryOpenExistingAsync(rootDirectory, identity, openKeyEnvelope, cancellationToken) is { } existing)
+        {
+            await existing.RefreshAsync(exportSnapshot, cancellationToken);
+            return existing;
+        }
+
+        if (readerCertificates.Count == 0)
+        {
+            throw new OfflineLazyCacheException("Keeping a live-workbench cache offline needs a reader certificate available on this device.");
+        }
+
+        var directory = DirectoryFor(rootDirectory, identity);
+        var storeDirectory = Path.Combine(directory, StoreFolder);
+        var (publicKey, privateKey) = OfflineStoreCrypto.NewKeyPair();
+        System.IO.Directory.CreateDirectory(directory);
+        var store = await OfflineWorkingStore.CreateOrReuseAsync(
+            exportSnapshot, storeDirectory, identity.Name, Seal(publicKey), Open(privateKey), cancellationToken);
+        var sealedKey = OfflineStoreCrypto.SealKeyToCertificates(privateKey, readerCertificates);
+        await WriteAtomicAsync(Path.Combine(directory, MetadataFile), JsonSerializer.SerializeToUtf8Bytes(identity, SyncJson.Options), cancellationToken);
+        await WriteAtomicAsync(Path.Combine(directory, PublicKeyFile), publicKey, cancellationToken);
+        await WriteAtomicAsync(Path.Combine(directory, KeyFile), sealedKey, cancellationToken);
+        return new OfflineLazyCache(directory, identity, store, privateKey);
+    }
+
+    /// <summary>
+    /// The snapshot the offline archive reads: the refreshed <c>server-current</c> when nothing is pending, else the
+    /// base plus the pending journal overlay.
+    /// </summary>
+    public async Task<OfflineArchive> OpenSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        if (Store.HasServerCurrent && (await Store.ReadJournalAsync(cancellationToken)).Count == 0)
+        {
+            return await OfflineArchive.OpenAsync(Store.ServerCurrent, cancellationToken);
+        }
+
+        return await OfflineArchive.OpenAsync(await OfflineWorkingSnapshot.OpenAsync(Store, null, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Merges a newer online export into the cache's server-current snapshot, leaving base and journal alone.</summary>
+    public Task RefreshAsync(byte[] exportSnapshot, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exportSnapshot);
+        return RefreshAsync(new ZipArchiveStorage(exportSnapshot), cancellationToken);
+    }
+
+    /// <summary>Merges a newer online export into the cache's server-current snapshot, leaving base and journal alone.</summary>
+    public Task RefreshAsync(IArchiveStorage exportSnapshot, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exportSnapshot);
+        return Store.RefreshAsync(exportSnapshot, cancellationToken);
+    }
+
+    public void Dispose() => CryptographicOperations.ZeroMemory(_privateKey);
+
+    private static Func<string, byte[], byte[]> Seal(byte[] publicKey) =>
+        (path, plain) => OfflineStoreCrypto.SealToKey(publicKey, path, plain);
+
+    private static Func<string, byte[], CancellationToken, Task<byte[]>> Open(byte[] privateKey) =>
+        (path, bytes, _) => Task.FromResult(OfflineStoreCrypto.OpenWithKey(privateKey, path, bytes));
+
+    private static async Task WriteAtomicAsync(string path, byte[] bytes, CancellationToken cancellationToken)
+    {
+        var temporary = path + ".tmp";
+        await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
+        File.Move(temporary, path, overwrite: true);
+    }
+}
+
+/// <summary>A live-workbench offline cache could not be created or opened.</summary>
+public sealed class OfflineLazyCacheException(string message, Exception? inner = null) : Exception(message, inner);

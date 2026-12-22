@@ -993,8 +993,9 @@ copy, and in the desktop you can edit it offline: *Edit offline* creates a seale
 app's data folder, the usual editing tools become available, and *Sync offline changes…* signs the pending changes
 with your enrolled offline-signing card key and sends them back when you are online. With automatic sync enabled on
 the device (the default), the desktop also offers the clean pending changes once when the connection returns.
-Conflicts and duplicate content are listed per change in the sync dialog for you to resolve; the archive file itself
-is never modified. What needs
+In the live workbench, *Work offline* keeps the folder you have open as a sealed offline copy and opens it in this
+offline view. Conflicts and duplicate content are listed per change in the sync dialog for you to resolve; the
+archive file itself is never modified. What needs
 the installation is absent — filing, workflow, the intray, WebDAV — and what the file carries is there: the tree and
 its folder contents, the documents with their details, previews and comments, the contacts and calendars, the
 password stores, and — where the Messenger is offered — the conversations of the last 90 days you hold the keys for,

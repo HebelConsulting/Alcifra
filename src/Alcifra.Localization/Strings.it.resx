@@ -8966,4 +8966,22 @@
   <data name="OfflineAutoSyncLater" xml:space="preserve">
     <value>Più tardi</value>
   </data>
+  <data name="OfflineWorkButton" xml:space="preserve">
+    <value>Lavora offline</value>
+  </data>
+  <data name="OfflineWorkWindowTitle" xml:space="preserve">
+    <value>Lavora offline</value>
+  </data>
+  <data name="OfflineWorkSelectFolder" xml:space="preserve">
+    <value>Apri un repository o una cartella prima di lavorare offline.</value>
+  </data>
+  <data name="OfflineWorkNotOffered" xml:space="preserve">
+    <value>Questo server non offre un'esportazione offline di questa cartella.</value>
+  </data>
+  <data name="OfflineWorkNoIdentity" xml:space="preserve">
+    <value>Per lavorare offline serve un utente connesso in un tenant.</value>
+  </data>
+  <data name="OfflineWorkNoReaderKey" xml:space="preserve">
+    <value>Per lavorare offline serve un certificato lettore registrato con la chiave disponibile su questo dispositivo.</value>
+  </data>
 </root>

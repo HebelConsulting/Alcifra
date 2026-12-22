@@ -1004,8 +1004,9 @@ versiegelten Arbeitsspeicher an, die üblichen Werkzeuge zum Bearbeiten werden v
 synchronisieren…* signiert die ausstehenden Änderungen mit Ihrem eingetragenen Offline-Signierzertifikat auf einer
 Karte und sendet sie zurück, sobald Sie online sind. Ist die automatische Synchronisierung auf dem Gerät aktiviert
 (Standard), bietet der Desktop die sauberen ausstehenden Änderungen einmal an, sobald die Verbindung zurückkehrt.
-Konflikte und Dubletten werden im Synchronisierungsdialog pro Änderung aufgelistet, damit Sie sie auflösen können;
-die Archivdatei selbst wird nie verändert. Was die Installation
+In der Live-Arbeitsfläche hält *Offline arbeiten* den geöffneten Ordner als versiegelte Offline-Kopie fest und öffnet
+ihn in dieser Offline-Ansicht. Konflikte und Dubletten werden im Synchronisierungsdialog pro Änderung aufgelistet,
+damit Sie sie auflösen können; die Archivdatei selbst wird nie verändert. Was die Installation
 braucht, fehlt — Ablegen, Workflow, Eingangskorb, WebDAV — und was die Datei trägt, ist da: der Baum mit seinen
 Ordnerinhalten, die Dokumente mit Details, Vorschauen und Kommentaren, die Kontakte und Kalender, die Passwörter,
 und – wo der Messenger angeboten wird – die Unterhaltungen der letzten 90 Tage, für die Sie die Schlüssel besitzen,

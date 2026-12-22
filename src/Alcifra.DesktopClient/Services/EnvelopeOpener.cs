@@ -207,10 +207,18 @@ public static partial class EnvelopeOpener
     public static IReadOnlyList<X509Certificate2> ReaderCertificatesFor(Alcifra.SealedArchive.ArchiveCover cover)
     {
         var wanted = cover.Recipients.Select(r => r.Thumbprint).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return LocalReaderCertificates(wanted);
+    }
+
+    /// <summary>The local reader certificates this device holds (software, composite and cards last seen), as owned clones.</summary>
+    public static IReadOnlyList<X509Certificate2> LocalReaderCertificates() => LocalReaderCertificates(wanted: null);
+
+    private static IReadOnlyList<X509Certificate2> LocalReaderCertificates(IReadOnlySet<string>? wanted)
+    {
         var found = new List<X509Certificate2>();
         void Add(X509Certificate2 certificate)
         {
-            if (wanted.Contains(certificate.Thumbprint)
+            if ((wanted is null || wanted.Contains(certificate.Thumbprint))
                 && !found.Any(c => string.Equals(c.Thumbprint, certificate.Thumbprint, StringComparison.OrdinalIgnoreCase)))
             {
                 found.Add(X509CertificateLoader.LoadCertificate(certificate.RawData));

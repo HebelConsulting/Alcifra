@@ -88,6 +88,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
     {
         _api = api;
         Preview.OfflineEdits = IsOfflineEditing ? this : null;
+        OnPropertyChanged(nameof(ShowWorkOffline));
+        OnPropertyChanged(nameof(CanWorkOffline));
         UseSessionInSurfaces(api);
         _ocrLanguages = new OcrLanguageCatalog(api);
         RecycleBin.SetApi(api);
@@ -394,8 +396,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         ClearDetail();
         ResetHistory();
         _currentFolderId = null;
+        _currentFolderLinks = null;
         _currentRepositoryId = null;
         _archiveDocumentId = null;
+        OnPropertyChanged(nameof(CanWorkOffline));
         _localFolders = null;
         _currentUserId = null;
         UserEmail = string.Empty;
@@ -499,6 +503,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         var isReload = _currentFolderId == folderId;
         _archiveDocumentId = null; // leave any archive-browsing view
         _currentFolderId = folderId;
+        OnPropertyChanged(nameof(CanWorkOffline));
         // Cleared here, decided below once the folder's links are in hand: the `folders` rel is what says whether
         // this folder takes a subfolder (#634). Leaving the PREVIOUS folder's answer standing across the load is
         // the ADR 0559 mistake — the button stays clickable throughout it.
@@ -521,6 +526,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
                         ? stored
                         : throw new InvalidOperationException($"No advertised address for folder '{folderId}' (ADR 0543).");
             _currentFolderLinks = links;
+            OnPropertyChanged(nameof(CanWorkOffline));
             // The folder's persisted default contents order arrives with the first page; opening resets any
             // ephemeral column-header sort back to that default (#2907: up to 200 rows per page).
             var children = await LoadFirstContentsPageAsync(links.Href("children")!);

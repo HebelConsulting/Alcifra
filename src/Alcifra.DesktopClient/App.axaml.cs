@@ -182,6 +182,29 @@ public partial class App : Application
         Services.Safe.Fire(() => viewModel.InitializeOpenedArchiveAsync(opened));
     }
 
+    /// <summary>
+    /// The workbench over a live-workbench lazy cache (ADR 1234): the ordinary main window, archive-like (no live
+    /// session), with the cache's sealed working store behind Edit offline and Sync.
+    /// </summary>
+    public static void ShowOfflineCacheWindow(Alcifra.ApiClient.Offline.OfflineLazyCache cache)
+    {
+        var viewModel = new ViewModels.MainWindowViewModel();
+        var window = new Views.MainWindow { DataContext = viewModel };
+        window.Title = $"{cache.Identity.AnchorName} — {Alcifra.Localization.Strings.Get("OfflineWorkWindowTitle")}";
+        Services.AppExceptions.Initialize(window, () => false, reconnect: () => Task.CompletedTask, returnToLogon: () => window.Close());
+        HardwareKeys.CardSession.PinPrompt = async card => await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            async () =>
+            {
+                var pinDialog = new Views.CardPinDialog(card);
+                await pinDialog.ShowDialog(window);
+                return pinDialog.Pin;
+            });
+        viewModel.LogoutRequested += () => window.Close();
+        window.Closed += (_, _) => cache.Dispose();
+        window.Show();
+        Services.Safe.Fire(() => viewModel.InitializeOfflineCacheAsync(cache));
+    }
+
     // The startup flow (ADR "Desktop logon window", login redesign slice B): show the logon window; on a
     // successful login open the main window (already authenticated) and close the logon; on logout return here.
     private static void ShowLogon(IClassicDesktopStyleApplicationLifetime desktop)

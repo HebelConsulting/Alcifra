@@ -47,6 +47,8 @@ public sealed partial class MainWindowViewModel
         IsArchive = true;
         OnPropertyChanged(nameof(ShowEditOffline));
         OnPropertyChanged(nameof(CanEditOffline));
+        OnPropertyChanged(nameof(ShowWorkOffline));
+        OnPropertyChanged(nameof(CanWorkOffline));
 
         // No WebDAV in a copy (owner's walk, 2026-12-03): the mount is the SERVERS's tree, and the buttons that
         // offer one are hidden with the live-only tabs — this is the belt for any path that still asks.
