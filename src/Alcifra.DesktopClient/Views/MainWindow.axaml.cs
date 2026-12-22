@@ -124,6 +124,7 @@ public partial class MainWindow : Window
                     return window.ShowDialog(this);
                 };
                 vm.ShowExternalLinkDetailDialog = dvm => new ExternalLinkDetailDialog(dvm).ShowDialog(this);
+                vm.AutoSyncPrompt = offer => new OfflineAutoSyncDialog(offer).ShowDialog<bool>(this);
                 vm.Search.ShowShareSavedSearchDialog = svm => new ShareSavedSearchDialog(svm).ShowDialog<bool>(this);
                 // Where the reader-certificate folder goes (ADR 0936): the same folders-only picker Move uses.
                 vm.PickCertificateParentAsync = async () =>
@@ -149,7 +150,12 @@ public partial class MainWindow : Window
     {
         // Editing goes through the WebDAV mount, which saves straight to the cloud stash (ADR 0513), so there are no
         // un-backed-up local edits to guard against on close — just persist the layout and let the window close.
-        (DataContext as MainWindowViewModel)?.SaveLayout();
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.SaveLayout();
+            vm.StopOfflineBackgroundWork();
+        }
+
         base.OnClosing(e);
     }
 

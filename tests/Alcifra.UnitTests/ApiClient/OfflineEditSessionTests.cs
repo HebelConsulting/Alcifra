@@ -278,6 +278,45 @@ public sealed class OfflineEditSessionTests
         }
     }
 
+    [Fact]
+    public async Task Auto_sync_offers_clean_batches_once_and_skips_blocked_or_answered_ones()
+    {
+        var (store, session, directory) = await OpenAsync();
+        try
+        {
+            await session.SetIndexFieldAsync(DocId, FieldId, ["B"]);
+            await session.RenameAsync(DocId, "Renamed");
+            var first = await OfflineAutoSync.FindAsync(store);
+            Assert.NotNull(first);
+            Assert.Equal(2, first!.Count);
+            Assert.Equal(first.BatchKey, (await OfflineAutoSync.FindAsync(store))!.BatchKey);
+
+            await OfflineAutoSync.MarkHandledAsync(store, first.BatchKey);
+            Assert.Null(await OfflineAutoSync.FindAsync(store));
+
+            await session.AddChatMessageAsync(DocId, "New batch");
+            var second = await OfflineAutoSync.FindAsync(store);
+            Assert.NotNull(second);
+            Assert.Equal(3, second!.Count);
+            Assert.NotEqual(first.BatchKey, second.BatchKey);
+
+            // A conflict on one entry blocks only itself (nothing here depends on it).
+            var state = await OfflineSyncState.LoadAsync(store);
+            var fieldEntry = (await store.ReadJournalAsync()).Single(e => e.Operation == SyncOperationKind.IndexFieldSet);
+            state.Entries[fieldEntry.IdempotencyKey] = new OfflineEntryResult("conflicted", "OFFLINE_SYNC_CONFLICT", null, null, DateTimeOffset.UtcNow);
+            await state.SaveAsync(store);
+            await OfflineAutoSync.MarkHandledAsync(store, second.BatchKey);
+            var reduced = await OfflineAutoSync.FindAsync(store);
+            Assert.NotNull(reduced);
+            Assert.Equal(2, reduced!.Count);
+            Assert.DoesNotContain(fieldEntry.IdempotencyKey, reduced.EntryKeys);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static async Task<List<string>> ReadTagsAsync(OfflineWorkingSnapshot snapshot, Guid documentId)
     {
         var text = Encoding.UTF8.GetString((await snapshot.ReadAsync("tree/document-tags.jsonl"))!);

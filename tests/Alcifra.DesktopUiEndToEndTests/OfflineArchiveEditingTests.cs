@@ -23,16 +23,22 @@ public sealed class OfflineArchiveEditingTests : IDisposable
     private readonly Func<X509Certificate2Collection> _keys = EnvelopeOpener.Keys;
     private readonly string _root = ArchiveWorkingStores.RootDirectory;
     private readonly string? _layoutPath = LayoutSettingsStore.PathOverride;
+    private readonly string _syncSettingsPath = DesktopOfflineSyncSettings.FilePath;
     private readonly string _directory = Directory.CreateTempSubdirectory("offline-working-store-").FullName;
     private readonly X509Certificate2 _certificate = NewCertificate();
 
-    public OfflineArchiveEditingTests() => LayoutSettingsStore.PathOverride = Path.Combine(_directory, "desktop-layout.json");
+    public OfflineArchiveEditingTests()
+    {
+        LayoutSettingsStore.PathOverride = Path.Combine(_directory, "desktop-layout.json");
+        DesktopOfflineSyncSettings.FilePath = Path.Combine(_directory, "offline-sync-settings.json");
+    }
 
     public void Dispose()
     {
         EnvelopeOpener.Keys = _keys;
         ArchiveWorkingStores.RootDirectory = _root;
         LayoutSettingsStore.PathOverride = _layoutPath;
+        DesktopOfflineSyncSettings.FilePath = _syncSettingsPath;
         _certificate.Dispose();
         Directory.Delete(_directory, recursive: true);
     }
@@ -99,6 +105,70 @@ public sealed class OfflineArchiveEditingTests : IDisposable
         await vm.EditOfflineCommand.ExecuteAsync(null);
         Assert.True(vm.IsOfflineEditing);
         Assert.Equal(1, vm.OfflinePendingCount);
+    }
+
+    [Fact]
+    public async Task Auto_sync_prompt_waits_for_connection_and_offers_each_clean_batch_once()
+    {
+        EnvelopeOpener.Keys = () => [_certificate];
+        ArchiveWorkingStores.RootDirectory = _directory;
+        var rootId = Guid.NewGuid();
+        var docId = Guid.NewGuid();
+        var opened = OpenArchive(rootId, docId, Guid.NewGuid());
+        var store = await ArchiveWorkingStores.OpenOrCreateAsync(opened);
+        var editor = await OfflineEditSession.OpenAsync(store);
+        await editor.RenameAsync(docId, "Offline rename");
+
+        var vm = new MainWindowViewModel();
+        await vm.InitializeOpenedArchiveAsync(opened);
+        try
+        {
+            Assert.True(vm.IsOfflineEditing);
+            var prompts = 0;
+            vm.AutoSyncPrompt = offer =>
+            {
+                prompts++;
+                Assert.True(offer.Count >= 1);
+                return Task.FromResult(false);
+            };
+            vm.AutoSyncReachability = _ => Task.FromResult(false);
+            await vm.RunAutoSyncCheckAsync();
+            Assert.Equal(0, prompts);
+
+            vm.AutoSyncReachability = _ => Task.FromResult(true);
+            await vm.RunAutoSyncCheckAsync();
+            Assert.Equal(1, prompts);
+            await vm.RunAutoSyncCheckAsync();
+            Assert.Equal(1, prompts);
+
+            var next = await OfflineEditSession.OpenAsync(store);
+            await next.AddChatMessageAsync(docId, "New batch");
+            await vm.RunAutoSyncCheckAsync();
+            Assert.Equal(2, prompts);
+
+            var third = await OfflineEditSession.OpenAsync(store);
+            await third.AddChatMessageAsync(docId, "Accepted batch");
+            var performed = 0;
+            vm.AutoSyncPrompt = offer =>
+            {
+                prompts++;
+                return Task.FromResult(true);
+            };
+            vm.AutoSyncPerform = (_, _) =>
+            {
+                performed++;
+                return Task.CompletedTask;
+            };
+            await vm.RunAutoSyncCheckAsync();
+            Assert.Equal(3, prompts);
+            Assert.Equal(1, performed);
+            await vm.RunAutoSyncCheckAsync();
+            Assert.Equal(3, prompts);
+        }
+        finally
+        {
+            vm.StopOfflineBackgroundWork();
+        }
     }
 
     private ArchiveOpener.Opened OpenArchive(Guid rootId, Guid? documentId = null, Guid? versionId = null)

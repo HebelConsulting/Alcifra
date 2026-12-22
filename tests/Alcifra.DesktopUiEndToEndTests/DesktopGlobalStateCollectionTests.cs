@@ -40,6 +40,7 @@ public class DesktopGlobalStateCollectionTests
     [
         "DesktopClientOptions.ApiBaseUrl",
         "ArchiveWorkingStores.RootDirectory",
+        "DesktopOfflineSyncSettings.FilePath",
         "ServerProfileStore.PathOverride",
         "NativeFileOpener.TempDirectoryOverride",
         "ApiCore.Authenticated",

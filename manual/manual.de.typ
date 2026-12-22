@@ -1002,8 +1002,10 @@ Die Arbeitsfläche zeigt dann das Archiv, mit *Archiv: <name>*#idx("Archiv-Banne
 und im Desktop können Sie es offline bearbeiten: *Offline bearbeiten* legt daneben im Datenordner der App einen
 versiegelten Arbeitsspeicher an, die üblichen Werkzeuge zum Bearbeiten werden verfügbar, und *Offline-Änderungen
 synchronisieren…* signiert die ausstehenden Änderungen mit Ihrem eingetragenen Offline-Signierzertifikat auf einer
-Karte und sendet sie zurück, sobald Sie online sind. Konflikte und Dubletten werden im Synchronisierungsdialog pro
-Änderung aufgelistet, damit Sie sie auflösen können; die Archivdatei selbst wird nie verändert. Was die Installation
+Karte und sendet sie zurück, sobald Sie online sind. Ist die automatische Synchronisierung auf dem Gerät aktiviert
+(Standard), bietet der Desktop die sauberen ausstehenden Änderungen einmal an, sobald die Verbindung zurückkehrt.
+Konflikte und Dubletten werden im Synchronisierungsdialog pro Änderung aufgelistet, damit Sie sie auflösen können;
+die Archivdatei selbst wird nie verändert. Was die Installation
 braucht, fehlt — Ablegen, Workflow, Eingangskorb, WebDAV — und was die Datei trägt, ist da: der Baum mit seinen
 Ordnerinhalten, die Dokumente mit Details, Vorschauen und Kommentaren, die Kontakte und Kalender, die Passwörter,
 und – wo der Messenger angeboten wird – die Unterhaltungen der letzten 90 Tage, für die Sie die Schlüssel besitzen,

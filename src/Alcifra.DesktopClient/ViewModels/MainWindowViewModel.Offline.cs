@@ -117,6 +117,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
             return;
         }
 
+        StopOfflineAutoSyncWatcher();
         _offlineEditor = null;
         _offlineSync = null;
         _offlineStore = null;
@@ -143,6 +144,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         Preview.OfflineEdits = this;
         await RefreshOfflineStatusAsync();
         NotifyOfflineFlags();
+        StartOfflineAutoSyncWatcher();
     }
 
     private void NotifyOfflineFlags()

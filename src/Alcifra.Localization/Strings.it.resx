@@ -8954,4 +8954,16 @@
   <data name="OfflineSaveSettings" xml:space="preserve">
     <value>Salva impostazioni</value>
   </data>
+  <data name="OfflineAutoSyncTitle" xml:space="preserve">
+    <value>Modifiche offline pronte</value>
+  </data>
+  <data name="OfflineAutoSyncPrompt" xml:space="preserve">
+    <value>{0} modifica/e offline pronta/e per la sincronizzazione con l'installazione.</value>
+  </data>
+  <data name="OfflineAutoSyncNow" xml:space="preserve">
+    <value>Sincronizza ora</value>
+  </data>
+  <data name="OfflineAutoSyncLater" xml:space="preserve">
+    <value>Più tardi</value>
+  </data>
 </root>

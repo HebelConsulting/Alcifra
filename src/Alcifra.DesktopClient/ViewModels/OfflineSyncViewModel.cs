@@ -156,6 +156,27 @@ public sealed partial class OfflineSyncViewModel : ObservableObject
         });
     }
 
+    /// <summary>
+    /// Syncs one auto-sync offer (ADR 1230): same online core, signing card and batch path as <see cref="SyncAsync"/>,
+    /// without a dialog; returns null when the attempt failed (the status/error text says why).
+    /// </summary>
+    public async Task<OfflineSyncRunResult?> AutoSyncAsync(OfflineAutoSyncOffer offer, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(offer);
+        OfflineSyncRunResult? result = null;
+        await RunBusyAsync(async () =>
+        {
+            var core = await EnsureOnlineCoreAsync(cancellationToken);
+            var key = await EnsureSigningKeyAsync(core, cancellationToken);
+            result = await _sync.SyncAsync(key, offer.EntryKeys, core, cancellationToken);
+            await ReloadAsync(cancellationToken);
+            await _refreshAfter();
+            await _refreshStatus();
+            SetStatus(string.Format(Strings.Get("OfflineSyncDone"), result.Applied, result.Conflicted, result.Refused, result.Waiting), error: false);
+        });
+        return result;
+    }
+
     [RelayCommand]
     private void SaveSettings()
     {

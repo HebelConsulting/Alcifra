@@ -8954,4 +8954,16 @@ Se envió a través de {0}, como {1}.</value>
   <data name="OfflineSaveSettings" xml:space="preserve">
     <value>Guardar ajustes</value>
   </data>
+  <data name="OfflineAutoSyncTitle" xml:space="preserve">
+    <value>Cambios sin conexión listos</value>
+  </data>
+  <data name="OfflineAutoSyncPrompt" xml:space="preserve">
+    <value>{0} cambio(s) sin conexión listo(s) para sincronizar con la instalación.</value>
+  </data>
+  <data name="OfflineAutoSyncNow" xml:space="preserve">
+    <value>Sincronizar ahora</value>
+  </data>
+  <data name="OfflineAutoSyncLater" xml:space="preserve">
+    <value>Más tarde</value>
+  </data>
 </root>

@@ -32,6 +32,12 @@ public sealed class OfflineSyncState
 
     public OfflineSyncReport? LastReport { get; set; }
 
+    /// <summary>
+    /// The clean batch key the user already answered for auto-sync (ADR 1230): the same pending batch is not offered
+    /// again until new clean entries make a different batch. Cleared implicitly because a changed journal hashes anew.
+    /// </summary>
+    public string? DismissedAutoSyncKey { get; set; }
+
     public static async Task<OfflineSyncState> LoadAsync(OfflineWorkingStore store, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
