@@ -22,7 +22,13 @@ public sealed record OfflineSyncBatchState(
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? CompletedAt,
     int AppliedCount, int ConflictedCount, int RefusedCount, int WaitingCount, int PendingCount,
     IReadOnlyList<OfflineSyncBlobState> Blobs, IReadOnlyList<OfflineSyncEntryState> Entries,
-    string SelfHref, string? ApplyHref, string SignerKind = "user", Guid? SourceExporterId = null);
+    string SelfHref, string? ApplyHref, string SignerKind = "user", Guid? SourceExporterId = null,
+    Guid? SourceArchiveId = null, Guid? SourceExporterTargetId = null);
+
+/// <summary>One registered migration target of the calling source exporter (ADR 1242, slice 4).</summary>
+public sealed record SourceExporterTargetState(
+    Guid Id, Guid SourceExporterId, Guid SourceArchiveId, Guid SourceRootDocumentId, Guid TargetRootDocumentId,
+    DateTimeOffset CreatedAt, string? SelfHref = null, string? StateHref = null);
 
 /// <summary>
 /// The shared offline write-back client (ADR 1230 slice 3): creates or resumes a batch through the root rel,
@@ -51,6 +57,49 @@ public sealed class OfflineSyncClient(ApiCore core)
         await ApiCore.ThrowIfProblemAsync(response, "The offline sync batch could not be created.", cancellationToken);
         var state = Parse(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken));
         return (state, response.StatusCode == System.Net.HttpStatusCode.Created);
+    }
+
+    /// <summary>Reads the calling exporter's registered migration targets through the root's <c>offlineSyncTargets</c> rel.</summary>
+    public async Task<IReadOnlyList<SourceExporterTargetState>> ListTargetsAsync(CancellationToken cancellationToken = default)
+    {
+        var href = await core.RootHrefAsync("offlineSyncTargets", cancellationToken);
+        using var response = await core.Http.GetAsync(href, cancellationToken);
+        await ApiCore.ThrowIfProblemAsync(response, "The migration targets could not be read.", cancellationToken);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        var targets = new List<SourceExporterTargetState>();
+        if (json.RootElement.TryGetProperty("targets", out var array) && array.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var t in array.EnumerateArray())
+            {
+                var links = ApiCore.ParseLinks(t);
+                targets.Add(new SourceExporterTargetState(
+                    Guid.TryParse(Str(t, "id"), out var id) ? id : Guid.Empty,
+                    Guid.TryParse(Str(t, "sourceExporterId"), out var exporterId) ? exporterId : Guid.Empty,
+                    Guid.TryParse(Str(t, "sourceArchiveId"), out var archiveId) ? archiveId : Guid.Empty,
+                    Guid.TryParse(Str(t, "sourceRootDocumentId"), out var sourceRootId) ? sourceRootId : Guid.Empty,
+                    Guid.TryParse(Str(t, "targetRootDocumentId"), out var targetRootId) ? targetRootId : Guid.Empty,
+                    Moment(t, "createdAt") ?? default,
+                    links?.Href("self"),
+                    links?.Href("state")));
+            }
+        }
+
+        return targets;
+    }
+
+    /// <summary>Reads one registered target's current server-side base state for lost-checkpoint recovery.</summary>
+    public async Task<JsonElement> GetTargetStateAsync(SourceExporterTargetState target, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (target.StateHref is not { Length: > 0 } href)
+        {
+            throw new OfflineSyncClientException("This registered target advertised no state link.");
+        }
+
+        using var response = await core.Http.GetAsync(href, cancellationToken);
+        await ApiCore.ThrowIfProblemAsync(response, "The target state could not be read.", cancellationToken);
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        return document.RootElement.Clone();
     }
 
     public async Task<OfflineSyncBatchState> RefreshAsync(OfflineSyncBatchState state, CancellationToken cancellationToken = default)
@@ -207,7 +256,9 @@ public sealed class OfflineSyncClient(ApiCore core)
             links?.Href("self") ?? throw new InvalidOperationException("An offline sync batch advertised no 'self' rel."),
             links?.Href("apply"),
             Str(json, "signerKind") ?? "user",
-            Guid.TryParse(Str(json, "sourceExporterId"), out var exporterId) ? exporterId : null);
+            Guid.TryParse(Str(json, "sourceExporterId"), out var exporterId) ? exporterId : null,
+            Guid.TryParse(Str(json, "sourceArchiveId"), out var sourceArchiveId) ? sourceArchiveId : null,
+            Guid.TryParse(Str(json, "sourceExporterTargetId"), out var targetId) ? targetId : null);
     }
 
     private static string? Str(JsonElement element, string name) =>

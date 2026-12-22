@@ -10,7 +10,7 @@ using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.OfflineSync;
 
-/// <summary>The verified claims of a source-exporter migration batch (ADR 1231, slice 3).</summary>
+/// <summary>The verified claims of a source-exporter batch (initial migration or incremental sync, ADR 1231/1242).</summary>
 public sealed record VerifiedSourceExporterBatch(
     Guid BatchId,
     Guid JournalId,
@@ -19,7 +19,11 @@ public sealed record VerifiedSourceExporterBatch(
     string ExporterName,
     string SourceSystem,
     string CertificateThumbprint,
-    Alcifra.Domain.OfflineSync.MigrationTargetKind TargetKind,
+    Guid? SourceArchiveId,
+    bool IsIncremental,
+    Guid? SourceExporterTargetId,
+    Guid? TargetRootDocumentId,
+    Alcifra.Domain.OfflineSync.MigrationTargetKind? TargetKind,
     Guid? TargetFolderId,
     string? TargetName,
     long FirstSequence,
@@ -28,10 +32,10 @@ public sealed record VerifiedSourceExporterBatch(
     string EntriesHash);
 
 /// <summary>
-/// Verifies a source-exporter-signed migration batch (ADR 1231, slice 3): the caller must be the active
+/// Verifies a source-exporter-signed batch (ADR 1231, slice 3; ADR 1242, slice 4): the caller must be the active
 /// CanImport service account bound to a live registered SourceExporter, the registered signing certificate must
-/// verify the batch signature, every entry must be a migration operation, and the signed target header must be
-/// well-shaped. No user or device identity participates.
+/// verify the batch signature and the signed header must describe either an initial migration target or a registered
+/// incremental target of that exporter.
 /// </summary>
 public sealed class SourceExporterBatchVerifier(
     AlcifraDbContext dbContext,
@@ -58,26 +62,46 @@ public sealed class SourceExporterBatchVerifier(
             throw new MigrationBatchException("The migration batch header is incomplete or mixes user and exporter fields.");
         }
 
-        if (header.MigrationTargetKind is not { } targetKind)
+        var isIncremental = header.SourceExporterTargetId is not null;
+        Guid? targetFolderId = null;
+        string? targetName = null;
+        Alcifra.Domain.OfflineSync.MigrationTargetKind? domainTargetKind = null;
+        if (isIncremental)
         {
-            throw new MigrationBatchException("A migration batch must name its target.");
+            if (header.SourceExporterTargetId is not { } targetId || targetId == Guid.Empty
+                || header.SourceArchiveId is not { } archiveId || archiveId == Guid.Empty
+                || header.MigrationTargetKind is not null || header.MigrationTargetFolderId is not null
+                || header.MigrationTargetName is not null)
+            {
+                throw new MigrationBatchException("An incremental migration batch must name a registered target and carry no initial-target fields.");
+            }
         }
+        else
+        {
+            if (header.SourceArchiveId == Guid.Empty)
+            {
+                throw new MigrationBatchException("The migration batch source archive id is not valid.");
+            }
 
-        Guid? targetFolderId;
-        string? targetName;
-        var domainTargetKind = targetKind switch
-        {
-            MigrationTargetKind.NewRepository when header.MigrationTargetFolderId is null && !string.IsNullOrWhiteSpace(header.MigrationTargetName) =>
-                Alcifra.Domain.OfflineSync.MigrationTargetKind.NewRepository,
-            MigrationTargetKind.ExistingFolder when header.MigrationTargetFolderId is { } folderId && folderId != Guid.Empty && header.MigrationTargetName is null =>
-                Alcifra.Domain.OfflineSync.MigrationTargetKind.ExistingFolder,
-            _ => throw new MigrationBatchException("The migration target header does not match its target kind."),
-        };
-        targetFolderId = domainTargetKind == Alcifra.Domain.OfflineSync.MigrationTargetKind.ExistingFolder ? header.MigrationTargetFolderId : null;
-        targetName = domainTargetKind == Alcifra.Domain.OfflineSync.MigrationTargetKind.NewRepository ? header.MigrationTargetName : null;
-        if (targetName is { } name && (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 500))
-        {
-            throw new MigrationTargetInvalidException("A new migration repository needs a name of at most 500 characters.");
+            if (header.MigrationTargetKind is not { } targetKind)
+            {
+                throw new MigrationBatchException("A migration batch must name its target.");
+            }
+
+            domainTargetKind = targetKind switch
+            {
+                MigrationTargetKind.NewRepository when header.MigrationTargetFolderId is null && !string.IsNullOrWhiteSpace(header.MigrationTargetName) =>
+                    Alcifra.Domain.OfflineSync.MigrationTargetKind.NewRepository,
+                MigrationTargetKind.ExistingFolder when header.MigrationTargetFolderId is { } folderId && folderId != Guid.Empty && header.MigrationTargetName is null =>
+                    Alcifra.Domain.OfflineSync.MigrationTargetKind.ExistingFolder,
+                _ => throw new MigrationBatchException("The migration target header does not match its target kind."),
+            };
+            targetFolderId = domainTargetKind == Alcifra.Domain.OfflineSync.MigrationTargetKind.ExistingFolder ? header.MigrationTargetFolderId : null;
+            targetName = domainTargetKind == Alcifra.Domain.OfflineSync.MigrationTargetKind.NewRepository ? header.MigrationTargetName : null;
+            if (targetName is { } name && (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 500))
+            {
+                throw new MigrationTargetInvalidException("A new migration repository needs a name of at most 500 characters.");
+            }
         }
 
         byte[] nonce;
@@ -121,10 +145,14 @@ public sealed class SourceExporterBatchVerifier(
                 throw new MigrationBatchException($"The migration batch carries an invalid journal entry: {exception.Message}");
             }
 
-            if (!MigrationOperations.IsMigration(entry.Operation))
+            var allowed = isIncremental
+                ? MigrationOperations.IsAllowedIncremental(entry.Operation)
+                    || MigrationOperations.IsAllowedIncrementalNormal(entry.Operation)
+                : MigrationOperations.IsInitialMigration(entry.Operation);
+            if (!allowed)
             {
                 throw new MigrationBatchException(
-                    $"The migration batch carries the ordinary write-back operation '{entry.Operation}', which is not a migration operation.");
+                    $"The migration batch carries the operation '{entry.Operation}', which is not allowed for this batch kind.");
             }
         }
 
@@ -157,6 +185,30 @@ public sealed class SourceExporterBatchVerifier(
             throw new MigrationExporterRefusedException("The source exporter's service account must be active and hold the Import right.");
         }
 
+        Guid? registeredTargetId = null;
+        Guid? targetRootDocumentId = null;
+        if (isIncremental)
+        {
+            var targetId = header.SourceExporterTargetId!.Value;
+            var target = await dbContext.SourceExporterTargets.AsNoTracking()
+                .Where(t => t.Id == targetId && t.TenantId == tenantId)
+                .Select(t => new { t.SourceExporterId, t.SourceArchiveId, t.TargetRootDocumentId })
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new MigrationTargetInvalidException($"Registered exporter target {targetId} does not exist.");
+            if (target.SourceExporterId != exporter.Id)
+            {
+                throw new MigrationExporterRefusedException("This exporter does not own the registered target.");
+            }
+
+            if (target.SourceArchiveId != header.SourceArchiveId)
+            {
+                throw new MigrationBatchException("The incremental batch source archive id does not match its registered target.");
+            }
+
+            registeredTargetId = targetId;
+            targetRootDocumentId = target.TargetRootDocumentId;
+        }
+
         var thumbprint = header.CertificateThumbprint.Trim().ToUpperInvariant();
         if (!string.Equals(thumbprint, exporter.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
         {
@@ -182,7 +234,8 @@ public sealed class SourceExporterBatchVerifier(
 
         return new VerifiedSourceExporterBatch(
             header.BatchId, header.JournalId, exporter.Id, serviceAccountId, exporter.Name, exporter.SourceSystem,
-            exporter.CertificateThumbprint, domainTargetKind, targetFolderId, targetName,
+            exporter.CertificateThumbprint, header.SourceArchiveId, isIncremental, registeredTargetId, targetRootDocumentId,
+            domainTargetKind, targetFolderId, targetName,
             header.FirstSequence, header.LastSequence, batch.Entries.Count, header.EntriesHash);
     }
 }

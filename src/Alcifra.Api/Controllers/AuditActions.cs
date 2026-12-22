@@ -191,6 +191,7 @@ public static class AuditActions
     // Source-exporter migration batches (ADR 1231, slice 3): the tenant opt-in and an apply run.
     public const string MigrationPolicyUpdated = "Tenant.MigrationPolicyUpdated";
     public const string MigrationBatchApplied = "Migration.BatchApplied";
+    public const string MigrationTargetRegistered = "Migration.TargetRegistered";
 
     public const string TenantCreated = "Tenant.Created";
 

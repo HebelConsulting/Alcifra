@@ -46,6 +46,12 @@ public sealed class OfflineSyncBatch : ITenantScoped, IConcurrencyTracked
     /// <summary>For NewRepository: the name of the repository root the migration creates.</summary>
     public string? MigrationTargetName { get; set; }
 
+    /// <summary>For a source-exporter batch: the stable source archive id (origin namespace) it migrates from.</summary>
+    public Guid? SourceArchiveId { get; set; }
+
+    /// <summary>For an incremental source-exporter sync batch: the registered exporter target it synchronises.</summary>
+    public Guid? SourceExporterTargetId { get; set; }
+
     /// <summary>The client-generated UUIDv7 batch id carried in the signed header.</summary>
     public Guid BatchId { get; set; }
 

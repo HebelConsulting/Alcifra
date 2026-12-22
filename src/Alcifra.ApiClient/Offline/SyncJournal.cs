@@ -80,6 +80,46 @@ public enum SyncOperationKind
 
     [JsonStringEnumMemberName("migrationAcl")]
     MigrationAcl,
+
+    // Source-exporter incremental synchronisation (ADR 1242, slice 4). Structural creates reuse the initial
+    // operations above; these carry provenance-preserving creates, base-checked structural deltas and the full
+    // ACL set. Accepted only in a registered exporter's incremental batch.
+
+    [JsonStringEnumMemberName("migrationSourceDocument")]
+    MigrationSourceDocument,
+
+    [JsonStringEnumMemberName("migrationSourceVersion")]
+    MigrationSourceVersion,
+
+    [JsonStringEnumMemberName("migrationSourceAnnotation")]
+    MigrationSourceAnnotation,
+
+    [JsonStringEnumMemberName("migrationSourceComment")]
+    MigrationSourceComment,
+
+    [JsonStringEnumMemberName("migrationSourceReference")]
+    MigrationSourceReference,
+
+    [JsonStringEnumMemberName("migrationAclSet")]
+    MigrationAclSet,
+
+    [JsonStringEnumMemberName("migrationLabelUpdate")]
+    MigrationLabelUpdate,
+
+    [JsonStringEnumMemberName("migrationUserUpdate")]
+    MigrationUserUpdate,
+
+    [JsonStringEnumMemberName("migrationServiceAccountUpdate")]
+    MigrationServiceAccountUpdate,
+
+    [JsonStringEnumMemberName("migrationGroupUpdate")]
+    MigrationGroupUpdate,
+
+    [JsonStringEnumMemberName("migrationGroupMembershipChange")]
+    MigrationGroupMembershipChange,
+
+    [JsonStringEnumMemberName("migrationMaskUpdate")]
+    MigrationMaskUpdate,
 }
 
 /// <summary>What a journal entry acts on: the ids the operation names (client-created ids on the road).</summary>

@@ -109,7 +109,7 @@ public class SourceExporterMigrationTests
             [invoiceSeq, groupSeq]);
 
         var repositoryName = $"Migrated archive {Guid.NewGuid():N}";
-        var batch = SignMigrationBatch(entries, certificate, exporterId, new TargetSpec(MigrationTargetKind.NewRepository, Name: repositoryName));
+        var batch = SignMigrationBatch(entries, certificate, exporterId, new TargetSpec(MigrationTargetKind.NewRepository, Name: repositoryName), sourceArchiveId);
 
         var sync = new OfflineSyncClient(ApiCore.Over(service));
         var (state, created) = await sync.CreateOrResumeAsync(
@@ -195,12 +195,13 @@ public class SourceExporterMigrationTests
         var exporterId = await RegisterExporterAsync(admin, serviceAccountId, certificate.ExportCertificatePem(), "Migration refused exporter");
 
         var sourceId = Guid.NewGuid();
+        var sourceArchiveId = Guid.NewGuid();
         var entries = new List<SyncJournalEntry>();
         Add(entries, DateTimeOffset.UtcNow, MigrationOperations.IdempotencyKey(SyncOperationKind.MigrationDocument, sourceId),
             SyncOperationKind.MigrationDocument, new SyncJournalTarget(DocumentId: sourceId),
             new MigrationDocumentPayload(sourceId, null, "Refused root", null, null, null, null, DateTimeOffset.UtcNow,
-                false, null, Guid.NewGuid()), []);
-        var batch = SignMigrationBatch(entries, certificate, exporterId, new TargetSpec(MigrationTargetKind.NewRepository, Name: $"Refused {Guid.NewGuid():N}"));
+                false, null, sourceArchiveId), []);
+        var batch = SignMigrationBatch(entries, certificate, exporterId, new TargetSpec(MigrationTargetKind.NewRepository, Name: $"Refused {Guid.NewGuid():N}"), sourceArchiveId);
 
         // The tenant has not enabled migration yet.
         var root = await TestJson.Get(service, "/api");
@@ -217,7 +218,7 @@ public class SourceExporterMigrationTests
         Assert.Contains(audit.GetProperty("events").EnumerateArray(), e => e.GetProperty("details").GetString()!.Contains("true"));
 
         // A user token cannot submit a source-exporter batch.
-        var userBatch = SignMigrationBatch(entries, certificate, exporterId, new TargetSpec(MigrationTargetKind.NewRepository, Name: $"User refused {Guid.NewGuid():N}"));
+        var userBatch = SignMigrationBatch(entries, certificate, exporterId, new TargetSpec(MigrationTargetKind.NewRepository, Name: $"User refused {Guid.NewGuid():N}"), sourceArchiveId);
         using var asUser = await admin.PostAsJsonAsync(batchesHref, BatchBody(userBatch, []));
         Assert.Equal(HttpStatusCode.Forbidden, asUser.StatusCode);
         Assert.Equal("MIGRATION_EXPORTER_REFUSED", await ErrorCodeAsync(asUser));
@@ -228,7 +229,7 @@ public class SourceExporterMigrationTests
         var nonEmptyFolderId = (await TestJson.Read(repoResponse)).GetProperty("id").GetGuid();
         (await admin.PostAsJsonAsync($"/api/documents/{nonEmptyFolderId}/children", new { name = "Existing child" })).EnsureSuccessStatusCode();
         var nonEmptyBatch = SignMigrationBatch(entries, certificate, exporterId,
-            new TargetSpec(MigrationTargetKind.ExistingFolder, Folder: nonEmptyFolderId));
+            new TargetSpec(MigrationTargetKind.ExistingFolder, Folder: nonEmptyFolderId), sourceArchiveId);
         using var nonEmpty = await service.PostAsJsonAsync(batchesHref, BatchBody(nonEmptyBatch, []));
         Assert.Equal(HttpStatusCode.Conflict, nonEmpty.StatusCode);
         Assert.Equal("MIGRATION_TARGET_NOT_EMPTY", await ErrorCodeAsync(nonEmpty));
@@ -238,7 +239,7 @@ public class SourceExporterMigrationTests
         emptyResponse.EnsureSuccessStatusCode();
         var emptyFolderId = (await TestJson.Read(emptyResponse)).GetProperty("id").GetGuid();
         var emptyBatch = SignMigrationBatch(entries, certificate, exporterId,
-            new TargetSpec(MigrationTargetKind.ExistingFolder, Folder: emptyFolderId));
+            new TargetSpec(MigrationTargetKind.ExistingFolder, Folder: emptyFolderId), sourceArchiveId);
         var sync = new OfflineSyncClient(ApiCore.Over(service));
         var (emptyCreated, emptyIsNew) = await sync.CreateOrResumeAsync(emptyBatch, [], CancellationToken.None);
         Assert.True(emptyIsNew);
@@ -274,7 +275,7 @@ public class SourceExporterMigrationTests
     }
 
     private static OfflineSignedBatch SignMigrationBatch(
-        IReadOnlyList<SyncJournalEntry> entries, X509Certificate2 certificate, Guid exporterId, TargetSpec target)
+        IReadOnlyList<SyncJournalEntry> entries, X509Certificate2 certificate, Guid exporterId, TargetSpec target, Guid sourceArchiveId)
     {
         var header = new OfflineSyncBatchHeader
         {
@@ -284,6 +285,7 @@ public class SourceExporterMigrationTests
             LastSequence = entries[^1].Sequence,
             EntriesHash = OfflineSyncBatches.EntriesHash(entries),
             SourceExporterId = exporterId,
+            SourceArchiveId = sourceArchiveId,
             MigrationTargetKind = target.Kind,
             MigrationTargetFolderId = target.Folder,
             MigrationTargetName = target.Name,

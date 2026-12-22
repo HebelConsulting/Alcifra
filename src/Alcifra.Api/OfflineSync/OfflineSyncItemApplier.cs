@@ -883,6 +883,7 @@ public sealed class OfflineSyncItemApplier(
         AnnotationId = Map(target.AnnotationId, idMap),
         ChatMessageId = Map(target.ChatMessageId, idMap),
         ReferenceId = Map(target.ReferenceId, idMap),
+        FieldDefinitionId = Map(target.FieldDefinitionId, idMap),
     };
 
     private static Guid? Map(Guid? id, IReadOnlyDictionary<Guid, Guid> idMap) =>

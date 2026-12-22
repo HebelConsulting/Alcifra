@@ -293,6 +293,8 @@ public class RootController : ControllerBase
             resource.Links.Add(new Link("offlineSyncVerify", "/api/offline-sync/verify", "POST"));
             // Offline write-back batches (ADR 1230 slice 3): create/resume a signed batch, stage blobs, apply.
             resource.Links.Add(new Link("offlineSyncBatches", "/api/offline-sync/batches", "POST"));
+            // Registered source-exporter migration targets (ADR 1242 slice 4): read by the exporter for resume/recovery.
+            resource.Links.Add(new Link("offlineSyncTargets", "/api/offline-sync/targets", "GET"));
             // Staged pending sync (ADR 1230 slice 6): create/resume a user-scoped pending batch and list the caller's.
             resource.Links.Add(new Link("offlinePendingBatches", "/api/offline-sync/pending-batches", "POST"));
             // Seal audience for offline sealed-content wrapping (ADR 1230 slice 7): recipient certificates only.

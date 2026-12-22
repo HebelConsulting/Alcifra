@@ -25,6 +25,7 @@ public class OfflineSyncBatchConfiguration : IEntityTypeConfiguration<OfflineSyn
         builder.HasIndex(b => new { b.TenantId, b.BatchId }).IsUnique();
         builder.HasIndex(b => new { b.TenantId, b.UserId });
         builder.HasIndex(b => new { b.TenantId, b.SourceExporterId });
+        builder.HasIndex(b => new { b.TenantId, b.SourceExporterTargetId });
         builder.HasIndex(b => new { b.TenantId, b.ExpiresAt });
 
         builder.ToTable(t =>
@@ -32,11 +33,14 @@ public class OfflineSyncBatchConfiguration : IEntityTypeConfiguration<OfflineSyn
             t.HasCheckConstraint(
                 "CK_OfflineSyncBatches_SignerShape",
                 "(\"SignerKind\" = 0 AND \"UserId\" IS NOT NULL AND \"SourceExporterId\" IS NULL AND \"DeviceId\" IS NOT NULL " +
-                "AND \"MigrationTargetKind\" IS NULL AND \"MigrationTargetFolderId\" IS NULL AND \"MigrationTargetName\" IS NULL) OR " +
+                "AND \"MigrationTargetKind\" IS NULL AND \"MigrationTargetFolderId\" IS NULL AND \"MigrationTargetName\" IS NULL " +
+                "AND \"SourceArchiveId\" IS NULL AND \"SourceExporterTargetId\" IS NULL) OR " +
                 "(\"SignerKind\" = 1 AND \"UserId\" IS NULL AND \"SourceExporterId\" IS NOT NULL AND \"DeviceId\" IS NULL " +
-                "AND \"MigrationTargetKind\" IS NOT NULL AND " +
+                "AND \"SourceArchiveId\" IS NOT NULL AND " +
+                "((\"SourceExporterTargetId\" IS NULL AND \"MigrationTargetKind\" IS NOT NULL AND " +
                 "((\"MigrationTargetKind\" = 0 AND \"MigrationTargetFolderId\" IS NULL AND \"MigrationTargetName\" IS NOT NULL) OR " +
-                "(\"MigrationTargetKind\" = 1 AND \"MigrationTargetFolderId\" IS NOT NULL AND \"MigrationTargetName\" IS NULL)))");
+                "(\"MigrationTargetKind\" = 1 AND \"MigrationTargetFolderId\" IS NOT NULL AND \"MigrationTargetName\" IS NULL))) OR " +
+                "(\"SourceExporterTargetId\" IS NOT NULL AND \"MigrationTargetKind\" IS NULL AND \"MigrationTargetFolderId\" IS NULL AND \"MigrationTargetName\" IS NULL)))");
         });
 
         builder.HasOne<Tenant>()
@@ -52,6 +56,11 @@ public class OfflineSyncBatchConfiguration : IEntityTypeConfiguration<OfflineSyn
         builder.HasOne<SourceExporter>()
             .WithMany()
             .HasForeignKey(b => b.SourceExporterId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<SourceExporterTarget>()
+            .WithMany()
+            .HasForeignKey(b => b.SourceExporterTargetId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

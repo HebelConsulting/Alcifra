@@ -56,6 +56,9 @@ public sealed class OfflineSyncConflict
 
     public string? Etag { get; set; }
 
+    /// <summary>The current server-state fingerprint for a structural/ACL conflict (ADR 1242, slice 4).</summary>
+    public string? CurrentFingerprint { get; set; }
+
     public DateTimeOffset? UpdatedAt { get; set; }
 
     /// <summary>The server's current version for a NewVersion base-version conflict.</summary>

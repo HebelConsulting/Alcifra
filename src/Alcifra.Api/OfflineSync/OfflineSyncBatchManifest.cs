@@ -30,6 +30,10 @@ internal static class OfflineSyncBatchManifest
             : null,
         MigrationTargetFolderId = batch.MigrationTargetFolderId,
         MigrationTargetName = batch.MigrationTargetName,
+        // Legacy source-exporter batches (created before slice 4) were signed without this field; the migration
+        // backfilled Guid.Empty only to satisfy the stricter check. Reconstruct null so their signature stays valid.
+        SourceArchiveId = batch.SourceArchiveId is { } archiveId && archiveId != Guid.Empty ? archiveId : null,
+        SourceExporterTargetId = batch.SourceExporterTargetId,
         CertificateThumbprint = batch.CertificateThumbprint,
         Nonce = batch.Nonce,
     };
@@ -88,6 +92,8 @@ internal static class OfflineSyncBatchManifest
             || existingTargetKind != header.MigrationTargetKind
             || existing.MigrationTargetFolderId != header.MigrationTargetFolderId
             || !string.Equals(existing.MigrationTargetName, header.MigrationTargetName, StringComparison.Ordinal)
+            || (existing.SourceArchiveId is { } existingArchive && existingArchive != Guid.Empty ? existingArchive : null) != header.SourceArchiveId
+            || existing.SourceExporterTargetId != header.SourceExporterTargetId
             || existing.FirstSequence != header.FirstSequence
             || existing.LastSequence != header.LastSequence
             || !string.Equals(existing.EntriesHash, header.EntriesHash, StringComparison.Ordinal)

@@ -129,6 +129,8 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["GET api/source-exporters/{id:guid}"] = "needs a registered source exporter; the seed registers none — SourceExporterTests follows the listing's self rel (ADR 1239)",
         ["HEAD api/source-exporters/{id:guid}"] = "needs a registered source exporter; the seed registers none — SourceExporterTests follows the listing's self rel (ADR 1239)",
         ["POST api/source-exporters/{id:guid}/revoke"] = "needs a registered source exporter; the seed registers none — SourceExporterTests follows the resource's revoke rel (ADR 1239)",
+        ["GET api/offline-sync/targets/{targetId:guid}/state"] = "needs a registered exporter target; the seed registers none — SourceExporterIncrementalTests follows the target's state rel (ADR 1242)",
+        ["HEAD api/offline-sync/targets/{targetId:guid}/state"] = "needs a registered exporter target; the seed registers none — SourceExporterIncrementalTests follows the target's state rel (ADR 1242)",
     };
 
     private sealed record Link(string Href, string Method);

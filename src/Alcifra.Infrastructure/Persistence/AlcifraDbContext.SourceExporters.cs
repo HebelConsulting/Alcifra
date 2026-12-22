@@ -7,4 +7,6 @@ namespace Alcifra.Infrastructure.Persistence;
 public partial class AlcifraDbContext
 {
     public DbSet<Alcifra.Domain.SourceExporters.SourceExporter> SourceExporters => Set<Alcifra.Domain.SourceExporters.SourceExporter>();
+    public DbSet<Alcifra.Domain.SourceExporters.SourceExporterTarget> SourceExporterTargets => Set<Alcifra.Domain.SourceExporters.SourceExporterTarget>();
+    public DbSet<Alcifra.Domain.SourceExporters.SourceExporterEntityLink> SourceExporterEntityLinks => Set<Alcifra.Domain.SourceExporters.SourceExporterEntityLink>();
 }

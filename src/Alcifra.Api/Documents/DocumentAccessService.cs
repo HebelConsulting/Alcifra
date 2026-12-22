@@ -24,11 +24,17 @@ public sealed class DocumentAccessService(
     ICurrentServiceAccountAccessor currentServiceAccountAccessor,
     ICurrentUserAccessor currentUserAccessor,
     IUserSystemRightsResolver userSystemRights,
-    ILegalHoldService legalHold)
+    ILegalHoldService legalHold,
+    Alcifra.Api.OfflineSync.SourceExporterAccessGrant? exporterGrant = null)
 {
     /// <summary>The caller's effective rights on one document — ServiceAccount first, then User, else none.</summary>
     public async Task<EffectiveRights> GetCallerRightsAsync(Guid documentId, CancellationToken cancellationToken)
     {
+        if (exporterGrant is { Active: true })
+        {
+            return Alcifra.Api.OfflineSync.SourceExporterAccessGrant.FullRights;
+        }
+
         if (currentServiceAccountAccessor.ServiceAccountId is { } serviceAccountId)
         {
             return await effectiveRightsCalculator.GetEffectiveRightsForServiceAccountAsync(serviceAccountId, documentId, cancellationToken);
@@ -56,6 +62,11 @@ public sealed class DocumentAccessService(
     public async Task<IReadOnlyDictionary<Guid, EffectiveRights>> GetCallerRightsForManyAsync(
         IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken)
     {
+        if (exporterGrant is { Active: true })
+        {
+            return documentIds.Distinct().ToDictionary(id => id, _ => Alcifra.Api.OfflineSync.SourceExporterAccessGrant.FullRights);
+        }
+
         if (currentServiceAccountAccessor.ServiceAccountId is { } serviceAccountId)
         {
             return await effectiveRightsCalculator.GetEffectiveRightsForManyForServiceAccountAsync(serviceAccountId, documentIds, cancellationToken);

@@ -54,8 +54,15 @@ public static class ModuleApiServices
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSigningVerifier>();
         services.AddScoped<Alcifra.Api.OfflineSync.SourceExporterBatchVerifier>();
         services.AddScoped<Alcifra.Api.OfflineSync.MigrationTargetGuard>();
+        services.AddScoped<Alcifra.Api.OfflineSync.SourceExporterScope>();
+        services.AddScoped<Alcifra.Api.OfflineSync.SourceExporterAccessGrant>();
+        services.AddScoped<Alcifra.Api.OfflineSync.SourceExporterTargetRegistrar>();
+        services.AddScoped<Alcifra.Api.OfflineSync.SourceExporterTargetStateService>();
         services.AddScoped<Alcifra.Api.OfflineSync.MigrationOperationApplier>();
+        services.AddScoped<Alcifra.Api.OfflineSync.IncrementalEntityApplier>();
+        services.AddScoped<Alcifra.Api.OfflineSync.IncrementalMigrationApplier>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncItemApplier>();
+        services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncItemExecutor>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncBatchService>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflinePendingBatchService>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSealAudienceService>();

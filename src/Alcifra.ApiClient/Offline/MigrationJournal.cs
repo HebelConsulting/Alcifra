@@ -123,6 +123,136 @@ public sealed record MigrationAclPayload(
     bool CanManagePermissions,
     bool CanAnnotate);
 
+// ── Incremental source-exporter operations (ADR 1242, slice 4) ───────────────────────────────────────────────
+
+/// <summary>One ACL grant with TARGET ids (already mapped by the exporter/checkpoint).</summary>
+public sealed record MigrationAclGrantPayload(
+    Guid? UserId,
+    Guid? GroupId,
+    Guid? ServiceAccountId,
+    bool CanSee,
+    bool CanReadContent,
+    bool CanEditContent,
+    bool CanEditIndexData,
+    bool CanDelete,
+    bool CanCreateSubItems,
+    bool CanMove,
+    bool CanManagePermissions,
+    bool CanAnnotate);
+
+/// <summary>The complete source ACL set of one document; the server replaces the local rows in one transaction.</summary>
+public sealed record MigrationAclSetPayload(
+    Guid DocumentId,
+    bool BreaksInheritance,
+    IReadOnlyList<MigrationAclGrantPayload> Grants);
+
+/// <summary>A source-created document/folder in an incremental batch, preserving source provenance and origin key.</summary>
+public sealed record MigrationSourceDocumentPayload(
+    Guid SourceId,
+    Guid? ParentDocumentId,
+    string Name,
+    Guid? MaskVersionId,
+    Guid? MaskId,
+    string? SensitivityLabel,
+    Guid? CreatedByUserId,
+    Guid? CreatedByServiceAccountId,
+    DateTimeOffset CreatedAt,
+    bool BreaksInheritance,
+    Guid? PersonalOfUserId,
+    IReadOnlyList<MigrationIndexValuePayload>? IndexValues = null);
+
+/// <summary>A source-created version; the base current version travels in <c>SyncJournalBase.VersionId/Sha256</c>.</summary>
+public sealed record MigrationSourceVersionPayload(
+    Guid SourceVersionId,
+    Guid DocumentId,
+    DateOnly DocumentDate,
+    TimeOnly? DocumentTime,
+    DateTimeOffset FiledAt,
+    Guid? CreatedByUserId,
+    Guid? CreatedByServiceAccountId,
+    string Sha256,
+    string? FileExtension,
+    string? OcrLanguages,
+    string? Comment);
+
+public sealed record MigrationSourceAnnotationPayload(
+    Guid SourceAnnotationId,
+    Guid DocumentId,
+    Guid DocumentVersionId,
+    int PageIndex,
+    int Kind,
+    double PositionX,
+    double PositionY,
+    double? Width,
+    double? Height,
+    string? Points,
+    string Text,
+    string Color,
+    Guid? CreatedByUserId,
+    Guid? CreatedByServiceAccountId,
+    DateTimeOffset CreatedAt);
+
+public sealed record MigrationSourceCommentPayload(
+    Guid SourceCommentId,
+    Guid DocumentId,
+    Guid? ParentMessageId,
+    string Body,
+    Guid? CreatedByUserId,
+    Guid? CreatedByServiceAccountId,
+    DateTimeOffset CreatedAt);
+
+public sealed record MigrationSourceReferencePayload(
+    Guid SourceReferenceId,
+    Guid ParentFolderId,
+    Guid TargetDocumentId,
+    Guid? CreatedByUserId,
+    Guid? CreatedByServiceAccountId,
+    DateTimeOffset CreatedAt);
+
+public sealed record MigrationLabelUpdatePayload(
+    Guid SourceLabelId,
+    string Name,
+    int Rank,
+    string? Color,
+    bool Watermark,
+    bool Removed = false);
+
+public sealed record MigrationUserUpdatePayload(
+    Guid SourceUserId,
+    string DisplayName,
+    bool? IsActive,
+    int? ClearanceRank);
+
+public sealed record MigrationServiceAccountUpdatePayload(
+    Guid SourceServiceAccountId,
+    string Name,
+    bool? IsActive,
+    int? ClearanceRank);
+
+public sealed record MigrationGroupUpdatePayload(
+    Guid SourceGroupId,
+    string Name,
+    int? ClearanceRank,
+    bool Removed = false);
+
+public sealed record MigrationGroupMembershipChangePayload(
+    Guid GroupId,
+    Guid UserId,
+    bool Present);
+
+/// <summary>
+/// A safe change to a source-owned custom mask: a new version is created on the existing mask, same-name fields
+/// with the same data type keep their meaning, new fields are added and removed fields are omitted.
+/// </summary>
+public sealed record MigrationMaskUpdatePayload(
+    Guid SourceMaskId,
+    Guid SourceMaskVersionId,
+    string Name,
+    int? ReviewSlaDays,
+    int? RetentionYears,
+    string? DefaultSensitivityLabel,
+    IReadOnlyList<MigrationFieldPayload> Fields);
+
 /// <summary>
 /// The mapping one applied migration entry produced: the server id(s) a later operation may refer to by its
 /// source id. Stored in <c>ResultJson</c> on the batch entry and the idempotency ledger row, so a resumed apply
@@ -131,7 +261,9 @@ public sealed record MigrationAclPayload(
 public sealed record MigrationResultMap(
     Guid? DocumentId = null,
     Guid? EntityId = null,
-    IReadOnlyDictionary<Guid, Guid>? Ids = null);
+    IReadOnlyDictionary<Guid, Guid>? Ids = null,
+    string? Fingerprint = null,
+    bool? Owned = null);
 
 public static class MigrationOperations
 {
@@ -145,6 +277,56 @@ public static class MigrationOperations
             or SyncOperationKind.MigrationDocument or SyncOperationKind.MigrationVersion
             or SyncOperationKind.MigrationComment or SyncOperationKind.MigrationAnnotation
             or SyncOperationKind.MigrationReference or SyncOperationKind.MigrationAcl => true,
+        _ => IsIncrementalMigration(operation),
+    };
+
+    /// <summary>The original initial-load operations (admissible only in an initial migration batch).</summary>
+    public static bool IsInitialMigration(SyncOperationKind operation) => operation switch
+    {
+        SyncOperationKind.MigrationLabel or SyncOperationKind.MigrationMask
+            or SyncOperationKind.MigrationUser or SyncOperationKind.MigrationServiceAccount
+            or SyncOperationKind.MigrationGroup or SyncOperationKind.MigrationGroupMembership
+            or SyncOperationKind.MigrationDocument or SyncOperationKind.MigrationVersion
+            or SyncOperationKind.MigrationComment or SyncOperationKind.MigrationAnnotation
+            or SyncOperationKind.MigrationReference or SyncOperationKind.MigrationAcl => true,
+        _ => false,
+    };
+
+    /// <summary>The operations added for incremental source synchronisation (ADR 1242, slice 4).</summary>
+    public static bool IsIncrementalMigration(SyncOperationKind operation) => operation switch
+    {
+        SyncOperationKind.MigrationSourceDocument or SyncOperationKind.MigrationSourceVersion
+            or SyncOperationKind.MigrationSourceAnnotation or SyncOperationKind.MigrationSourceComment
+            or SyncOperationKind.MigrationSourceReference or SyncOperationKind.MigrationAclSet
+            or SyncOperationKind.MigrationLabelUpdate or SyncOperationKind.MigrationUserUpdate
+            or SyncOperationKind.MigrationServiceAccountUpdate or SyncOperationKind.MigrationGroupUpdate
+            or SyncOperationKind.MigrationGroupMembershipChange or SyncOperationKind.MigrationMaskUpdate => true,
+        _ => false,
+    };
+
+    /// <summary>Structural creates allowed in an incremental batch (reusing the initial operations).</summary>
+    public static bool IsIncrementalStructuralCreate(SyncOperationKind operation) => operation switch
+    {
+        SyncOperationKind.MigrationLabel or SyncOperationKind.MigrationMask
+            or SyncOperationKind.MigrationUser or SyncOperationKind.MigrationServiceAccount
+            or SyncOperationKind.MigrationGroup => true,
+        _ => false,
+    };
+
+    /// <summary>Every migration operation an incremental exporter batch may carry.</summary>
+    public static bool IsAllowedIncremental(SyncOperationKind operation) =>
+        IsIncrementalMigration(operation) || IsIncrementalStructuralCreate(operation);
+
+    /// <summary>
+    /// The ordinary write-back operations an incremental exporter batch may carry — in-place edits and removals of
+    /// existing source-owned items; creates go through the provenance-preserving MigrationSource* operations.
+    /// </summary>
+    public static bool IsAllowedIncrementalNormal(SyncOperationKind operation) => operation switch
+    {
+        SyncOperationKind.Rename or SyncOperationKind.Move or SyncOperationKind.IndexFieldSet
+            or SyncOperationKind.AnnotationUpdated or SyncOperationKind.AnnotationDeleted
+            or SyncOperationKind.TagAdded or SyncOperationKind.TagRemoved
+            or SyncOperationKind.ReferenceRemoved or SyncOperationKind.Delete => true,
         _ => false,
     };
 

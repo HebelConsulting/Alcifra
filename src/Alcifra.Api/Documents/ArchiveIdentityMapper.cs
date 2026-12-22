@@ -27,7 +27,7 @@ internal sealed record ArchiveGroup(Guid Id, string Name, int? ClearanceRank);
 internal sealed record ArchiveLabel(string Name, int Rank, string? Color, bool Watermark);
 internal sealed record ArchiveMembership(Guid GroupId, Guid UserId);
 
-internal sealed record MaskMapping(Guid MaskId, Guid MaskVersionId, Dictionary<Guid, Guid> Fields);
+internal sealed record MaskMapping(Guid MaskId, Guid MaskVersionId, Dictionary<Guid, Guid> Fields, bool Created = false);
 
 /// <summary>
 /// Answers "who, or what, is this archive's principal / mask / label in THIS tenant?" for an import.
@@ -57,9 +57,13 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
 
     // Matches each archived group by name, creating a deactivated (empty) placeholder if absent — so an ACL grant
     // to a group survives the import even when the target tenant doesn't have that group yet.
-    internal async Task<Guid> EnsureGroupAsync(ArchiveGroup group, Guid tenantId, CancellationToken cancellationToken)
+    internal async Task<Guid> EnsureGroupAsync(ArchiveGroup group, Guid tenantId, CancellationToken cancellationToken) =>
+        (await EnsureGroupWithStateAsync(group, tenantId, cancellationToken)).Id;
+
+    internal async Task<(Guid Id, bool Created)> EnsureGroupWithStateAsync(ArchiveGroup group, Guid tenantId, CancellationToken cancellationToken)
     {
         var existing = await _dbContext.Groups.FirstOrDefaultAsync(g => g.Name == group.Name && g.ParentGroupId == null, cancellationToken);
+        var created = existing is null;
         if (existing is null)
         {
             existing = new Group { Id = Guid.NewGuid(), TenantId = tenantId, Name = group.Name, CreatedAt = DateTimeOffset.UtcNow };
@@ -72,7 +76,7 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
             existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
         }
 
-        return existing.Id;
+        return (existing.Id, created);
     }
 
     internal async Task<Dictionary<Guid, Guid>> MapGroupsAsync(List<ArchiveGroup> groups, Guid tenantId, CancellationToken cancellationToken)
@@ -87,10 +91,14 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
         return map;
     }
 
-    internal async Task<Guid> EnsureLabelAsync(ArchiveLabel label, Guid tenantId, CancellationToken cancellationToken)
+    internal async Task<Guid> EnsureLabelAsync(ArchiveLabel label, Guid tenantId, CancellationToken cancellationToken) =>
+        (await EnsureLabelWithStateAsync(label, tenantId, cancellationToken)).Id;
+
+    internal async Task<(Guid Id, bool Created)> EnsureLabelWithStateAsync(ArchiveLabel label, Guid tenantId, CancellationToken cancellationToken)
     {
         var existing = _dbContext.SensitivityLabelDefinitions.Local.FirstOrDefault(l => l.Name == label.Name)
             ?? await _dbContext.SensitivityLabelDefinitions.FirstOrDefaultAsync(l => l.Name == label.Name, cancellationToken);
+        var created = existing is null;
         if (existing is null)
         {
             existing = new SensitivityLabelDefinition
@@ -106,7 +114,7 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
             _dbContext.SensitivityLabelDefinitions.Add(existing);
         }
 
-        return existing.Id;
+        return (existing.Id, created);
     }
 
     // Ensures each archived sensitivity label exists in the destination tenant (created by name if absent, with
@@ -129,10 +137,14 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
         return map;
     }
 
-    internal async Task<Guid> EnsureUserAsync(ArchiveUser user, Guid tenantId, bool includePermissions, CancellationToken cancellationToken)
+    internal async Task<Guid> EnsureUserAsync(ArchiveUser user, Guid tenantId, bool includePermissions, CancellationToken cancellationToken) =>
+        (await EnsureUserWithStateAsync(user, tenantId, includePermissions, cancellationToken)).Id;
+
+    internal async Task<(Guid Id, bool Created)> EnsureUserWithStateAsync(ArchiveUser user, Guid tenantId, bool includePermissions, CancellationToken cancellationToken)
     {
         var normalized = user.Email.ToUpperInvariant();
         var existing = await _dbContext.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, cancellationToken);
+        var created = existing is null;
         if (existing is null)
         {
             existing = new User
@@ -154,12 +166,16 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
             existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
         }
 
-        return existing.Id;
+        return (existing.Id, created);
     }
 
-    internal async Task<Guid> EnsureServiceAccountAsync(ArchiveServiceAccount svc, Guid tenantId, bool includePermissions, CancellationToken cancellationToken)
+    internal async Task<Guid> EnsureServiceAccountAsync(ArchiveServiceAccount svc, Guid tenantId, bool includePermissions, CancellationToken cancellationToken) =>
+        (await EnsureServiceAccountWithStateAsync(svc, tenantId, includePermissions, cancellationToken)).Id;
+
+    internal async Task<(Guid Id, bool Created)> EnsureServiceAccountWithStateAsync(ArchiveServiceAccount svc, Guid tenantId, bool includePermissions, CancellationToken cancellationToken)
     {
         var existing = await _dbContext.ServiceAccounts.FirstOrDefaultAsync(s => s.Name == svc.Name, cancellationToken);
+        var created = existing is null;
         if (existing is null)
         {
             existing = new ServiceAccount
@@ -179,7 +195,7 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
             existing.ClearanceRank = Math.Max(existing.ClearanceRank, rank);
         }
 
-        return existing.Id;
+        return (existing.Id, created);
     }
 
     // Matches each archived user by email (else a deactivated placeholder) and each service account by name (else
@@ -224,7 +240,7 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
                 }
             }
 
-            return new MaskMapping(current.MaskId, current.Id, fields);
+            return new MaskMapping(current.MaskId, current.Id, fields, Created: false);
         }
 
         takenNames ??= (await _dbContext.MaskVersions.Where(m => m.IsCurrent).Select(m => m.Name).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
@@ -283,7 +299,7 @@ internal sealed class ArchiveIdentityMapper(AlcifraDbContext dbContext)
             fieldMap[field.FieldDefinitionId] = newField.Id;
         }
 
-        return new MaskMapping(newMask.Id, newVersion.Id, fieldMap);
+        return new MaskMapping(newMask.Id, newVersion.Id, fieldMap, Created: true);
     }
 
     // Well-known masks merge into the target's current version (fields matched by name); custom masks are created

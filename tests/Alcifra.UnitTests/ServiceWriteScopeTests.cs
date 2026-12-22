@@ -140,16 +140,14 @@ public partial class ServiceWriteScopeTests
         // than laundered into a verdict.
         ["ModuleArchiveFacade.cs"] = "UNVERIFIED — see #1223. " + CalleeOfAContract,
 
-        // Offline write-back session state (ADR 1230 slice 3): the controller's caller creates/applies their own
-        // signed batch; each entry result is written in the same per-item transaction as the shared operation's
-        // change, and the batch row only tracks staging/completion/expiry bookkeeping.
-        ["OfflineSyncBatchService.cs"] = "SYNC SESSION STATE. The caller's own signed batch lifecycle — immutable "
-            + "manifest, per-entry results and idempotency ledger — written inside OfflineSyncBatchesController's "
-            + "request through the batch service; no document form edits these rows and each apply's real change "
-            + "goes through the shared operations.",
         // Offline write-back slice 4's shared create door: creates a NEW document/folder (no prior state for a
         // precondition); the online create-child endpoint and OfflineSyncBatchService's per-item transaction both call it.
         ["DocumentChildCreationOperation.cs"] = CalleeOfAContract,
+        // Incremental source-exporter sync (ADR 1242): the same per-item batch transaction and signed batch lifecycle;
+        // the appliers, executor and result helper only run inside OfflineSyncBatchService.ApplyAsync's request.
+        ["IncrementalMigrationApplier.cs"] = "SYNC SESSION STATE. " + CalleeOfAContract,
+        ["IncrementalEntityApplier.cs"] = "SYNC SESSION STATE. " + CalleeOfAContract,
+        ["OfflineSyncBatchEntryResults.cs"] = "SYNC SESSION STATE. " + CalleeOfAContract,
     };
 
     [GeneratedRegex(@"\.(Documents|Tenants|Users|ServiceAccounts|AclEntries|WorkflowStates|Groups|TagDefinitions)\.(Add|AddRange|Remove|RemoveRange)\(")]

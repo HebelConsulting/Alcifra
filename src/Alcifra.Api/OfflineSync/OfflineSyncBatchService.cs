@@ -10,6 +10,7 @@ using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Audit;
 using Alcifra.Domain.OfflineSync;
+using Alcifra.Domain.SourceExporters;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.OfflineSync;
@@ -21,10 +22,10 @@ namespace Alcifra.Api.OfflineSync;
 public sealed class OfflineSyncBatchService(
     AlcifraDbContext dbContext,
     OfflineSigningVerifier verifier,
-    OfflineSyncItemApplier applier,
     SourceExporterBatchVerifier exporterVerifier,
-    MigrationOperationApplier migrationApplier,
     MigrationTargetGuard targetGuard,
+    OfflineSyncItemExecutor itemExecutor,
+    SourceExporterTargetRegistrar targetRegistrar,
     ICurrentTenantAccessor currentTenant,
     ICurrentUserAccessor currentUser,
     ICurrentServiceAccountAccessor currentServiceAccount,
@@ -60,6 +61,8 @@ public sealed class OfflineSyncBatchService(
         Alcifra.Domain.OfflineSync.MigrationTargetKind? targetKind = null;
         Guid? targetFolderId = null;
         string? targetName = null;
+        Guid? sourceArchiveId = null;
+        Guid? sourceExporterTargetId = null;
 
         if (migration)
         {
@@ -75,6 +78,8 @@ public sealed class OfflineSyncBatchService(
             targetKind = verified.TargetKind;
             targetFolderId = verified.TargetFolderId;
             targetName = verified.TargetName;
+            sourceArchiveId = verified.SourceArchiveId;
+            sourceExporterTargetId = verified.SourceExporterTargetId;
         }
         else
         {
@@ -127,9 +132,17 @@ public sealed class OfflineSyncBatchService(
             return (await DescribeAsync(existing, cancellationToken), false);
         }
 
-        if (migration && targetKind is { } newTargetKind)
+        if (migration && sourceExporterTargetId is null)
         {
-            await targetGuard.EnsureTargetAsync(newTargetKind, targetFolderId, targetName, cancellationToken);
+            if (sourceArchiveId is not { } newArchiveId || newArchiveId == Guid.Empty)
+            {
+                throw new MigrationBatchException("A new source-exporter migration batch must carry its stable source archive id.");
+            }
+
+            if (targetKind is { } newTargetKind)
+            {
+                await targetGuard.EnsureTargetAsync(newTargetKind, targetFolderId, targetName, cancellationToken);
+            }
         }
 
         var batch = new OfflineSyncBatch
@@ -142,6 +155,8 @@ public sealed class OfflineSyncBatchService(
             MigrationTargetKind = targetKind,
             MigrationTargetFolderId = targetFolderId,
             MigrationTargetName = targetName,
+            SourceArchiveId = sourceArchiveId,
+            SourceExporterTargetId = sourceExporterTargetId,
             BatchId = batchId,
             JournalId = journalId,
             DeviceId = deviceId,
@@ -319,6 +334,7 @@ public sealed class OfflineSyncBatchService(
         };
 
         var migration = batch.SignerKind == OfflineSyncSignerKind.SourceExporter;
+        var incremental = batch.SourceExporterTargetId is not null;
         AuditOfflineOrigin origin;
         OfflineSyncBlobContext blobContext;
         MigrationBatchContext? migrationContext = null;
@@ -340,12 +356,16 @@ public sealed class OfflineSyncBatchService(
                 OfflineSyncSignerKind.SourceExporter, exporter.Id);
             migrationContext = new MigrationBatchContext(
                 batch.TenantId, batch.BatchId, exporter.Id, exporter.SourceSystem,
-                batch.MigrationTargetKind!.Value, batch.MigrationTargetFolderId, batch.MigrationTargetName,
-                currentServiceAccount.ServiceAccountId ?? Guid.Empty);
-            if (!entries.Any(e => e.Status == OfflineSyncEntryStatus.Applied))
+                batch.MigrationTargetKind, batch.MigrationTargetFolderId, batch.MigrationTargetName,
+                currentServiceAccount.ServiceAccountId ?? Guid.Empty,
+                SourceArchiveId: batch.SourceArchiveId is { } archiveId && archiveId != Guid.Empty ? archiveId : Guid.Empty,
+                IsIncremental: incremental,
+                SourceExporterTargetId: batch.SourceExporterTargetId,
+                TargetRootDocumentId: verified.TargetRootDocumentId);
+            if (!incremental && !entries.Any(e => e.Status == OfflineSyncEntryStatus.Applied) && batch.MigrationTargetKind is { } initialKind)
             {
                 await targetGuard.EnsureTargetAsync(
-                    migrationContext.TargetKind, migrationContext.TargetFolderId, migrationContext.TargetName, cancellationToken);
+                    initialKind, batch.MigrationTargetFolderId, batch.MigrationTargetName, cancellationToken);
             }
         }
         else
@@ -364,7 +384,7 @@ public sealed class OfflineSyncBatchService(
             RememberMapping(entry, row.DocumentId, row.ServerEntityId, row.ResultJson, idMap);
         }
 
-        var etagContext = migration ? null : await BuildEtagContextAsync(parsed, cancellationToken);
+        var etagContext = !migration || incremental ? await BuildEtagContextAsync(parsed, cancellationToken) : null;
 
         var newlyApplied = 0;
         foreach (var (row, entry) in parsed)
@@ -376,7 +396,7 @@ public sealed class OfflineSyncBatchService(
 
             if (await WaitingForDependencyAsync(entry, entries, statuses, cancellationToken) is { } waitingDetail)
             {
-                await SaveResultAsync(row.Id, e => SetWaiting(e, waitingDetail, now), cancellationToken);
+                await OfflineSyncBatchEntryResults.SaveAsync(dbContext, row.Id, e => OfflineSyncBatchEntryResults.SetWaiting(e, waitingDetail, now), cancellationToken);
                 statuses[entry.Sequence] = OfflineSyncEntryStatus.Waiting;
                 continue;
             }
@@ -386,13 +406,13 @@ public sealed class OfflineSyncBatchService(
             {
                 if (ledger.Operation != (int)entry.Operation)
                 {
-                    await SaveResultAsync(row.Id, e => SetRefused(e, "OFFLINE_SYNC_IDEMPOTENCY_KEY_REUSED",
+                    await OfflineSyncBatchEntryResults.SaveAsync(dbContext, row.Id, e => OfflineSyncBatchEntryResults.SetRefused(e, "OFFLINE_SYNC_IDEMPOTENCY_KEY_REUSED",
                         "This idempotency key was already applied with a different operation.", now), cancellationToken);
                     statuses[entry.Sequence] = OfflineSyncEntryStatus.Refused;
                     continue;
                 }
 
-                await SaveResultAsync(row.Id, e => SetAppliedFromLedger(e, ledger, now), cancellationToken);
+                await OfflineSyncBatchEntryResults.SaveAsync(dbContext, row.Id, e => OfflineSyncBatchEntryResults.SetAppliedFromLedger(e, ledger, now), cancellationToken);
                 RememberMapping(entry, ledger.DocumentId, ledger.ServerEntityId, ledger.ResultJson, idMap);
                 if (etagContext is not null && ProducesDocumentToken(entry.Operation))
                 {
@@ -403,7 +423,7 @@ public sealed class OfflineSyncBatchService(
                 continue;
             }
 
-            var outcome = await ApplyOneAsync(
+            var outcome = await itemExecutor.ApplyOneAsync(
                 batch, row, entry, idMap, origin, blobContext, migrationContext, now, etagContext, cancellationToken);
             if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
             {
@@ -430,10 +450,14 @@ public sealed class OfflineSyncBatchService(
         var finishedAt = clock.GetUtcNow();
         tracked.UpdatedAt = finishedAt;
         var allApplied = statuses.Count == entries.Count && statuses.Values.All(s => s == OfflineSyncEntryStatus.Applied);
+        SourceExporterTarget? registeredTarget = null;
         if (allApplied)
         {
             tracked.CompletedAt ??= finishedAt;
             tracked.ExpiresAt = finishedAt + CompletedRetention;
+            var completedEntries = await dbContext.OfflineSyncBatchEntries.AsNoTracking()
+                .Where(e => e.BatchRowId == batch.Id).OrderBy(e => e.Sequence).ToListAsync(cancellationToken);
+            registeredTarget = await targetRegistrar.RegisterIfCompletedInitialAsync(batch, completedEntries, cancellationToken);
         }
         else
         {
@@ -441,6 +465,15 @@ public sealed class OfflineSyncBatchService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (registeredTarget is not null)
+        {
+            await audit.RecordAsync(
+                AuditActions.MigrationTargetRegistered, "SourceExporterTarget", registeredTarget.Id,
+                $"target root {registeredTarget.TargetRootDocumentId}",
+                $"Registered target for source exporter {registeredTarget.SourceExporterId}; source archive {registeredTarget.SourceArchiveId}, "
+                + $"source root {registeredTarget.SourceRootDocumentId}.",
+                cancellationToken: cancellationToken);
+        }
 
         if (newlyApplied > 0)
         {
@@ -478,86 +511,6 @@ public sealed class OfflineSyncBatchService(
         }
 
         return await DescribeAsync(tracked, cancellationToken);
-    }
-
-    private async Task<OfflineSyncItemOutcome> ApplyOneAsync(
-        OfflineSyncBatch batch, OfflineSyncBatchEntry row, SyncJournalEntry entry, IReadOnlyDictionary<Guid, Guid> idMap,
-        AuditOfflineOrigin origin, OfflineSyncBlobContext blobs, MigrationBatchContext? migrationContext,
-        DateTimeOffset now, OfflineSyncEtagContext? etagContext, CancellationToken cancellationToken)
-    {
-        OfflineSyncItemOutcome outcome;
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        try
-        {
-            outcome = migrationContext is not null
-                ? await migrationApplier.ApplyAsync(entry, idMap, origin, blobs, migrationContext, cancellationToken)
-                : await applier.ApplyAsync(entry, idMap, origin, blobs, cancellationToken, etagContext!);
-            var tracked = await dbContext.OfflineSyncBatchEntries.SingleAsync(e => e.Id == row.Id, cancellationToken);
-            if (outcome.Kind == OfflineSyncItemOutcomeKind.Applied)
-            {
-                SetApplied(tracked, outcome, now);
-                dbContext.OfflineSyncItemResults.Add(new OfflineSyncItemResult
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = tracked.TenantId,
-                    SignerKind = batch.SignerKind,
-                    UserId = batch.UserId,
-                    SourceExporterId = batch.SourceExporterId,
-                    IdempotencyKey = entry.IdempotencyKey,
-                    Operation = (int)entry.Operation,
-                    DocumentId = outcome.DocumentId,
-                    ServerEntityId = outcome.ServerEntityId,
-                    ResultJson = outcome.ResultJson,
-                    Etag = outcome.Etag,
-                    AppliedAt = now,
-                });
-            }
-            else if (outcome.Kind == OfflineSyncItemOutcomeKind.Conflicted)
-            {
-                SetConflicted(tracked, outcome, now);
-            }
-            else
-            {
-                SetRefused(tracked, outcome.ResultCode ?? "OFFLINE_SYNC_REFUSED", outcome.Detail ?? "The change was refused.", now);
-            }
-
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return outcome;
-        }
-        catch (ApiException exception)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            dbContext.ChangeTracker.Clear();
-            outcome = exception switch
-            {
-                DuplicateContentException duplicate => new OfflineSyncItemOutcome(
-                    OfflineSyncItemOutcomeKind.Conflicted,
-                    ResultCode: OfflineSyncItemApplier.ConflictCode,
-                    Detail: "The content duplicates existing documents.",
-                    Conflict: OfflineSyncConflictState.Duplicate(null, duplicate.Candidates)),
-                _ when exception.ErrorCode == "ETAG_MISMATCH" => new OfflineSyncItemOutcome(
-                    OfflineSyncItemOutcomeKind.Conflicted,
-                    ResultCode: OfflineSyncItemApplier.ConflictCode,
-                    Detail: "The item changed on the server while it was being applied."),
-                _ => new OfflineSyncItemOutcome(
-                    OfflineSyncItemOutcomeKind.Refused,
-                    ResultCode: exception.ErrorCode,
-                    Detail: exception.Message),
-            };
-            await SaveResultAsync(row.Id, e =>
-            {
-                if (outcome.Kind == OfflineSyncItemOutcomeKind.Conflicted)
-                {
-                    SetConflicted(e, outcome, now);
-                }
-                else
-                {
-                    SetRefused(e, outcome.ResultCode!, outcome.Detail!, now);
-                }
-            }, cancellationToken);
-            return outcome;
-        }
     }
 
     private async Task<string?> WaitingForDependencyAsync(
@@ -605,6 +558,8 @@ public sealed class OfflineSyncBatchService(
             MigrationTargetKind = batch.MigrationTargetKind?.ToString(),
             MigrationTargetFolderId = batch.MigrationTargetFolderId,
             MigrationTargetName = batch.MigrationTargetName,
+            SourceArchiveId = batch.SourceArchiveId,
+            SourceExporterTargetId = batch.SourceExporterTargetId,
             CertificateThumbprint = batch.CertificateThumbprint,
             Status = active ? "active" : "completed",
             FirstSequence = batch.FirstSequence,
@@ -691,73 +646,14 @@ public sealed class OfflineSyncBatchService(
         }
     }
 
-    private async Task SaveResultAsync(Guid entryId, Action<OfflineSyncBatchEntry> apply, CancellationToken cancellationToken)
-    {
-        var tracked = await dbContext.OfflineSyncBatchEntries.SingleAsync(e => e.Id == entryId, cancellationToken);
-        apply(tracked);
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    private static void SetApplied(OfflineSyncBatchEntry row, OfflineSyncItemOutcome outcome, DateTimeOffset now)
-    {
-        row.Status = OfflineSyncEntryStatus.Applied;
-        row.ResultCode = null;
-        row.ResultDetail = null;
-        row.ConflictJson = null;
-        row.DocumentId = outcome.DocumentId;
-        row.ServerEntityId = outcome.ServerEntityId;
-        row.ResultJson = outcome.ResultJson;
-        row.ResultEtag = outcome.Etag;
-        row.AttemptedAt = now;
-        row.AppliedAt = now;
-        row.UpdatedAt = now;
-    }
-
-    private static void SetAppliedFromLedger(OfflineSyncBatchEntry row, OfflineSyncItemResult ledger, DateTimeOffset now)
-    {
-        row.Status = OfflineSyncEntryStatus.Applied;
-        row.ResultCode = null;
-        row.ResultDetail = null;
-        row.ConflictJson = null;
-        row.DocumentId = ledger.DocumentId;
-        row.ServerEntityId = ledger.ServerEntityId;
-        row.ResultJson = ledger.ResultJson;
-        row.ResultEtag = ledger.Etag;
-        row.AttemptedAt = now;
-        row.AppliedAt = ledger.AppliedAt;
-        row.UpdatedAt = now;
-    }
-
-    private static void SetConflicted(OfflineSyncBatchEntry row, OfflineSyncItemOutcome outcome, DateTimeOffset now)
-    {
-        row.Status = OfflineSyncEntryStatus.Conflicted;
-        row.ResultCode = outcome.ResultCode ?? OfflineSyncItemApplier.ConflictCode;
-        row.ResultDetail = outcome.Detail;
-        row.ConflictJson = outcome.Conflict is null ? null : JsonSerializer.Serialize(outcome.Conflict, ConflictJson);
-        row.DocumentId = outcome.DocumentId;
-        row.ServerEntityId = outcome.ServerEntityId;
-        row.ResultEtag = outcome.Etag;
-        row.AttemptedAt = now;
-        row.AppliedAt = null;
-        row.UpdatedAt = now;
-    }
-
-    private static void SetRefused(OfflineSyncBatchEntry row, string code, string detail, DateTimeOffset now)
-    {
-        row.Status = OfflineSyncEntryStatus.Refused;
-        row.ResultCode = code;
-        row.ResultDetail = detail;
-        row.ConflictJson = null;
-        row.AttemptedAt = now;
-        row.AppliedAt = null;
-        row.UpdatedAt = now;
-    }
-
-
     private static bool ProducesDocumentToken(SyncOperationKind operation) =>
         operation is SyncOperationKind.NewFolder or SyncOperationKind.NewDocument or SyncOperationKind.NewVersion
             or SyncOperationKind.IndexFieldSet or SyncOperationKind.TagAdded or SyncOperationKind.TagRemoved
-            or SyncOperationKind.Rename or SyncOperationKind.Move;
+            or SyncOperationKind.Rename or SyncOperationKind.Move
+            or SyncOperationKind.Delete
+            or SyncOperationKind.MigrationSourceDocument or SyncOperationKind.MigrationSourceVersion
+            or SyncOperationKind.MigrationSourceAnnotation or SyncOperationKind.MigrationSourceComment
+            or SyncOperationKind.MigrationSourceReference or SyncOperationKind.MigrationAclSet;
 
     private async Task<OfflineSyncEtagContext> BuildEtagContextAsync(
         IReadOnlyList<(OfflineSyncBatchEntry Row, SyncJournalEntry Entry)> parsed, CancellationToken cancellationToken)
@@ -790,17 +686,6 @@ public sealed class OfflineSyncBatchService(
         }
 
         return context;
-    }
-
-    private static void SetWaiting(OfflineSyncBatchEntry row, string detail, DateTimeOffset now)
-    {
-        row.Status = OfflineSyncEntryStatus.Waiting;
-        row.ResultCode = OfflineSyncItemApplier.DependencyWaiting;
-        row.ResultDetail = detail;
-        row.ConflictJson = null;
-        row.AttemptedAt = now;
-        row.AppliedAt = null;
-        row.UpdatedAt = now;
     }
 
     private static void RememberMapping(

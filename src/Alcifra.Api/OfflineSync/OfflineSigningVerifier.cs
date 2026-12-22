@@ -45,7 +45,8 @@ public sealed class OfflineSigningVerifier(
             || string.IsNullOrWhiteSpace(header.CertificateThumbprint)
             || string.IsNullOrWhiteSpace(header.EntriesHash)
             || header.SourceExporterId is not null || header.MigrationTargetKind is not null
-            || header.MigrationTargetFolderId is not null || header.MigrationTargetName is not null)
+            || header.MigrationTargetFolderId is not null || header.MigrationTargetName is not null
+            || header.SourceArchiveId is not null || header.SourceExporterTargetId is not null)
         {
             throw new OfflineSigningBatchException("The batch header is incomplete or carries migration fields.");
         }

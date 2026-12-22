@@ -5,6 +5,7 @@ using Alcifra.Api.Documents;
 using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.OfflineSync;
+using Alcifra.Domain.SourceExporters;
 using Alcifra.Infrastructure.Persistence;
 
 using DomainMigrationTargetKind = Alcifra.Domain.OfflineSync.MigrationTargetKind;
@@ -17,10 +18,14 @@ public sealed record MigrationBatchContext(
     Guid BatchId,
     Guid SourceExporterId,
     string SourceSystem,
-    DomainMigrationTargetKind TargetKind,
+    DomainMigrationTargetKind? TargetKind,
     Guid? TargetFolderId,
     string? TargetName,
-    Guid ServiceAccountId);
+    Guid ServiceAccountId,
+    Guid SourceArchiveId = default,
+    bool IsIncremental = false,
+    Guid? SourceExporterTargetId = null,
+    Guid? TargetRootDocumentId = null);
 
 /// <summary>
 /// Applies one granular source-exporter migration entry (ADR 1231, slice 3) through the repository-import domain
@@ -65,9 +70,53 @@ public sealed class MigrationOperationApplier(
             return refusal!;
         }
 
-        var id = await _identities.EnsureLabelAsync(new ArchiveLabel(payload.Name, payload.Rank, payload.Color, payload.Watermark), context.TenantId, ct);
+        var (id, created) = await _identities.EnsureLabelWithStateAsync(
+            new ArchiveLabel(payload.Name, payload.Rank, payload.Color, payload.Watermark), context.TenantId, ct);
+        if (created)
+        {
+            await RecordLinkAsync(context, SourceExporterEntityKind.Label, payloadId: Guid.Empty, sourceKey: payload.Name, id, ct);
+        }
+
         await dbContext.SaveChangesAsync(ct);
-        return Applied(null, id, new Dictionary<Guid, Guid>());
+        var label = await dbContext.SensitivityLabelDefinitions.AsNoTracking().SingleAsync(l => l.Id == id, ct);
+        var fingerprint = OfflineSyncFingerprint.Label(label.Name, label.Rank, label.Color, label.Watermark, label.RetiredAt is not null);
+        return Applied(null, id, new Dictionary<Guid, Guid>(), fingerprint: fingerprint, owned: created);
+    }
+
+    // Labels have no Guid id in the initial migration payload (they are matched by name); a deterministic Guid
+    // derived from the source archive namespace and name keeps the link table's source id unique per label.
+    private Task RecordLinkAsync(
+        MigrationBatchContext context, SourceExporterEntityKind kind, Guid payloadId, string sourceKey, Guid targetId, CancellationToken ct) =>
+        RecordLinkCoreAsync(context, kind, payloadId == Guid.Empty ? MigrationOperations.IdempotencyKey(SyncOperationKind.MigrationLabel, sourceKey) : payloadId, targetId, ct);
+
+    private async Task RecordLinkCoreAsync(
+        MigrationBatchContext context, SourceExporterEntityKind kind, Guid sourceEntityId, Guid targetEntityId, CancellationToken ct)
+    {
+        if (context.SourceArchiveId == Guid.Empty)
+        {
+            return;
+        }
+
+        var exists = await dbContext.SourceExporterEntityLinks.AnyAsync(
+            l => l.TenantId == context.TenantId && l.SourceExporterId == context.SourceExporterId
+                && l.SourceArchiveId == context.SourceArchiveId && l.Kind == kind && l.SourceEntityId == sourceEntityId, ct);
+        if (exists)
+        {
+            return;
+        }
+
+        dbContext.SourceExporterEntityLinks.Add(new SourceExporterEntityLink
+        {
+            Id = Guid.NewGuid(),
+            TenantId = context.TenantId,
+            SourceExporterId = context.SourceExporterId,
+            SourceArchiveId = context.SourceArchiveId,
+            Kind = kind,
+            SourceEntityId = sourceEntityId,
+            TargetEntityId = targetEntityId,
+            CreatedAt = DateTimeOffset.UtcNow,
+            ConcurrencyToken = Guid.NewGuid(),
+        });
     }
 
     private async Task<OfflineSyncItemOutcome> MaskAsync(SyncJournalEntry entry, MigrationBatchContext context, CancellationToken ct)
@@ -92,6 +141,16 @@ public sealed class MigrationOperationApplier(
             return Refused("MIGRATION_MASK_UNRESOLVED", $"The well-known mask {payload.MaskId} is not present in this tenant.");
         }
 
+        if (mapping.Created)
+        {
+            await RecordLinkCoreAsync(context, SourceExporterEntityKind.Mask, payload.MaskId, mapping.MaskId, ct);
+            await RecordLinkCoreAsync(context, SourceExporterEntityKind.MaskVersion, payload.Version.MaskVersionId, mapping.MaskVersionId, ct);
+            foreach (var (sourceFieldId, targetFieldId) in mapping.Fields)
+            {
+                await RecordLinkCoreAsync(context, SourceExporterEntityKind.FieldDefinition, sourceFieldId, targetFieldId, ct);
+            }
+        }
+
         await dbContext.SaveChangesAsync(ct);
         var ids = new Dictionary<Guid, Guid>
         {
@@ -103,7 +162,8 @@ public sealed class MigrationOperationApplier(
             ids[sourceFieldId] = targetFieldId;
         }
 
-        return Applied(null, mapping.MaskVersionId, ids);
+        var fingerprint = await MaskFingerprintAsync(mapping.MaskVersionId, ct);
+        return Applied(null, mapping.MaskVersionId, ids, fingerprint: fingerprint, owned: mapping.Created);
     }
 
     private async Task<OfflineSyncItemOutcome> UserAsync(SyncJournalEntry entry, MigrationBatchContext context, CancellationToken ct)
@@ -113,11 +173,18 @@ public sealed class MigrationOperationApplier(
             return refusal!;
         }
 
-        var id = await _identities.EnsureUserAsync(
+        var (id, created) = await _identities.EnsureUserWithStateAsync(
             new ArchiveUser(payload.Id, payload.Email, payload.DisplayName, payload.IsActive, payload.ClearanceRank),
             context.TenantId, includePermissions: true, ct);
+        if (created)
+        {
+            await RecordLinkCoreAsync(context, SourceExporterEntityKind.User, payload.Id, id, ct);
+        }
+
         await dbContext.SaveChangesAsync(ct);
-        return Applied(null, id, new Dictionary<Guid, Guid> { [payload.Id] = id });
+        var user = await dbContext.Users.AsNoTracking().SingleAsync(u => u.Id == id, ct);
+        var fingerprint = OfflineSyncFingerprint.User(user.Email, user.DisplayName, user.IsActive, user.ClearanceRank);
+        return Applied(null, id, new Dictionary<Guid, Guid> { [payload.Id] = id }, fingerprint: fingerprint, owned: created);
     }
 
     private async Task<OfflineSyncItemOutcome> ServiceAccountAsync(SyncJournalEntry entry, MigrationBatchContext context, CancellationToken ct)
@@ -127,11 +194,18 @@ public sealed class MigrationOperationApplier(
             return refusal!;
         }
 
-        var id = await _identities.EnsureServiceAccountAsync(
+        var (id, created) = await _identities.EnsureServiceAccountWithStateAsync(
             new ArchiveServiceAccount(payload.Id, payload.Name, payload.IsActive, payload.ClearanceRank),
             context.TenantId, includePermissions: true, ct);
+        if (created)
+        {
+            await RecordLinkCoreAsync(context, SourceExporterEntityKind.ServiceAccount, payload.Id, id, ct);
+        }
+
         await dbContext.SaveChangesAsync(ct);
-        return Applied(null, id, new Dictionary<Guid, Guid> { [payload.Id] = id });
+        var account = await dbContext.ServiceAccounts.AsNoTracking().SingleAsync(s => s.Id == id, ct);
+        var fingerprint = OfflineSyncFingerprint.ServiceAccount(account.Name, account.IsActive, account.ClearanceRank);
+        return Applied(null, id, new Dictionary<Guid, Guid> { [payload.Id] = id }, fingerprint: fingerprint, owned: created);
     }
 
     private async Task<OfflineSyncItemOutcome> GroupAsync(SyncJournalEntry entry, MigrationBatchContext context, CancellationToken ct)
@@ -141,10 +215,17 @@ public sealed class MigrationOperationApplier(
             return refusal!;
         }
 
-        var id = await _identities.EnsureGroupAsync(
+        var (id, created) = await _identities.EnsureGroupWithStateAsync(
             new ArchiveGroup(payload.Id, payload.Name, payload.ClearanceRank), context.TenantId, ct);
+        if (created)
+        {
+            await RecordLinkCoreAsync(context, SourceExporterEntityKind.Group, payload.Id, id, ct);
+        }
+
         await dbContext.SaveChangesAsync(ct);
-        return Applied(null, id, new Dictionary<Guid, Guid> { [payload.Id] = id });
+        var group = await dbContext.Groups.AsNoTracking().SingleAsync(g => g.Id == id, ct);
+        var fingerprint = OfflineSyncFingerprint.Group(group.Name, group.ClearanceRank);
+        return Applied(null, id, new Dictionary<Guid, Guid> { [payload.Id] = id }, fingerprint: fingerprint, owned: created);
     }
 
     private async Task<OfflineSyncItemOutcome> GroupMembershipAsync(
@@ -222,7 +303,8 @@ public sealed class MigrationOperationApplier(
             await writer.FinalizeDocumentAsync(existingId, mappedMaskVersionId, payload.MaskId, payload.SensitivityLabel, null, ct);
             await dbContext.SaveChangesAsync(ct);
             await writer.EnqueueIndexAsync([existingId], ct);
-            return Applied(existingId, existingId, new Dictionary<Guid, Guid> { [payload.Id] = existingId });
+            return Applied(existingId, existingId, new Dictionary<Guid, Guid> { [payload.Id] = existingId },
+                etag: await DocumentEtagAsync(existingId, ct));
         }
 
         var (userId, serviceAccountId) = ResolveCreator(
@@ -233,14 +315,16 @@ public sealed class MigrationOperationApplier(
                 ? context.TargetName!.Trim()
                 : payload.Name;
         var name = await writer.UniqueChildNameAsync(placement.ParentId, desiredName, ct);
-        var newId = writer.CreateDocument(doc, context.TenantId, placement.ParentId, name, userId, serviceAccountId, payload.OriginTenantId);
+        var originTenantId = context.SourceArchiveId != Guid.Empty ? context.SourceArchiveId : payload.OriginTenantId;
+        var newId = writer.CreateDocument(doc, context.TenantId, placement.ParentId, name, userId, serviceAccountId, originTenantId);
         await dbContext.SaveChangesAsync(ct);
         await ApplyDocumentIndexDataAsync(newId, payload, idMap, context.TenantId, ct);
         await dbContext.SaveChangesAsync(ct);
         await writer.FinalizeDocumentAsync(newId, mappedMaskVersionId, payload.MaskId, payload.SensitivityLabel, null, ct);
         await dbContext.SaveChangesAsync(ct);
         await writer.EnqueueIndexAsync([newId], ct);
-        return Applied(newId, newId, new Dictionary<Guid, Guid> { [payload.Id] = newId });
+        return Applied(newId, newId, new Dictionary<Guid, Guid> { [payload.Id] = newId },
+            etag: await DocumentEtagAsync(newId, ct));
     }
 
     private async Task ApplyDocumentIndexDataAsync(
@@ -293,7 +377,8 @@ public sealed class MigrationOperationApplier(
         await writer.FlushSearchableJobsAsync(context.TenantId, ct);
         await writer.EnqueueIndexAsync([documentId], ct);
         await writer.AdjustQuotaAsync(context.TenantId, ct);
-        return Applied(documentId, versionId, new Dictionary<Guid, Guid> { [payload.Id] = versionId });
+        return Applied(documentId, versionId, new Dictionary<Guid, Guid> { [payload.Id] = versionId },
+            etag: await DocumentEtagAsync(documentId, ct));
     }
 
     private async Task<OfflineSyncItemOutcome> CommentAsync(
@@ -354,7 +439,8 @@ public sealed class MigrationOperationApplier(
             payload.Text, payload.Color, payload.CreatedByUserId, payload.CreatedByServiceAccountId, payload.CreatedAt);
         var newId = writer.AddAnnotation(annotation, documentId, versionId, context.TenantId, userId, serviceAccountId);
         await dbContext.SaveChangesAsync(ct);
-        return Applied(documentId, newId, new Dictionary<Guid, Guid> { [payload.Id] = newId });
+        return Applied(documentId, newId, new Dictionary<Guid, Guid> { [payload.Id] = newId },
+            etag: await DocumentEtagAsync(documentId, ct));
     }
 
     private async Task<OfflineSyncItemOutcome> ReferenceAsync(
@@ -378,7 +464,8 @@ public sealed class MigrationOperationApplier(
             payload.CreatedByUserId, payload.CreatedByServiceAccountId, payload.CreatedAt);
         var newId = writer.AddReference(reference, parentFolderId, targetDocumentId, context.TenantId, userId, serviceAccountId);
         await dbContext.SaveChangesAsync(ct);
-        return Applied(targetDocumentId, newId, new Dictionary<Guid, Guid> { [payload.Id] = newId });
+        return Applied(targetDocumentId, newId, new Dictionary<Guid, Guid> { [payload.Id] = newId },
+            etag: await DocumentEtagAsync(parentFolderId, ct));
     }
 
     private async Task<OfflineSyncItemOutcome> AclAsync(
@@ -403,7 +490,8 @@ public sealed class MigrationOperationApplier(
             payload.CanDelete, payload.CanCreateSubItems, payload.CanMove, payload.CanManagePermissions, payload.CanAnnotate);
         await writer.AddAclEntryAsync(documentId, acl, context.TenantId, userId, groupId, serviceAccountId, ct);
         await dbContext.SaveChangesAsync(ct);
-        return Applied(documentId, null, new Dictionary<Guid, Guid>());
+        return Applied(documentId, null, new Dictionary<Guid, Guid>(),
+            etag: await DocumentEtagAsync(documentId, ct));
     }
 
     private static (Guid? UserId, Guid? ServiceAccountId) ResolveCreator(
@@ -438,14 +526,33 @@ public sealed class MigrationOperationApplier(
         }
     }
 
-    private static OfflineSyncItemOutcome Applied(Guid? documentId, Guid? entityId, Dictionary<Guid, Guid> ids)
+    private static OfflineSyncItemOutcome Applied(
+        Guid? documentId, Guid? entityId, Dictionary<Guid, Guid> ids,
+        string? etag = null, string? fingerprint = null, bool? owned = null)
     {
-        var result = new MigrationResultMap(documentId, entityId, ids.Count == 0 ? null : ids);
+        var result = new MigrationResultMap(documentId, entityId, ids.Count == 0 ? null : ids, fingerprint, owned);
         return new OfflineSyncItemOutcome(
-            OfflineSyncItemOutcomeKind.Applied, documentId, entityId,
+            OfflineSyncItemOutcomeKind.Applied, documentId, entityId, etag,
             ResultJson: MigrationOperations.SerializeResult(result));
     }
 
     private static OfflineSyncItemOutcome Refused(string code, string detail) =>
         new(OfflineSyncItemOutcomeKind.Refused, ResultCode: code, Detail: detail);
+
+    private async Task<string?> DocumentEtagAsync(Guid documentId, CancellationToken ct) =>
+        (await dbContext.Documents.AsNoTracking().Where(d => d.Id == documentId)
+            .Select(d => (Guid?)d.ConcurrencyToken).SingleOrDefaultAsync(ct))?.ToString();
+
+    private async Task<string> MaskFingerprintAsync(Guid maskVersionId, CancellationToken ct)
+    {
+        var version = await dbContext.MaskVersions.AsNoTracking().SingleAsync(v => v.Id == maskVersionId, ct);
+        var fields = await dbContext.FieldDefinitions.AsNoTracking().Where(f => f.MaskVersionId == maskVersionId).ToListAsync(ct);
+        var defaultLabel = version.DefaultSensitivityLabelId is { } labelId
+            ? await dbContext.SensitivityLabelDefinitions.AsNoTracking().Where(l => l.Id == labelId).Select(l => l.Name).SingleOrDefaultAsync(ct)
+            : null;
+        return OfflineSyncFingerprint.MaskSchema(
+            version.Name, version.ReviewSlaDays, version.RetentionYears, defaultLabel,
+            fields.Select(f => new MigrationFieldPayload(
+                f.Id, f.Name, (int)f.DataType, f.IsRequired, f.IsList, f.FormatPattern, f.MaxTextLength, f.MinValue, f.MaxValue)));
+    }
 }

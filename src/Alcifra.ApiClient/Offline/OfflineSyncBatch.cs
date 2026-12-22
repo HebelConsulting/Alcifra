@@ -50,6 +50,12 @@ public sealed record OfflineSyncBatchHeader
     /// <summary>The new repository root name for a NewRepository migration; null otherwise.</summary>
     public string? MigrationTargetName { get; init; }
 
+    /// <summary>For a source-exporter batch: the stable source archive id (origin namespace) it migrates from.</summary>
+    public Guid? SourceArchiveId { get; init; }
+
+    /// <summary>For an incremental source-exporter batch: the registered exporter target it synchronises.</summary>
+    public Guid? SourceExporterTargetId { get; init; }
+
     /// <summary>The signing certificate's SHA-256 thumbprint, uppercase hex as the certificate registry names it.</summary>
     public string CertificateThumbprint { get; init; } = string.Empty;
 

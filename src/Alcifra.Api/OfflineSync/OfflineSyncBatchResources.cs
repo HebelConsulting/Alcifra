@@ -83,6 +83,10 @@ public sealed class OfflineSyncBatchResource : HypermediaResource
 
     public string? MigrationTargetName { get; set; }
 
+    public Guid? SourceArchiveId { get; set; }
+
+    public Guid? SourceExporterTargetId { get; set; }
+
     public string CertificateThumbprint { get; set; } = string.Empty;
 
     /// <summary><c>active</c> or <c>completed</c>.</summary>
