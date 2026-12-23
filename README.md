@@ -147,7 +147,9 @@ helm upgrade --install alcifra oci://ghcr.io/hebelconsulting/charts/alcifra \
 person — and seals to it what is meant only for them: the mail a device fetches,
 where that device asks for it, the Password Store's entries, sealed documents and offline exports. A key is admitted by evidence: a hardware attestation from a root the platform administrator switched on, a CA-issued certificate whose chain reaches a pinned issuer root the tenant's policy admits, or — where the tenant allows it — a software key. A lost or replaced
 key is revoked by its holder, or by an administrator who manages users, with a reason that stays on the key; from then
-on nothing is sealed to it.
+on nothing is sealed to it. A reader certificate is accepted only for receiving sealed content: one whose key usage
+permits signing, or whose extended key usage conflicts with decryption, is refused at enrolment — certificates
+already enrolled stay as they are.
 
 Beyond that, encryption for Alcifra comes as **two separate products**, and the line between them is not
 packaging: it is **whether the component holds a secret.**
