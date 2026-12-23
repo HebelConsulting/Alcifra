@@ -377,5 +377,13 @@
     ],
     "ProjectUrl": "https://github.com/json-everything/json-everything",
     "Reviewed": "2026-12-02"
+  },
+  {
+    "Id": "PCSC",
+    "Owners": [
+      "danm"
+    ],
+    "ProjectUrl": "https://github.com/danm-de/pcsc-sharp",
+    "Reviewed": "2026-12-23"
   }
 ]
