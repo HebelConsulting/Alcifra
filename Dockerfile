@@ -87,7 +87,7 @@ RUN dotnet publish "src/Alcifra.Api/Alcifra.Api.csproj" -c Release -o /app/publi
 # stay in lock-step with the API image (ADR 0490). macOS is unaffected — a Linux build cannot produce a .dmg, so
 # clients/macos/ links to the brand's release repository (ADR 0997).
 # bash, zip, tar and python3 come with our base (#2325, ADR 1088), built weekly into our registry.
-FROM --platform=$BUILDPLATFORM ghcr.io/hebelconsulting/alcifra-base-clients@sha256:03124ab06e1ec195ced983b037849f4fbc5e77f0e325850c70342645a299cd9f AS clients
+FROM --platform=$BUILDPLATFORM ghcr.io/hebelconsulting/alcifra-base-clients@sha256:de98fc69097fb555c01d8a35716689b52e471b312c269ce37c116eefadeedba8 AS clients
 ARG VERSION=0.0.0-dev
 WORKDIR /src
 COPY . .
