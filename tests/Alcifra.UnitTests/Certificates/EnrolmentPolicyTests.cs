@@ -54,6 +54,73 @@ public class EnrolmentPolicyTests
         Assert.Contains("Key Agreement", result.Refusal);
     }
 
+    [Theory]
+    [InlineData(X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DigitalSignature)]
+    [InlineData(X509KeyUsageFlags.KeyAgreement | X509KeyUsageFlags.DigitalSignature)]
+    [InlineData(X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.NonRepudiation)]
+    public void A_dual_use_certificate_is_refused_as_a_reader(X509KeyUsageFlags usage)
+    {
+        var result = EnrolmentPolicy.Check(Rsa("CN=Dual", usage));
+
+        Assert.False(result.Ok);
+        Assert.Contains("cannot sign", result.Refusal);
+    }
+
+    [Fact]
+    public void A_reader_with_an_explicit_signing_only_EKU_is_refused()
+    {
+        var result = EnrolmentPolicy.Check(Rsa("CN=Signer", X509KeyUsageFlags.KeyEncipherment, ["1.3.6.1.5.5.7.3.3"]));
+
+        Assert.False(result.Ok);
+        Assert.Contains("signing-only", result.Refusal);
+    }
+
+    [Fact]
+    public void A_reader_with_an_unrelated_EKU_is_refused()
+    {
+        var result = EnrolmentPolicy.Check(Rsa("CN=Reader", X509KeyUsageFlags.KeyEncipherment, ["1.3.6.1.5.5.7.3.2"]));
+
+        Assert.False(result.Ok);
+        Assert.Contains("does not permit it to receive an encrypted document", result.Refusal);
+    }
+
+    [Fact]
+    public void A_reader_with_emailProtection_EKU_or_anyExtendedKeyUsage_is_accepted()
+    {
+        Assert.True(EnrolmentPolicy.Check(Rsa("CN=Reader", X509KeyUsageFlags.KeyEncipherment, ["1.3.6.1.5.5.7.3.4"])).Ok);
+        Assert.True(EnrolmentPolicy.Check(Rsa("CN=Reader", X509KeyUsageFlags.KeyEncipherment, ["2.5.29.37.0"])).Ok);
+    }
+
+    [Fact]
+    public void A_reader_with_no_KeyUsage_and_a_conflicting_EKU_is_still_refused()
+    {
+        var result = EnrolmentPolicy.Check(Rsa("CN=Unrestricted", usage: null, ["1.3.6.1.5.5.7.3.3"]));
+
+        Assert.False(result.Ok);
+        Assert.Contains("signing-only", result.Refusal);
+    }
+
+    [Fact]
+    public void An_offline_signing_certificate_with_an_encryption_only_EKU_is_refused()
+    {
+        var result = EnrolmentPolicy.Check(
+            Rsa("CN=Signer", X509KeyUsageFlags.DigitalSignature, ["1.3.6.1.4.1.311.10.3.4"]),
+            Alcifra.Domain.Certificates.CertificatePurpose.OfflineSigning);
+
+        Assert.False(result.Ok);
+        Assert.Contains("encryption-only", result.Refusal);
+    }
+
+    [Fact]
+    public void An_offline_signing_certificate_with_a_signing_EKU_is_accepted()
+    {
+        var result = EnrolmentPolicy.Check(
+            Rsa("CN=Signer", X509KeyUsageFlags.DigitalSignature, ["1.3.6.1.5.5.7.3.4"]),
+            Alcifra.Domain.Certificates.CertificatePurpose.OfflineSigning);
+
+        Assert.True(result.Ok);
+    }
+
     [Fact]
     public void An_offline_signing_certificate_needs_DigitalSignature_and_no_envelope_usage()
     {
@@ -127,13 +194,24 @@ public class EnrolmentPolicyTests
 
     // --- harness ----------------------------------------------------------------------------------------
 
-    private static string Rsa(string subject, X509KeyUsageFlags? usage)
+    private static string Rsa(string subject, X509KeyUsageFlags? usage, string[]? extendedKeyUsages = null)
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         if (usage is { } flags)
         {
             request.CertificateExtensions.Add(new X509KeyUsageExtension(flags, critical: false));
+        }
+
+        if (extendedKeyUsages is { Length: > 0 })
+        {
+            var oids = new OidCollection();
+            foreach (var oid in extendedKeyUsages)
+            {
+                oids.Add(new Oid(oid));
+            }
+
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(oids, critical: false));
         }
 
         using var certificate = request.CreateSelfSigned(Now.AddDays(-1), Now.AddYears(1));

@@ -17,12 +17,36 @@ public class CardOfflineSigningTests
     [Theory]
     [InlineData(X509KeyUsageFlags.KeyEncipherment)]
     [InlineData(X509KeyUsageFlags.KeyAgreement)]
-    [InlineData(X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DigitalSignature)]
     public void A_certificate_that_receives_an_envelope_is_a_reader(X509KeyUsageFlags usage)
     {
         using var certificate = NewCertificate(usage);
 
         Assert.Equal(CardCertificateUse.Reader, CardCertificateUses.UseOf(certificate));
+    }
+
+    [Fact]
+    public void A_dual_use_certificate_is_neither_a_reader_nor_a_signer()
+    {
+        using var dualRsa = NewCertificate(X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DigitalSignature);
+        using var dualEc = NewEcCertificate(256, X509KeyUsageFlags.KeyAgreement | X509KeyUsageFlags.DigitalSignature);
+
+        Assert.Equal(CardCertificateUse.None, CardCertificateUses.UseOf(dualRsa));
+        Assert.Equal(CardCertificateUse.None, CardCertificateUses.UseOf(dualEc));
+    }
+
+    [Fact]
+    public void An_explicit_conflicting_EKU_removes_the_purpose()
+    {
+        using var signingEkuReader = NewCertificate(
+            X509KeyUsageFlags.KeyEncipherment, extendedKeyUsages: ["1.3.6.1.5.5.7.3.3"]);
+        using var emailProtectionReader = NewCertificate(
+            X509KeyUsageFlags.KeyEncipherment, extendedKeyUsages: ["1.3.6.1.5.5.7.3.4"]);
+        using var encryptionEkuSigner = NewCertificate(
+            X509KeyUsageFlags.DigitalSignature, extendedKeyUsages: ["1.3.6.1.4.1.311.10.3.4"]);
+
+        Assert.Equal(CardCertificateUse.None, CardCertificateUses.UseOf(signingEkuReader));
+        Assert.Equal(CardCertificateUse.Reader, CardCertificateUses.UseOf(emailProtectionReader));
+        Assert.Equal(CardCertificateUse.None, CardCertificateUses.UseOf(encryptionEkuSigner));
     }
 
     [Fact]
@@ -129,13 +153,25 @@ public class CardOfflineSigningTests
     }
 
     private static X509Certificate2 NewCertificate(
-        X509KeyUsageFlags? usage, DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null, int rsaBits = 2048)
+        X509KeyUsageFlags? usage, DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null, int rsaBits = 2048,
+        string[]? extendedKeyUsages = null)
     {
         using var key = RSA.Create(rsaBits);
         var request = new CertificateRequest("CN=card-holder", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         if (usage is { } flags)
         {
             request.CertificateExtensions.Add(new X509KeyUsageExtension(flags, critical: false));
+        }
+
+        if (extendedKeyUsages is { Length: > 0 })
+        {
+            var oids = new OidCollection();
+            foreach (var oid in extendedKeyUsages)
+            {
+                oids.Add(new Oid(oid));
+            }
+
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(oids, critical: false));
         }
 
         return request.CreateSelfSigned(

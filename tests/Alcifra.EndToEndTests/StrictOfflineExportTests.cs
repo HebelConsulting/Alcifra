@@ -54,7 +54,7 @@ public class StrictOfflineExportTests
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest($"CN={email}, E={email}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.KeyEncipherment | System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.DigitalSignature, false));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.KeyEncipherment, false));
         var san = new SubjectAlternativeNameBuilder();
         san.AddEmailAddress(email);
         request.CertificateExtensions.Add(san.Build());

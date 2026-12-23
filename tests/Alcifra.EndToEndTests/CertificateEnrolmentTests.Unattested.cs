@@ -167,7 +167,8 @@ public partial class CertificateEnrolmentTests
                     {
                     }
                 });
-                WriteExtension(tbs, KeyUsage, critical: true, inner => inner.WriteBitString([0x88], unusedBitCount: 3));
+                // KeyAgreement alone: a reader key, never DigitalSignature (ADR 1250). 0x08 with 3 unused bits sets bit 4.
+                WriteExtension(tbs, KeyUsage, critical: true, inner => inner.WriteBitString([0x08], unusedBitCount: 3));
                 WriteExtension(tbs, SubjectAlternativeName, critical: false, inner =>
                 {
                     using (inner.PushSequence())

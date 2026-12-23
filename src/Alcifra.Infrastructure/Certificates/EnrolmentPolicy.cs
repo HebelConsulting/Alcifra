@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.Domain.Certificates;
 
@@ -49,7 +50,7 @@ public static class EnrolmentPolicy
 
         if ((purpose == CertificatePurpose.OfflineSigning
                 ? SigningRefusal(leaf, "offline-signing", "An", "ADR 1230", " beside the reader certificate")
-                : KeyUsageRefusal(leaf)) is { } refusal)
+                : ReaderRefusal(leaf)) is { } refusal)
         {
             return new Result(null, refusal);
         }
@@ -136,6 +137,11 @@ public static class EnrolmentPolicy
                 + "never a dual-use one.";
         }
 
+        if (SigningExtendedKeyUsageRefusal(leaf, adjective, article) is { } extendedRefusal)
+        {
+            return extendedRefusal;
+        }
+
         if (EnvelopeKeys.IsX25519(leaf))
         {
             return $"An X25519 key can only agree a key and cannot sign. {article} {adjective} certificate needs an RSA or ECDSA key.";
@@ -161,6 +167,87 @@ public static class EnrolmentPolicy
             : $"{article} {adjective} ECDSA key must be P-256 or P-384; this one is {ecdsa.KeySize} bits.";
     }
 
+    private const string AnyExtendedKeyUsageOid = "2.5.29.37.0";
+
+    // Extended key usages that mean "may receive/unwrap a content key" (emailProtection is S/MIME's both signing and
+    // encryption usage; EFS is Microsoft's encryption-only one).
+    private static readonly HashSet<string> EncryptionExtendedKeyUsages =
+        ["1.3.6.1.5.5.7.3.4", "1.3.6.1.4.1.311.10.3.4"];
+
+    // Extended key usages that mean signing only: code signing, time stamping, OCSP signing, smart-card logon and
+    // Microsoft document signing. A reader certificate carrying any of them is a signing key by another name (#2957).
+    private static readonly HashSet<string> SigningOnlyExtendedKeyUsages =
+        ["1.3.6.1.5.5.7.3.3", "1.3.6.1.5.5.7.3.8", "1.3.6.1.5.5.7.3.9", "1.3.6.1.4.1.311.20.2.2", "1.3.6.1.4.1.311.10.3.12"];
+
+    // Every known signing-capable usage (emailProtection included): what an offline-signing certificate's EKU must name.
+    private static readonly HashSet<string> SigningExtendedKeyUsages =
+        ["1.3.6.1.5.5.7.3.3", "1.3.6.1.5.5.7.3.4", "1.3.6.1.5.5.7.3.8", "1.3.6.1.5.5.7.3.9", "1.3.6.1.4.1.311.20.2.2", "1.3.6.1.4.1.311.10.3.12"];
+
+    private static readonly HashSet<string> EncryptionOnlyExtendedKeyUsages = ["1.3.6.1.4.1.311.10.3.4"];
+
+    /// <summary>
+    /// The reader-certificate rules: envelope key usage, no signing capability, and an EKU that does not conflict
+    /// (#2957, ADR 1250). A missing KeyUsage stays unrestricted (X.509); a missing EKU stays unconstrained.
+    /// </summary>
+    private static string? ReaderRefusal(X509Certificate2 leaf) =>
+        KeyUsageRefusal(leaf) ?? ReaderExtendedKeyUsageRefusal(leaf);
+
+    private static string? ReaderExtendedKeyUsageRefusal(X509Certificate2 leaf)
+    {
+        var usages = ExtendedKeyUsages(leaf);
+        if (usages.Length == 0)
+        {
+            return null;
+        }
+
+        if (usages.FirstOrDefault(SigningOnlyExtendedKeyUsages.Contains) is { } signingOnly)
+        {
+            return "This certificate's extended key usage declares a signing-only purpose "
+                + $"({signingOnly}), so it cannot be enrolled as an envelope reader. Enrol a reader-only certificate "
+                + "with the emailProtection or anyExtendedKeyUsage purpose (or no extended key usage).";
+        }
+
+        if (!usages.Any(oid => oid == AnyExtendedKeyUsageOid || EncryptionExtendedKeyUsages.Contains(oid)))
+        {
+            return "This certificate's extended key usage does not permit it to receive an encrypted document "
+                + $"({string.Join(", ", usages)}). A reader certificate needs emailProtection, anyExtendedKeyUsage or no "
+                + "extended key usage.";
+        }
+
+        return null;
+    }
+
+    private static string? SigningExtendedKeyUsageRefusal(X509Certificate2 leaf, string adjective, string article)
+    {
+        var usages = ExtendedKeyUsages(leaf);
+        if (usages.Length == 0)
+        {
+            return null;
+        }
+
+        if (usages.FirstOrDefault(EncryptionOnlyExtendedKeyUsages.Contains) is { } encryptionOnly)
+        {
+            return $"{article} {adjective} certificate's extended key usage declares an encryption-only purpose "
+                + $"({encryptionOnly}), so it cannot sign; enrol a separate signing certificate.";
+        }
+
+        if (!usages.Any(oid => oid == AnyExtendedKeyUsageOid || SigningExtendedKeyUsages.Contains(oid)))
+        {
+            return $"{article} {adjective} certificate's extended key usage does not include a signing purpose "
+                + $"({string.Join(", ", usages)}). A signing certificate needs a signing EKU (or anyExtendedKeyUsage), "
+                + "or no extended key usage.";
+        }
+
+        return null;
+    }
+
+    private static string[] ExtendedKeyUsages(X509Certificate2 leaf) =>
+        leaf.Extensions.OfType<X509EnhancedKeyUsageExtension>()
+            .SelectMany(e => e.EnhancedKeyUsages.Cast<Oid>())
+            .Select(o => o.Value ?? string.Empty)
+            .Where(v => v.Length > 0)
+            .ToArray();
+
     /// <summary>
     /// Whether the leaf's declared key usage permits it to receive an envelope.
     /// </summary>
@@ -185,6 +272,16 @@ public static class EnrolmentPolicy
         if (usage is null)
         {
             return null;
+        }
+
+        const X509KeyUsageFlags SigningUsages =
+            X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation;
+
+        if ((usage.KeyUsages & SigningUsages) != 0)
+        {
+            return "An envelope reader certificate must be a separate key that cannot sign; this one declares "
+                + $"{usage.KeyUsages}, which includes signing capability. Enrol a reader-only certificate that declares "
+                + "Key Encipherment (RSA) or Key Agreement (elliptic curve) and no Digital Signature or Non Repudiation usage.";
         }
 
         const X509KeyUsageFlags CanReceiveAnEnvelope =

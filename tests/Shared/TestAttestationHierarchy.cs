@@ -82,7 +82,7 @@ public sealed class TestAttestationHierarchy : IDisposable
     {
         var key = RSA.Create(2048);
         var request = new CertificateRequest($"CN={subject}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DigitalSignature, false));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment, false));
         if (email is { Length: > 0 })
         {
             var san = new SubjectAlternativeNameBuilder();

@@ -76,17 +76,36 @@ public static class CardCertificateUses
     private const X509KeyUsageFlags ReceivesEnvelope =
         X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.KeyAgreement;
 
+    private const X509KeyUsageFlags SigningUsages = X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation;
+
+    private const string AnyExtendedKeyUsageOid = "2.5.29.37.0";
+
+    private static readonly HashSet<string> EncryptionExtendedKeyUsages =
+        ["1.3.6.1.5.5.7.3.4", "1.3.6.1.4.1.311.10.3.4"];
+
+    private static readonly HashSet<string> SigningOnlyExtendedKeyUsages =
+        ["1.3.6.1.5.5.7.3.3", "1.3.6.1.5.5.7.3.8", "1.3.6.1.5.5.7.3.9", "1.3.6.1.4.1.311.20.2.2", "1.3.6.1.4.1.311.10.3.12"];
+
+    private static readonly HashSet<string> SigningExtendedKeyUsages =
+        ["1.3.6.1.5.5.7.3.3", "1.3.6.1.5.5.7.3.4", "1.3.6.1.5.5.7.3.8", "1.3.6.1.5.5.7.3.9", "1.3.6.1.4.1.311.20.2.2", "1.3.6.1.4.1.311.10.3.12"];
+
+    private static readonly HashSet<string> EncryptionOnlyExtendedKeyUsages = ["1.3.6.1.4.1.311.10.3.4"];
+
     /// <summary>
-    /// The certificate's use according to the same product key-usage rules enrolment enforces. A dual-use certificate
-    /// (DigitalSignature plus KeyAgreement/KeyEncipherment) is a READER only: key separation refuses it as a signer.
+    /// The certificate's use according to the same product rules enrolment enforces (#2957, ADR 1250, ADR 1230):
+    /// a dual-use certificate (DigitalSignature/NonRepudiation beside KeyAgreement/KeyEncipherment) is neither a reader
+    /// nor a signer, and an explicit conflicting ExtendedKeyUsage removes the purpose too.
     /// </summary>
     public static CardCertificateUse UseOf(X509Certificate2 certificate)
     {
         var usage = certificate.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault();
-        var envelope = usage is null || (usage.KeyUsages & ReceivesEnvelope) != 0;
+        var envelope = (usage is null
+                || ((usage.KeyUsages & ReceivesEnvelope) != 0 && (usage.KeyUsages & SigningUsages) == 0))
+            && ReaderExtendedKeyUsageCompatible(certificate);
         var signing = usage is not null
             && usage.KeyUsages.HasFlag(X509KeyUsageFlags.DigitalSignature)
             && (usage.KeyUsages & EnvelopeUsages) == 0
+            && SigningExtendedKeyUsageCompatible(certificate)
             && IsSigningAlgorithm(certificate);
 
         return (envelope, signing) switch
@@ -96,6 +115,29 @@ public static class CardCertificateUses
             _ => CardCertificateUse.None,
         };
     }
+
+    private static bool ReaderExtendedKeyUsageCompatible(X509Certificate2 certificate)
+    {
+        var usages = ExtendedKeyUsages(certificate);
+        return usages.Length == 0
+            || (!usages.Any(SigningOnlyExtendedKeyUsages.Contains)
+                && usages.Any(oid => oid == AnyExtendedKeyUsageOid || EncryptionExtendedKeyUsages.Contains(oid)));
+    }
+
+    private static bool SigningExtendedKeyUsageCompatible(X509Certificate2 certificate)
+    {
+        var usages = ExtendedKeyUsages(certificate);
+        return usages.Length == 0
+            || (!usages.Any(EncryptionOnlyExtendedKeyUsages.Contains)
+                && usages.Any(oid => oid == AnyExtendedKeyUsageOid || SigningExtendedKeyUsages.Contains(oid)));
+    }
+
+    private static string[] ExtendedKeyUsages(X509Certificate2 certificate) =>
+        certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>()
+            .SelectMany(e => e.EnhancedKeyUsages.Cast<Oid>())
+            .Select(o => o.Value ?? string.Empty)
+            .Where(v => v.Length > 0)
+            .ToArray();
 
     /// <summary>An offline-signing certificate's concern: expiry first, then whether its key can actually sign.</summary>
     public static CardCertificates.Concerns SigningConcern(X509Certificate2 certificate, DateTimeOffset now) =>
