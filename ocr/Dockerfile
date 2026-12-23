@@ -3,7 +3,7 @@
 # OCRmyPDF is MPL-2.0, Tesseract Apache-2.0, FastAPI/uvicorn MIT — all used as-is, no bundling into the Api.
 # Our base (#2325, ADR 1088): Tesseract, OCRmyPDF and the Python packages are installed in base/ocr, built weekly into our
 # registry; this image asks no mirror and no package index. A new digest arrives by a PR the vulnerability scan checks.
-FROM ghcr.io/hebelconsulting/alcifra-base-ocr@sha256:d5669e791fe39ae94216cfa06a817abb8cee601684efa9eda2d168908a9af78c
+FROM ghcr.io/hebelconsulting/alcifra-base-ocr@sha256:9665b464b3af9973c00a732b4b7ffca4f36d337b4e744995dfb4bb251ff2fe06
 COPY app.py /app/app.py
 COPY patchcode.py /app/patchcode.py
 WORKDIR /app
