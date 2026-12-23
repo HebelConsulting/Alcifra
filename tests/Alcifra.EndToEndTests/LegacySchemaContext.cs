@@ -82,5 +82,12 @@ internal sealed class LegacySchemaContext(
         // Source-exporter batch migration (ADR 1231/1241, #2979): the tenant's migration switch is additive like the
         // rest; the migration fixtures write Tenant rows at revisions that predate it (42703 caught on main CI).
         modelBuilder.Entity<Tenant>().Ignore(t => t.MigrationEnabled);
+
+        // Chat message edit history (#2952, ADR 1251): edited-at and concurrency token are additive on ChatMessages,
+        // and the revision table is new; fixtures at an earlier revision write neither.
+        modelBuilder.Entity<Domain.Documents.ChatMessage>()
+            .Ignore(c => c.EditedAt)
+            .Ignore(c => c.ConcurrencyToken);
+        modelBuilder.Ignore<Domain.Documents.ChatMessageRevision>();
     }
 }

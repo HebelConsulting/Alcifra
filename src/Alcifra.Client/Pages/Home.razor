@@ -809,7 +809,8 @@
                                       PostComment="@(() => PostCommentAsync())" PostReply="@((Guid id) => PostReplyAsync(id))"
                                       ToggleFolderSubscription="@(() => ToggleFolderSubscriptionAsync())"
                                       ToggleReplyTo="@((Guid id) => ToggleReply(id))" PickMention="@((MentionableUserResponse u) => PickMention(u))"
-                                      ComposeChanged="OnComposeChangedAsync" ReplyChanged="OnReplyChangedAsync" />
+                                      ComposeChanged="OnComposeChangedAsync" ReplyChanged="OnReplyChangedAsync"
+                                      ReloadThread="@ReloadCommentsAsync" />
                         </div>
                     </div>
                 </div>

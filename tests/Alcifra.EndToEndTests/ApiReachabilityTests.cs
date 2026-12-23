@@ -394,6 +394,9 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         await factory.EnsureAdministrationFoldersAsync(tenantId, repo);
         var folder = (await TestJson.Post(owner, $"/api/documents/{repo}/children", new { name = "Folder" })).GetProperty("id").GetGuid();
         var doc = await VersionedDocumentAsync(owner, folder, "Document");
+        // A posted chat message advertises its own `self` (edit) and `revisions` rels (#2952, ADR 1251): without one
+        // the thread is empty and the crawl cannot reach either.
+        await TestJson.Post(owner, $"/api/documents/{doc}/chat", new { body = "Reach comment" });
         var reviewed = await VersionedDocumentAsync(owner, folder, "Reviewed");
         var deleted = await VersionedDocumentAsync(owner, folder, "Deleted");
 

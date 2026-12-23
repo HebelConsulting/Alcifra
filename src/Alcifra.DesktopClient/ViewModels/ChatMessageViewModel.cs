@@ -24,6 +24,18 @@ public sealed partial class ChatMessageViewModel : ObservableObject
 
     public required DateTimeOffset CreatedAt { get; init; }
 
+    // When the author last edited the message; null when never edited (#2952, ADR 1251).
+    public DateTimeOffset? EditedAt { get; init; }
+
+    // Server-advertised edit capability and addresses (ADR 0543); null on a system entry, which is never editable.
+    public bool CanEdit { get; init; }
+
+    public string? Etag { get; init; }
+
+    public string? SelfHref { get; init; }
+
+    public string? RevisionsHref { get; init; }
+
     // The URL of the author's identity card, exactly as the SERVER advertised it via the "author-card" rel —
     // never composed here (ADR 0543). Null when a ServiceAccount posted the message: an automation has no card,
     // and that absence is what makes the name render as plain text rather than a link (ADR 0544).
@@ -109,13 +121,56 @@ public sealed partial class ChatMessageViewModel : ObservableObject
     public bool CanReply { get; init; }
 
     // Matching the web client, an automatic entry gets no reply affordance: an event is not a conversation.
-    public bool ShowReplyLink => CanReply && IsUserPost;
+    public bool ShowReplyLink => CanReply && IsUserPost && !IsEditing;
+
+    public bool HasBeenEdited => EditedAt is not null;
+
+    public bool ShowEditLink => CanEdit && IsUserPost && !IsEditing;
+
+    public bool ShowBody => IsUserPost && !IsEditing;
+
+    public bool ShowEditForm => IsEditing;
 
     [ObservableProperty] private bool _isReplying;
 
     [ObservableProperty] private string _replyText = string.Empty;
 
+    [ObservableProperty] private bool _isEditing;
+
+    [ObservableProperty] private string _editText = string.Empty;
+
+    [ObservableProperty] private bool _showHistory;
+
+    [ObservableProperty] private bool _historyLoading;
+
     public ObservableCollection<ChatMessageViewModel> Replies { get; } = [];
+
+    public ObservableCollection<ChatRevisionViewModel> Revisions { get; } = [];
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowReplyLink));
+        OnPropertyChanged(nameof(ShowEditLink));
+        OnPropertyChanged(nameof(ShowBody));
+        OnPropertyChanged(nameof(ShowEditForm));
+    }
+}
+
+/// <summary>One text revision shown in a chat message's history (#2952, ADR 1251).</summary>
+public sealed class ChatRevisionViewModel
+{
+    public required int RevisionNumber { get; init; }
+
+    public required string Body { get; init; }
+
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    public IReadOnlyList<Mention> Mentions { get; init; } = [];
+
+    public string DisplayBody => ChatText.Flatten(Body,
+        userId => Mentions.FirstOrDefault(m => m.UserId == userId)?.DisplayName, Strings.Get("ChatMentionUnknown"));
+
+    public string Timestamp => CreatedAt.InZone(SessionTimeZone.Current).ToString("g");
 }
 
 // The tenant-visible identity card behind an author name (ADR 0544).

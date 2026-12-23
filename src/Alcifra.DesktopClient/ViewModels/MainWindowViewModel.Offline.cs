@@ -510,6 +510,17 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         await RefreshOfflineAfterEditAsync();
     }
 
+    internal async Task OfflineEditChatAsync(Guid documentId, Guid messageId, string body)
+    {
+        if (_offlineEditor is null)
+        {
+            return;
+        }
+
+        await _offlineEditor.EditChatMessageAsync(documentId, messageId, body);
+        await RefreshOfflineAfterEditAsync();
+    }
+
     internal async Task OfflineSaveDetailAsync(Guid documentId, string name, IReadOnlyList<OfflineIndexFieldEdit> fields, IReadOnlyList<string> tags)
     {
         if (_offlineEditor is null)

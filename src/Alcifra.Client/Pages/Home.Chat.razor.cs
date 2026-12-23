@@ -193,4 +193,6 @@ public partial class Home
             Snackbar.Add(Strings.Get("StErrPostReply"), Severity.Error);
         }
     }
+
+    private Task ReloadCommentsAsync() => _selectedNode is { } node ? LoadCommentsAsync(node) : Task.CompletedTask;
 }

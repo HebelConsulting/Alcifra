@@ -132,6 +132,27 @@ public sealed class OfflineSyncBaseState
         return OfflineSyncFingerprint.Tag(present, normalized);
     }
 
+    /// <summary>The base fingerprint of one chat message from the snapshot's <c>tree/chat.jsonl</c> (#2952).</summary>
+    public async Task<string> ChatMessageFingerprintAsync(Guid chatMessageId, CancellationToken cancellationToken = default)
+    {
+        foreach (var row in await ReadLinesAsync("tree/chat.jsonl", cancellationToken))
+        {
+            if (!GuidOf(row, "id").Equals(chatMessageId))
+            {
+                continue;
+            }
+
+            Guid? parent = row.TryGetProperty("parentMessageId", out var parentElement)
+                && parentElement.ValueKind == JsonValueKind.String
+                && Guid.TryParse(parentElement.GetString(), out var parentId)
+                    ? parentId
+                    : null;
+            return OfflineSyncFingerprint.ChatMessage(StrOf(row, "body") ?? string.Empty, parent);
+        }
+
+        return OfflineSyncFingerprint.Absent;
+    }
+
     public async Task<string> AnnotationFingerprintAsync(Guid annotationId, CancellationToken cancellationToken = default)
     {
         foreach (var row in await ReadLinesAsync("tree/annotations.jsonl", cancellationToken))

@@ -150,6 +150,63 @@ public sealed partial class OfflineEditSession
         return Outcome(journalAfter, edit);
     }
 
+    /// <summary>
+    /// Edits a locally held chat message (#2952, ADR 1251): a message added in this journal has its ADDED entry
+    /// replaced; otherwise the base fingerprint from the snapshot is carried so the server can report a conflict if
+    /// the server message changed meanwhile. Author-only and no time limit are the server's rules.
+    /// </summary>
+    public async Task<OfflineEditOutcome> EditChatMessageAsync(Guid documentId, Guid messageId, string body,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            throw new OfflineEditException("A chat message needs text.");
+        }
+
+        var journal = await _store.ReadJournalAsync(cancellationToken);
+        var pendingAdded = journal.LastOrDefault(e => e.Operation == SyncOperationKind.ChatMessageAdded
+            && e.Target.DocumentId == documentId && e.Target.ChatMessageId == messageId);
+        if (pendingAdded is not null)
+        {
+            var addedPayload = SyncJournal.PayloadOf<ChatMessagePayload>(pendingAdded);
+            var replacement = SyncJournalEditEntry.Create(Guid.NewGuid(), SyncOperationKind.ChatMessageAdded,
+                pendingAdded.Target, pendingAdded.Base ?? new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Absent),
+                new ChatMessagePayload(body, addedPayload.ParentMessageId), authoredAt: DateTimeOffset.UtcNow);
+            var updated = await _store.EditJournalAsync(
+                replacements: new Dictionary<Guid, SyncJournalEditEntry> { [pendingAdded.IdempotencyKey] = replacement },
+                cancellationToken: cancellationToken);
+            return Outcome(updated, replacement);
+        }
+
+        var capability = await CapabilityAsync(documentId, journal, cancellationToken);
+        Require(capability, c => c.CanSee, "comment on");
+        var baseFingerprint = await _baseState.ChatMessageFingerprintAsync(messageId, cancellationToken);
+        if (baseFingerprint == OfflineSyncFingerprint.Absent)
+        {
+            throw new OfflineEditException("The chat message is not part of the offline snapshot.");
+        }
+
+        var pendingEdited = journal.LastOrDefault(e => e.Operation == SyncOperationKind.ChatMessageEdited
+            && e.Target.DocumentId == documentId && e.Target.ChatMessageId == messageId);
+        if (pendingEdited is not null)
+        {
+            var replacement = SyncJournalEditEntry.Create(Guid.NewGuid(), SyncOperationKind.ChatMessageEdited,
+                pendingEdited.Target, pendingEdited.Base ?? new SyncJournalBase(ItemFingerprint: baseFingerprint),
+                new ChatMessagePayload(body), authoredAt: DateTimeOffset.UtcNow);
+            var updated = await _store.EditJournalAsync(
+                replacements: new Dictionary<Guid, SyncJournalEditEntry> { [pendingEdited.IdempotencyKey] = replacement },
+                cancellationToken: cancellationToken);
+            return Outcome(updated, replacement);
+        }
+
+        var edit = SyncJournalEditEntry.Create(Guid.NewGuid(), SyncOperationKind.ChatMessageEdited,
+            new SyncJournalTarget(DocumentId: documentId, ChatMessageId: messageId),
+            new SyncJournalBase(ItemFingerprint: baseFingerprint), new ChatMessagePayload(body),
+            DependenciesFor(journal, documentId), DateTimeOffset.UtcNow);
+        var journalAfter = await _store.EditJournalAsync(additions: [edit], cancellationToken: cancellationToken);
+        return Outcome(journalAfter, edit);
+    }
+
     public async Task<OfflineEditOutcome> AddReferenceAsync(
         Guid folderId, Guid targetDocumentId, Guid? proposedId = null, CancellationToken cancellationToken = default)
     {

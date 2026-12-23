@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -75,6 +76,68 @@ public class DocumentChatApiTests
         (await api.GetAsync(documentRel)).EnsureSuccessStatusCode();
     }
 
+    [Fact]
+    public async Task Author_edits_a_message_with_revision_history_mentions_and_if_match()
+    {
+        var (clientId, secret, tenantId) = await _factory.SeedServiceAccountAsync(canManageRepositories: true);
+        var api = _factory.CreateAuthedClient(await _factory.GetTokenAsync(clientId, secret));
+        var repoId = (await PostJson(api, "/api/repositories", new { name = $"Chat edit {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        var docId = (await PostJson(api, $"/api/documents/{repoId}/children", new { name = "edit-target" })).GetProperty("id").GetGuid();
+        var chatUrl = $"/api/documents/{docId}/chat";
+
+        var top = await PostJson(api, chatUrl, new { body = "First version" });
+        var messageId = top.GetProperty("id").GetGuid();
+        var firstEtag = top.GetProperty("etag").GetString()!;
+        var selfHref = Link(top, "self")!;
+        var revisionsHref = Link(top, "revisions")!;
+        Assert.True(top.GetProperty("canEdit").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, top.GetProperty("editedAt").ValueKind);
+
+        // A recipient who may read the thread but is not the author: canEdit is false and the edit is 403.
+        var mentionedEmail = $"mentioned-{Guid.NewGuid():N}@e2e.local";
+        var mentionedId = await _factory.SeedUserAsync(tenantId, mentionedEmail, "mention1234", "Mentioned Person");
+        (await api.PutAsJsonAsync($"/api/documents/{repoId}/acl-entries/users/{mentionedId}",
+            new { canSee = true, canReadContent = true })).EnsureSuccessStatusCode();
+
+        // Missing If-Match is 428; a stale token is 412; neither changes the body.
+        var missing = await api.PutAsJsonAsync(selfHref, new { body = "No precondition" });
+        Assert.Equal(HttpStatusCode.PreconditionRequired, missing.StatusCode);
+        var stale = await PutWithIfMatch(api, selfHref, Guid.NewGuid().ToString(), new { body = "Stale" });
+        Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
+
+        var edited = await PutWithIfMatch(api, selfHref, firstEtag, new { body = $"Second version @[{mentionedId}]" });
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        var editedJson = JsonSerializer.Deserialize<JsonElement>(await edited.Content.ReadAsStringAsync());
+        var secondEtag = editedJson.GetProperty("etag").GetString()!;
+        Assert.NotEqual(firstEtag, secondEtag);
+        Assert.Contains($"@[{mentionedId}]", editedJson.GetProperty("body").GetString());
+        Assert.NotEqual(JsonValueKind.Null, editedJson.GetProperty("editedAt").ValueKind);
+        Assert.Contains(editedJson.GetProperty("mentions").EnumerateArray(),
+            m => m.GetProperty("userId").GetGuid() == mentionedId);
+
+        // The listing carries the edited body, etag and mentions; the author can still edit, the mentioned user cannot.
+        var listed = Assert.Single((await GetJson(api, chatUrl)).GetProperty("messages").EnumerateArray().ToList());
+        Assert.Equal(secondEtag, listed.GetProperty("etag").GetString());
+        Assert.True(listed.GetProperty("canEdit").GetBoolean());
+        using var mentioned = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(mentionedEmail, "mention1234"));
+        var mentionedList = Assert.Single((await GetJson(mentioned, chatUrl)).GetProperty("messages").EnumerateArray().ToList());
+        Assert.False(mentionedList.GetProperty("canEdit").GetBoolean());
+        var forbidden = await PutWithIfMatch(mentioned, selfHref, secondEtag, new { body = "Hijacked" });
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Equal("NOT_CHAT_MESSAGE_AUTHOR", JsonSerializer.Deserialize<JsonElement>(await forbidden.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
+
+        // The history holds both revisions, with the mention resolved on the second and none on the original.
+        var history = await GetJson(api, revisionsHref);
+        var revisions = history.GetProperty("revisions").EnumerateArray().ToList();
+        Assert.Equal(2, revisions.Count);
+        Assert.Equal("First version", revisions[0].GetProperty("body").GetString());
+        Assert.Empty(revisions[0].GetProperty("mentions").EnumerateArray());
+        Assert.Contains($"@[{mentionedId}]", revisions[1].GetProperty("body").GetString());
+        Assert.Equal("Mentioned Person", revisions[1].GetProperty("mentions").EnumerateArray().Single().GetProperty("displayName").GetString());
+        // Anyone who can see the thread can read its history.
+        (await mentioned.GetAsync(revisionsHref)).EnsureSuccessStatusCode();
+    }
+
     private static string? ChatHref(JsonElement resource) =>
         resource.GetProperty("links").EnumerateArray()
             .FirstOrDefault(l => l.GetProperty("rel").GetString() == "chat") is { ValueKind: JsonValueKind.Object } link
@@ -93,6 +156,19 @@ public class DocumentChatApiTests
         var response = await api.GetAsync(url);
         response.EnsureSuccessStatusCode();
         return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+    }
+
+    private static string? Link(JsonElement resource, string rel) =>
+        resource.GetProperty("links").EnumerateArray()
+            .FirstOrDefault(l => l.GetProperty("rel").GetString() == rel) is { ValueKind: JsonValueKind.Object } link
+            ? link.GetProperty("href").GetString()
+            : null;
+
+    private static Task<HttpResponseMessage> PutWithIfMatch(HttpClient api, string url, string etag, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, url) { Content = JsonContent.Create(body) };
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"{etag}\"");
+        return api.SendAsync(request);
     }
 
     private static async Task AssertBadRequest(HttpClient api, string url, object body, string expectedErrorCode)

@@ -41,6 +41,37 @@ public class DesktopChatReplyTests
         Assert.Null(thread.Single(c => c.Id == top.Id).ParentMessageId);
     }
 
+    // #2952: editing through the shared ApiClient carries the ETag and leaves the original text in the visible
+    // revision history, with the edited marker and addresses the desktop view-model maps.
+    [Fact]
+    public async Task Editing_a_comment_keeps_the_revision_history()
+    {
+        DesktopClientOptions.ApiBaseUrl = _app.BaseUrl;
+        var api = new AlcifraApiClient(await Ui.GetUserTokenAsync(_app.BaseUrl));
+
+        var repo = (await api.Documents.GetRepositoriesAsync()).Single(n => n.Name == "Demo Repository");
+        var name = $"chat-edit-{Guid.NewGuid():N}";
+        await api.Documents.CreateFolderAsync(repo.Href("children"), name);
+        var folder = (await api.Documents.GetChildrenAsync(repo.Href("children"))).Single(n => n.Name == name);
+
+        await api.Documents.PostCommentAsync(folder.Href("chat"), "Before the edit", parentCommentId: null);
+        var posted = (await api.Documents.GetCommentsAsync(folder.Href("chat"))).Single(c => c.Body == "Before the edit");
+        Assert.True(posted.CanEdit);
+        Assert.Null(posted.EditedAt);
+        Assert.False(string.IsNullOrEmpty(posted.Etag));
+        Assert.NotNull(posted.SelfHref);
+        Assert.NotNull(posted.RevisionsHref);
+
+        await api.Documents.EditCommentAsync(posted.SelfHref!, "After the edit", posted.Etag!);
+
+        var edited = (await api.Documents.GetCommentsAsync(folder.Href("chat"))).Single(c => c.Id == posted.Id);
+        Assert.Equal("After the edit", edited.Body);
+        Assert.NotNull(edited.EditedAt);
+        Assert.True(edited.CanEdit);
+        var revisions = await api.Documents.GetCommentRevisionsAsync(edited.RevisionsHref!);
+        Assert.Equal(["Before the edit", "After the edit"], revisions.Select(r => r.Body));
+    }
+
     // Who gets the affordance at all. A reply cannot itself be replied to (the thread is one level deep, enforced
     // at POST), an automatic entry is not a conversation, and the recycle bin's read-only preview of a DELETED
     // document offers nothing — it constructs these with CanReply left false.

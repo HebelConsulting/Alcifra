@@ -264,7 +264,7 @@ public partial class ConcurrencyContractRatchetTests
             "Reads only: a listing projection of the personal spaces, and one lookup of a space's root to get "
             + "its id for the grant. No document column is written — the take-over writes an ACL ENTRY.",
         ["DocumentChatController.cs:Document"] =
-            "Reads only: writes ChatMessage / ChatMessageMention / DocumentSubscription rows and reads the "
+            "Reads only: writes ChatMessage / ChatMessageMention / ChatMessageRevision / DocumentSubscription rows and reads the "
             + "document for existence and rights. Deliberately does NOT move the document's token — a comment "
             + "is not an edit of the document, and bumping it would 412 every open edit form in the tenant the "
             + "moment a colleague posted.",

@@ -1,6 +1,9 @@
+@using System.Net
+@using System.Net.Http.Json
 @using Alcifra.Client.Models
 @using Alcifra.Client.Services
 @inject HttpClient Http
+@inject ISnackbar Snackbar
 
 @* The workbench's chat pane: the discussion thread on the selected object (ADR 0558). *@
 <div class="wb-chat" data-pane="chat" data-tour="pane-chat">
@@ -71,9 +74,38 @@
                 <div class="wb-comment">
                     @if (c.Kind == ChatUserPost)
                     {
-                        <div class="wb-comment-meta">@AuthorMarkup(c) · @c.CreatedAt.InZone(SessionTimeZone.Current).ToString("g")</div>
-                        <div class="wb-comment-body">@MentionMarkup(c)</div>
-                        <span class="wb-reply-link" @onclick="() => ToggleReplyTo.InvokeAsync(c.Id)">@Strings.Get("ReplyBtn")</span>
+                        <div class="wb-comment-meta">
+                            @AuthorMarkup(c) · @c.CreatedAt.InZone(SessionTimeZone.Current).ToString("g")
+                            @if (c.EditedAt is not null)
+                            {
+                                <span class="wb-edited-link" @onclick="() => ToggleHistoryAsync(c)"> · @Strings.Get("ChatEdited")</span>
+                            }
+                        </div>
+                        @if (_editingId == c.Id)
+                        {
+                            <MudTextField T="string" Value="@_editBody" ValueChanged="@((string v) => _editBody = v)" Immediate="true"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" />
+                            <div class="wb-compose-actions">
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveEditAsync(c))"
+                                           Disabled="@(_savingEdit || string.IsNullOrWhiteSpace(_editBody))">@Strings.Get("Save")</MudButton>
+                                <MudButton Size="Size.Small" OnClick="CancelEdit" Disabled="@_savingEdit">@Strings.Get("Cancel")</MudButton>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="wb-comment-body">@MentionMarkup(c)</div>
+                            <div class="wb-comment-actions">
+                                <span class="wb-reply-link" @onclick="() => ToggleReplyTo.InvokeAsync(c.Id)">@Strings.Get("ReplyBtn")</span>
+                                @if (c.CanEdit)
+                                {
+                                    <span class="wb-reply-link" @onclick="() => StartEdit(c)">@Strings.Get("Edit")</span>
+                                }
+                            </div>
+                        }
+                        @if (_historyId == c.Id)
+                        {
+                            @HistoryMarkup()
+                        }
                     }
                     else
                     {
@@ -101,8 +133,37 @@
                 @foreach (var r in Messages.Where(x => x.ParentMessageId == c.Id).OrderBy(x => x.CreatedAt))
                 {
                     <div class="wb-comment wb-comment-reply">
-                        <div class="wb-comment-meta">@AuthorMarkup(r) · @r.CreatedAt.InZone(SessionTimeZone.Current).ToString("g")</div>
-                        <div class="wb-comment-body">@MentionMarkup(r)</div>
+                        <div class="wb-comment-meta">
+                            @AuthorMarkup(r) · @r.CreatedAt.InZone(SessionTimeZone.Current).ToString("g")
+                            @if (r.EditedAt is not null)
+                            {
+                                <span class="wb-edited-link" @onclick="() => ToggleHistoryAsync(r)"> · @Strings.Get("ChatEdited")</span>
+                            }
+                        </div>
+                        @if (_editingId == r.Id)
+                        {
+                            <MudTextField T="string" Value="@_editBody" ValueChanged="@((string v) => _editBody = v)" Immediate="true"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" />
+                            <div class="wb-compose-actions">
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveEditAsync(r))"
+                                           Disabled="@(_savingEdit || string.IsNullOrWhiteSpace(_editBody))">@Strings.Get("Save")</MudButton>
+                                <MudButton Size="Size.Small" OnClick="CancelEdit" Disabled="@_savingEdit">@Strings.Get("Cancel")</MudButton>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="wb-comment-body">@MentionMarkup(r)</div>
+                            @if (r.CanEdit)
+                            {
+                                <div class="wb-comment-actions">
+                                    <span class="wb-reply-link" @onclick="() => StartEdit(r)">@Strings.Get("Edit")</span>
+                                </div>
+                            }
+                        }
+                        @if (_historyId == r.Id)
+                        {
+                            @HistoryMarkup()
+                        }
                     </div>
                 }
                 @if (ReplyingTo == c.Id)
@@ -189,6 +250,9 @@
     [Parameter, EditorRequired] public EventCallback<MentionableUserResponse> PickMention { get; set; }
     [Parameter, EditorRequired] public EventCallback<string?> ComposeChanged { get; set; }
     [Parameter, EditorRequired] public EventCallback<string?> ReplyChanged { get; set; }
+
+    /// <summary>Reloads the thread after a successful edit (#2952).</summary>
+    [Parameter] public EventCallback ReloadThread { get; set; }
 
     private const int ChatUserPost = 0, ChatVersionFiled = 1, ChatVersionActivated = 2, ChatAttachmentRefused = 3;
 
@@ -305,12 +369,14 @@
     // Renders a body with its "@[id]" tokens turned into the mentioned person's name. The names come from the
     // message's own mentions list, so no extra lookup is needed; a token whose user is gone falls back to a
     // tombstone rather than showing a raw id or silently dropping the fact that somebody was addressed.
-    private RenderFragment MentionMarkup(ChatMessageResponse message) => builder =>
+    private RenderFragment MentionMarkup(ChatMessageResponse message) => MentionMarkup(message.Body, message.Mentions);
+
+    private RenderFragment MentionMarkup(string body, IEnumerable<ChatMentionResponse>? mentions) => builder =>
     {
-        var names = (message.Mentions ?? []).ToDictionary(m => m.UserId, m => m.DisplayName);
+        var names = (mentions ?? []).ToDictionary(m => m.UserId, m => m.DisplayName);
         var sequence = 0;
 
-        foreach (var part in MentionParts(message.Body))
+        foreach (var part in MentionParts(body))
         {
             if (part.UserId is { } userId)
             {
@@ -324,6 +390,145 @@
                 builder.AddContent(sequence++, part.Text);
             }
         }
+    };
+
+    private Guid? _editingId;
+    private string _editBody = string.Empty;
+    private bool _savingEdit;
+    private Guid? _historyId;
+    private List<ChatRevisionResponse> _historyRevisions = [];
+    private bool _historyLoading;
+
+    private void StartEdit(ChatMessageResponse message)
+    {
+        _editingId = message.Id;
+        _editBody = message.Body;
+        _historyId = null;
+        _historyRevisions = [];
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = null;
+        _editBody = string.Empty;
+    }
+
+    private async Task SaveEditAsync(ChatMessageResponse message)
+    {
+        if (_savingEdit || string.IsNullOrWhiteSpace(_editBody))
+        {
+            return;
+        }
+
+        if (Links.Href(message.Links, "self") is not { } selfHref)
+        {
+            return;
+        }
+
+        _savingEdit = true;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, selfHref)
+            {
+                Content = JsonContent.Create(new { body = _editBody }),
+            };
+            request.Headers.TryAddWithoutValidation("If-Match", $"\"{message.Etag.Trim('"')}\"");
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(Strings.Get("StErrCommentEdit"), Severity.Error);
+                return;
+            }
+
+            _editingId = null;
+            _editBody = string.Empty;
+            await ReloadThread.InvokeAsync();
+        }
+        catch (HttpRequestException)
+        {
+            Snackbar.Add(Strings.Get("StErrCommentEdit"), Severity.Error);
+        }
+        finally
+        {
+            _savingEdit = false;
+        }
+    }
+
+    private async Task ToggleHistoryAsync(ChatMessageResponse message)
+    {
+        if (_historyId == message.Id)
+        {
+            CloseHistory();
+            return;
+        }
+
+        _historyId = message.Id;
+        _historyRevisions = [];
+        _historyLoading = true;
+        try
+        {
+            if (Links.Href(message.Links, "revisions") is { } revisionsHref)
+            {
+                var page = await Http.GetFromJsonAsync<ChatRevisionListResponse>(revisionsHref);
+                _historyRevisions = page?.Revisions ?? [];
+            }
+        }
+        catch (HttpRequestException)
+        {
+            _historyRevisions = [];
+        }
+        finally
+        {
+            _historyLoading = false;
+        }
+    }
+
+    private void CloseHistory()
+    {
+        _historyId = null;
+        _historyRevisions = [];
+    }
+
+    private RenderFragment HistoryMarkup() => builder =>
+    {
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "wb-comment-history");
+        builder.OpenElement(2, "div");
+        builder.AddAttribute(3, "class", "wb-comment-meta");
+        builder.AddContent(4, Strings.Get("ChatHistoryTitle"));
+        builder.CloseElement();
+        var seq = 5;
+        if (_historyLoading)
+        {
+            builder.OpenElement(seq++, "div");
+            builder.AddAttribute(seq++, "class", "wb-comment-meta");
+            builder.AddContent(seq++, "…");
+            builder.CloseElement();
+        }
+        else
+        {
+            foreach (var revision in _historyRevisions.OrderBy(r => r.RevisionNumber))
+            {
+                builder.OpenElement(seq++, "div");
+                builder.AddAttribute(seq++, "class", "wb-comment-history-item");
+                builder.OpenElement(seq++, "div");
+                builder.AddAttribute(seq++, "class", "wb-comment-meta");
+                builder.AddContent(seq++, revision.CreatedAt.InZone(SessionTimeZone.Current).ToString("g"));
+                builder.CloseElement();
+                builder.OpenElement(seq++, "div");
+                builder.AddAttribute(seq++, "class", "wb-comment-body");
+                builder.AddContent(seq++, MentionMarkup(revision.Body, revision.Mentions));
+                builder.CloseElement();
+                builder.CloseElement();
+            }
+        }
+
+        builder.OpenElement(seq++, "span");
+        builder.AddAttribute(seq++, "class", "wb-reply-link");
+        builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create<MouseEventArgs>(this, CloseHistory));
+        builder.AddContent(seq++, Strings.Get("Close"));
+        builder.CloseElement();
+        builder.CloseElement();
     };
 
     // Splits "{0} made Version {1} current." into its literal and placeholder parts, preserving order.

@@ -41,8 +41,6 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         public string? Href(string rel) => Links?.Href(rel);
     }
 
-    public sealed record ChatThread(List<Comment> Messages, string? MentionableUsersHref);
-
     /// <summary>What is already in the target folder under a dropped file's name, and a free name to offer instead.</summary>
     /// <param name="existing">The row whose name collided, or null if it went away between the 409 and this read.
     /// It carries its own addresses, so filing a new version of it follows the row's <c>versions</c> rel.</param>
@@ -59,9 +57,6 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     public sealed record AclInfo(bool Forbidden, bool BreaksInheritance, List<AclEntryInfo> Entries, List<GrantablePrincipalInfo> Principals, string? InheritanceHref,
         AclRights? GrantableRights = null);
 
-
-
-    public sealed record MentionableUser(Guid Id, string DisplayName);
 
 
     // A file entry inside a browsed .zip (ADR "Zip file browsing") — not a real Document.
@@ -332,41 +327,6 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     }
 
     // The reminders area's members live in DocumentsClient.Reminders.cs (the file limit, ADR 0572/0732).
-
-    // The thread AND the rel that reaches its mention picker, from one request. The href has to travel with the
-    // messages: it is advertised on the list resource, and re-fetching it separately would mean composing the
-    // thread's URL a second time, which is exactly what ADR 0543 forbids.
-    public async Task<ChatThread> GetChatAsync(string chatHref, CancellationToken cancellationToken = default)
-    {
-        string? mentionableUsersHref = null;
-        var messages = await _core.LoadPagedAsync(chatHref, "messages", ParseComment, cancellationToken,
-            // First page only: the rel describes the thread, not the page.
-            page => mentionableUsersHref ??= ApiCore.FindLink(page, "mentionable-users"));
-
-        return new ChatThread(messages, mentionableUsersHref);
-    }
-
-    // Who may be @-mentioned on this document. The server filters by who can SEE it — mentioning somebody
-    // subscribes them and sends a notification carrying the document's name, so this is not a staff directory
-    // (issue #383). The href comes from the thread's "mentionable-users" rel; the client never builds it.
-    public async Task<IReadOnlyList<MentionableUser>> GetMentionableUsersAsync(string href, string query, CancellationToken cancellationToken = default)
-    {
-        using var response = await _core.Http.GetAsync($"{href}?q={Uri.EscapeDataString(query)}", cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            return [];
-        }
-
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        if (!document.RootElement.TryGetProperty("users", out var users) || users.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        return [.. users.EnumerateArray().Select(u => new MentionableUser(
-            u.GetProperty("id").GetGuid(),
-            u.TryGetProperty("displayName", out var n) ? n.GetString() ?? "" : ""))];
-    }
 
     // Creates a folder = a child Document with no version (ADR 0175). Duplicate name -> 409, no permission -> 403.
     // maskId is the entry's own value going back unread (ADR 0543) — it is the only thing a tenant-authored
@@ -687,30 +647,6 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         return new NameConflict(existing, $"{stem} ({Guid.NewGuid().ToString("N")[..6]})");
     }
 
-    private static Comment ParseComment(JsonElement item) => new(
-        item.GetProperty("id").GetGuid(),
-        item.TryGetProperty("parentMessageId", out var p) && p.ValueKind != JsonValueKind.Null ? p.GetGuid() : null,
-        item.GetProperty("body").GetString() ?? "",
-        item.TryGetProperty("authorName", out var a) ? a.GetString() ?? "" : "",
-        item.GetProperty("createdAt").GetDateTimeOffset(),
-        ApiCore.RelHref(item, "author-card"),
-        item.TryGetProperty("kind", out var k) ? k.GetInt32() : 0,
-        item.TryGetProperty("versionNumber", out var vn) && vn.ValueKind != JsonValueKind.Null ? vn.GetInt32() : null,
-        item.TryGetProperty("versionComment", out var vc) && vc.ValueKind != JsonValueKind.Null ? vc.GetString() : null,
-        item.TryGetProperty("versionCommentKind", out var vck) && vck.ValueKind != JsonValueKind.Null ? vck.GetInt32() : null,
-        ParseMentions(item));
-
-    private static IReadOnlyList<Mention> ParseMentions(JsonElement item)
-    {
-        if (!item.TryGetProperty("mentions", out var mentions) || mentions.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        return [.. mentions.EnumerateArray().Select(m => new Mention(
-            m.GetProperty("userId").GetGuid(),
-            m.TryGetProperty("displayName", out var n) ? n.GetString() ?? "" : ""))];
-    }
 
 
     // The five operations are rels on the batch INDEX, which the root advertises as `documentsBulk` — a set of
@@ -845,15 +781,6 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
             DoorHref: ApiCore.FindLink(confirmed, "envelopeDoor"));
     }
 
-    public async Task PostCommentAsync(string chatHref, string body, Guid? parentCommentId, CancellationToken cancellationToken = default)
-    {
-        var payload = parentCommentId is { } parent
-            ? new { body, parentMessageId = parent }
-            : (object)new { body };
-        using var response = await _core.Http.PostAsJsonAsync(chatHref, payload, cancellationToken);
-        response.EnsureSuccessStatusCode();
-    }
-
     // Empties a repository's recycle bin — permanently purges every item in it (ADR "Manual hard-delete / purge").
     public async Task EmptyRecycleBinAsync(Node repository, CancellationToken cancellationToken = default)
     {
@@ -942,9 +869,6 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     public async Task<LinkMap> GetDocumentLinksAsync(string documentSelfHref, CancellationToken cancellationToken = default) =>
         ApiCore.ParseLinks(await _core.Http.GetFromJsonAsync<JsonElement>(documentSelfHref, cancellationToken))
         ?? throw new InvalidOperationException($"'{documentSelfHref}' advertised no links at all (ADR 0543).");
-
-    public async Task<List<Comment>> GetCommentsAsync(string chatHref, CancellationToken cancellationToken = default) =>
-        (await GetChatAsync(chatHref, cancellationToken)).Messages;
 
     /// <summary>An inline preview of a check-out's WORKING COPY — what you are about to check in.</summary>
     /// <remarks>

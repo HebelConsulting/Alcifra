@@ -341,6 +341,38 @@ public sealed class OfflineChatAddCommand(ILogger<OfflineChatAddCommand> logger)
     }
 }
 
+public sealed class OfflineChatEditSettings : OfflineSettings
+{
+    [CommandOption("--document <ID>")]
+    [Description("The document whose chat message is edited.")]
+    public required Guid Document { get; init; }
+
+    [CommandOption("--message <MESSAGE_ID>")]
+    [Description("The chat message to edit (must be the caller's own).")]
+    public required Guid Message { get; init; }
+
+    [CommandOption("--body <TEXT>")]
+    [Description("The message's new text.")]
+    public required string Body { get; init; }
+
+    public override ValidationResult Validate() =>
+        string.IsNullOrWhiteSpace(Body) ? ValidationResult.Error("Give the new message text with --body <TEXT>.") : ValidationResult.Success();
+}
+
+/// <summary>Records an offline edit of a chat message (#2952, ADR 1251); prints the message id on stdout.</summary>
+public sealed class OfflineChatEditCommand(ILogger<OfflineChatEditCommand> logger) : OfflineSurface.Command<OfflineChatEditSettings>(logger)
+{
+    protected override async Task<int> RunAsync(CommandContext context, OfflineChatEditSettings settings, CancellationToken cancellationToken)
+    {
+        using var workspace = await OfflineSurface.OpenWorkspaceAsync(cancellationToken);
+        var editor = await OfflineSurface.OpenEditorAsync(workspace, cancellationToken);
+        await editor.EditChatMessageAsync(settings.Document, settings.Message, settings.Body, cancellationToken);
+        Logger.LogInformation("Recorded an edit of chat message {MessageId} on {Document}.", settings.Message, settings.Document);
+        OfflineSurface.WriteId(settings.Message);
+        return ExitCodes.Success;
+    }
+}
+
 public sealed class OfflineReferenceAddSettings : OfflineSettings
 {
     [CommandOption("--folder <ID>")]

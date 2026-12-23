@@ -317,6 +317,36 @@ public sealed class OfflineEditSessionTests
         }
     }
 
+    [Fact]
+    public async Task Editing_a_chat_message_records_the_base_fingerprint_and_coalesces_a_pending_add()
+    {
+        var (store, session, directory) = await OpenAsync();
+        try
+        {
+            await session.EditChatMessageAsync(DocId, MessageId, "Edited");
+            var edit = Assert.Single(await store.ReadJournalAsync());
+            Assert.Equal(SyncOperationKind.ChatMessageEdited, edit.Operation);
+            Assert.Equal(OfflineSyncFingerprint.ChatMessage("Base message", null), edit.Base!.ItemFingerprint);
+
+            await session.EditChatMessageAsync(DocId, MessageId, "Edited again");
+            edit = Assert.Single(await store.ReadJournalAsync());
+            Assert.Equal("Edited again", SyncJournal.PayloadOf<ChatMessagePayload>(edit).Body);
+
+            var added = await session.AddChatMessageAsync(DocId, "Local message");
+            var localId = added.Changed.Single().Target.ChatMessageId!.Value;
+            await session.EditChatMessageAsync(DocId, localId, "Local message edited");
+
+            var journal = await store.ReadJournalAsync();
+            Assert.DoesNotContain(journal, e => e.Operation == SyncOperationKind.ChatMessageEdited && e.Target.ChatMessageId == localId);
+            var addedEntry = journal.Single(e => e.Operation == SyncOperationKind.ChatMessageAdded && e.Target.ChatMessageId == localId);
+            Assert.Equal("Local message edited", SyncJournal.PayloadOf<ChatMessagePayload>(addedEntry).Body);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static async Task<List<string>> ReadTagsAsync(OfflineWorkingSnapshot snapshot, Guid documentId)
     {
         var text = Encoding.UTF8.GetString((await snapshot.ReadAsync("tree/document-tags.jsonl"))!);

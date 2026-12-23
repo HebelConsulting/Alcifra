@@ -1923,6 +1923,12 @@
   <data name="ChatVersionLabel" xml:space="preserve">
     <value>Versión {0}</value>
   </data>
+  <data name="ChatEdited" xml:space="preserve">
+    <value>Editado</value>
+  </data>
+  <data name="ChatHistoryTitle" xml:space="preserve">
+    <value>Historial de ediciones</value>
+  </data>
   <data name="VersionCommentSearchablePdf" xml:space="preserve">
     <value>Convertido a PDF con búsqueda de texto.</value>
   </data>
@@ -3974,6 +3980,9 @@
   </data>
   <data name="StErrCommentPost" xml:space="preserve">
     <value>No se pudo publicar el comentario.</value>
+  </data>
+  <data name="StErrCommentEdit" xml:space="preserve">
+    <value>No se pudo guardar la edición.</value>
   </data>
   <data name="StErrPostReply" xml:space="preserve">
     <value>No se pudo publicar la respuesta.</value>

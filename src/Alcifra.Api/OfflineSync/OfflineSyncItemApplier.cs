@@ -88,6 +88,7 @@ public sealed class OfflineSyncItemApplier(
             SyncOperationKind.AnnotationUpdated => await AnnotationUpdatedAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.AnnotationDeleted => await AnnotationDeletedAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.ChatMessageAdded => await ChatAddedAsync(entry, target, origin, idMap, cancellationToken),
+            SyncOperationKind.ChatMessageEdited => await ChatEditedAsync(entry, target, origin, cancellationToken),
             SyncOperationKind.TagAdded => await TagAsync(entry, target, add: true, origin, cancellationToken),
             SyncOperationKind.TagRemoved => await TagAsync(entry, target, add: false, origin, cancellationToken),
             SyncOperationKind.ReferenceAdded => await ReferenceAddedAsync(entry, target, origin, idMap, cancellationToken),
@@ -369,6 +370,68 @@ public sealed class OfflineSyncItemApplier(
 
         var result = await chat.AddAsync(documentId, payload.Body, parentMessageId, target.ChatMessageId, origin, cancellationToken);
         return Applied(documentId, result.Message.Id, null);
+    }
+
+    private async Task<OfflineSyncItemOutcome> ChatEditedAsync(
+        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin, CancellationToken cancellationToken)
+    {
+        if (target.DocumentId is not { } documentId || target.ChatMessageId is not { } messageId)
+        {
+            return Refused(InvalidEntry, "A chat-message edit needs a document id and a message id.");
+        }
+
+        if (!TryPayload<ChatMessagePayload>(entry, out var payload, out var payloadRefusal))
+        {
+            return payloadRefusal!;
+        }
+
+        if (BaseFingerprint(entry) is not { } baseFingerprint)
+        {
+            return Refused(BaseStateRequired, "A chat-message edit needs its base item fingerprint.");
+        }
+
+        var rights = await access.GetCallerRightsAsync(documentId, cancellationToken);
+        if (!rights.CanSee)
+        {
+            return Refused(new DocumentAccessDeniedException("edit"));
+        }
+
+        var message = await dbContext.ChatMessages.AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == messageId && c.DocumentId == documentId, cancellationToken);
+        if (message is null)
+        {
+            return Conflict(documentId, null, new OfflineSyncConflict
+            {
+                Kind = "chat",
+                EntityId = messageId,
+                Present = false,
+            });
+        }
+
+        var currentFp = OfflineSyncFingerprint.ChatMessage(message.Body, message.ParentMessageId);
+        var desiredFp = OfflineSyncFingerprint.ChatMessage(payload.Body, message.ParentMessageId);
+        if (currentFp == baseFingerprint)
+        {
+            var result = await chat.EditAsync(documentId, messageId, payload.Body, message.ConcurrencyToken, origin,
+                cancellationToken);
+            return Applied(documentId, messageId, result.Message.ConcurrencyToken.ToString());
+        }
+
+        if (currentFp == desiredFp)
+        {
+            return Applied(documentId, messageId, message.ConcurrencyToken.ToString());
+        }
+
+        return Conflict(documentId, message.ConcurrencyToken.ToString(), new OfflineSyncConflict
+        {
+            Kind = "chat",
+            EntityId = messageId,
+            Body = message.Body,
+            ParentMessageId = message.ParentMessageId,
+            Etag = message.ConcurrencyToken.ToString(),
+            UpdatedAt = message.EditedAt ?? message.CreatedAt,
+            Present = true,
+        });
     }
 
     private async Task<OfflineSyncItemOutcome> TagAsync(

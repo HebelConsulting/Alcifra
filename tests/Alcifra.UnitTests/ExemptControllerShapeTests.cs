@@ -67,7 +67,8 @@ public partial class ExemptControllerShapeTests
         ["CheckoutsController.cs"] = 3,
         ["DocumentAnnotationsController.cs"] = 3,
         ["DocumentBulkController.cs"] = 6,
-        ["DocumentChatController.cs"] = 1,
+        // 2 since chat messages became editable (ADR 1251): the POST that adds one and the PUT that edits it.
+        ["DocumentChatController.cs"] = 2,
         ["DocumentExternalLinksController.cs"] = 3,
         ["DocumentLifecycleController.cs"] = 5,
         ["DocumentReferencesController.cs"] = 2,

@@ -386,9 +386,11 @@ public static class CliApp
                 });
                 offline.AddBranch("chat", chat =>
                 {
-                    chat.SetDescription("Chat messages on an offline document (append only; chat is never deleted).");
+                    chat.SetDescription("Chat messages on an offline document (append and author edit only; chat is never deleted).");
                     chat.AddCommand<OfflineChatAddCommand>("add")
                         .WithDescription("Record a chat message or a reply; prints its id on stdout.");
+                    chat.AddCommand<OfflineChatEditCommand>("edit")
+                        .WithDescription("Record an edit of an earlier message (author only); prints the message id.");
                 });
                 offline.AddBranch("reference", reference =>
                 {

@@ -2,10 +2,10 @@ using Alcifra.Domain.Abstractions;
 
 namespace Alcifra.Domain.Documents;
 
-// A message in a Document's comment/chat thread — see ADR "Document comment thread". The
-// thread is append-only for now (no edit/delete). Author is a User or a ServiceAccount, exactly one, the
-// same pattern as Document/DocumentVersion.CreatedBy*.
-public class ChatMessage : ITenantScoped
+// A message in a Document's comment/chat thread — see ADR "Document comment thread". A UserPost is editable by its
+// author only, with the previous text kept in ChatMessageRevisions (#2952, ADR 1251); deletion is never allowed.
+// Author is a User or a ServiceAccount, exactly one, the same pattern as Document/DocumentVersion.CreatedBy*.
+public class ChatMessage : ITenantScoped, IConcurrencyTracked
 {
     public Guid Id { get; set; }
 
@@ -38,6 +38,12 @@ public class ChatMessage : ITenantScoped
     public Guid? CreatedByServiceAccountId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    // When the author last edited the body; null when never edited (#2952, ADR 1251).
+    public DateTimeOffset? EditedAt { get; set; }
+
+    // Moves on every edit; PUT carries the token read from the thread as If-Match.
+    public Guid ConcurrencyToken { get; set; }
 }
 
 // What produced a ChatMessage (ADR 0545). Only UserPost carries text of its own; the system kinds render from a

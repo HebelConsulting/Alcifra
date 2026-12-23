@@ -323,7 +323,7 @@ public partial class CertificateEnrolmentTests
     }
 
     [Fact]
-    public async Task Updates_deletes_and_unsupported_operations_are_item_wise()
+    public async Task Updates_deletes_and_invalid_operations_are_item_wise()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         Environment.SetEnvironmentVariable(VerifyKeyVariable, vendorKey.ExportSubjectPublicKeyInfoPem());
@@ -370,10 +370,10 @@ public partial class CertificateEnrolmentTests
                 new SyncJournalTarget(DocumentId: docId, VersionId: versionId, AnnotationId: annotationId),
                 new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Annotation(payloadTwo)),
                 new SyncEmptyPayload(), dependencies: [2], authoredAt: now.AddSeconds(5)));
-            entries.Add(SyncJournal.Next(entries, Guid.NewGuid(), SyncOperationKind.ChatMessageEdited,
-                new SyncJournalTarget(DocumentId: docId, ChatMessageId: Guid.CreateVersion7()),
+            entries.Add(SyncJournal.Next(entries, Guid.NewGuid(), SyncOperationKind.NewFolder,
+                new SyncJournalTarget(DocumentId: Guid.NewGuid()),
                 new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Absent),
-                new ChatMessagePayload("Not yet"), authoredAt: now.AddSeconds(6)));
+                new NewFolderPayload("invalid"), authoredAt: now.AddSeconds(6)));
 
             var batch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), entries);
             var (state, _) = await sync.CreateOrResumeAsync(batch);
@@ -383,7 +383,7 @@ public partial class CertificateEnrolmentTests
             Assert.Equal(1, applied.RefusedCount);
             var refused = applied.Entries.Single(e => e.Sequence == 7);
             Assert.Equal("refused", refused.Status);
-            Assert.Equal("OFFLINE_SYNC_OPERATION_UNSUPPORTED", refused.ErrorCode);
+            Assert.Equal("OFFLINE_SYNC_INVALID_ENTRY", refused.ErrorCode);
             Assert.Empty((await TestJson.Get(rig.Admin, $"/api/documents/{docId}/versions/{versionId}/annotations"))
                 .GetProperty("annotations").EnumerateArray());
             Assert.DoesNotContain("temp", (await TestJson.Get(rig.Admin, $"/api/documents/{docId}/tags"))
@@ -673,5 +673,67 @@ public partial class CertificateEnrolmentTests
             writeBackAllowed = allowed,
         }, read.Headers.ETag!.Tag);
         await TestJson.Read(write);
+    }
+
+    [Fact]
+    public async Task Offline_chat_edit_applies_from_base_and_reports_a_conflict_when_the_server_message_changed()
+    {
+        using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Environment.SetEnvironmentVariable(VerifyKeyVariable, vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable(LicensesVariable, "1");
+        try
+        {
+            var rig = await RigAsync(vendorKey);
+            var (signingKey, _) = await EnrollOfflineSigningAsync(rig);
+            var sync = new OfflineSyncClient(ApiCore.Over(rig.Admin));
+            var docId = await CreateDocumentAsync(rig, "Chat edit road", "chat content");
+            var posted = await TestJson.Post(rig.Admin, $"/api/documents/{docId}/chat", new { body = "Original" });
+            var messageId = posted.GetProperty("id").GetGuid();
+            var originalFingerprint = OfflineSyncFingerprint.ChatMessage("Original", null);
+
+            // A stale-base edit is a chat conflict carrying the server's current body.
+            var selfHref = posted.GetProperty("links").EnumerateArray()
+                .Single(l => l.GetProperty("rel").GetString() == "self").GetProperty("href").GetString()!;
+            var etag = posted.GetProperty("etag").GetString()!;
+            using (var serverEdit = await PutWithTagAsync(rig.Admin, selfHref, new { body = "Edited on server" }, $"\"{etag}\""))
+            {
+                await TestJson.Read(serverEdit);
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var staleEntries = new List<SyncJournalEntry>();
+            staleEntries.Add(SyncJournal.Next(staleEntries, Guid.NewGuid(), SyncOperationKind.ChatMessageEdited,
+                new SyncJournalTarget(DocumentId: docId, ChatMessageId: messageId),
+                new SyncJournalBase(ItemFingerprint: originalFingerprint),
+                new ChatMessagePayload("Offline edit"), authoredAt: now));
+            var staleBatch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), staleEntries);
+            var (staleState, _) = await sync.CreateOrResumeAsync(staleBatch);
+            var staleApplied = await sync.ApplyAsync(staleState);
+            Assert.Equal(1, staleApplied.ConflictedCount);
+            var conflict = Assert.Single(staleApplied.Entries).Conflict!;
+            Assert.Equal("chat", conflict.Kind);
+            Assert.Equal("Edited on server", conflict.Body);
+
+            // Based on the server's current body, the edit applies and leaves both earlier texts in the history.
+            var freshEntries = new List<SyncJournalEntry>();
+            freshEntries.Add(SyncJournal.Next(freshEntries, Guid.NewGuid(), SyncOperationKind.ChatMessageEdited,
+                new SyncJournalTarget(DocumentId: docId, ChatMessageId: messageId),
+                new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.ChatMessage("Edited on server", null)),
+                new ChatMessagePayload("Offline edit"), authoredAt: now.AddSeconds(1)));
+            var freshBatch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), freshEntries);
+            var (freshState, _) = await sync.CreateOrResumeAsync(freshBatch);
+            var freshApplied = await sync.ApplyAsync(freshState);
+            Assert.Equal(1, freshApplied.AppliedCount);
+            Assert.Equal(0, freshApplied.ConflictedCount);
+
+            var history = await TestJson.Get(rig.Admin, $"/api/documents/{docId}/chat/{messageId}/revisions");
+            var revisions = history.GetProperty("revisions").EnumerateArray().Select(r => r.GetProperty("body").GetString()).ToList();
+            Assert.Equal(["Original", "Edited on server", "Offline edit"], revisions);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LicensesVariable, null);
+            Environment.SetEnvironmentVariable(VerifyKeyVariable, null);
+        }
     }
 }

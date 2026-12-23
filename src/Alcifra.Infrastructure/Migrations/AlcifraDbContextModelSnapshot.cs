@@ -863,6 +863,10 @@ namespace Alcifra.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -877,6 +881,9 @@ namespace Alcifra.Infrastructure.Migrations
 
                     b.Property<Guid?>("DocumentVersionId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
@@ -937,6 +944,38 @@ namespace Alcifra.Infrastructure.Migrations
                     b.HasIndex("TenantId", "UserId", "CreatedAt");
 
                     b.ToTable("ChatMessageMentions");
+                });
+
+            modelBuilder.Entity("Alcifra.Domain.Documents.ChatMessageRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ChatMessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChatMessageId", "RevisionNumber")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "ChatMessageId", "RevisionNumber");
+
+                    b.ToTable("ChatMessageRevisions");
                 });
 
             modelBuilder.Entity("Alcifra.Domain.Documents.ContentAudienceMember", b =>
@@ -5078,6 +5117,21 @@ namespace Alcifra.Infrastructure.Migrations
                     b.HasOne("Alcifra.Domain.Users.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Alcifra.Domain.Documents.ChatMessageRevision", b =>
+                {
+                    b.HasOne("Alcifra.Domain.Documents.ChatMessage", null)
+                        .WithMany()
+                        .HasForeignKey("ChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Alcifra.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

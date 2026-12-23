@@ -16,10 +16,11 @@ using Alcifra.Presentation;
 namespace Alcifra.Api.Controllers;
 
 /// <summary>
-/// A Document's comment/chat thread — see ADR "Document comment thread". Append-only for
-/// now (list + add, no edit/delete). Reading and posting both require CanSee (anyone who can see the
-/// document can comment). One level of threading: a reply's ParentMessageId must be a top-level comment on
-/// the same document. Authorization accepts either a ServiceAccount or a logged-in User caller.
+/// A Document's comment/chat thread — see ADR "Document comment thread" and ADR 1251 (#2952). Reading, posting
+/// and editing require CanSee; a UserPost is editable by its author only, carries ETag/If-Match, and keeps its
+/// full text history under the message's <c>revisions</c> rel. Deletion is never allowed. One level of threading:
+/// a reply's ParentMessageId must be a top-level comment on the same document. Authorization accepts either a
+/// ServiceAccount or a logged-in User caller.
 /// </summary>
 [ApiController]
 [ApiVersion("1.0")]
@@ -84,6 +85,17 @@ public class DocumentChatController : ControllerBase
 
         public DateTimeOffset CreatedAt { get; set; }
 
+        // When the author last edited the message; null when never edited (#2952, ADR 1251). A non-null value is
+        // what the clients render as the "edited" marker and when they offer the revision history.
+        [System.Xml.Serialization.XmlElement(IsNullable = true)]
+        public DateTimeOffset? EditedAt { get; set; }
+
+        // The optimistic-concurrency token to send back as If-Match on the edit PUT — embedded, as on annotations.
+        public string Etag { get; set; } = string.Empty;
+
+        // Whether THIS caller may edit the message (author of a UserPost on a live document); ADR 0719's flag.
+        public bool CanEdit { get; set; }
+
         // Who this message addresses (issue #383), resolved for rendering. The BODY carries only ids, as
         // "@[{userId}]" tokens — a display name is neither unique nor stable, so storing one would break on a
         // rename. The client substitutes each token with the name from here, which is why the name is sent
@@ -123,11 +135,34 @@ public class DocumentChatController : ControllerBase
         public Guid? ParentMessageId { get; set; }
     }
 
+    public class UpdateChatMessageRequest
+    {
+        public string Body { get; set; } = string.Empty;
+    }
+
+    public class ChatMessageRevisionResource
+    {
+        public int RevisionNumber { get; set; }
+
+        public string Body { get; set; } = string.Empty;
+
+        public DateTimeOffset CreatedAt { get; set; }
+
+        public List<ChatMentionResource> Mentions { get; set; } = [];
+    }
+
+    public class ChatMessageRevisionListResource : HypermediaResource
+    {
+        public Guid MessageId { get; set; }
+
+        public List<ChatMessageRevisionResource> Revisions { get; set; } = [];
+    }
+
     // AuthorUserId / AuthorServiceAccountId: exactly one is set, mirroring the entity. The id is what lets a
     // client fetch the author's card (ADR 0544); the name alone was not enough to identify anyone.
     private record ChatMessageRow(
-        Guid Id, Guid? ParentMessageId, string Body, DateTimeOffset CreatedAt, string? AuthorName,
-        Guid? AuthorUserId, Guid? AuthorServiceAccountId,
+        Guid Id, Guid? ParentMessageId, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
+        string? AuthorName, Guid? AuthorUserId, Guid? AuthorServiceAccountId, Guid ConcurrencyToken,
         ChatMessageKind Kind, int? VersionNumber, string? VersionComment, VersionCommentKind? VersionCommentKind);
 
     // Cursor-based pagination (?cursor=&limit=), CreatedAt ascending / Id ascending — same shape as every
@@ -143,6 +178,11 @@ public class DocumentChatController : ControllerBase
         {
             return NotFound();
         }
+
+        var deletedAt = await _dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"])
+            .Where(d => d.Id == documentId)
+            .Select(d => (DateTimeOffset?)d.DeletedAt)
+            .SingleOrDefaultAsync(cancellationToken);
 
         if (!await CanSeeAsync(documentId, cancellationToken))
         {
@@ -166,6 +206,7 @@ public class DocumentChatController : ControllerBase
                 c.ParentMessageId,
                 c.Body,
                 c.CreatedAt,
+                c.EditedAt,
                 // DisplayName, not Email: the thread shows a person's NAME, and the email now lives on the card
                 // behind it (ADR 0544). This previously rendered the raw email address as the author label.
                 c.CreatedByUserId != null
@@ -173,6 +214,7 @@ public class DocumentChatController : ControllerBase
                     : _dbContext.ServiceAccounts.Where(s => s.Id == c.CreatedByServiceAccountId).Select(s => s.Name).FirstOrDefault(),
                 c.CreatedByUserId,
                 c.CreatedByServiceAccountId,
+                c.ConcurrencyToken,
                 c.Kind,
                 // Read from the referenced version, not stored on the message (ADR 0545) — a later edit to the
                 // check-in comment shows through instead of leaving a stale copy in the feed.
@@ -218,7 +260,8 @@ public class DocumentChatController : ControllerBase
 
         return Ok(new ChatMessageListResource
         {
-            Messages = page.Select(row => ToResource(row, mentions.GetValueOrDefault(row.Id) ?? [])).ToList(),
+            Messages = page.Select(row => ToResource(documentId, row, mentions.GetValueOrDefault(row.Id) ?? [],
+                canEdit: deletedAt is null && row.Kind == ChatMessageKind.UserPost && IsAuthor(row))).ToList(),
             Links = links,
         });
     }
@@ -327,38 +370,154 @@ public class DocumentChatController : ControllerBase
         var result = await _chatOperation.AddAsync(documentId, request.Body, request.ParentMessageId,
             proposedId: null, origin: null, cancellationToken);
         var comment = result.Message;
-        var mentionResources = await _dbContext.Users
-            .Where(u => result.MentionedUserIds.Contains(u.Id))
-            .Select(u => new ChatMentionResource { UserId = u.Id, DisplayName = u.DisplayName })
-            .ToListAsync(cancellationToken);
-        var resource = ToResource(new ChatMessageRow(comment.Id, comment.ParentMessageId, comment.Body, comment.CreatedAt, result.AuthorName,
-            comment.CreatedByUserId, comment.CreatedByServiceAccountId,
-            ChatMessageKind.UserPost, VersionNumber: null, VersionComment: null, VersionCommentKind: null), mentionResources);
+        var mentionResources = await MentionResourcesAsync(result.MentionedUserIds, cancellationToken);
+        Response.Headers.ETag = $"\"{comment.ConcurrencyToken}\"";
+        var resource = ToResource(documentId, new ChatMessageRow(comment.Id, comment.ParentMessageId, comment.Body, comment.CreatedAt,
+            comment.EditedAt, result.AuthorName, comment.CreatedByUserId, comment.CreatedByServiceAccountId, comment.ConcurrencyToken,
+            ChatMessageKind.UserPost, VersionNumber: null, VersionComment: null, VersionCommentKind: null), mentionResources, canEdit: true);
         return StatusCode(StatusCodes.Status201Created, resource);
     }
 
-    // No self link: a comment isn't individually addressable (no single-comment GET endpoint) — it's only
-    // ever part of a document's thread.
-    private static ChatMessageResource ToResource(ChatMessageRow row, List<ChatMentionResource> mentions) => new()
+    // Author-only edit (#2952, ADR 1251), a full body PUT with the thread's ETag as If-Match.
+    [HttpPut("{messageId:guid}")]
+    public async Task<IActionResult> Edit(Guid documentId, Guid messageId, [FromBody] UpdateChatMessageRequest request,
+        CancellationToken cancellationToken)
     {
-        Mentions = mentions,
-        Id = row.Id,
-        ParentMessageId = row.ParentMessageId,
-        Body = row.Body,
-        AuthorName = row.AuthorName ?? "Unknown",
-        AuthorUserId = row.AuthorUserId,
-        CreatedAt = row.CreatedAt,
-        Kind = (int)row.Kind,
-        VersionNumber = row.VersionNumber,
-        VersionComment = row.VersionComment,
-        VersionCommentKind = (int?)row.VersionCommentKind,
+        var result = await _chatOperation.EditAsync(documentId, messageId, request.Body, IfMatch(), origin: null,
+            cancellationToken, requireIfMatch: true);
+        var comment = result.Message;
+        var mentionResources = await MentionResourcesAsync(result.MentionedUserIds, cancellationToken);
+        Response.Headers.ETag = $"\"{comment.ConcurrencyToken}\"";
+        var row = new ChatMessageRow(comment.Id, comment.ParentMessageId, comment.Body, comment.CreatedAt, comment.EditedAt,
+            result.AuthorName, comment.CreatedByUserId, comment.CreatedByServiceAccountId, comment.ConcurrencyToken,
+            comment.Kind, VersionNumber: null, VersionComment: null, VersionCommentKind: null);
+        return Ok(ToResource(documentId, row, mentionResources, canEdit: true));
+    }
+
+    // The full text history of a posted message (revision 1 is the original post); read by anyone who can see
+    // the document, like the thread itself.
+    [HttpGet("{messageId:guid}/revisions")]
+    public async Task<IActionResult> Revisions(Guid documentId, Guid messageId, CancellationToken cancellationToken)
+    {
+        if (await RevisionAccessAsync(documentId, messageId, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var rows = await _dbContext.ChatMessageRevisions
+            .Where(r => r.ChatMessageId == messageId)
+            .OrderBy(r => r.RevisionNumber)
+            .Select(r => new { r.RevisionNumber, r.Body, r.CreatedAt })
+            .ToListAsync(cancellationToken);
+        var mentionedIds = rows.SelectMany(r => ChatMentions.Parse(r.Body)).Distinct().ToList();
+        var names = await _dbContext.Users
+            .Where(u => mentionedIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName })
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, cancellationToken);
+        var revisions = rows.Select(r => new ChatMessageRevisionResource
+        {
+            RevisionNumber = r.RevisionNumber,
+            Body = r.Body,
+            CreatedAt = r.CreatedAt,
+            Mentions = [.. ChatMentions.Parse(r.Body).Select(id => new ChatMentionResource
+            {
+                UserId = id,
+                DisplayName = names.GetValueOrDefault(id, UnknownMentionName),
+            })],
+        }).ToList();
+        return Ok(new ChatMessageRevisionListResource
+        {
+            MessageId = messageId,
+            Revisions = revisions,
+            Links = [new Link("self", $"/api/documents/{documentId}/chat/{messageId}/revisions", "GET")],
+        });
+    }
+
+    [HttpHead("{messageId:guid}/revisions")]
+    public async Task<IActionResult> HeadRevisions(Guid documentId, Guid messageId, CancellationToken cancellationToken) =>
+        await RevisionAccessAsync(documentId, messageId, cancellationToken) is { } refusal ? refusal : NoContent();
+
+    private async Task<IActionResult?> RevisionAccessAsync(Guid documentId, Guid messageId, CancellationToken cancellationToken)
+    {
+        if (!await _dbContext.Documents.AnyAsync(d => d.Id == documentId, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        if (!await CanSeeAsync(documentId, cancellationToken))
+        {
+            return Forbid();
+        }
+
+        var kind = await _dbContext.ChatMessages
+            .Where(c => c.Id == messageId && c.DocumentId == documentId)
+            .Select(c => (ChatMessageKind?)c.Kind)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (kind is null)
+        {
+            throw new ChatMessageNotFoundException();
+        }
+
+        if (kind != ChatMessageKind.UserPost)
+        {
+            throw new ChatMessageNotEditableException();
+        }
+
+        return null;
+    }
+
+    private async Task<List<ChatMentionResource>> MentionResourcesAsync(IReadOnlyList<Guid> mentionedUserIds, CancellationToken cancellationToken) =>
+        await _dbContext.Users
+            .Where(u => mentionedUserIds.Contains(u.Id))
+            .Select(u => new ChatMentionResource { UserId = u.Id, DisplayName = u.DisplayName })
+            .ToListAsync(cancellationToken);
+
+    private Guid? IfMatch() =>
+        Request.Headers.TryGetValue("If-Match", out var ifMatchValues) && Guid.TryParse(ifMatchValues.ToString().Trim('"'), out var token)
+            ? token
+            : null;
+
+    private static ChatMessageResource ToResource(Guid documentId, ChatMessageRow row, List<ChatMentionResource> mentions, bool canEdit)
+    {
+        var links = new List<Link>();
         // The author's card, as a REL rather than a URL the client rebuilds (ADR 0543). Present only for a human
         // author: a ServiceAccount is an automation with no card to open, and its absence is how a client knows
         // to render the name as plain text (ADR 0544).
-        Links = row.AuthorUserId is { } authorId
-            ? [new Link("author-card", $"/api/users/{authorId}/card", "GET")]
-            : [],
-    };
+        if (row.AuthorUserId is { } authorId)
+        {
+            links.Add(new Link("author-card", $"/api/users/{authorId}/card", "GET"));
+        }
+
+        if (row.Kind == ChatMessageKind.UserPost)
+        {
+            links.Add(new Link("self", $"/api/documents/{documentId}/chat/{row.Id}", "PUT"));
+            links.Add(new Link("revisions", $"/api/documents/{documentId}/chat/{row.Id}/revisions", "GET"));
+        }
+
+        return new ChatMessageResource
+        {
+            Mentions = mentions,
+            Id = row.Id,
+            ParentMessageId = row.ParentMessageId,
+            Body = row.Body,
+            AuthorName = row.AuthorName ?? "Unknown",
+            AuthorUserId = row.AuthorUserId,
+            CreatedAt = row.CreatedAt,
+            EditedAt = row.EditedAt,
+            Etag = row.ConcurrencyToken.ToString(),
+            CanEdit = canEdit,
+            Kind = (int)row.Kind,
+            VersionNumber = row.VersionNumber,
+            VersionComment = row.VersionComment,
+            VersionCommentKind = (int?)row.VersionCommentKind,
+            Links = links,
+        };
+    }
+
+    private bool IsAuthor(ChatMessageRow row) =>
+        _currentServiceAccountAccessor.ServiceAccountId is { } sid
+            ? row.AuthorServiceAccountId == sid
+            : _currentUserAccessor.UserId is { } uid && row.AuthorUserId == uid;
 
     private async Task<bool> CanSeeAsync(Guid documentId, CancellationToken cancellationToken)
     {

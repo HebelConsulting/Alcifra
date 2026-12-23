@@ -101,6 +101,12 @@ public record ChatMessageResponse
 
     public DateTimeOffset CreatedAt { get; set; }
 
+    public DateTimeOffset? EditedAt { get; set; }
+
+    public bool CanEdit { get; set; }
+
+    public string Etag { get; set; } = string.Empty;
+
     public int Kind { get; set; }
 
     public int? VersionNumber { get; set; }
@@ -112,6 +118,25 @@ public record ChatMessageResponse
     public List<ChatMentionResponse>? Mentions { get; set; }
 
     public List<LinkResponse> Links { get; set; } = [];
+}
+
+/// <summary>One text revision of a chat message (#2952); revision 1 is the original post.</summary>
+public record ChatRevisionResponse
+{
+    public int RevisionNumber { get; set; }
+
+    public string Body { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public List<ChatMentionResponse> Mentions { get; set; } = [];
+}
+
+public record ChatRevisionListResponse
+{
+    public Guid MessageId { get; set; }
+
+    public List<ChatRevisionResponse> Revisions { get; set; } = [];
 }
 
 /// <summary>A user mentioned in a chat message (issue #383).</summary>

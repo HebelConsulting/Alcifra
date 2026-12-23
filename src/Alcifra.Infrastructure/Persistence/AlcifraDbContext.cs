@@ -210,6 +210,8 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
 
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
 
+    public DbSet<ChatMessageRevision> ChatMessageRevisions => Set<ChatMessageRevision>();
+
     public DbSet<ChatMessageMention> ChatMessageMentions => Set<ChatMessageMention>();
 
     public DbSet<DocumentAnnotation> DocumentAnnotations => Set<DocumentAnnotation>();

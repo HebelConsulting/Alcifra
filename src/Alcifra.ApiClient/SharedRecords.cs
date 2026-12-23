@@ -133,9 +133,17 @@ public sealed record Comment(Guid Id, Guid? ParentMessageId, string Body, string
     int Kind, int? VersionNumber, string? VersionComment, int? VersionCommentKind,
     // The names behind the body's "@[id]" tokens, resolved by the server (issue #383). The body stores ids,
     // never names, so a rename cannot break a mention.
-    IReadOnlyList<Mention> Mentions);
+    IReadOnlyList<Mention> Mentions,
+    // Edit metadata and addresses (#2952, ADR 1251): EditedAt is null until the author edits; CanEdit is the
+    // server's author-only flag; SelfHref is the edit PUT and RevisionsHref the history GET (both null on a
+    // system entry, which is never editable).
+    DateTimeOffset? EditedAt = null, bool CanEdit = false, string? Etag = null,
+    string? SelfHref = null, string? RevisionsHref = null);
 
 public sealed record Mention(Guid UserId, string DisplayName);
+
+/// <summary>One text revision of a chat message (#2952, ADR 1251): revision 1 is the original post.</summary>
+public sealed record ChatRevision(int RevisionNumber, string Body, DateTimeOffset CreatedAt, IReadOnlyList<Mention> Mentions);
 
 // Bulk actions over a set of selected documents (ADR "Bulk actions on selected documents") — each POSTs
 // { ids, ... } and returns how many items succeeded vs were skipped (an item the caller can't touch or

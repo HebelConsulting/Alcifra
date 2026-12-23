@@ -64,7 +64,25 @@ public sealed partial class MainWindowViewModel
         MentionCandidates.Clear();
         HasMentionCandidates = false;
         Comments.Clear();
-        foreach (var vm in ChatMessageViewModel.Threaded(comments, c => new ChatMessageViewModel { Id = c.Id, AuthorName = c.AuthorName, Body = c.Body, CreatedAt = c.CreatedAt, AuthorCardHref = c.AuthorCardHref, Kind = c.Kind, VersionNumber = c.VersionNumber, VersionComment = c.VersionComment, VersionCommentKind = c.VersionCommentKind, CanReply = c.ParentMessageId is null, Mentions = c.Mentions }))
+        foreach (var vm in ChatMessageViewModel.Threaded(comments, c => new ChatMessageViewModel
+        {
+            Id = c.Id,
+            AuthorName = c.AuthorName,
+            Body = c.Body,
+            CreatedAt = c.CreatedAt,
+            EditedAt = c.EditedAt,
+            CanEdit = c.CanEdit,
+            Etag = c.Etag,
+            SelfHref = c.SelfHref,
+            RevisionsHref = c.RevisionsHref,
+            AuthorCardHref = c.AuthorCardHref,
+            Kind = c.Kind,
+            VersionNumber = c.VersionNumber,
+            VersionComment = c.VersionComment,
+            VersionCommentKind = c.VersionCommentKind,
+            CanReply = c.ParentMessageId is null,
+            Mentions = c.Mentions,
+        }))
         {
             Comments.Add(vm);
         }
@@ -147,6 +165,135 @@ public sealed partial class MainWindowViewModel
         catch (Exception e)
         {
             ReportError(string.Format(Strings.Get("StErrPostComment"), e.Message));
+        }
+    }
+
+    // ---- Editing a posted message and its revision history (#2952, ADR 1251) ------------------------------
+
+    [RelayCommand]
+    private void StartEdit(ChatMessageViewModel? message)
+    {
+        if (message is null || !message.CanEdit)
+        {
+            return;
+        }
+
+        foreach (var other in AllComments())
+        {
+            other.IsReplying = false;
+            other.ReplyText = string.Empty;
+            if (!ReferenceEquals(other, message))
+            {
+                other.IsEditing = false;
+                other.EditText = string.Empty;
+            }
+        }
+
+        message.IsEditing = true;
+        message.EditText = message.Body;
+        message.ShowHistory = false;
+    }
+
+    [RelayCommand]
+    private void CancelChatEdit(ChatMessageViewModel? message)
+    {
+        if (message is null)
+        {
+            return;
+        }
+
+        message.IsEditing = false;
+        message.EditText = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task SaveEditAsync(ChatMessageViewModel? message)
+    {
+        if (_api is null || _selectedDocumentId is not { } documentId || message is null
+            || string.IsNullOrWhiteSpace(message.EditText))
+        {
+            return;
+        }
+
+        try
+        {
+            if (IsOfflineEditing)
+            {
+                await OfflineEditChatAsync(documentId, message.Id, message.EditText);
+            }
+            else
+            {
+                if (message.SelfHref is not { } selfHref || message.Etag is not { } etag)
+                {
+                    return;
+                }
+
+                await _api.Documents.EditCommentAsync(selfHref, message.EditText, etag);
+            }
+
+            await LoadCommentsAsync(DetailHref("chat"));
+        }
+        catch (Exception e)
+        {
+            ReportError($"{Strings.Get("StErrCommentEdit")} {e.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleHistoryAsync(ChatMessageViewModel? message)
+    {
+        if (_api is null || message is null)
+        {
+            return;
+        }
+
+        if (message.ShowHistory)
+        {
+            message.ShowHistory = false;
+            message.Revisions.Clear();
+            return;
+        }
+
+        if (message.RevisionsHref is not { } revisionsHref)
+        {
+            return;
+        }
+
+        message.ShowHistory = true;
+        message.HistoryLoading = true;
+        message.Revisions.Clear();
+        try
+        {
+            foreach (var revision in await _api.Documents.GetCommentRevisionsAsync(revisionsHref))
+            {
+                message.Revisions.Add(new ChatRevisionViewModel
+                {
+                    RevisionNumber = revision.RevisionNumber,
+                    Body = revision.Body,
+                    CreatedAt = revision.CreatedAt,
+                    Mentions = revision.Mentions,
+                });
+            }
+        }
+        catch (Exception e)
+        {
+            ReportError($"{Strings.Get("ChatHistoryTitle")}: {e.Message}");
+        }
+        finally
+        {
+            message.HistoryLoading = false;
+        }
+    }
+
+    private IEnumerable<ChatMessageViewModel> AllComments()
+    {
+        foreach (var comment in Comments)
+        {
+            yield return comment;
+            foreach (var reply in comment.Replies)
+            {
+                yield return reply;
+            }
         }
     }
 

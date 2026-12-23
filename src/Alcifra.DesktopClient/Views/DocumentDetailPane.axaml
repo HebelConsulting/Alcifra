@@ -60,7 +60,7 @@
                             Height="26" Padding="6,0" Background="Transparent" BorderThickness="0">
                         <i:Icon Value="mdi-content-save-outline" FontSize="16" />
                     </Button>
-                    <Button DockPanel.Dock="Right" Command="{Binding CancelEditCommand}"
+                    <Button DockPanel.Dock="Right" Command="{Binding CancelChatEditCommand}"
                             ToolTip.Tip="{loc:Tr Cancel}" IsVisible="{Binding IsEditing}"
                             Height="26" Padding="6,0" Background="Transparent" BorderThickness="0">
                         <i:Icon Value="mdi-close" FontSize="16" />
@@ -435,20 +435,61 @@
                                             <SelectableTextBlock IsVisible="{Binding ShowAuthorPlainName}" Text="{Binding AuthorName}"
                                                        Foreground="{DynamicResource WbFaint}" FontSize="11" />
                                             <SelectableTextBlock Text="{Binding Timestamp}" Foreground="{DynamicResource WbFaint}" FontSize="11" />
+                                            <Button IsVisible="{Binding HasBeenEdited}" Padding="0" FontSize="11"
+                                                    HorizontalAlignment="Left" Content="{loc:Tr ChatEdited}"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    Foreground="{DynamicResource WbFaint}"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleHistoryCommand}"
+                                                    CommandParameter="{Binding}" />
                                         </StackPanel>
-                                        <SelectableTextBlock Text="{Binding DisplayBody}" TextWrapping="Wrap" FontSize="13" IsVisible="{Binding IsUserPost}" />
+                                        <SelectableTextBlock Text="{Binding DisplayBody}" TextWrapping="Wrap" FontSize="13" IsVisible="{Binding ShowBody}" />
+                                        <StackPanel IsVisible="{Binding ShowEditForm}" Spacing="4">
+                                            <TextBox Text="{Binding EditText, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" FontSize="13" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button FontSize="11" Content="{loc:Tr Save}"
+                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SaveEditCommand}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button FontSize="11" Content="{loc:Tr Cancel}"
+                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CancelChatEditCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </StackPanel>
                                         <!-- Reply affordance: a top-level typed message only (ADR 0511 parity with the web
                                              thread). It binds to the window view-model, since the command has to close
                                              whichever other reply box is open.
                                              Deliberately NOT Classes="link" — no such style is defined in this app, so that
                                              class is a no-op and the button would render with full default chrome next to
                                              the message text. The flat look is set here instead, matching the web's link. -->
-                                        <Button IsVisible="{Binding ShowReplyLink}" Padding="0" FontSize="11"
-                                                HorizontalAlignment="Left" Content="{loc:Tr ReplyBtn}"
-                                                Background="Transparent" BorderThickness="0"
-                                                Foreground="{DynamicResource WbMuted}"
-                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleReplyCommand}"
-                                                CommandParameter="{Binding}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button IsVisible="{Binding ShowReplyLink}" Padding="0" FontSize="11"
+                                                    HorizontalAlignment="Left" Content="{loc:Tr ReplyBtn}"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    Foreground="{DynamicResource WbMuted}"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleReplyCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button IsVisible="{Binding ShowEditLink}" Padding="0" FontSize="11"
+                                                    HorizontalAlignment="Left" Content="{loc:Tr Edit}"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    Foreground="{DynamicResource WbMuted}"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).StartEditCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                        <Border IsVisible="{Binding ShowHistory}" Margin="0,3,0,0" Padding="6,3"
+                                                BorderBrush="{DynamicResource WbBorder}" BorderThickness="2,0,0,0">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="{loc:Tr ChatHistoryTitle}" FontWeight="SemiBold" FontSize="11" />
+                                                <ItemsControl ItemsSource="{Binding Revisions}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:ChatRevisionViewModel">
+                                                            <StackPanel Margin="0,2">
+                                                                <TextBlock Text="{Binding Timestamp}" FontSize="10" Foreground="{DynamicResource WbFaint}" />
+                                                                <SelectableTextBlock Text="{Binding DisplayBody}" TextWrapping="Wrap" FontSize="12" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
                                         <!-- An automatic entry (ADR 0545): the sentence, then the
                                              version block with its icon and optional comment. -->
                                         <SelectableTextBlock Text="{Binding SystemSentence}" TextWrapping="Wrap" FontSize="13"
@@ -509,8 +550,47 @@
                                             <SelectableTextBlock IsVisible="{Binding ShowAuthorPlainName}" Text="{Binding AuthorName}"
                                                        Foreground="{DynamicResource WbFaint}" FontSize="11" />
                                             <SelectableTextBlock Text="{Binding Timestamp}" Foreground="{DynamicResource WbFaint}" FontSize="11" />
+                                            <Button IsVisible="{Binding HasBeenEdited}" Padding="0" FontSize="11"
+                                                    HorizontalAlignment="Left" Content="{loc:Tr ChatEdited}"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    Foreground="{DynamicResource WbFaint}"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleHistoryCommand}"
+                                                    CommandParameter="{Binding}" />
                                         </StackPanel>
-                                                            <SelectableTextBlock Text="{Binding DisplayBody}" TextWrapping="Wrap" FontSize="13" IsVisible="{Binding IsUserPost}" />
+                                                            <SelectableTextBlock Text="{Binding DisplayBody}" TextWrapping="Wrap" FontSize="13" IsVisible="{Binding ShowBody}" />
+                                        <StackPanel IsVisible="{Binding ShowEditForm}" Spacing="4">
+                                            <TextBox Text="{Binding EditText, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" FontSize="13" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button FontSize="11" Content="{loc:Tr Save}"
+                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SaveEditCommand}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button FontSize="11" Content="{loc:Tr Cancel}"
+                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CancelChatEditCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <Button IsVisible="{Binding ShowEditLink}" Padding="0" FontSize="11"
+                                                HorizontalAlignment="Left" Content="{loc:Tr Edit}"
+                                                Background="Transparent" BorderThickness="0"
+                                                Foreground="{DynamicResource WbMuted}"
+                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).StartEditCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Border IsVisible="{Binding ShowHistory}" Margin="0,3,0,0" Padding="6,3"
+                                                BorderBrush="{DynamicResource WbBorder}" BorderThickness="2,0,0,0">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="{loc:Tr ChatHistoryTitle}" FontWeight="SemiBold" FontSize="11" />
+                                                <ItemsControl ItemsSource="{Binding Revisions}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:ChatRevisionViewModel">
+                                                            <StackPanel Margin="0,2">
+                                                                <TextBlock Text="{Binding Timestamp}" FontSize="10" Foreground="{DynamicResource WbFaint}" />
+                                                                <SelectableTextBlock Text="{Binding DisplayBody}" TextWrapping="Wrap" FontSize="12" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
                                         <!-- An automatic entry (ADR 0545): the sentence, then the
                                              version block with its icon and optional comment. -->
                                         <SelectableTextBlock Text="{Binding SystemSentence}" TextWrapping="Wrap" FontSize="13"
