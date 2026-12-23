@@ -1166,6 +1166,11 @@ document instead of in someone's mailbox. Replies nest under the message they an
 what happened to the document: a new version, a filing, and other activity appear in the same timeline, so reading
 it tells you both what people said and what changed.
 
+*Editing your own comments.* In the web and desktop clients your own comments carry an *Edit* action: saving a
+correction marks the comment *Edited* and keeps it in place. The full *Edit history* — every earlier wording and
+when it was saved — is one click away beside the *Edited* marker. You can edit only your own comments, and
+deleting is not offered: a comment remains part of the record.
+
 #shot("screenshots/web-chat.png",
   [The chat pane on a document: a threaded conversation interleaved with the document's own activity — here a
    question and its reply, followed by the two versions as they were saved.], width: 60%)
@@ -1958,10 +1963,11 @@ From then on the archive addresses that person's content to that certificate, an
 what they see.
 
 #note[
-  *A warning about key usage is expected and is not a problem.* Many certificate authorities mark a
-  key-management certificate for signing only. The card decrypts regardless — neither the archive nor the
-  card enforces that field — so the dialog says so and lets you continue rather than refusing a certificate
-  that works.
+  *A reader certificate must be dedicated to decryption.* Enrolment refuses a certificate whose Key Usage declares
+  Digital Signature or Non-Repudiation, or whose Extended Key Usage declares a signing purpose (such as code
+  signing or timestamping) or names no encryption purpose. Use a separate certificate and key pair for signing;
+  a key-management certificate is enrolled only to receive sealed content. An absent Key Usage or Extended Key
+  Usage extension is accepted as unrestricted.
 ]
 
 == Enrolling it yourself, where that is open to you <selfenrolment>

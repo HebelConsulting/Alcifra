@@ -1189,6 +1189,12 @@ eingerückt, auf die sie antworten, und der Verlauf hält auch fest, was mit dem
 Version, eine Ablage und andere Aktivitäten erscheinen in derselben Zeitleiste, sodass Sie beim Lesen sowohl
 erfahren, was gesagt wurde, als auch, was sich geändert hat.
 
+*Eigene Kommentare bearbeiten.* In der Web- und Desktop-Anwendung tragen Ihre eigenen Kommentare eine Aktion
+*Bearbeiten*: Beim Speichern einer Korrektur wird der Kommentar als *Bearbeitet* markiert und bleibt an seiner
+Stelle. Der vollständige *Bearbeitungsverlauf* — jede frühere Formulierung und wann sie gespeichert wurde — ist
+einen Klick neben der Markierung *Bearbeitet* entfernt. Sie können nur Ihre eigenen Kommentare bearbeiten; das
+Löschen wird nicht angeboten, sodass ein Kommentar Teil des Verlaufs bleibt.
+
 #shot("screenshots/de/web-chat.png",
   [Der Chatbereich eines Dokuments: ein Gesprächsverlauf, verwoben mit den Aktivitäten des Dokuments selbst — hier
    eine Frage und ihre Antwort, gefolgt von den beiden Versionen, wie sie gespeichert wurden.], width: 60%)
@@ -2043,10 +2049,12 @@ Von da an adressiert das Archiv die Inhalte dieser Person an dieses Zertifikat, 
 was sie sieht.
 
 #note[
-  *Eine Warnung zur Schlüsselverwendung ist zu erwarten und kein Problem.* Viele Zertifizierungsstellen
-  kennzeichnen ein Key-Management-Zertifikat nur für das Signieren. Die Karte entschlüsselt trotzdem — weder
-  das Archiv noch die Karte setzt dieses Feld durch —, also sagt der Dialog das und lässt Sie fortfahren, statt
-  ein funktionierendes Zertifikat abzulehnen.
+  *Ein Leserzertifikat muss für die Entschlüsselung bestimmt sein.* Das Hinterlegen lehnt ein Zertifikat ab,
+  dessen Key Usage Digital Signature oder Non-Repudiation nennt, oder dessen Extended Key Usage einen Signierzweck
+  (etwa Code Signing oder Zeitstempel) nennt oder keinen Verschlüsselungszweck enthält. Verwenden Sie für das
+  Signieren ein getrenntes Zertifikat mit eigenem Schlüsselpaar; ein Key-Management-Zertifikat wird nur für den
+  Empfang versiegelter Inhalte hinterlegt. Fehlt die Key-Usage- oder die Extended-Key-Usage-Erweiterung, gilt sie
+  als uneingeschränkt.
 ]
 
 == Selbst hinterlegen, wo Ihnen das offensteht <selfenrolment>
