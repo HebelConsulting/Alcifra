@@ -82,7 +82,7 @@
 
         <!-- The tools (core #1864, ADR 0955; #2291): global actions like Help beside them, about this machine and the files
              and keys on it rather than about anything in the archive — test the hardware key, inspect a sealed file. -->
-        <Button ToolTip.Tip="{loc:Tr KtTitle}" Background="Transparent" BorderThickness="0" Padding="4"
+        <Button ToolTip.Tip="{loc:Tr ToolsMenuTooltip}" Background="Transparent" BorderThickness="0" Padding="4"
                 AutomationProperties.AutomationId="key-test">
             <i:Icon Value="mdi-tools" Foreground="{DynamicResource WbMuted}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
             <Button.Flyout>
@@ -133,10 +133,6 @@
                     <MenuItem Header="{loc:Tr DvMenu}" Click="OnManageDevices" />
                     <!-- The demo only (owner, 2026-11-02): where the user has the demo seed's device. -->
                     <MenuItem Header="{loc:Tr DemoProfileForIPhone}" Click="OnSaveDemoProfile" IsVisible="{Binding OffersDemoProfile}" />
-                    <!-- Where the manual tells a reader to look when download and preview are absent. Visible where
-                         the selfEnrolments rel is (ADR 0864; every tenant since #1970 slice 4). -->
-                    <MenuItem Header="{loc:Tr AccountSelfEnrol}" Click="OnSelfEnrol"
-                              IsVisible="{Binding CanSelfEnrol}" />
                     <!-- The caller's own keys, to see and revoke (#2278): where the root lists them. -->
                     <MenuItem Header="{loc:Tr AccountMyKeys}" Click="OnMyKeys" IsVisible="{Binding CanListKeys}" />
                     <MenuItem Header="{loc:Tr AccountNotificationPrefs}" Click="OnNotificationPreferences" />

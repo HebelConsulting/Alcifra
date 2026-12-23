@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using Alcifra.ApiClient;
 using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.Views;
@@ -38,5 +39,14 @@ public class DesktopKeysTests
 
         // Revoked once is revoked: the old address answers with the reason a person can read.
         Assert.Equal("CERTIFICATE_ALREADY_REVOKED", await api.EnrolledCertificates.RevokeAsync(key.RevokeHref!, "lost", null));
+    }
+
+    [Fact]
+    public void Enrolment_is_offered_only_on_the_callers_own_list_when_an_offer_exists()
+    {
+        var offer = new ProfileClient.SelfEnrolment("core", "Certificates", true, "/api/certificates", "certificatePem", "label");
+        Assert.True(KeysDialog.OffersEnrolment(null, [offer]));
+        Assert.False(KeysDialog.OffersEnrolment(null, []));
+        Assert.False(KeysDialog.OffersEnrolment("/api/users/abc/certificates", [offer]));
     }
 }

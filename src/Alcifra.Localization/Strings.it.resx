@@ -6159,6 +6159,9 @@
   <data name="KtTitle" xml:space="preserve">
     <value>Prova la chiave hardware</value>
   </data>
+  <data name="ToolsMenuTooltip" xml:space="preserve">
+    <value>Strumenti</value>
+  </data>
   <data name="KtIntro" xml:space="preserve">
     <value>Inserisci la chiave, poi avvia la prova. Sigilla un nuovo messaggio casuale con il certificato della chiave stessa e lo apre con la chiave e il suo PIN. Non richiede un server e non invia nulla.</value>
   </data>
@@ -6298,7 +6301,7 @@
     <value>Questa organizzazione non ha ancora un certificato di recupero per le esportazioni offline, quindi non è possibile crearne. Chiedi a un amministratore del tenant di impostarne uno.</value>
   </data>
   <data name="EnrolWebPointer" xml:space="preserve">
-    <value>I certificati di lettura si registrano dal token stesso, che attesta che la chiave è stata generata su di esso: con il client desktop (Registra un certificato, poi scegli il certificato nell'elenco dei token), il telefono o alcifra. Qui vede cosa è registrato per lei.</value>
+    <value>I certificati di lettura si registrano dal token stesso, che attesta che la chiave è stata generata su di esso: con il client desktop (Le mie chiavi → Registra un certificato, poi scegli il certificato nell'elenco dei token), il telefono o alcifra. Qui vede cosa è registrato per lei.</value>
   </data>
   <data name="EnrolYourCertificates" xml:space="preserve">
     <value>I suoi certificati registrati</value>
@@ -6493,7 +6496,7 @@
     <value>Una licenza della tua organizzazione o del fornitore</value>
   </data>
   <data name="MobEnrolKey" xml:space="preserve">
-    <value>Registra questa chiave</value>
+    <value>Registra un certificato</value>
   </data>
   <data name="MobEnrolIntro" xml:space="preserve">
     <value>Avvicina la chiave al telefono o collegala. L'app legge il certificato nello slot di gestione delle chiavi (9D) e l'attestazione della chiave, che prova che la chiave è stata generata su di essa. Non serve il PIN, e solo il certificato pubblico lascia la chiave.</value>
@@ -7204,10 +7207,10 @@
     <value>Non è stato possibile revocare il dispositivo.</value>
   </data>
   <data name="DvTitle" xml:space="preserve">
-    <value>Dispositivi</value>
+    <value>I miei dispositivi</value>
   </data>
   <data name="DvMenu" xml:space="preserve">
-    <value>Dispositivi…</value>
+    <value>I miei dispositivi…</value>
   </data>
   <data name="DvIntro" xml:space="preserve">
     <value>Ogni dispositivo accede a posta, file, calendari e contatti con una propria password. Revocarne uno lascia funzionare gli altri.</value>
@@ -7912,7 +7915,7 @@
     <value>Non ha alcuna chiave hardware registrata, quindi non potrà aprire questo documento. Sigillarlo comunque?</value>
   </data>
   <data name="MobSealNoKeyPersonal" xml:space="preserve">
-    <value>Non ha alcuna chiave hardware registrata. Nel suo spazio personale solo lei potrebbe aprire il documento, quindi nessuno potrebbe mai farlo. Registri prima una chiave (Strumenti ▸ Registra questa chiave) o scelga una cartella condivisa.</value>
+    <value>Non ha alcuna chiave hardware registrata. Nel suo spazio personale solo lei potrebbe aprire il documento, quindi nessuno potrebbe mai farlo. Registri prima un certificato (Impostazioni ▸ Chiavi ▸ Le mie chiavi) o scelga una cartella condivisa.</value>
   </data>
   <data name="MobSealNobodyCanOpen" xml:space="preserve">
     <value>Nessuna delle persone spuntate ha una chiave hardware registrata, quindi non c'è nulla per cui sigillarlo. Spunti qualcuno che ne abbia una.</value>
@@ -9136,5 +9139,11 @@
   </data>
   <data name="OfflineCacheRemovedReasons" xml:space="preserve">
     <value>Scadute: {0}, oltre il limite: {1}.</value>
+  </data>
+  <data name="MobKeys" xml:space="preserve">
+    <value>Chiavi</value>
+  </data>
+  <data name="MobOfflineCopy" xml:space="preserve">
+    <value>Copia offline</value>
   </data>
 </root>

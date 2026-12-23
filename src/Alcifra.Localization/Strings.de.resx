@@ -6159,6 +6159,9 @@
   <data name="KtTitle" xml:space="preserve">
     <value>Hardware-Schlüssel testen</value>
   </data>
+  <data name="ToolsMenuTooltip" xml:space="preserve">
+    <value>Werkzeuge</value>
+  </data>
   <data name="KtIntro" xml:space="preserve">
     <value>Stecken Sie Ihren Schlüssel ein und starten Sie den Test. Er versiegelt eine neue Zufallsnachricht an das eigene Zertifikat des Schlüssels und öffnet sie mit dem Schlüssel und seiner PIN. Er braucht keinen Server und sendet nichts.</value>
   </data>
@@ -6298,7 +6301,7 @@
     <value>Diese Organisation hat noch kein Wiederherstellungszertifikat für Offline-Exporte, deshalb kann keiner erstellt werden. Bitten Sie eine Mandantenadministratorin oder einen Mandantenadministrator, eines festzulegen.</value>
   </data>
   <data name="EnrolWebPointer" xml:space="preserve">
-    <value>Leserzertifikate werden vom Token selbst registriert, der belegt, dass der Schlüssel auf ihm erzeugt wurde: mit dem Desktop-Client (Zertifikat hinterlegen, dann das Zertifikat in der Token-Liste wählen), dem Telefon oder alcifra. Hier sehen Sie, was für Sie registriert ist.</value>
+    <value>Leserzertifikate werden vom Token selbst registriert, der belegt, dass der Schlüssel auf ihm erzeugt wurde: mit dem Desktop-Client (Meine Schlüssel → Zertifikat hinterlegen, dann das Zertifikat in der Token-Liste wählen), dem Telefon oder alcifra. Hier sehen Sie, was für Sie registriert ist.</value>
   </data>
   <data name="EnrolYourCertificates" xml:space="preserve">
     <value>Ihre registrierten Zertifikate</value>
@@ -6493,7 +6496,7 @@
     <value>Eine Lizenz Ihrer Organisation oder des Herstellers</value>
   </data>
   <data name="MobEnrolKey" xml:space="preserve">
-    <value>Diesen Schlüssel hinterlegen</value>
+    <value>Zertifikat hinterlegen</value>
   </data>
   <data name="MobEnrolIntro" xml:space="preserve">
     <value>Halten Sie den Schlüssel ans Telefon oder stecken Sie ihn ein. Die App liest das Zertifikat im Schlüsselverwaltungs-Slot (9D) und die Bestätigung des Schlüssels, die belegt, dass der Schlüssel auf ihm erzeugt wurde. Eine PIN ist nicht nötig, und nur das öffentliche Zertifikat verlässt den Schlüssel.</value>
@@ -7204,10 +7207,10 @@
     <value>Das Gerät konnte nicht widerrufen werden.</value>
   </data>
   <data name="DvTitle" xml:space="preserve">
-    <value>Geräte</value>
+    <value>Meine Geräte</value>
   </data>
   <data name="DvMenu" xml:space="preserve">
-    <value>Geräte…</value>
+    <value>Meine Geräte…</value>
   </data>
   <data name="DvIntro" xml:space="preserve">
     <value>Jedes Gerät erreicht Ihre E-Mails, Dateien, Kalender und Kontakte mit einem eigenen Passwort. Wenn Sie eines widerrufen, funktionieren die anderen weiter.</value>
@@ -7912,7 +7915,7 @@
     <value>Für Sie ist kein Hardware-Schlüssel hinterlegt, Sie werden dieses Dokument also selbst nicht öffnen können. Trotzdem versiegeln?</value>
   </data>
   <data name="MobSealNoKeyPersonal" xml:space="preserve">
-    <value>Für Sie ist kein Hardware-Schlüssel hinterlegt. In Ihrem persönlichen Bereich könnten nur Sie das Dokument öffnen, also niemand. Hinterlegen Sie zuerst einen Schlüssel (Werkzeuge ▸ Diesen Schlüssel hinterlegen) oder wählen Sie einen gemeinsamen Ordner.</value>
+    <value>Für Sie ist kein Hardware-Schlüssel hinterlegt. In Ihrem persönlichen Bereich könnten nur Sie das Dokument öffnen, also niemand. Hinterlegen Sie zuerst ein Zertifikat (Einstellungen ▸ Schlüssel ▸ Meine Schlüssel) oder wählen Sie einen gemeinsamen Ordner.</value>
   </data>
   <data name="MobSealNobodyCanOpen" xml:space="preserve">
     <value>Niemand der Angehakten hat einen Hardware-Schlüssel hinterlegt, es gibt also nichts, wofür versiegelt werden kann. Haken Sie jemanden mit Schlüssel an.</value>
@@ -9136,5 +9139,11 @@ Sie wurde über {0} als {1} übermittelt.</value>
   </data>
   <data name="OfflineCacheRemovedReasons" xml:space="preserve">
     <value>Abgelaufen: {0}, über Grössenlimit: {1}.</value>
+  </data>
+  <data name="MobKeys" xml:space="preserve">
+    <value>Schlüssel</value>
+  </data>
+  <data name="MobOfflineCopy" xml:space="preserve">
+    <value>Offline-Kopie</value>
   </data>
 </root>

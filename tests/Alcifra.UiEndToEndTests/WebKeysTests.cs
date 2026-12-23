@@ -27,11 +27,13 @@ public class WebKeysTests
         var page = await Ui.LoginAsync(_app);
         await page.Locator(".wb-userbox").ClickAsync();
         await page.GetByText("My keys…").ClickAsync();
+        var dialog = page.Locator(".mud-dialog").Last;
+        // Enrolling belongs with the key list, beneath it (or beneath "No key is enrolled." when empty).
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Enrol a certificate…" })).ToBeVisibleAsync();
         var row = page.Locator(".wb-enrolled-key", new() { HasText = label });
         await row.GetByRole(AriaRole.Button, new() { Name = "Revoke…" }).ClickAsync();
 
         // The reason is asked, never assumed: Revoke stays off until one is chosen, and "Other" needs words.
-        var dialog = page.Locator(".mud-dialog").Last;
         await Expect(dialog.GetByText("Enrol the new key first", new() { Exact = false })).ToBeVisibleAsync();
         var revoke = dialog.GetByRole(AriaRole.Button, new() { Name = "Revoke", Exact = true });
         await Expect(revoke).ToBeDisabledAsync();
@@ -57,10 +59,13 @@ public class WebKeysTests
         await page.Locator(".wb-tab[aria-label=\"Users & groups\"]").First.ClickAsync();
         await page.Locator(".wb-ug-rows").GetByText("Demo Admin", new() { Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Keys…" }).ClickAsync();
+        var dialog = page.Locator(".mud-dialog").Last;
 
+        // Another person's list is not where enrolment is offered.
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Enrol a certificate…" })).ToHaveCountAsync(0);
         var row = page.Locator(".wb-enrolled-key", new() { HasText = label });
         await row.GetByRole(AriaRole.Button, new() { Name = "Revoke…" }).ClickAsync();
-        var dialog = page.Locator(".mud-dialog").Last;
+        dialog = page.Locator(".mud-dialog").Last;
         await dialog.GetByText("Replaced by a new key", new() { Exact = true }).ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Revoke", Exact = true }).ClickAsync();
 

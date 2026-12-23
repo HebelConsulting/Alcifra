@@ -314,7 +314,7 @@ Archive, auf die Sie zugreifen dürfen, wobei Ihre Rechte bei jeder Operation du
 heisst *webdav* und bildet den Baum der Archive exakt ab: Ihren persönlichen Bereich, dann die Archive, die Sie
 sehen können, und nichts sonst.]
 
-Die Schaltfläche *WebDAV* öffnet *Geräte…*. Ihre Dateien werden mit dem Passwort eines *Geräts* eingebunden: Adresse
+Die Schaltfläche *WebDAV* öffnet *Meine Geräte…*. Ihre Dateien werden mit dem Passwort eines *Geräts* eingebunden: Adresse
 und Benutzername gehören Ihnen — jedes Gerät bindet dieselbe Adresse ein —, und nur das Passwort unterscheidet sich;
 das Gerät wird also dort gewählt, wo die Geräte sind. *WebDAV verbinden* bei einem Gerät bindet das Laufwerk mit dem
 Passwort dieses Geräts ein (das System fragt danach; fügen Sie das des Geräts ein, oder das aus seiner Übergabe) und
@@ -346,7 +346,7 @@ eines Geräts gefragt) und öffnet *ihren eigenen* Ordner darin statt der oberst
   Laufwerk des Servers, bei dem Sie angemeldet sind, welchen Namen es auch erhalten hat.
 ]
 
-Das Laufwerk meldet sich mit Ihrer E-Mail-Adresse und einem *Gerätepasswort* aus *Geräte…* an (siehe @devices), nie mit Ihrem
+Das Laufwerk meldet sich mit Ihrer E-Mail-Adresse und einem *Gerätepasswort* aus *Meine Geräte…* an (siehe @devices), nie mit Ihrem
 Anmeldepasswort. Die Mount-URL endet auf `/webdav`, daher nennt Ihr Dateimanager das Laufwerk "webdav"; unter Windows können Sie
 es wie jedes Netzlaufwerk umbenennen.
 
@@ -432,7 +432,7 @@ Datei als Anhang trägt —, wenn Sie das einschalten.]
 Liste überall dort, wo der Verweis liegt, mit allem darunter — so lassen sich die Ziele, in die Sie am häufigsten ablegen,
 in Ihrem persönlichen Ordner sammeln und aus dem E-Mail-Programm erreichen, ohne den ganzen Baum zu durchsuchen.
 
-Ihr E-Mail-Programm meldet sich mit Ihrer E-Mail-Adresse und einem *Gerätepasswort* aus *Geräte…* im Kontomenü an (siehe
+Ihr E-Mail-Programm meldet sich mit Ihrer E-Mail-Adresse und einem *Gerätepasswort* aus *Meine Geräte…* im Kontomenü an (siehe
 @devices); der Dialog zeigt auch den *Server* und seine Ports. Der Schalter *E-Mail zeigt alle Dokumente* gehört Ihnen, für alle
 Geräte: Aus (die Voreinstellung) listet nur E-Mails; an listet alles, was Sie sehen dürfen, mit der angehängten Datei, die sich
 direkt aus dem E-Mail-Programm öffnen lässt.
@@ -447,10 +447,10 @@ direkt aus dem E-Mail-Programm öffnen lässt.
 
 *Verschlüsseln, was Ihr E-Mail-Programm empfängt.*#idx("Verschlüsselung (S/MIME)") Wenn die Nachrichten, die ein
 E-Mail-Programm abruft, *nur mit Ihrem eigenen Schlüssel* lesbar sein sollen, schalten Sie für dieses Gerät unter
-*Geräte…* *E-Mail-Inhalt verschlüsseln* ein (siehe @devices): Ab seiner nächsten Verbindung kommt jede Nachricht an Ihre
+*Meine Geräte…* *E-Mail-Inhalt verschlüsseln* ein (siehe @devices): Ab seiner nächsten Verbindung kommt jede Nachricht an Ihre
 hinterlegten Leserzertifikate versiegelt an, und das E-Mail-Programm entschlüsselt sie, sobald es den Schlüssel verwenden
 kann. Zum Einschalten braucht es einen hinterlegten, *bestätigten Hardware-Schlüssel* — eine Smartcard oder einen
-Sicherheitsschlüssel —, den Sie mit *Zertifikat hinterlegen…* im Kontomenü hinterlegen (@selfenrolment); im Desktop-Client
+Sicherheitsschlüssel —, den Sie über *Meine Schlüssel…* im Kontomenü mit *Zertifikat hinterlegen…* hinterlegen (@selfenrolment); im Desktop-Client
 liest die Token-Liste#idx("Smartcard") das Zertifikat und seine Bestätigung in einem Schritt vom Token.
 Lesen Sie, bevor Sie sich für eine Karte entscheiden, @cardsetup darüber, was sie abdeckt: Sie ist die stärkste Option,
 und manche E-Mail-Programme können überhaupt keine Karte verwenden. Wo Ihre Organisation alle E-Mails versiegelt, ist der
@@ -549,7 +549,7 @@ und jeden Kalender, den Sie sehen dürfen, wo immer er im Archiv liegt; danach w
 in beide Richtungen: Ein auf dem Telefon geänderter Kontakt wird zu einer neuen Version im Archiv, und einer, der im Arbeitsbereich geändert wird,
 erscheint auf dem Telefon.
 
-Ein Gerät meldet sich mit Ihrer E-Mail-Adresse und seinem eigenen *Gerätepasswort* aus *Geräte…* im Kontomenü an (siehe
+Ein Gerät meldet sich mit Ihrer E-Mail-Adresse und seinem eigenen *Gerätepasswort* aus *Meine Geräte…* im Kontomenü an (siehe
 @devices), demselben, das sein Dateimanager und sein E-Mail-Programm verwenden.
 
 #shot("screenshots/de/desktop-calendar.png",
@@ -1055,7 +1055,7 @@ abzuweisen.
 == Ein Passwort für jedes Gerät <devices>
 
 Jedes Gerät, das Sie verbinden — ein Telefon, das E-Mail-Programm eines Laptops, der Kalender eines Tablets —, erhält *sein eigenes
-Passwort*#idx("Gerätepasswort"), und keines davon ist Ihr Anmeldepasswort. Öffnen Sie *Geräte…* im Kontomenü:
+Passwort*#idx("Gerätepasswort"), und keines davon ist Ihr Anmeldepasswort. Öffnen Sie *Meine Geräte…* im Kontomenü:
 
 - *Gerät anmelden…* fragt nach einem Namen ("Annas Telefon") und danach, was es erreicht — *E-Mail*, *Dateien*, *Kalender*,
   *Kontakte*, alle eingeschaltet, solange Sie keines ausschalten. Das Passwort wird *einmal* angezeigt, mit einem QR-Code davon,
@@ -2031,7 +2031,7 @@ Clients.
 
 == Im Archiv registrieren
 
-Öffnen Sie im Desktop-Client *Zertifikat hinterlegen…* im Kontomenü. Die Token-Liste zeigt jedes Zertifikat
+Öffnen Sie im Desktop-Client *Meine Schlüssel…* im Kontomenü und dann *Zertifikat hinterlegen…*. Die Token-Liste zeigt jedes Zertifikat
 auf jedem Gerät in einem Lesegerät auf — nicht nur das erste —, weil eine Karte mehrere tragen kann und ein
 Computer mehr als ein Lesegerät haben kann. Wählen Sie das aus dem Key-Management-Slot — der Schlüsselname ist
 mit dem Token-Namen vorbelegt — und drücken Sie *Hinterlegen*. Es wird keine PIN verlangt: Ein Zertifikat ist
@@ -2051,8 +2051,7 @@ was sie sieht.
 
 == Selbst hinterlegen, wo Ihnen das offensteht <selfenrolment>
 
-*Zertifikat hinterlegen…*#idx("Zertifikat hinterlegen") im Kontomenü ist der Ort, an dem jedes Leserzertifikat
-hinterlegt wird, in beiden Clients und auf jeder Installation. Ohne das *Encryption Module* (@encryptionservice) führt
+Öffnen Sie *Meine Schlüssel…* im Kontomenü und drücken Sie *Zertifikat hinterlegen…*#idx("Zertifikat hinterlegen") — dort wird jedes Leserzertifikat hinterlegt, in beiden Clients und auf jeder Installation. Ohne das *Encryption Module* (@encryptionservice) führt
 eine Person höchstens *zwei* Zertifikate — etwa eine Karte für den Schreibtisch und einen Sicherheitsschlüssel für
 unterwegs; mit ihm entscheidet seine Zertifikatsrichtlinie, wie viele, und was als annehmbares Zertifikat gilt. Ein
 widerrufenes Zertifikat zählt nicht mehr zu den zweien.
@@ -2118,7 +2117,7 @@ dieselbe Stelle schicken würde.
 == Einen Schlüssel widerrufen <revokekey>
 
 *Meine Schlüssel…*#idx("Schlüssel widerrufen") im Kontomenü listet die für Sie hinterlegten Schlüssel mit ihrem Zustand
-und bietet bei jedem noch gültigen *Widerrufen…* an. Wer Benutzer verwaltet, findet dieselbe Liste unter *Schlüssel…*
+und bietet bei jedem noch gültigen *Widerrufen…* an; *Zertifikat hinterlegen…* steht unter der Liste. Wer Benutzer verwaltet, findet dieselbe Liste unter *Schlüssel…*
 bei einer Person in *Benutzer und Gruppen*; sonst kann niemand Ihren Schlüssel widerrufen. Der Widerruf fragt nach dem
 *Grund* — verloren, gestohlen oder kompromittiert, durch einen neuen Schlüssel ersetzt, der Inhaber hat die Organisation
 verlassen, oder in eigenen Worten —, und dieser Grund bleibt beim Schlüssel. Hat jemand anderes Ihren Schlüssel
@@ -2223,7 +2222,7 @@ zeigt es als *Nicht bestätigt: nichts Neues wird dafür versiegelt. Registriere
 brauchen keinen neuen Schlüssel:
 
 + Stecken Sie das Token ein und öffnen Sie den *Desktop-Client*.
-+ Öffnen Sie im Kontomenü *Zertifikat hinterlegen…*.
++ Öffnen Sie im Kontomenü *Meine Schlüssel…* und dann *Zertifikat hinterlegen…*.
 + Wählen Sie das zuvor hinterlegte Zertifikat — es trägt noch kein grünes Häkchen, und das Formular zeigt
   seinen Schlüsselnamen schreibgeschützt mit der Schaltfläche *Erneut registrieren*. Der Dialog meldet, dass die
   Bestätigung des Schlüssels vom Token gelesen wurde.
@@ -2533,7 +2532,7 @@ und der Link lässt sich in dem Moment widerrufen, in dem sich zeigt, dass er ni
 )
 
 #note[
-  Alle vier verwenden *ein Passwort pro Gerät*#idx("Gerätepasswort"), ausgestellt über *Geräte…* im Kontomenü und einzeln widerrufbar — nie das
+  Alle vier verwenden *ein Passwort pro Gerät*#idx("Gerätepasswort"), ausgestellt über *Meine Geräte…* im Kontomenü und einzeln widerrufbar — nie das
   Passwort, mit dem Sie sich anmelden. Ein verlorenes Telefon kostet einen Widerruf, keinen Passwortwechsel.
 ]
 

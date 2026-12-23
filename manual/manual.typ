@@ -312,7 +312,7 @@ repositories you have permission to access, with your rights enforced on every o
 called *webdav* and mirrors the Repositories tree exactly: your Personal space, then the repositories you
 can see, and nothing else.]
 
-The *WebDAV* button opens *Devices…*. Your files are mounted with a *device's* password: the address and user name are
+The *WebDAV* button opens *My devices…*. Your files are mounted with a *device's* password: the address and user name are
 yours — every device mounts the same one — and only the password differs, so the device is chosen where the devices
 are. *Connect WebDAV* on a device mounts the drive with that device's password (the system asks for it; paste the
 device's, or the one from its hand-over) and opens it — on Windows as a persistent drive letter, S: or the next one
@@ -344,7 +344,7 @@ inside it rather than the top of the archive:
   drive belonging to the server you are signed in to, whichever name it ended up with.
 ]
 
-The drive signs in with your e-mail and a *device password* from *Devices…* (see @devices), never your login
+The drive signs in with your e-mail and a *device password* from *My devices…* (see @devices), never your login
 password. The mount URL ends in `/webdav`, so your file manager names the drive "webdav"; on Windows you can rename
 it like any network drive.
 
@@ -430,7 +430,7 @@ file as an attachment — if you switch that on.]
 list wherever the reference sits, with everything beneath it — so the destinations you file into most can be
 gathered in your personal folder and reached from the mail program without hunting through the whole tree.
 
-Your mail program signs in with your e-mail and a *device password* from *Devices…* in the account menu (see
+Your mail program signs in with your e-mail and a *device password* from *My devices…* in the account menu (see
 @devices), whose dialog also shows the *server* and its ports. The switch *Mail shows all documents* is yours, for
 every device: off (the default) lists only e-mails; on lists everything you may see, with the file attached to
 open straight from the mail client.
@@ -444,10 +444,10 @@ open straight from the mail client.
 ]
 
 *Encrypting what your mail program receives.*#idx("Encryption (S/MIME)") If you want the messages a mail client
-fetches to be readable *only with your own key*, switch on *Encrypt mail content* for that device under *Devices…*
+fetches to be readable *only with your own key*, switch on *Encrypt mail content* for that device under *My devices…*
 (see @devices): from its next connection on, every message arrives sealed to your enrolled reader certificates, and
 the mail program decrypts it once it can use the key. Switching it on needs an enrolled, *attested hardware key* —
-a smartcard or a security key — which you enrol with *Enrol a certificate…* in the account menu (@selfenrolment); in
+a smartcard or a security key — which you enrol from *My keys…* in the account menu with *Enrol a certificate…* (@selfenrolment); in
 the desktop client, its token list#idx("Smartcard") reads the certificate and its attestation off the token in one step. Before choosing a card, read @cardsetup on what it covers: it is the strongest option, and some mail
 programs cannot use a card at all. Where your organisation seals all mail, the switch is on for every device and
 cannot be turned off.
@@ -544,7 +544,7 @@ and calendar you are allowed to see, wherever it sits in the archive; you then p
 both ways: a contact changed on your phone becomes a new version in the archive, and one changed in the workbench
 appears on the phone.
 
-A device signs in with your e-mail and its own *device password* from *Devices…* in the account menu (see @devices),
+A device signs in with your e-mail and its own *device password* from *My devices…* in the account menu (see @devices),
 the same one its file manager and mail program use.
 
 #shot("screenshots/desktop-calendar.png",
@@ -1042,7 +1042,7 @@ you may see; a folder you have no rights to simply is not there, rather than bei
 == A password for each device <devices>
 
 Each device you connect — a phone, a laptop's mail program, a tablet's calendar — gets *its own password*#idx("Device password"), and none of
-them is your sign-in password. Open *Devices…* in the account menu:
+them is your sign-in password. Open *My devices…* in the account menu:
 
 - *Enrol a device…* asks for a name ("Anna's phone") and what it reaches — *Mail*, *Files*, *Calendars*,
   *Contacts*, all on unless you turn some off. The password is shown *once*, with a QR code of it, and every
@@ -1947,7 +1947,7 @@ works: the certificate, the key behind it, the PIN, the module, and the client's
 
 == Registering it with the archive
 
-In the desktop client, open *Enrol a certificate…* from the account menu. Its token list shows every
+In the desktop client, open *My keys…* from the account menu, then *Enrol a certificate…*. Its token list shows every
 certificate on every device in a reader — not just the first — because a card can carry several and a
 computer can have more than one reader. Pick the one from the Key Management slot — the key name is
 prefilled with the token's label — and press *Enrol*. No PIN is asked: a certificate is public, and only
@@ -1966,8 +1966,8 @@ what they see.
 
 == Enrolling it yourself, where that is open to you <selfenrolment>
 
-*Enrol a certificate…*#idx("Enrolling a certificate") in the account menu is where every reader certificate is
-enrolled, in both clients and on every installation. Without the *Encryption Module* (@encryptionservice) a person
+Open *My keys…* in the account menu and press *Enrol a certificate…*#idx("Enrolling a certificate") — that is where
+every reader certificate is enrolled, in both clients and on every installation. Without the *Encryption Module* (@encryptionservice) a person
 holds at most *two* certificates — a card for the desk and a security key for the road, say; with it, its
 certificate policy decides how many, and what counts as an acceptable certificate. A certificate that is revoked
 no longer counts towards the two.
@@ -2027,7 +2027,7 @@ is — @holderaddress), or it is enrolled already (nothing to do). The sentence 
 == Revoking a key <revokekey>
 
 *My keys…*#idx("Revoking a key") in the account menu lists the keys enrolled for you, each with its state, and
-offers *Revoke…* on every one still valid. An administrator who manages users finds the same list under *Keys…* on
+offers *Revoke…* on every one still valid; *Enrol a certificate…* sits beneath the list. An administrator who manages users finds the same list under *Keys…* on
 a person in *Users & groups*; nobody else can revoke your key. Revoking asks *why* — lost, stolen or compromised,
 replaced by a new key, the holder left the organisation, or in your own words — and that reason stays on the key.
 When somebody else revoked your key, a notification tells you which, by whom and why.
@@ -2121,7 +2121,7 @@ sealed to that key. The enrolment dialog shows it as *not attested — enrol it 
 not need a new key:
 
 + Insert the token and open the *desktop client*.
-+ Open the account menu, *Enrol a certificate…*.
++ Open the account menu, *My keys…*, then *Enrol a certificate…*.
 + Pick the certificate you enrolled before — it has no green check yet, and the form shows its key name
   read-only with a *Re-enrol* button. The dialog says that the key's attestation was read from the token.
 + *Re-enrol*. The dialog confirms it is enrolled; the certificate now carries a green check in the token list,
@@ -2408,7 +2408,7 @@ it, and the link can be revoked the moment it turns out it should not have been 
 )
 
 #note[
-  All four use a *password per device*#idx("Device password"), issued from *Devices…* in the account menu and revocable one at a time — never the
+  All four use a *password per device*#idx("Device password"), issued from *My devices…* in the account menu and revocable one at a time — never the
   password used to sign in. A lost phone costs one revocation, not a password change.
 ]
 

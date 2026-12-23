@@ -286,32 +286,11 @@ public sealed partial class MainWindowViewModel
     // gates the admin reset on the selected user.
     [ObservableProperty] private bool _mfaEnabled;
 
-    /// <summary>
-    /// Whether this installation offers a per-user enrolment at all (ABI 1.3, ADR 0864, #1502).
-    /// </summary>
-    /// <remarks>
-    /// Read from the PRESENCE of the <c>selfEnrolments</c> rel, not from a module id: a missing rel means
-    /// "not available to you, here, now" (ADR 0543), and the core withholds it where no module declares one.
-    /// So the menu entry appears on an installation that has the capability and nowhere else, and this client
-    /// knows nothing about which module provides it.
-    /// <para>
-    /// Note what this is NOT gated on: whether the tenant has switched the surface ON. That is
-    /// <c>enabled</c> on the row, and the dialog says so — because hiding the entry when an administrator
-    /// could turn it on is indistinguishable from the installation not having it, which is the one
-    /// distinction the resource exists to carry.
-    /// </para>
-    /// </remarks>
-    [ObservableProperty] private bool _canSelfEnrol;
-
     /// <summary>Whether the account menu offers "My keys" (#2278): where the root lists the caller's keys.</summary>
     [ObservableProperty] private bool _canListKeys;
 
-    // The account menu's optional entries, each asked so that a failure hides only that entry.
-    private async Task LoadAccountOffersAsync()
-    {
-        CanSelfEnrol = await OffersSelfEnrolmentAsync();
-        CanListKeys = await ListsKeysAsync();
-    }
+    // The account menu's optional entry, asked so that a failure hides only that entry.
+    private async Task LoadAccountOffersAsync() => CanListKeys = await ListsKeysAsync();
 
     private async Task<bool> ListsKeysAsync()
     {
@@ -327,41 +306,6 @@ public sealed partial class MainWindowViewModel
 
     /// <summary>Whether the selected user's row names their keys (#2278): the Users pane's Keys button.</summary>
     public bool SelectedPrincipalHasKeys => SelectedPrincipal is { IsGroup: false, Source: { } source } && source.Href("certificates") is not null;
-
-    /// <summary>
-    /// Whether this installation offers a per-user enrolment — asked so that it CANNOT affect anything else.
-    /// </summary>
-    /// <remarks>
-    /// <b>Its own try, and that is the whole point of this method existing.</b> The caller runs inside one
-    /// long <c>try</c> whose <c>catch</c> is silent, and the notification bell's wiring
-    /// (<c>LoadNotificationsAsync</c>, <c>StartRealtimeNotificationsAsync</c>) comes AFTER this line. So a
-    /// throw here would stop the bell updating, with nothing anywhere saying why — an optional capability
-    /// taking out a core one.
-    /// <para>
-    /// Found while investigating a single failure of the web client's live-bell test. It did not reproduce
-    /// (3/3 in isolation, 0 across a full four-leg run), so this is NOT a fix for a proven defect — it is the
-    /// removal of a coupling that should not exist either way, and which would have made that failure mode
-    /// real the first time an installation answered this call badly.
-    /// </para>
-    /// </remarks>
-    private async Task<bool> OffersSelfEnrolmentAsync()
-    {
-        if (Api is not { } api)
-        {
-            return false;
-        }
-
-        try
-        {
-            return (await api.Profile.GetSelfEnrolmentsAsync()).Count > 0;
-        }
-        catch (Exception)
-        {
-            // No menu entry is the right answer to "we could not find out": a missing affordance means "not
-            // available to you, here, now" (ADR 0543), which is exactly true when the question failed.
-            return false;
-        }
-    }
 
     /// <summary>
     /// Whether the account menu offers the demo's configuration profile for an iPhone or iPad (owner, 2026-11-02): only

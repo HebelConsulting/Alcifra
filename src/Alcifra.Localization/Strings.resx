@@ -6159,6 +6159,9 @@
   <data name="KtTitle" xml:space="preserve">
     <value>Test the hardware key</value>
   </data>
+  <data name="ToolsMenuTooltip" xml:space="preserve">
+    <value>Tools</value>
+  </data>
   <data name="KtIntro" xml:space="preserve">
     <value>Insert your key, then run the test. It seals a fresh random message to the key's own certificate and opens it with the key and its PIN. It needs no server and sends nothing anywhere.</value>
   </data>
@@ -6298,7 +6301,7 @@
     <value>This organisation has no recovery certificate for offline exports yet, so none can be made. Ask a tenant administrator to set one.</value>
   </data>
   <data name="EnrolWebPointer" xml:space="preserve">
-    <value>Reader certificates are enrolled from the token itself, which proves the key was made on it: use the desktop client (Enrol a certificate, then pick the certificate in the token list), the phone, or alcifra. Here you see what is enrolled for you.</value>
+    <value>Reader certificates are enrolled from the token itself, which proves the key was made on it: use the desktop client (My keys → Enrol a certificate, then pick the certificate in the token list), the phone, or alcifra. Here you see what is enrolled for you.</value>
   </data>
   <data name="EnrolYourCertificates" xml:space="preserve">
     <value>Your enrolled certificates</value>
@@ -6493,7 +6496,7 @@
     <value>A licence from your organisation or the vendor</value>
   </data>
   <data name="MobEnrolKey" xml:space="preserve">
-    <value>Enrol this key</value>
+    <value>Enrol a certificate</value>
   </data>
   <data name="MobEnrolIntro" xml:space="preserve">
     <value>Hold the key to the phone or plug it in. The app reads the certificate in the key's key-management slot (9D) and the key's attestation, which proves the key was made on it. No PIN is needed, and only the public certificate leaves the key.</value>
@@ -7204,10 +7207,10 @@
     <value>The device could not be revoked.</value>
   </data>
   <data name="DvTitle" xml:space="preserve">
-    <value>Devices</value>
+    <value>My devices</value>
   </data>
   <data name="DvMenu" xml:space="preserve">
-    <value>Devices…</value>
+    <value>My devices…</value>
   </data>
   <data name="DvIntro" xml:space="preserve">
     <value>Each device reaches your mail, files, calendars and contacts with a password of its own. Revoking one leaves the others working.</value>
@@ -7912,7 +7915,7 @@
     <value>No hardware key is enrolled for you, so you will not be able to open this document yourself. Seal it anyway?</value>
   </data>
   <data name="MobSealNoKeyPersonal" xml:space="preserve">
-    <value>No hardware key is enrolled for you. In your personal space only you could open the document, so nobody ever could. Enrol a key first (Tools ▸ Enrol this key), or choose a shared folder.</value>
+    <value>No hardware key is enrolled for you. In your personal space only you could open the document, so nobody ever could. Enrol a certificate first (Settings ▸ Keys ▸ My keys), or choose a shared folder.</value>
   </data>
   <data name="MobSealNobodyCanOpen" xml:space="preserve">
     <value>Nobody ticked has a hardware key enrolled, so there is nothing to seal it to. Tick someone who has one.</value>
@@ -9136,5 +9139,11 @@ It was submitted through {0}, as {1}.</value>
   </data>
   <data name="OfflineCacheRemovedReasons" xml:space="preserve">
     <value>Expired: {0}, over size limit: {1}.</value>
+  </data>
+  <data name="MobKeys" xml:space="preserve">
+    <value>Keys</value>
+  </data>
+  <data name="MobOfflineCopy" xml:space="preserve">
+    <value>Offline copy</value>
   </data>
 </root>

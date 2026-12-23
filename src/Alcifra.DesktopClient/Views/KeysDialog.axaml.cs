@@ -10,8 +10,9 @@ namespace Alcifra.DesktopClient.Views;
 
 /// <summary>
 /// A person's enrolled keys, to see and revoke (#2278, ADR 1083): "My keys" from the account menu, or a user's from the
-/// Users &amp; groups tab, whose <c>certificates</c> rel names the listing. Who may revoke which key is the server's answer
-/// alone, as each key's <c>revoke</c> rel. The canonical surface (ADR 0511); the web's key list mirrors it.
+/// Users &amp; groups tab, whose <c>certificates</c> rel names the listing. The caller's own list also offers
+/// "Enrol a certificate…" beneath the keys (ADR 0864) — never another user's. Who may revoke which key is the server's
+/// answer alone, as each key's <c>revoke</c> rel. The canonical surface (ADR 0511); the web's key list mirrors it.
 /// </summary>
 public partial class KeysDialog : Window
 {
@@ -40,6 +41,7 @@ public partial class KeysDialog : Window
 
     private async Task LoadAsync()
     {
+        await LoadEnrolOfferAsync();
         IReadOnlyList<EnrolledCertificatesClient.Enrolled> keys;
         try
         {
@@ -77,6 +79,41 @@ public partial class KeysDialog : Window
             KeysPanel.Children.Add(row);
         }
     }
+
+    // Only the caller's own list offers enrolment, and only where this installation advertises it (the
+    // selfEnrolments rel, ADR 0864) — a failure to ask hides the button rather than taking the list down.
+    private async Task LoadEnrolOfferAsync()
+    {
+        if (_href is not null || _api is null)
+        {
+            EnrolButton.IsVisible = false;
+            return;
+        }
+
+        try
+        {
+            EnrolButton.IsVisible = OffersEnrolment(_href, await _api.Profile.GetSelfEnrolmentsAsync());
+        }
+        catch (Exception)
+        {
+            EnrolButton.IsVisible = false;
+        }
+    }
+
+    /// <summary>Enrolment is offered only on the caller's own list and only where the installation advertises it.</summary>
+    internal static bool OffersEnrolment(string? href, IReadOnlyList<ProfileClient.SelfEnrolment> offers) =>
+        href is null && offers.Count > 0;
+
+    private void OnEnrol(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
+    {
+        if (_api is null)
+        {
+            return;
+        }
+
+        await new SelfEnrolmentDialog(_api).ShowDialog(this);
+        await LoadAsync();
+    });
 
     private async Task RevokeAsync(EnrolledCertificatesClient.Enrolled key, string href, IReadOnlyList<EnrolledCertificatesClient.Enrolled> keys)
     {

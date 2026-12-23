@@ -1,8 +1,16 @@
-@* A person's enrolled keys (#2278, ADR 1083): "My keys" from the account menu, or a user's from the Users tab. *@
+@inject IDialogService DialogService
+
+@* A person's enrolled keys (#2278, ADR 1083): "My keys" from the account menu, or a user's from the Users tab.
+   The caller's own list also offers "Enrol a certificate…" beneath the keys, where the installation advertises
+   self-enrolment (ADR 0864) — never another user's list. *@
 <MudDialog>
     <DialogContent>
         <div style="min-width: 460px;">
-            <Alcifra.Client.Components.Keys.EnrolledKeyList Href="@Href" />
+            <Alcifra.Client.Components.Keys.EnrolledKeyList Href="@Href" @key="_reload" />
+            @if (CanEnrol)
+            {
+                <MudButton Variant="Variant.Outlined" Class="mt-3" OnClick="EnrolAsync">@Strings.Get("AccountSelfEnrol")</MudButton>
+            }
         </div>
     </DialogContent>
     <DialogActions>
@@ -17,4 +25,17 @@
     /// <summary>The listing's address: the root's <c>certificates</c>, or a user's <c>certificates</c> rel.</summary>
     [Parameter, EditorRequired]
     public string Href { get; set; } = string.Empty;
+
+    /// <summary>Whether this is the caller's own list and the installation offers self-enrolment.</summary>
+    [Parameter]
+    public bool CanEnrol { get; set; }
+
+    private int _reload;
+
+    private async Task EnrolAsync()
+    {
+        var dialog = await DialogService.ShowAsync<SelfEnrolmentDialog>(Strings.Get("EnrolTitle"));
+        await dialog.Result;
+        _reload++;
+    }
 }

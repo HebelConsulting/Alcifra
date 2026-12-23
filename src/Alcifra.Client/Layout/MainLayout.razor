@@ -250,13 +250,6 @@
                     {
                         <MudMenuItem Icon="@Icons.Material.Filled.PhoneIphone" OnClick="DownloadDemoProfileAsync">@Strings.Get("DemoProfileForIPhone")</MudMenuItem>
                     }
-                    @* Where the manual tells a reader to look when download and preview are absent. Shown where the
-                       `selfEnrolments` rel is (ADR 0864; every tenant since #1970 slice 4) — an absent affordance
-                       means the capability is absent, and this client learns that from the REL alone. *@
-                    @if (_canSelfEnrol)
-                    {
-                        <MudMenuItem Icon="@Icons.Material.Filled.AddModerator" OnClick="SelfEnrolAsync">@Strings.Get("AccountSelfEnrol")</MudMenuItem>
-                    }
                     @* The caller's own keys, to see and revoke (#2278): where the root lists them. *@
                     @if (_myKeys is not null)
                     {
@@ -692,17 +685,12 @@
         await LoadDemoProfileAsync();   // the demo device may have been changed or revoked
     }
 
-    // The reader certificate documents and mail are sealed to: the one store since the self-service mail certificate
-    // retired (#1970 slice 4).
-    private async Task SelfEnrolAsync() =>
-        await (await DialogService.ShowAsync<SelfEnrolmentDialog>(Strings.Get("EnrolTitle"))).Result;
-
     // The caller's enrolled keys (#2278, ADR 1083), from the root's `certificates` rel.
     private string? _myKeys;
 
     private async Task MyKeysAsync() =>
         await (await DialogService.ShowAsync<KeysDialog>(Strings.Get("KeysTitleMine"),
-            new DialogParameters { ["Href"] = _myKeys! })).Result;
+            new DialogParameters { ["Href"] = _myKeys!, ["CanEnrol"] = _canSelfEnrol })).Result;
 
     private async Task NotificationPreferencesAsync() =>
         await (await DialogService.ShowAsync<NotificationPreferencesDialog>(Strings.Get("DlgNotificationPrefs"))).Result;

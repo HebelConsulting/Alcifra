@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Alcifra.UiEndToEndTests;
 
-// The web half of protocol devices (#1970 slice 3): the account menu's "Devices…" dialog, the web's mirror of the
+// The web half of protocol devices (#1970 slice 3): the account menu's "My devices…" dialog, the web's mirror of the
 // desktop's Devices window (ADR 0511), which replaced the separate WebDAV and IMAP access dialogs. Enrolling hands a
 // device its password once, with every server address beside it; the Intray and Check-out tabs copy their own
 // folder's WebDAV address once some device reaches files. The protocols themselves are covered by the E2E suites.
@@ -131,7 +131,7 @@ public class WebDevicesTests
     private static async Task<ILocator> OpenDevicesAsync(IPage page)
     {
         await page.Locator(".wb-userbox").ClickAsync();
-        await page.GetByText("Devices…").ClickAsync();
+        await page.GetByText("My devices…").ClickAsync();
         var dialog = page.Locator(".mud-dialog").First;
         await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Enrol a device…" })).ToBeVisibleAsync();
         return dialog;

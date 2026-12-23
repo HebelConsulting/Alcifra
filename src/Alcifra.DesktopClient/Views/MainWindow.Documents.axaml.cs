@@ -545,16 +545,6 @@ public partial class MainWindow
         }
     });
 
-    // Enrolling your own credential (ABI 1.3, ADR 0864, #1502): the reader certificate documents and mail are sealed
-    // to, the one store since the self-service mail certificate retired (#1970 slice 4).
-    internal void OnSelfEnrol(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
-    {
-        if (DataContext is MainWindowViewModel { Api: { } api })
-        {
-            await new SelfEnrolmentDialog(api).ShowDialog(this);
-        }
-    });
-
     // The caller's enrolled keys, to see and revoke (#2278, ADR 1083).
     internal void OnMyKeys(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {

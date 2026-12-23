@@ -9,6 +9,9 @@
              advertised the key's `revoke` rel (#2278). Built in code, as the passkeys list is. -->
         <StackPanel x:Name="KeysPanel" Spacing="8" />
         <TextBlock x:Name="StatusText" Foreground="{DynamicResource WbMuted}" FontSize="12" TextWrapping="Wrap" />
+        <!-- The caller's own keys only: enrolling adds a key to the list above, so it belongs here rather than in
+             the account menu. Hidden on another person's list (Users & groups). -->
+        <Button x:Name="EnrolButton" Content="{loc:Tr AccountSelfEnrol}" Click="OnEnrol" HorizontalAlignment="Left" IsVisible="False" />
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
             <Button Content="{loc:Tr Close}" Click="OnClose" IsCancel="True" />
         </StackPanel>
