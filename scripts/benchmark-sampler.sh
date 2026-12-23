@@ -141,7 +141,7 @@ mkdir -p "$(dirname "$out")"
 # steal is host preemption and was missing before the 2026-12-20 morning analysis). `pg_wait` counts every session with
 # a wait event, idle ClientRead included; `pg_active_waits` counts active sessions waiting; `pg_locks` is the
 # top locktype/mode/status counts. All text cells are sanitized of commas/quotes/newlines, so every line is CSV.
-printf '%s\n' 'timestamp,load1,load5,load15,procs_running,procs_blocked,cpu_user,cpu_nice,cpu_system,cpu_idle,cpu_iowait,cpu_irq,cpu_softirq,cpu_steal,cpu_total,psi_cpu_avg10,psi_io_avg10,psi_mem_avg10,mem_used_mb,mem_total_mb,swap_used_mb,disk_sectors_read,disk_sectors_written,pg_active,pg_active_waits,pg_wait,pg_locks_waiting,pg_connections,pg_max_connections,pg_xact_commit,pg_xact_rollback,pg_checkpoints_timed,pg_checkpoints_req,pg_wait_events,pg_top_queries,pg_locks,pg_blks_read,pg_blks_hit,pg_blk_read_ms,pg_blk_write_ms,pg_temp_bytes,pg_deadlocks,pg_ckpt_write_ms,pg_ckpt_sync_ms,pg_buffers_backend,pg_buffers_backend_fsync,containers' > "$out"
+printf '%s\n' 'timestamp,load1,load5,load15,procs_running,procs_blocked,cpu_user,cpu_nice,cpu_system,cpu_idle,cpu_iowait,cpu_irq,cpu_softirq,cpu_steal,cpu_total,psi_cpu_avg10,psi_io_avg10,psi_mem_avg10,mem_used_mb,mem_total_mb,swap_used_mb,disk_sectors_read,disk_sectors_written,pg_active,pg_active_waits,pg_wait,pg_locks_waiting,pg_connections,pg_max_connections,pg_xact_commit,pg_xact_rollback,pg_checkpoints_timed,pg_checkpoints_req,pg_wait_events,pg_top_queries,pg_locks,pg_blks_read,pg_blks_hit,pg_blk_read_ms,pg_blk_write_ms,pg_temp_bytes,pg_deadlocks,pg_ckpt_write_ms,pg_ckpt_sync_ms,pg_buffers_backend,pg_buffers_backend_fsync,containers,cpus,virt' > "$out"
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/alcifra-sampler.XXXXXX")" || {
   echo "benchmark-sampler: cannot create a temp directory" >&2
@@ -177,6 +177,10 @@ ssh_opts=(
 cat > "$remote_script" <<'REMOTE'
 set +e
 read -r l1 l5 l15 _ < /proc/loadavg
+# The load average is only interpretable beside the CPU count, and on a container-virtualised host (OpenVZ) it
+# is the host's queue, not this machine's: record both so the next analysis does not have to guess (#2990 follow-up).
+cpus=$(nproc 2>/dev/null); [ -n "$cpus" ] || cpus=na
+virt=$(systemd-detect-virt 2>/dev/null); [ -n "$virt" ] || virt=na
 pr=$(awk '/^procs_running/{print $2}' /proc/stat); pb=$(awk '/^procs_blocked/{print $2}' /proc/stat)
 # /proc/stat cpu fields: user nice system idle iowait irq softirq steal (guest/guest_nice are already in user/nice).
 cpu=$(awk '/^cpu /{u=$2;n=$3;s=$4;i=$5;w=$6;q=$7;sq=$8;st=$9; print u"/"n"/"s"/"i"/"w"/"q"/"sq"/"st"/"(u+n+s+i+w+q+sq+st)}' /proc/stat)
@@ -223,6 +227,7 @@ ts=$(date -u +%FT%TZ)
 pg_waits=$(printf '%s' "$pg_waits" | tr '\n\t' '  ' | tr ',' ';' | tr '"' "'")
 pg_top=$(printf '%s' "$pg_top" | tr '\n\t' '  ' | tr ',' ';' | tr '"' "'")
 pg_locks=$(printf '%s' "$pg_locks" | tr '\n\t' '  ' | tr ',' ';' | tr '"' "'")
+virt=$(printf '%s' "$virt" | tr ',' ';' | tr '"' "'")
 row=("$ts" "$l1" "$l5" "$l15" "$pr" "$pb" "$(printf '%s' "$cpu" | tr '/' ',')" \
   "$psi_cpu" "$psi_io" "$psi_mem" "$mem_used" "$mem_total" "$swap_used" \
   "$(printf '%s' "$disk" | tr '/' ',')" \
@@ -231,7 +236,7 @@ row=("$ts" "$l1" "$l5" "$l15" "$pr" "$pb" "$(printf '%s' "$cpu" | tr '/' ',')" \
   "$pg_waits" "$pg_top" "$pg_locks" \
   "$(printf '%s' "$pg_db" | tr '|' ',')" \
   "$(printf '%s' "$pg_bg" | tr '|' ',')" \
-  "$containers")
+  "$containers" "$cpus" "$virt")
 (IFS=,; printf '%s\n' "${row[*]}")
 REMOTE
 
