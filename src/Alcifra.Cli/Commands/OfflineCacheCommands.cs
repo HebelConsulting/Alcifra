@@ -7,7 +7,7 @@ using Spectre.Console.Cli;
 namespace Alcifra.Cli.Commands;
 
 /// <summary>
-/// Shows what the tenant allows a phone's offline cache (#1742): followed from <c>/me</c>'s <c>offlineCachePolicy</c>.
+/// Shows what the tenant allows desktop and phone apps' offline cache (#1742): followed from <c>/me</c>'s <c>offlineCachePolicy</c>.
 /// </summary>
 public sealed class OfflineCacheShowCommand(ILogger<OfflineCacheShowCommand> logger) : AsyncCommand<TenantSessionSettings>
 {
@@ -23,7 +23,7 @@ public sealed class OfflineCacheShowCommand(ILogger<OfflineCacheShowCommand> log
 public sealed class OfflineCacheSetSettings : TenantSessionSettings
 {
     [CommandOption("--allowed <true|false>")]
-    [Description("The master switch: whether phones of this tenant keep an offline cache at all.")]
+    [Description("The master switch: whether desktop and phone apps of this tenant keep an offline cache at all.")]
     public bool? Allowed { get; init; }
 
     [CommandOption("--notifications <true|false>")]
@@ -31,7 +31,7 @@ public sealed class OfflineCacheSetSettings : TenantSessionSettings
     public bool? Notifications { get; init; }
 
     [CommandOption("--opened-documents <true|false>")]
-    [Description("Whether the cache may keep the documents opened on the phone.")]
+    [Description("Whether the cache may keep the documents opened in the desktop or phone app.")]
     public bool? OpenedDocuments { get; init; }
 
     [CommandOption("--chosen-folders <true|false>")]
@@ -51,7 +51,7 @@ public sealed class OfflineCacheSetSettings : TenantSessionSettings
     public int? MaxUnlockedMinutes { get; init; }
 
     [CommandOption("--pin-once-per-session <true|false>")]
-    [Description("Whether a phone may hold the key's PIN for a session, sparing a retype per decryption (ADR 1160; off unless set).")]
+    [Description("Whether an app may hold the key's PIN for a session, sparing a retype per decryption (ADR 1160; off unless set).")]
     public bool? PinOncePerSession { get; init; }
 
     [CommandOption("--write-back <true|false>")]
@@ -60,7 +60,7 @@ public sealed class OfflineCacheSetSettings : TenantSessionSettings
 }
 
 /// <summary>
-/// Changes what the tenant allows a phone's offline cache (#1742; a tenant administrator). Options left out keep their
+/// Changes what the tenant allows desktop and phone apps' offline cache (#1742; a tenant administrator). Options left out keep their
 /// value: the policy is read first, changed, and written whole with the read's ETag as <c>If-Match</c>, so a colleague's
 /// change in between is refused rather than overwritten (ADRs 0794, 0872).
 /// </summary>

@@ -5695,7 +5695,7 @@
     <value>Strumenti</value>
   </data>
   <data name="TenantGroupOfflineCache" xml:space="preserve">
-    <value>Cache offline (app per telefono)</value>
+    <value>Cache offline (app desktop e per telefono)</value>
   </data>
   <data name="TenantGroupPushServer" xml:space="preserve">
     <value>Server push per telefoni</value>
@@ -5713,10 +5713,10 @@
     <value>nessuno</value>
   </data>
   <data name="TenantOcAllowed" xml:space="preserve">
-    <value>I telefoni possono tenere una cache offline</value>
+    <value>Le app desktop e per telefono possono tenere una cache offline</value>
   </data>
   <data name="TenantOcAllowedInfo" xml:space="preserve">
-    <value>L'app per telefono conserva offline ciò che l'utente sceglie, sigillato con le sue chiavi. Questa regola vincola l'app, che la rispetta; un telefono non si può costringere, quindi non protegge da un client modificato.</value>
+    <value>Le app desktop e per telefono conservano offline ciò che l'utente sceglie, sigillato con le sue chiavi. Questa regola vincola le app, che la rispettano; un'app non si può costringere, quindi non protegge da un client modificato.</value>
   </data>
   <data name="TenantOcKeeps" xml:space="preserve">
     <value>Può conservare</value>
@@ -5725,7 +5725,7 @@
     <value>Notifiche</value>
   </data>
   <data name="TenantOcOpenedDocuments" xml:space="preserve">
-    <value>Documenti aperti sul telefono</value>
+    <value>Documenti aperti nell'app desktop o per telefono</value>
   </data>
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Cartelle scelte dall'utente</value>
@@ -8718,7 +8718,7 @@
     <value>Consenti risincronizzazione offline</value>
   </data>
   <data name="TenantOcWriteBackInfo" xml:space="preserve">
-    <value>Archivi e cache offline possono risincronizzare le modifiche locali firmate con una chiave di firma offline legata al dispositivo. Indipendente dall'interruttore della cache offline del telefono.</value>
+    <value>Indipendente dall'interruttore della cache offline qui sopra.</value>
   </data>
   <data name="ArchiveEditingBanner" xml:space="preserve">
     <value>Archivio offline: {0} — modifica offline ({1} modifiche in sospeso)</value>

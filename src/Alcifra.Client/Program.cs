@@ -52,6 +52,7 @@ builder.Services.AddSingleton<Alcifra.Client.Services.AppNavigationState>();
 // Modules' ephemeral events off the layout's live hub (ABI 1.25, ADR 0957): a module's view subscribes by module id.
 builder.Services.AddSingleton<Alcifra.Presentation.ModuleLiveEventRouter>();
 builder.Services.AddScoped<Alcifra.Client.Services.ImpersonationHandler>();
+builder.Services.AddScoped<Alcifra.Client.Services.AccessTokenRenewalHandler>();
 builder.Services.AddScoped<Alcifra.Client.Services.ImpersonationService>();
 
 // The Search tab's on-screen state. Held outside the component because the workbench renders one tab at a time
@@ -150,7 +151,8 @@ builder.Services.AddHttpClient("Alcifra.Api", client =>
     .AddHttpMessageHandler(sp => sp.GetRequiredService<Alcifra.Client.Services.SessionExpiredHandler>())
     .AddHttpMessageHandler(sp => sp.GetRequiredService<AuthorizationMessageHandler>()
         .ConfigureHandler(authorizedUrls: [builder.HostEnvironment.BaseAddress]))
-    .AddHttpMessageHandler(sp => sp.GetRequiredService<Alcifra.Client.Services.ImpersonationHandler>());
+    .AddHttpMessageHandler(sp => sp.GetRequiredService<Alcifra.Client.Services.ImpersonationHandler>())
+    .AddHttpMessageHandler(sp => sp.GetRequiredService<Alcifra.Client.Services.AccessTokenRenewalHandler>());
 builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("Alcifra.Api"));
 
 // The same API, without the access-token handler (ADR 0578). Two endpoints are [AllowAnonymous] and are read

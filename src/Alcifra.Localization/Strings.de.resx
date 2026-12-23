@@ -5695,7 +5695,7 @@
     <value>Werkzeuge</value>
   </data>
   <data name="TenantGroupOfflineCache" xml:space="preserve">
-    <value>Offline-Cache (Telefon-App)</value>
+    <value>Offline-Cache (Desktop- und Telefon-Apps)</value>
   </data>
   <data name="TenantGroupPushServer" xml:space="preserve">
     <value>Push-Server für Telefone</value>
@@ -5713,10 +5713,10 @@
     <value>keiner</value>
   </data>
   <data name="TenantOcAllowed" xml:space="preserve">
-    <value>Telefone dürfen einen Offline-Cache führen</value>
+    <value>Desktop- und Telefon-Apps dürfen einen Offline-Cache führen</value>
   </data>
   <data name="TenantOcAllowedInfo" xml:space="preserve">
-    <value>Die Telefon-App hält offline, was der Benutzer wählt, versiegelt für seine eigenen Schlüssel. Diese Richtlinie bindet die App, die sie befolgt; ein Telefon lässt sich nicht zwingen, sie schützt also nicht vor einem veränderten Client.</value>
+    <value>Die Desktop- und Telefon-Apps halten offline, was der Benutzer wählt, versiegelt für seine eigenen Schlüssel. Diese Richtlinie bindet die Apps, die sie befolgen; eine App lässt sich nicht zwingen, sie schützt also nicht vor einem veränderten Client.</value>
   </data>
   <data name="TenantOcKeeps" xml:space="preserve">
     <value>Darf behalten</value>
@@ -5725,7 +5725,7 @@
     <value>Benachrichtigungen</value>
   </data>
   <data name="TenantOcOpenedDocuments" xml:space="preserve">
-    <value>Auf dem Telefon geöffnete Dokumente</value>
+    <value>In der Desktop- oder Telefon-App geöffnete Dokumente</value>
   </data>
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Vom Benutzer gewählte Ordner</value>
@@ -8718,7 +8718,7 @@ Sie wurde über {0} als {1} übermittelt.</value>
     <value>Offline-Rücksynchronisierung erlauben</value>
   </data>
   <data name="TenantOcWriteBackInfo" xml:space="preserve">
-    <value>Offline-Archive und -Caches dürfen lokale Änderungen mit einem gerätegebundenen Offline-Signaturschlüssel zurücksynchronisieren. Unabhängig vom Schalter für den Offline-Cache des Telefons.</value>
+    <value>Unabhängig vom Offline-Cache-Schalter oben.</value>
   </data>
   <data name="ArchiveEditingBanner" xml:space="preserve">
     <value>Offline-Archiv: {0} — offline bearbeiten ({1} ausstehende Änderungen)</value>

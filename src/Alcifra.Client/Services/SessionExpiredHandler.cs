@@ -11,6 +11,10 @@ namespace Alcifra.Client.Services;
 /// </summary>
 /// <remarks>
 /// <para>
+/// <see cref="AccessTokenRenewalHandler"/> gets the first chance to renew an expired token and retry in place
+/// (#3002, ADR 1249); this handler sees only a 401 that survived that, and redirects to sign-in as before.
+/// </para>
+/// <para>
 /// <b>Why this exists at all.</b> Every tab wraps its load in a best-effort <c>catch</c> and reports its own
 /// message, so a dead session was announced as "Could not load recycle bin" — a different, untrue explanation
 /// per tab, none of them mentioning the one thing that would help. The failure is app-wide, so the handling

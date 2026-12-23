@@ -5695,7 +5695,7 @@
     <value>Tools</value>
   </data>
   <data name="TenantGroupOfflineCache" xml:space="preserve">
-    <value>Offline cache (phone app)</value>
+    <value>Offline cache (desktop and phone apps)</value>
   </data>
   <data name="TenantGroupPushServer" xml:space="preserve">
     <value>Phone push server</value>
@@ -5713,10 +5713,10 @@
     <value>none</value>
   </data>
   <data name="TenantOcAllowed" xml:space="preserve">
-    <value>Phones may keep an offline cache</value>
+    <value>Desktop and phone apps may keep an offline cache</value>
   </data>
   <data name="TenantOcAllowedInfo" xml:space="preserve">
-    <value>The phone app keeps what the user chooses offline, sealed to the user's own keys. This policy binds the app, which honours it; a phone cannot be forced, so it is no protection against a modified client.</value>
+    <value>The desktop and phone apps keep what the user chooses offline, sealed to the user's own keys. This policy binds the apps, which honour it; an app cannot be forced, so it is no protection against a modified client.</value>
   </data>
   <data name="TenantOcKeeps" xml:space="preserve">
     <value>May keep</value>
@@ -5725,7 +5725,7 @@
     <value>Notifications</value>
   </data>
   <data name="TenantOcOpenedDocuments" xml:space="preserve">
-    <value>Documents opened on the phone</value>
+    <value>Documents opened in the desktop or phone app</value>
   </data>
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Folders the user chooses</value>
@@ -8718,7 +8718,7 @@ It was submitted through {0}, as {1}.</value>
     <value>Allow offline write-back</value>
   </data>
   <data name="TenantOcWriteBackInfo" xml:space="preserve">
-    <value>Offline archives and caches may synchronise local edits back when signed with a device-bound offline-signing key. Independent of the phone offline cache switch.</value>
+    <value>Independent of the offline cache switch above.</value>
   </data>
   <data name="ArchiveEditingBanner" xml:space="preserve">
     <value>Offline archive: {0} — editing offline ({1} pending changes)</value>

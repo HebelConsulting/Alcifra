@@ -4,7 +4,7 @@ using Alcifra.DesktopClient.ViewModels;
 
 namespace Alcifra.UiEndToEndTests;
 
-// The Tenant tab's "Offline cache (phone app)" group (#1742, ADR 0923): edited with the group's pencil like every other
+// The Tenant tab's "Offline cache (desktop and phone apps)" group (#1742, ADR 0923): edited with the group's pencil like every other
 // group, saved whole with If-Match to its own resource. The policy shares the tenant's concurrency token with the other
 // groups, so a policy save followed by another group's save must not be refused as stale.
 // It changes the shared fixture tenant's policy, so it restores the defaults (ADR 0884's wart, said here).

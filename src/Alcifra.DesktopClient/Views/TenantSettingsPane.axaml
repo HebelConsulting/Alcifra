@@ -280,9 +280,9 @@
                     </StackPanel>
                     <TextBlock Text="{Binding TenantPushServerEffectiveLine}" Foreground="{DynamicResource WbMuted}" FontSize="12" Margin="24,2,0,0" />
 
-                    <!-- ==== Offline cache (phone app), #1742 / ADR 0923 ========================== -->
+                    <!-- ==== Offline cache (desktop and phone apps), #1742 / ADR 0923 =================== -->
                     <!-- Its own resource (from /me), shown where the installation offers it to an administrator. The
-                         info text says the limit plainly: the policy binds the app, it cannot force a phone. -->
+                         info text says the limit plainly: the policy binds the apps, it cannot force a device. -->
                     <StackPanel Spacing="6" IsVisible="{Binding HasTenantOfflineCachePolicy}">
                         <v:TenantGroupHeader Title="{loc:Tr TenantGroupOfflineCache}" Group="offline-cache"
                                              IsEditing="{Binding IsEditingTenantOfflineCache}" />

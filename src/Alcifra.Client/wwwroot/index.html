@@ -44,6 +44,8 @@
          redirect + silent-renew JS interop RemoteAuthenticatorView relies on. Without it, AddOidcAuthentication
          throws at startup ("An unhandled error has occurred."). -->
     <script src="_content/Microsoft.AspNetCore.Components.WebAssembly.Authentication/AuthenticationService.js"></script>
+    <!-- In-place silent renew on a 401 (#3002, ADR 1249); after AuthenticationService.js, whose UserManager it uses. -->
+    <script src="silentRenew.js"></script>
     <script src="download.js"></script>
     <script src="filePicker.js"></script>
     <script src="desktopPromo.js"></script>

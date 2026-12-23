@@ -372,7 +372,7 @@ public sealed class ProfileClient(ApiCore core)
 
     // ---- The certificate set envelopes are addressed to (#1741, ADR 0922) ---------------------------
 
-    /// <summary>One of the caller's certificates: what a client seals to its own user (the phone's offline cache).</summary>
+    /// <summary>One of the caller's certificates: what a client seals to its own user (its offline cache).</summary>
     public sealed record ReaderCertificate(string Pem, string Label, DateTimeOffset NotAfter, string ThumbprintSha256);
 
     /// <summary>The caller's set, where it came from (<c>module</c>, <c>own</c>, <c>none</c>) and, when empty, why
@@ -426,7 +426,7 @@ public sealed class ProfileClient(ApiCore core)
             json.TryGetProperty("envelopesMail", out var mail) && mail.ValueKind == JsonValueKind.True);
     }
 
-    // ---- What the tenant allows the phone's offline cache (#1742, ADR 0923) --------------------------
+    // ---- What the tenant allows the desktop and phone apps' offline cache (#1742, ADR 0923) ----------
 
     /// <summary>The tenant's offline-cache policy as read, with the tag a save must present and the address it goes to.</summary>
     /// <param name="UnlockMode"><c>UserChooses</c>, <c>Session</c> or <c>Document</c>.</param>
@@ -436,7 +436,7 @@ public sealed class ProfileClient(ApiCore core)
         bool Allowed, bool Notifications, bool OpenedDocuments, bool ChosenFolders,
         string UnlockMode, string RefreshMode, int MaxUnlockedMinutes, bool CanEdit, string Href, string? ETag)
     {
-        /// <summary>Whether the phone may hold the key's PIN for a session (core ADR 0931); false when the server does
+        /// <summary>Whether an app may hold the key's PIN for a session (core ADR 0931); false when the server does
         /// not say, so an older installation means a PIN for every decryption.</summary>
         public bool PinOncePerSession { get; init; }
 

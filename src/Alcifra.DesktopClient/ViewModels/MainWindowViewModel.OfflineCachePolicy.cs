@@ -5,7 +5,7 @@ using Alcifra.Localization;
 namespace Alcifra.DesktopClient.ViewModels;
 
 /// <summary>
-/// The Tenant tab's "Offline cache (phone app)" group (#1742, ADR 0923): what the tenant allows the phone's offline cache,
+/// The Tenant tab's "Offline cache (desktop and phone apps)" group (#1742, ADR 0923): what the tenant allows the apps' offline cache,
 /// edited with the group's pencil like every other settings group. It is its own resource (followed from <c>/me</c>),
 /// saved whole with <c>If-Match</c>, and shares the tenant's concurrency token with the other groups, so a save of
 /// either re-reads the other: a stale tag would otherwise refuse the next save with 412.
@@ -27,7 +27,7 @@ public partial class MainWindowViewModel
     [ObservableProperty] private int _tenantOcRefreshModeIndex;
     [ObservableProperty] private int _tenantOcMaxMinutes = 15;
 
-    /// <summary>The phone may hold the key's PIN for a session (ADR 1160: the tenant's own setting now).</summary>
+    /// <summary>An app may hold the key's PIN for a session (ADR 1160: the tenant's own setting now).</summary>
     [ObservableProperty] private bool _tenantOcPinOncePerSession;
 
     /// <summary>Whether offline write-back is allowed for this tenant (ADR 1230).</summary>

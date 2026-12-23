@@ -36,7 +36,7 @@ public class WebTenantSettingsTests
 
         // The decided groups render, in order (Mail joined with #793; Standard repository with ADR 0892; the phone
         // push server with #2619).
-        foreach (var group in new[] { "General", "Standard repository", "Documents & capture", "Security & sign-in", "Records & compliance", "Check-out", "Storage", "Mail", "Outbound mail", "External links", "Offline cache (phone app)", "Phone push server", "Audit streaming (SIEM)" })
+        foreach (var group in new[] { "General", "Standard repository", "Documents & capture", "Security & sign-in", "Records & compliance", "Check-out", "Storage", "Mail", "Outbound mail", "External links", "Offline cache (desktop and phone apps)", "Phone push server", "Audit streaming (SIEM)" })
         {
             // ANCHORED, because `HasText` is a SUBSTRING match and this list now contains a name that is a
             // prefix of another: "Outbound mail" (#1337) arrived and "Mail" began matching both heads, which

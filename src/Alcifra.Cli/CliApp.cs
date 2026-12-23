@@ -512,7 +512,7 @@ public static class CliApp
                 });
                 tenant.AddBranch("offline-cache", cache =>
                 {
-                    cache.SetDescription("What the tenant allows a phone's offline cache (#1742); it binds the apps, which honour it.");
+                    cache.SetDescription("What the tenant allows desktop and phone apps' offline cache (#1742); it binds the apps, which honour it.");
                     cache.AddCommand<OfflineCacheShowCommand>("show")
                         .WithDescription("Show the offline-cache policy.");
                     cache.AddCommand<OfflineCacheSetCommand>("set")

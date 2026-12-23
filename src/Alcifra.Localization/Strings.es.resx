@@ -5695,7 +5695,7 @@
     <value>Herramientas</value>
   </data>
   <data name="TenantGroupOfflineCache" xml:space="preserve">
-    <value>Caché sin conexión (aplicación móvil)</value>
+    <value>Caché sin conexión (aplicaciones de escritorio y móvil)</value>
   </data>
   <data name="TenantGroupPushServer" xml:space="preserve">
     <value>Servidor push para teléfonos</value>
@@ -5713,10 +5713,10 @@
     <value>ninguno</value>
   </data>
   <data name="TenantOcAllowed" xml:space="preserve">
-    <value>Los teléfonos pueden guardar una caché sin conexión</value>
+    <value>Las aplicaciones de escritorio y móviles pueden guardar una caché sin conexión</value>
   </data>
   <data name="TenantOcAllowedInfo" xml:space="preserve">
-    <value>La aplicación móvil guarda sin conexión lo que el usuario elige, sellado con sus propias llaves. Esta política obliga a la aplicación, que la respeta; un teléfono no se puede forzar, así que no protege frente a un cliente modificado.</value>
+    <value>Las aplicaciones de escritorio y móviles guardan sin conexión lo que el usuario elige, sellado con sus propias llaves. Esta política obliga a las aplicaciones, que la respetan; una aplicación no se puede forzar, así que no protege frente a un cliente modificado.</value>
   </data>
   <data name="TenantOcKeeps" xml:space="preserve">
     <value>Puede guardar</value>
@@ -5725,7 +5725,7 @@
     <value>Notificaciones</value>
   </data>
   <data name="TenantOcOpenedDocuments" xml:space="preserve">
-    <value>Documentos abiertos en el teléfono</value>
+    <value>Documentos abiertos en la aplicación de escritorio o móvil</value>
   </data>
   <data name="TenantOcChosenFolders" xml:space="preserve">
     <value>Carpetas que elige el usuario</value>
@@ -8718,7 +8718,7 @@ Se envió a través de {0}, como {1}.</value>
     <value>Permitir resincronización offline</value>
   </data>
   <data name="TenantOcWriteBackInfo" xml:space="preserve">
-    <value>Los archivos y cachés offline pueden resincronizar cambios locales firmados con una clave de firma offline vinculada al dispositivo. Independiente del interruptor de caché offline del teléfono.</value>
+    <value>Independiente del interruptor de caché sin conexión de arriba.</value>
   </data>
   <data name="ArchiveEditingBanner" xml:space="preserve">
     <value>Archivo sin conexión: {0} — editando sin conexión ({1} cambios pendientes)</value>

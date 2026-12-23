@@ -2,7 +2,7 @@
 @inject ISnackbar Snackbar
 @inject Alcifra.Client.Services.ApiRoot ApiRoot
 
-@* The Tenant tab's "Offline cache (phone app)" group (#1742, ADR 0923), as the desktop shows it (ADR 0511). Its own
+@* The Tenant tab's "Offline cache (desktop and phone apps)" group (#1742, ADR 0923), as the desktop shows it (ADR 0511). Its own
    resource, followed from /me, saved whole with If-Match; the tab owns the header (its pencil and Save/Cancel). A
    component of its own because the tab is near the 1000-line limit. *@
 @if (_policy is { CanEdit: true })

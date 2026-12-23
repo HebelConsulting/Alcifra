@@ -91,4 +91,75 @@ public class WebSilentRenewTests
         await Expect(index).ToContainTextAsync(name, new() { Timeout = 30000 });
     }
 
+    // A 401 that arrives at the expiry boundary must not cost the action in flight (#3002, ADR 1249): the renewal
+    // handler forces the OIDC library's silent prompt=none iframe, retries the request once with the new token,
+    // and the upload completes without any page reload. The marker lives on window, so a reload would clear it.
+    [Fact]
+    public async Task A_401_renews_the_token_in_place_and_the_upload_finishes()
+    {
+        var page = await Ui.LoginAsync(_app);
+        var list = page.Locator("[data-pane='list']");
+        var name = "renew-" + Guid.NewGuid().ToString("N")[..8];
+
+        var connect = new List<string>();
+        page.Request += (_, r) => { if (r.Url.Contains("/connect/")) connect.Add(r.Url); };
+
+        var intercepted = 0;
+        await page.RouteAsync("**/api/duplicates*", async route =>
+        {
+            if (Interlocked.Increment(ref intercepted) == 1)
+            {
+                await route.FulfillAsync(new()
+                {
+                    Status = 401,
+                    ContentType = "application/problem+json",
+                    Body = """{"title":"Unauthorized","status":401}""",
+                });
+                return;
+            }
+
+            await route.ContinueAsync();
+        });
+
+        // The finalize PUT carries a JSON body: retrying it proves the request snapshot rebuilt the content, not
+        // only a body-less GET.
+        var finalizeIntercepted = 0;
+        await page.RouteAsync("**/api/documents/*/versions/*", async route =>
+        {
+            if (route.Request.Method == "PUT" && Interlocked.Increment(ref finalizeIntercepted) == 1)
+            {
+                await route.FulfillAsync(new()
+                {
+                    Status = 401,
+                    ContentType = "application/problem+json",
+                    Body = """{"title":"Unauthorized","status":401}""",
+                });
+                return;
+            }
+
+            await route.ContinueAsync();
+        });
+
+        await page.GetByText("Demo Repository").First.ClickAsync();
+        await page.EvaluateAsync("() => { window.__alcifraRenewalMarker = 'kept'; }");
+
+        var chooser = await page.RunAndWaitForFileChooserAsync(async () =>
+        {
+            await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
+        });
+        await chooser.SetFilesAsync(new FilePayload
+        {
+            Name = name + ".txt",
+            MimeType = "text/plain",
+            Buffer = Encoding.UTF8.GetBytes("renew in place"),
+        });
+
+        await Expect(list).ToContainTextAsync(name, new() { Timeout = 60000 });
+
+        Assert.True(intercepted >= 2, $"the 401 was not retried (duplicate probe seen {intercepted} time(s))");
+        Assert.True(finalizeIntercepted >= 2, $"the finalize 401 was not retried (seen {finalizeIntercepted} time(s))");
+        Assert.Equal("kept", await page.EvaluateAsync<string?>("() => window.__alcifraRenewalMarker"));
+        Assert.Contains(connect, u => u.Contains("/connect/authorize") && u.Contains("prompt=none"));
+        Assert.Contains(connect, u => u.Contains("/connect/token"));
+    }
 }

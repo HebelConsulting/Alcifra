@@ -11,13 +11,13 @@ using Alcifra.Infrastructure.Persistence;
 namespace Alcifra.Api.Controllers;
 
 /// <summary>
-/// What the tenant allows a phone's offline cache (#1742, owner decisions 2026-10-13; AlcifraMobile #5). One rel,
+/// What the tenant allows desktop and phone apps' offline cache (#1742, owner decisions 2026-10-13; AlcifraMobile #5). One rel,
 /// <c>offlineCachePolicy</c> on <c>/me</c>, the method says which action (ADR 0719): every user READS it, because the
-/// phone shows only the allowed choices; a tenant administrator WRITES it with <c>PUT</c> and <c>If-Match</c>, which
+/// an app offers only the allowed choices; a tenant administrator WRITES it with <c>PUT</c> and <c>If-Match</c>, which
 /// the <c>canEdit</c> flag announces. Its own controller rather than a section of the tenant settings, which are
 /// administrator-only and near the 1000-line limit.
 /// </summary>
-/// <remarks>The policy binds our apps, which honour what the server advertises; the server cannot enforce what a phone
+/// <remarks>The policy binds our apps, which honour what the server advertises; the server cannot enforce what a client
 /// stores, and the manual says so rather than promising it.</remarks>
 [ApiController]
 [ApiVersion("1.0")]
@@ -50,7 +50,7 @@ public class OfflineCachePolicyController(
         public int MaxUnlockedMinutes { get; set; }
 
         /// <summary>
-        /// Whether a phone may hold the PIN of the user's hardware key for a session (ADR 0931, ADR 1160): THIS tenant's
+        /// Whether an app may hold the PIN of the user's hardware key for a session (ADR 0931, ADR 1160): THIS tenant's
         /// own setting since the policy moved out of the Encryption Module — the module's per-tenant answer is retired
         /// and no longer consulted. Every sealed object is still decrypted by the key; this only spares retyping the
         /// PIN. It caps <see cref="UnlockMode"/>: false means a PIN for every decryption.
@@ -155,7 +155,7 @@ public class OfflineCachePolicyController(
     private Task<Tenant?> TenantAsync(CancellationToken cancellationToken) =>
         dbContext.Tenants.SingleOrDefaultAsync(t => t.Id == currentTenant.TenantId, cancellationToken);
 
-    /// <summary>Every USER reads the policy (the phone offers only what is allowed); a service account reads it only
+    /// <summary>Every USER reads the policy (each app offers only what is allowed); a service account reads it only
     /// to write it, so the rel and the read carry the same condition (#2782).</summary>
     private async Task<bool> MayReadAsync(CancellationToken cancellationToken) =>
         currentUser.UserId is not null || await access.CanAdministerModulesAsync(cancellationToken);

@@ -6,7 +6,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Alcifra.UiEndToEndTests;
 
-// The web Tenant tab's "Offline cache (phone app)" group (#1742, ADR 0923), as the desktop has it: the group's pencil,
+// The web Tenant tab's "Offline cache (desktop and phone apps)" group (#1742, ADR 0923), as the desktop has it: the group's pencil,
 // a change, Save — and the policy resource says so. It changes the shared demo tenant's policy, so it restores the
 // defaults afterwards through the API (ADR 0884's wart, said here).
 [Collection(UiCollection.Name)]
@@ -30,7 +30,7 @@ public class WebOfflineCachePolicyTests
         var view = page.Locator(".wb-tenant");
         // A substring filter: no other group's name contains it, and an anchored one stops matching once the header
         // shows Save/Cancel instead of the pencil (the first run waited a minute for exactly that).
-        var head = view.Locator(".wb-tenant-group-head").Filter(new() { HasText = "Offline cache (phone app)" });
+        var head = view.Locator(".wb-tenant-group-head").Filter(new() { HasText = "Offline cache (desktop and phone apps)" });
         await Expect(head).ToBeVisibleAsync();
 
         try
