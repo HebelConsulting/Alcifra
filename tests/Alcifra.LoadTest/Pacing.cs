@@ -44,9 +44,19 @@ public sealed record Pacing(int MinMs, int MaxMs)
     public TimeSpan Next(Random random) =>
         TimeSpan.FromMilliseconds(MinMs + random.NextDouble() * Math.Max(0, MaxMs - MinMs));
 
+    /// <summary>Whether this is the human-scale default regime — the one whose verdict answers "what does a person feel?".</summary>
+    public bool IsRealistic => this == Realistic;
+
+    /// <summary>
+    /// Whether this regime deliberately drives the target past what any user base would offer: every
+    /// non-realistic pacing — <see cref="Aggressive"/> or an explicit <c>--think-ms</c> range — is such a run,
+    /// which is also why <see cref="Describe"/> names it one (#837).
+    /// </summary>
+    public bool IsAggressive => !IsRealistic;
+
     /// <summary>How the report names this regime, so a reader knows what they are looking at.</summary>
     public string Describe() =>
-        this == Realistic || (MinMs, MaxMs) == (Realistic.MinMs, Realistic.MaxMs)
+        IsRealistic
             ? $"realistic ({MinMs / 1000.0:0.#}–{MaxMs / 1000.0:0.#} s per action)"
             : $"**aggressive** ({MinMs}–{MaxMs} ms per action — harder than any real user, to provoke saturation)";
 }

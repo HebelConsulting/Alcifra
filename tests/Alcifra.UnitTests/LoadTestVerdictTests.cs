@@ -17,7 +17,8 @@ public class LoadTestVerdictTests
         int usersAffected = 0,
         double generatorCpu = 10,
         bool generatorValid = true,
-        int warmUpFailures = 0) =>
+        int warmUpFailures = 0,
+        Pacing? pacing = null) =>
         // One client kind — these pin the verdict RULE, which is per kind and identical for all of them.
         new("steady10", "http://target", 10, new Dictionary<string, int> { ["browser"] = 10 },
             DateTimeOffset.UtcNow, TimeSpan.FromMinutes(16),
@@ -25,7 +26,7 @@ public class LoadTestVerdictTests
             {
                 ["browser"] = new(10, baseline, steady, failuresByAction ?? []),
             },
-            Pacing.Realistic, failures, new Dictionary<string, int>(), warmUpFailures, usersAffected,
+            pacing ?? Pacing.Realistic, failures, new Dictionary<string, int>(), warmUpFailures, usersAffected,
             [], generatorCpu, generatorValid);
 
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
@@ -173,5 +174,65 @@ public class LoadTestVerdictTests
         var markdown = Report.Markdown(result);
         Assert.StartsWith("# Load test — steady10 — INVALID", markdown, StringComparison.Ordinal);
         Assert.Contains("is not evidence about the server", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_aggressive_run_passes_when_it_only_got_slower_because_degradation_is_the_point()
+    {
+        // #837: aggressive pacing exists to drive the target past saturation, so getting slower is the expected
+        // outcome — the verdict answers "did it break?", not "did it get slower?". The v0.9.0 kiosk verification
+        // failed over exactly this shape: 0 failed actions, 0 5xx, throughput held, two rows merely slower.
+        var degraded = Result(
+            new() { ["upload"] = Ms(800), ["open document"] = Ms(400) },
+            new() { ["upload"] = Ms(3000), ["open document"] = Ms(950) }, // 3.75× and 2.38×
+            pacing: Pacing.Aggressive);
+
+        Assert.True(Report.Passed(degraded));
+        Assert.Equal("PASS", degraded.Verdict);
+
+        var markdown = Report.Markdown(degraded);
+        Assert.Contains("judged the failure mode, not latency", markdown, StringComparison.Ordinal);
+        Assert.Contains("degraded — expected under aggressive pacing", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("**degraded**", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_aggressive_run_still_fails_on_a_failed_action_a_missing_kind_or_an_invalid_generator()
+    {
+        // The rule is narrower, not a free pass: a failure, a kind nobody measured, and a saturated generator are
+        // the three failures the verdict still names under aggressive pacing.
+        var baseline = new Dictionary<string, TimeSpan> { ["upload"] = Ms(800) };
+        var steady = new Dictionary<string, TimeSpan> { ["upload"] = Ms(3000) };
+
+        Assert.False(Report.Passed(Result(baseline, steady, failures: 1, pacing: Pacing.Aggressive)));
+        Assert.False(Report.Passed(Result(new() { ["upload"] = Ms(800) }, [], pacing: Pacing.Aggressive)));
+        Assert.False(Report.Passed(Result(baseline, steady, generatorCpu: 94, generatorValid: false, pacing: Pacing.Aggressive)));
+    }
+
+    [Fact]
+    public void Realistic_pacing_still_fails_on_the_same_degradation_an_aggressive_run_passes()
+    {
+        // The contrast is the decision: the same numbers stay a FAIL under realistic pacing, where "slower" is a
+        // finding about what a person feels.
+        var baseline = new Dictionary<string, TimeSpan> { ["upload"] = Ms(800) };
+        var steady = new Dictionary<string, TimeSpan> { ["upload"] = Ms(3000) };
+
+        Assert.False(Report.Passed(Result(baseline, steady, pacing: Pacing.Realistic)));
+        Assert.Contains("**degraded**", Report.Markdown(Result(baseline, steady, pacing: Pacing.Realistic)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_explicit_non_realistic_pacing_range_is_judged_as_aggressive()
+    {
+        // Describe() already names every non-realistic range aggressive; the verdict follows the same split rather
+        // than inventing a third regime.
+        var custom = new Pacing(250, 750);
+
+        Assert.True(custom.IsAggressive);
+        Assert.False(custom.IsRealistic);
+        Assert.True(Report.Passed(Result(
+            new() { ["upload"] = Ms(800) },
+            new() { ["upload"] = Ms(3000) },
+            pacing: custom)));
     }
 }

@@ -90,14 +90,20 @@ public static class Report
         && steady > baseline * SteadyP95Multiple
         && steady - baseline >= MinimumIncrease;
 
+    // A realistic run answers "what does a person feel?", so degradation fails it. An AGGRESSIVE run exists to
+    // drive the target to saturation on purpose: getting slower is what it was run FOR, and the only question
+    // its verdict can answer is "did it BREAK?" — so degradation stays in the table as information and only a
+    // failed action (a 5xx a client met is one), a kind with no steady samples, or an invalid generator decides
+    // the verdict (#837, ADR 1257).
     public static bool Passed(ScenarioResult result) =>
         result.GeneratorValid
         && result.Failures == 0
         // A kind that produced NO steady sample never got in (its logins failed during warm-up, and warm-up
         // failures are deliberately kept out of the count above) — that is never a PASS.
         && result.Kinds.Values.All(kind => kind.Steady.Count > 0)
-        && result.Kinds.Values.All(kind => kind.Steady.All(kv =>
-            !kind.Baseline.TryGetValue(kv.Key, out var baseline) || !Degraded(baseline, kv.Value)));
+        && (result.Pacing.IsAggressive
+            || result.Kinds.Values.All(kind => kind.Steady.All(kv =>
+                !kind.Baseline.TryGetValue(kv.Key, out var baseline) || !Degraded(baseline, kv.Value))));
 
     public static string Markdown(ScenarioResult r)
     {
@@ -123,6 +129,17 @@ public static class Report
             sb.AppendLine("> **This run is INVALID.** The generator saturated its own CPU, so rising latency here");
             sb.AppendLine("> is indistinguishable from the generator queueing on itself. Re-run on a bigger machine,");
             sb.AppendLine("> or with fewer browser users, before drawing any conclusion about the target.");
+            sb.AppendLine();
+        }
+
+        if (r.Pacing.IsAggressive)
+        {
+            // Before the numbers, because an aggressive report read as ordinary latency is alarming and wrong:
+            // degradation is expected here, and the verdict is about the failure mode alone (#837, ADR 1257).
+            sb.AppendLine("> **This run judged the failure mode, not latency.** Aggressive pacing drives the target past");
+            sb.AppendLine("> saturation on purpose, so an action slower than its baseline is expected and does not fail the");
+            sb.AppendLine("> run. A failed action (including a 5xx response a client met) or a client kind with no");
+            sb.AppendLine("> steady-state samples still does.");
             sb.AppendLine();
         }
 
@@ -212,7 +229,9 @@ public static class Report
                         ? (ratio > SteadyP95Multiple
                             ? $"within noise — +{(steady - baseline).TotalMilliseconds:F0} ms is under the {MinimumIncrease.TotalMilliseconds:F0} ms increase floor"
                             : "ok")
-                        : "**degraded**";
+                        : r.Pacing.IsAggressive
+                            ? "degraded — expected under aggressive pacing"
+                            : "**degraded**";
 
                 sb.AppendLine(CultureInfo.InvariantCulture,
                     $"| {action} | {baseline.TotalSeconds:F2} s | {steady.TotalSeconds:F2} s | {ratio:F2}× | {failures} | {note} |");
@@ -224,9 +243,17 @@ public static class Report
         sb.AppendLine("target — so it stays valid across hardware and dataset changes, and there are no absolute");
         sb.AppendLine("thresholds to go stale. It does carry cold-start cost (first render, WASM boot), so an");
         sb.AppendLine(CultureInfo.InvariantCulture,
-            $"action getting *faster* under load is normal rather than suspicious. An action fails the run only when its steady p95 is above {RatioFloor.TotalMilliseconds:F0} ms,");
-        sb.AppendLine(CultureInfo.InvariantCulture,
-            $"exceeds twice its baseline, and has risen by at least {MinimumIncrease.TotalMilliseconds:F0} ms; smaller changes are shown but cannot fail the run — at that size a ratio is noise wearing a percentage.");
+            $"action getting *faster* under load is normal rather than suspicious.");
+        if (r.Pacing.IsAggressive)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"A steady p95 above {RatioFloor.TotalMilliseconds:F0} ms, more than twice its baseline, and risen by at least {MinimumIncrease.TotalMilliseconds:F0} ms is labelled *degraded* — under this pacing that is the expected outcome and stays information; only a failed action decides the verdict.");
+        }
+        else
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"An action fails the run only when its steady p95 is above {RatioFloor.TotalMilliseconds:F0} ms, exceeds twice its baseline, and has risen by at least {MinimumIncrease.TotalMilliseconds:F0} ms; smaller changes are shown but cannot fail the run — at that size a ratio is noise wearing a percentage.");
+        }
         return sb.ToString();
     }
 
