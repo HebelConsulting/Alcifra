@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Alcifra.Api.Encryption;
+using Alcifra.Api.Http;
 using Alcifra.Application.Abstractions;
 
 namespace Alcifra.Api.Controllers;
@@ -43,17 +44,32 @@ public class EncryptedContentController : ControllerBase
             return NotFound(); // expired or forged — indistinguishable on purpose, like a dead presigned link
         }
 
-        var content = await _storage.GetObjectForClientAsync(payload.ObjectKey, "the content link", cancellationToken);
-        if (payload.Inline)
+        // Range-aware since #2902 option 2: an object stored in the chunked at-rest format is decrypted by the
+        // storage seam a chunk at a time, so a player fetches only the bytes it seeks to; the legacy whole-object
+        // format stays readable and is sliced after decrypting whole.
+        Response.Headers.AcceptRanges = "bytes";
+        if (!string.IsNullOrEmpty(Request.Headers.Range.ToString()))
         {
-            Response.Headers.ContentDisposition = payload.FileName is { } inlineName
-                ? $"inline; filename=\"{Uri.EscapeDataString(inlineName)}\""
-                : "inline";
-            return File(content, payload.ContentType ?? "application/octet-stream");
+            var info = await _storage.GetObjectInfoAsync(payload.ObjectKey, cancellationToken);
+            var range = ByteRange.Parse(Request.Headers.Range.ToString(), info.Size);
+            if (range.Present && !range.Ok)
+            {
+                Response.Headers.ContentRange = ByteRange.Unsatisfiable(info.Size);
+                return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+            }
+
+            if (range.Present)
+            {
+                var slice = await _storage.GetObjectRangeForClientAsync(
+                    payload.ObjectKey, range.From, range.To, "the content link", cancellationToken);
+                Response.StatusCode = StatusCodes.Status206PartialContent;
+                Response.Headers.ContentRange = ByteRange.ContentRange(range.From, range.To, info.Size);
+                return FileFor(payload, slice);
+            }
         }
 
-        return File(content, payload.ContentType ?? "application/octet-stream",
-            payload.FileName ?? payload.ObjectKey.Split('/')[^1]);
+        var content = await _storage.GetObjectForClientAsync(payload.ObjectKey, "the content link", cancellationToken);
+        return FileFor(payload, content);
     }
 
     [HttpHead]
@@ -64,10 +80,42 @@ public class EncryptedContentController : ControllerBase
             return NotFound();
         }
 
+        Response.Headers.AcceptRanges = "bytes";
         var info = await _storage.GetObjectInfoAsync(payload.ObjectKey, cancellationToken);
-        Response.ContentLength = info.Size;
         Response.ContentType = payload.ContentType ?? "application/octet-stream";
+        if (!string.IsNullOrEmpty(Request.Headers.Range.ToString()))
+        {
+            var range = ByteRange.Parse(Request.Headers.Range.ToString(), info.Size);
+            if (range.Present && !range.Ok)
+            {
+                Response.Headers.ContentRange = ByteRange.Unsatisfiable(info.Size);
+                return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+            }
+
+            if (range.Present)
+            {
+                Response.Headers.ContentRange = ByteRange.ContentRange(range.From, range.To, info.Size);
+                Response.ContentLength = range.To - range.From + 1;
+                return StatusCode(StatusCodes.Status206PartialContent);
+            }
+        }
+
+        Response.ContentLength = info.Size;
         return NoContent();
+    }
+
+    private IActionResult FileFor(EncryptedContentUrlIssuer.Token payload, Stream content)
+    {
+        var contentType = payload.ContentType ?? "application/octet-stream";
+        if (!payload.Inline)
+        {
+            return File(content, contentType, payload.FileName ?? payload.ObjectKey.Split('/')[^1]);
+        }
+
+        Response.Headers.ContentDisposition = payload.FileName is { } inlineName
+            ? $"inline; filename=\"{Uri.EscapeDataString(inlineName)}\""
+            : "inline";
+        return File(content, contentType);
     }
 
     private EncryptedContentUrlIssuer.Token? Unprotect(string token)

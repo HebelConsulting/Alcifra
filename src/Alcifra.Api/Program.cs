@@ -315,6 +315,8 @@ builder.Services.AddScoped<Alcifra.Api.Concurrency.WorkflowStateVerbs>();
 builder.Services.AddScoped<Alcifra.Api.Documents.DocumentVersionResourceBuilder>();
 // The strict tier's delivery step (#1393, ADR 0828) — scoped, because the answer it gives is about the caller.
 builder.Services.AddScoped<Alcifra.Api.Documents.StrictEnvelopeDelivery>();
+// The strict tier's stored per-reader envelope (#2902, option 3), so ranged HTTP reads see one stable byte string.
+builder.Services.AddScoped<Alcifra.Api.Documents.StrictEnvelopeCache>();
 builder.Services.AddScoped<Alcifra.Api.Documents.MaskChangeRehousing>();
 builder.Services.AddScoped<Alcifra.Api.Certificates.ReaderCertificateSet>();
 // Offline archives (.simplarchive, ADRs 0960/0961): the installation's signing key, the tenant's recovery certificate,

@@ -124,6 +124,10 @@ public sealed class EncryptedObjectPresignGuard(
         IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default) =>
         inner.PutObjectAsync(objectKey, content, contentType, metadata, cancellationToken);
 
+    public Task PutCiphertextAsync(string objectKey, Stream content, string contentType,
+        IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default) =>
+        inner.PutCiphertextAsync(objectKey, content, contentType, metadata, cancellationToken);
+
     public Task<bool> TryPutIfAbsentAsync(string objectKey, Stream content, string contentType,
         CancellationToken cancellationToken = default) =>
         inner.TryPutIfAbsentAsync(objectKey, content, contentType, cancellationToken);

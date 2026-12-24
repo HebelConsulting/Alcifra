@@ -32,6 +32,7 @@ public partial class PlaintextDoorRatchetTests
         ["Documents/InvoiceClassifier.cs"] = "Reads an invoice's own XML or embedded attachment to fill its index fields (#2810). What the document IS, never its served content.",
         ["Documents/IndexDataWriter.cs"] = "Reads an e-invoice's current version to compare a submitted value with the embedded text and recompute the edit badge (#2817, ADR 1174). Only the comparison's boolean leaves the writer.",
         ["Documents/StrictEnvelopeDelivery.cs"] = "THE envelope path — it reads plaintext precisely so the reader never does (ADR 0828). And only for an object that is NOT wrapped at rest: where one is, the encryption service decrypts and envelopes it, so this reads nothing (ADR 0862).",
+        ["Documents/StrictEnvelopeCache.cs"] = "Reads the stored per-reader CMS envelope (already ciphertext addressed to the reader's certificates) to serve ranges on the strict envelope door; the bytes are the envelope, never document plaintext (ADR 1256).",
         ["Imap/ImapFetch.cs"] = "Envelopes to the recipient's certificate before serving (#1332), which is the precedent the tier is modelled on.",
         ["Checkouts/CheckoutStash.cs"] = "Hashes the stash to answer 'is it modified' (#1859); the bytes stay in this process, and where the stash itself is served it goes through the presigned door, which the strict tier refuses.",
         ["Controllers/IntrayController.cs"] = "Reads the mask SIDECAR, which is metadata the tier serves anyway — not the item's content.",

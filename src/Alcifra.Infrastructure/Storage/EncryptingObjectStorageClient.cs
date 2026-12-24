@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Tenants;
@@ -63,18 +64,51 @@ public sealed class EncryptingObjectStorageClient(
             return;
         }
 
-        // Whole-object encrypt: AES-GCM authenticates the blob as one unit. Server-side writes are
-        // renditions, protocol bodies and staged copies — bounded sizes; the multi-GB direct-to-storage
-        // path is the PRESIGNED upload, which never passes through here (client-side encryption, slice B2).
-        using var buffer = new MemoryStream();
-        await content.CopyToAsync(buffer, cancellationToken);
         var (dek, wrappedDek, generation, thumbprint) = await keys.MintDekAsync(cancellationToken);
-        var ciphertext = AtRestBlobCipher.Encrypt(dek, buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
-
         var enriched = new Dictionary<string, string>(metadata, StringComparer.OrdinalIgnoreCase);
         AtRestMetadata.Stamp(enriched, wrappedDek, generation, thumbprint);
-        await inner.PutObjectAsync(objectKey, new MemoryStream(ciphertext), contentType, enriched, cancellationToken);
+
+        // Objects a service delivers as envelopes keep the legacy whole-object format: the encryption service
+        // decrypts them itself (ADR 0862) and speaks only that format (service ADR 0011), and option 3 of #2902
+        // serves those reads by ranges over the per-reader envelope. Other gated tenants get the chunked format,
+        // whose ranges the storage seam and the token door serve without decrypting the whole object (#2902, option 2).
+        if (await keys.EnvelopesViaServiceAsync(objectKey, cancellationToken))
+        {
+            using var buffer = new MemoryStream();
+            await content.CopyToAsync(buffer, cancellationToken);
+            var whole = AtRestBlobCipher.Encrypt(dek, buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+            await inner.PutObjectAsync(objectKey, new MemoryStream(whole), contentType, enriched, cancellationToken);
+            return;
+        }
+
+        var temporary = Path.Combine(Path.GetTempPath(), $"alcifra-atrest-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            long plaintextSize;
+            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                plaintextSize = await AtRestChunkedCipher.EncryptAsync(dek, content, file, cancellationToken);
+            }
+
+            AtRestMetadata.StampChunked(enriched, plaintextSize);
+            await using (var file = new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
+            {
+                await inner.PutObjectAsync(objectKey, file, contentType, enriched, cancellationToken);
+            }
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
     }
+
+    /// <summary>Raw on purpose: the bytes are already an envelope addressed to the reader's certificates (#2902, option 3).</summary>
+    public Task PutCiphertextAsync(string objectKey, Stream content, string contentType,
+        IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default) =>
+        inner.PutObjectAsync(objectKey, content, contentType, metadata, cancellationToken);
 
     // ---- Reads ----------------------------------------------------------------------------------------
 
@@ -138,7 +172,9 @@ public sealed class EncryptingObjectStorageClient(
         await ciphertext.CopyToAsync(buffer, cancellationToken);
         var dek = await keys.UnwrapDekAsync(wrappedDek, AtRestMetadata.Generation(stored.Metadata)!,
             AtRestMetadata.Thumbprint(stored.Metadata), objectKey, cancellationToken);
-        var plaintext = AtRestBlobCipher.Decrypt(dek, buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+        var plaintext = AtRestMetadata.IsChunked(stored.Metadata)
+            ? AtRestChunkedCipher.Decrypt(dek, buffer.GetBuffer().AsSpan(0, (int)buffer.Length))
+            : AtRestBlobCipher.Decrypt(dek, buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
         // publiclyVisible: the range read below slices this buffer. A MemoryStream made from a bare array hides it, and
         // GetBuffer() then threw — every Messenger file on a Strict tenant answered 500 (2026-10-21).
         return stored with { Content = new MemoryStream(plaintext, 0, plaintext.Length, writable: true, publiclyVisible: true), Length = plaintext.Length };
@@ -147,18 +183,75 @@ public sealed class EncryptingObjectStorageClient(
     public async Task<Stream> GetObjectRangeAsync(string objectKey, long from, long to, CancellationToken cancellationToken = default)
     {
         // Mixed state means the probe is per object, not per tenant: a real range read stays a real S3
-        // range for plaintext objects; an encrypted one is fetched whole, decrypted, sliced — GCM
-        // authenticates the blob as one unit, so there is no honest partial decrypt.
+        // range for plaintext objects; a chunked encrypted object fetches only its aligned chunks; a legacy
+        // whole-object blob is fetched and decrypted whole and then sliced (GCM authenticates it as one unit).
         var info = await inner.GetObjectInfoAsync(objectKey, cancellationToken);
         if (!AtRestMetadata.IsEncrypted(info.Metadata))
         {
             return await inner.GetObjectRangeAsync(objectKey, from, to, cancellationToken);
         }
 
+        if (AtRestMetadata.IsChunked(info.Metadata))
+        {
+            return await GetChunkedRangeAsync(objectKey, info, from, to, cancellationToken);
+        }
+
         await using var full = await GetObjectAsync(objectKey, cancellationToken);
         var buffer = (MemoryStream)full;
         var length = (int)Math.Max(0, Math.Min(to, buffer.Length - 1) - from + 1);
         return new MemoryStream(buffer.GetBuffer(), (int)from, length, writable: false);
+    }
+
+    private async Task<Stream> GetChunkedRangeAsync(
+        string objectKey, StoredObjectInfo info, long from, long to, CancellationToken cancellationToken)
+    {
+        var wrappedDek = AtRestMetadata.WrappedDek(info.Metadata)!;
+        var generation = AtRestMetadata.Generation(info.Metadata)!;
+        var total = AtRestMetadata.PlaintextSize(info.Metadata) ?? AtRestChunkedCipher.PlaintextLengthFor(info.Size);
+        if (AtRestChunkedCipher.CiphertextLength(total) != info.Size)
+        {
+            throw new CryptographicException("The chunked at-rest object's stored size disagrees with its stamped plaintext size.");
+        }
+
+        if (from < 0)
+        {
+            from = 0;
+        }
+
+        if (to >= total)
+        {
+            to = total - 1;
+        }
+
+        if (total == 0 || to < from)
+        {
+            return new MemoryStream(Array.Empty<byte>(), writable: false);
+        }
+
+        var header = new byte[AtRestChunkedCipher.HeaderSize];
+        await using (var stream = await inner.GetObjectRangeAsync(
+            objectKey, 0, AtRestChunkedCipher.HeaderSize - 1, cancellationToken))
+        {
+            await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: true, cancellationToken);
+        }
+
+        var (chunkSize, _) = AtRestChunkedCipher.ParseHeader(header);
+        var firstChunk = from / chunkSize;
+        var lastChunk = to / chunkSize;
+        var rawStart = AtRestChunkedCipher.CiphertextOffset(firstChunk, chunkSize);
+        var lastPlainLength = AtRestChunkedCipher.ChunkPlaintextLength(total, lastChunk, chunkSize);
+        var rawEnd = AtRestChunkedCipher.CiphertextOffset(lastChunk, chunkSize) + lastPlainLength + AtRestChunkedCipher.TagSize - 1;
+        var raw = new byte[rawEnd - rawStart + 1];
+        await using (var stream = await inner.GetObjectRangeAsync(objectKey, rawStart, rawEnd, cancellationToken))
+        {
+            await stream.ReadAtLeastAsync(raw, raw.Length, throwOnEndOfStream: true, cancellationToken);
+        }
+
+        var dek = await keys.UnwrapDekAsync(wrappedDek, generation, AtRestMetadata.Thumbprint(info.Metadata), objectKey, cancellationToken);
+        var plain = AtRestChunkedCipher.DecryptChunks(dek, header, total, firstChunk, lastChunk, raw);
+        var offset = (int)(from - firstChunk * chunkSize);
+        var length = (int)(to - from + 1);
+        return new MemoryStream(plain, offset, length, writable: false, publiclyVisible: false);
     }
 
     public async Task<long> GetObjectSizeAsync(string objectKey, CancellationToken cancellationToken = default) =>
@@ -170,9 +263,18 @@ public sealed class EncryptingObjectStorageClient(
         // serve — and a GET serves PLAINTEXT, so the size must describe it (a 28-byte lie breaks WebDAV
         // clients that compare getcontentlength against the download).
         var info = await inner.GetObjectInfoAsync(objectKey, cancellationToken);
-        return AtRestMetadata.IsEncrypted(info.Metadata)
-            ? info with { Size = info.Size - AtRestBlobCipher.Overhead }
-            : info;
+        if (!AtRestMetadata.IsEncrypted(info.Metadata))
+        {
+            return info;
+        }
+
+        if (AtRestMetadata.IsChunked(info.Metadata))
+        {
+            var plaintextSize = AtRestMetadata.PlaintextSize(info.Metadata) ?? AtRestChunkedCipher.PlaintextLengthFor(info.Size);
+            return info with { Size = plaintextSize };
+        }
+
+        return info with { Size = info.Size - AtRestBlobCipher.Overhead };
     }
 
     // ---- Presigned URLs -------------------------------------------------------------------------------

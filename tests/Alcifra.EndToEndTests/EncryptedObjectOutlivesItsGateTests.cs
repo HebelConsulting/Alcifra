@@ -88,12 +88,15 @@ public class EncryptedObjectOutlivesItsGateTests
 
         var written = (await raw.GetObjectWithMetadataAsync(key)).Metadata;
         Assert.True(written.ContainsKey(AtRestMetadata.WrappedDekKey));
-        var renamed = new Dictionary<string, string>
+        var renamed = new Dictionary<string, string>(written, StringComparer.OrdinalIgnoreCase)
         {
             [AtRestMetadata.LegacyWrappedDekKey] = written[AtRestMetadata.WrappedDekKey],
             [AtRestMetadata.LegacyKekGenerationKey] = written[AtRestMetadata.KekGenerationKey],
             [AtRestMetadata.LegacyKekThumbprintKey] = written[AtRestMetadata.KekThumbprintKey],
         };
+        renamed.Remove(AtRestMetadata.WrappedDekKey);
+        renamed.Remove(AtRestMetadata.KekGenerationKey);
+        renamed.Remove(AtRestMetadata.KekThumbprintKey);
         await raw.SetObjectMetadataAsync(key, renamed);
         Assert.False((await raw.GetObjectWithMetadataAsync(key)).Metadata.ContainsKey(AtRestMetadata.WrappedDekKey));
 
@@ -102,9 +105,13 @@ public class EncryptedObjectOutlivesItsGateTests
 
         var restamped = new Dictionary<string, string>(renamed, StringComparer.OrdinalIgnoreCase);
         AtRestMetadata.Stamp(restamped, "w", "g", "t");
-        Assert.Equal(
-            new[] { AtRestMetadata.WrappedDekKey, AtRestMetadata.KekGenerationKey, AtRestMetadata.KekThumbprintKey }.Order(),
-            restamped.Keys.Order());
+        var expectedKeys = new[]
+        {
+            AtRestMetadata.WrappedDekKey, AtRestMetadata.KekGenerationKey, AtRestMetadata.KekThumbprintKey,
+        }.Concat(written.ContainsKey(AtRestMetadata.FormatKey)
+            ? [AtRestMetadata.FormatKey, AtRestMetadata.PlaintextSizeKey]
+            : Array.Empty<string>());
+        Assert.Equal(expectedKeys.Order(), restamped.Keys.Order());
     }
 
     [Fact]

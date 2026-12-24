@@ -124,6 +124,33 @@ public sealed class AtRestKeyService(
             && new Alcifra.Infrastructure.Encryption.EncryptionModes(configuration).RefusesPlaintextDoors(name);
     }
 
+    /// <summary>
+    /// True when this tenant's at-rest objects are decrypted and enveloped INSIDE the encryption service
+    /// (ADR 0862) — a tenant that both wraps at rest and delivers envelopes (Strict, StrictRehearsal).
+    /// </summary>
+    /// <remarks>
+    /// The service speaks only the legacy whole-object format (nonce ‖ ciphertext ‖ tag, service ADR 0011), so a
+    /// server-side write for such a tenant must stay in that format: the chunked format of #2902 is decrypted by
+    /// the core, which the strict tier deliberately does not do. Storage-only tenants never reach the service's
+    /// decrypt-and-envelope, so their writes take the chunked format.
+    /// </remarks>
+    public async Task<bool> EnvelopesViaServiceAsync(string objectKey, CancellationToken cancellationToken)
+    {
+        if (!Enabled || !TryParseTenant(objectKey, out var tenantId))
+        {
+            return false;
+        }
+
+        var name = await TenantNameAsync(tenantId, cancellationToken);
+        if (name is null)
+        {
+            return false;
+        }
+
+        var modes = new Alcifra.Infrastructure.Encryption.EncryptionModes(configuration);
+        return modes.WrapsAtRest(name) && modes.DeliversEnvelopes(name);
+    }
+
     /// <summary>The current KEK in the client-facing shape — for the initiate-upload response.</summary>
     public async Task<ClientKek> ClientKekAsync(CancellationToken cancellationToken)
     {

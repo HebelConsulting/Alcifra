@@ -25,8 +25,34 @@ public static class AtRestMetadata
 
     public const string LegacyKekThumbprintKey = "sa-kek-thumbprint";
 
+    /// <summary>The at-rest format marker (#2902, option 2): absent means the legacy whole-object format.</summary>
+    public const string FormatKey = "alcifra-at-rest-format";
+
+    /// <summary>The plaintext byte length for a chunked object (#2902).</summary>
+    public const string PlaintextSizeKey = "alcifra-at-rest-size";
+
+    public const string ChunkedFormat = "chunked-v1";
+
     /// <summary>Whether the object is encrypted at rest: it carries a wrapped DEK under either name.</summary>
     public static bool IsEncrypted(IReadOnlyDictionary<string, string> metadata) => WrappedDek(metadata) is not null;
+
+    /// <summary>Whether the object uses the chunked format of #2902 rather than the legacy whole-object blob.</summary>
+    public static bool IsChunked(IReadOnlyDictionary<string, string> metadata) =>
+        metadata.TryGetValue(FormatKey, out var format) && string.Equals(format, ChunkedFormat, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The stamped plaintext size of a chunked object, or null when absent/unreadable.</summary>
+    public static long? PlaintextSize(IReadOnlyDictionary<string, string> metadata) =>
+        metadata.TryGetValue(PlaintextSizeKey, out var size)
+        && long.TryParse(size, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+
+    /// <summary>Marks the object's format and plaintext length (metadata only; the wrapped DEK rides via <see cref="Stamp"/>).</summary>
+    public static void StampChunked(IDictionary<string, string> metadata, long plaintextSize)
+    {
+        metadata[FormatKey] = ChunkedFormat;
+        metadata[PlaintextSizeKey] = plaintextSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     public static string? WrappedDek(IReadOnlyDictionary<string, string> metadata) =>
         Either(metadata, WrappedDekKey, LegacyWrappedDekKey);

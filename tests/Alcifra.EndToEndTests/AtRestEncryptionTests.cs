@@ -91,6 +91,9 @@ public class AtRestEncryptionTests
         // legitimate act look like this one's failure — the mutating-shared-state rule, from the reading
         // side. What matters is that a generation was recorded at all.
         Assert.False(string.IsNullOrEmpty(raw.Metadata["x-amz-meta-alcifra-kek-generation"]));
+        // Server-side writes on a non-strict gated tenant use the chunked format (#2902, option 2) so ranges can be
+        // served without decrypting the whole object.
+        Assert.Equal("chunked-v1", raw.Metadata["x-amz-meta-alcifra-at-rest-format"]);
 
         // The WebDAV door serves plaintext — the decorator decrypts on the way out...
         var davPassword = (await TestJson.Post(api, "/api/me/devices", E2EDevices.Any())).GetProperty("password").GetString()!;
@@ -133,7 +136,28 @@ public class AtRestEncryptionTests
             .First(l => l.GetProperty("rel").GetString() == "download").GetProperty("href").GetString()!;
         Assert.StartsWith("/api/encrypted-content", downloadHref, StringComparison.Ordinal);
         using var anonymous = _factory.CreateClient();
-        Assert.Contains(Marker, await anonymous.GetStringAsync(downloadHref), StringComparison.Ordinal);
+        var served = await anonymous.GetByteArrayAsync(downloadHref);
+        Assert.Contains(Marker, Encoding.ASCII.GetString(served), StringComparison.Ordinal);
+
+        // A range answers 206 with the exact slice of plaintext and the plaintext total (#2902, option 2).
+        using (var rangeRequest = new HttpRequestMessage(HttpMethod.Get, downloadHref))
+        {
+            rangeRequest.Headers.Range = new RangeHeaderValue(2, 9);
+            using var partial = await anonymous.SendAsync(rangeRequest);
+            Assert.Equal(System.Net.HttpStatusCode.PartialContent, partial.StatusCode);
+            Assert.Equal("bytes", partial.Headers.AcceptRanges.Single());
+            Assert.Equal($"bytes 2-9/{served.Length}", partial.Content.Headers.ContentRange?.ToString());
+            Assert.Equal(served[2..10], await partial.Content.ReadAsByteArrayAsync());
+        }
+
+        // An unsatisfiable range names the total and refuses with 416.
+        using (var beyond = new HttpRequestMessage(HttpMethod.Get, downloadHref))
+        {
+            beyond.Headers.Range = new RangeHeaderValue(served.Length + 10, null);
+            using var refused = await anonymous.SendAsync(beyond);
+            Assert.Equal(System.Net.HttpStatusCode.RequestedRangeNotSatisfiable, refused.StatusCode);
+            Assert.Equal($"bytes */{served.Length}", refused.Content.Headers.ContentRange?.ToString());
+        }
     }
 
     [Fact]
@@ -192,7 +216,17 @@ public class AtRestEncryptionTests
             .First(l => l.GetProperty("rel").GetString() == "download").GetProperty("href").GetString()!;
         Assert.StartsWith("/api/encrypted-content", downloadHref, StringComparison.Ordinal);
         using var bare = _factory.CreateClient();
-        Assert.Contains(Marker, await bare.GetStringAsync(downloadHref), StringComparison.Ordinal);
+        var full = await bare.GetByteArrayAsync(downloadHref);
+        Assert.Contains(Marker, Encoding.ASCII.GetString(full), StringComparison.Ordinal);
+
+        // The legacy whole-object format (client-side uploads) still answers a range, sliced after decrypting.
+        using (var legacyRange = new HttpRequestMessage(HttpMethod.Get, downloadHref))
+        {
+            legacyRange.Headers.Range = new RangeHeaderValue(1, 5);
+            using var partial = await bare.SendAsync(legacyRange);
+            Assert.Equal(System.Net.HttpStatusCode.PartialContent, partial.StatusCode);
+            Assert.Equal(full[1..6], await partial.Content.ReadAsByteArrayAsync());
+        }
 
         // ...and the finalizer's server-side facts describe the PLAINTEXT (hash/size through the decorator).
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(plaintext)),

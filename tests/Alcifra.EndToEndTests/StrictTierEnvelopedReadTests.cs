@@ -84,6 +84,53 @@ public class StrictTierEnvelopedReadTests
     }
 
     [Fact]
+    public async Task A_ranged_enveloped_read_serves_one_stable_envelope_its_own_key_opens()
+    {
+        var reader = await StrictReaderAsync(withCertificate: true);
+        var callsBefore = _factory.DecryptedEnvelopeCalls;
+
+        // First range builds and caches the envelope; the service envelopes exactly once.
+        using var headRequest = new HttpRequestMessage(HttpMethod.Get, reader.EnvelopeHref);
+        headRequest.Headers.Range = new RangeHeaderValue(0, 63);
+        using var head = await reader.Api.SendAsync(headRequest);
+        Assert.Equal(HttpStatusCode.PartialContent, head.StatusCode);
+        Assert.Equal("application/pkcs7-mime", head.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("bytes", head.Headers.AcceptRanges.Single());
+        var total = head.Content.Headers.ContentRange!.Length!.Value;
+        Assert.Equal($"bytes 0-63/{total}", head.Content.Headers.ContentRange.ToString());
+        var first = await head.Content.ReadAsByteArrayAsync();
+
+        // The second range comes from the same stored envelope, without a second service call.
+        using var tailRequest = new HttpRequestMessage(HttpMethod.Get, reader.EnvelopeHref);
+        tailRequest.Headers.Range = new RangeHeaderValue(64, total - 1);
+        using var tail = await reader.Api.SendAsync(tailRequest);
+        Assert.Equal(HttpStatusCode.PartialContent, tail.StatusCode);
+        Assert.Equal($"bytes 64-{total - 1}/{total}", tail.Content.Headers.ContentRange?.ToString());
+        var rest = await tail.Content.ReadAsByteArrayAsync();
+        Assert.Equal(callsBefore + 1, _factory.DecryptedEnvelopeCalls);
+
+        // The two slices reassemble to an envelope the reader's own key opens.
+        var envelope = first.Concat(rest).ToArray();
+        Assert.Equal(total, envelope.Length);
+        var message = await MimeMessage.LoadAsync(new MemoryStream(envelope));
+        using var context = new TemporarySecureMimeContext();
+        await context.ImportAsync(new MemoryStream(reader.Pkcs12), "reader");
+        var enveloped = Assert.IsAssignableFrom<ApplicationPkcs7Mime>(message.Body);
+        var decrypted = Assert.IsAssignableFrom<MimePart>(enveloped.Decrypt(context));
+        using var opened = new MemoryStream();
+        await decrypted.Content!.DecodeToAsync(opened);
+        Assert.Equal($"{Marker} inside the strict document\n", Encoding.ASCII.GetString(opened.ToArray()));
+
+        // An unsatisfiable range names the total and refuses with 416; it does not rebuild the envelope.
+        using var beyondRequest = new HttpRequestMessage(HttpMethod.Get, reader.EnvelopeHref);
+        beyondRequest.Headers.Range = new RangeHeaderValue(total + 10, null);
+        using var beyond = await reader.Api.SendAsync(beyondRequest);
+        Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable, beyond.StatusCode);
+        Assert.Equal($"bytes */{total}", beyond.Content.Headers.ContentRange?.ToString());
+        Assert.Equal(callsBefore + 1, _factory.DecryptedEnvelopeCalls);
+    }
+
+    [Fact]
     public async Task With_no_certificate_the_rel_is_absent_and_forcing_the_route_is_refused_rather_than_served()
     {
         var reader = await StrictReaderAsync(withCertificate: false);

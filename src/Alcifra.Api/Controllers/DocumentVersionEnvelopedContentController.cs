@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Documents;
+using Alcifra.Api.Http;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Infrastructure.Persistence;
@@ -35,6 +36,7 @@ public class DocumentVersionEnvelopedContentController(
     DocumentAccessService access,
     IDocumentPreviewService previews,
     StrictEnvelopeDelivery envelopes,
+    StrictEnvelopeCache cachedEnvelopes,
     Audience.ContentAudience audience) : ControllerBase
 {
     /// <summary>The version's content, enveloped. <c>inline</c> asks for what a viewer opens rather than saves.</summary>
@@ -102,11 +104,44 @@ public class DocumentVersionEnvelopedContentController(
             ? documentName
             : Path.GetFileNameWithoutExtension(documentName) + extension;
 
-        var enveloped = await envelopes.EnvelopeAsync(objectKey, fileName, certificates, cancellationToken);
-
         // .p7m and application/pkcs7-mime: what an S/MIME-capable reader opens. The desktop client decrypts it
         // with the card and renders the bytes it gets back (#1353).
-        return File(enveloped, "application/pkcs7-mime", Path.GetFileNameWithoutExtension(fileName) + ".p7m");
+        var envelopeFileName = Path.GetFileNameWithoutExtension(fileName) + ".p7m";
+        var contentType = WebDav.ContentTypes.ForExtension(Path.GetExtension(objectKey));
+
+        // Ranged reads (#2902, option 3) need one byte-stable envelope across requests: each build carries a fresh
+        // content key, IV, date and boundary, so slices of separately built envelopes could never reassemble.
+        // The cache stores the envelope for repeated ranged reads; a full read keeps the direct build below.
+        Response.Headers.AcceptRanges = "bytes";
+        var rangeHeader = Request.Headers.Range.ToString();
+        if (!string.IsNullOrEmpty(rangeHeader))
+        {
+            var entry = await cachedEnvelopes.GetOrCreateAsync(
+                versionId, objectKey, fileName, contentType, certificates,
+                ct => envelopes.EnvelopeAsync(objectKey, fileName, certificates, ct),
+                cancellationToken);
+            var range = ByteRange.Parse(rangeHeader, entry.Length);
+            if (range.Present && !range.Ok)
+            {
+                Response.Headers.ContentRange = ByteRange.Unsatisfiable(entry.Length);
+                return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+            }
+
+            if (range.Present)
+            {
+                var slice = await cachedEnvelopes.ReadRangeAsync(entry, range.From, range.To, cancellationToken);
+                Response.StatusCode = StatusCodes.Status206PartialContent;
+                Response.Headers.ContentRange = ByteRange.ContentRange(range.From, range.To, entry.Length);
+                return File(slice, "application/pkcs7-mime", envelopeFileName);
+            }
+
+            // A Range header this door does not understand (not `bytes=`): ignore it and serve the whole envelope.
+            var whole = await cachedEnvelopes.ReadWholeAsync(entry, cancellationToken);
+            return File(whole, "application/pkcs7-mime", envelopeFileName);
+        }
+
+        var enveloped = await envelopes.EnvelopeAsync(objectKey, fileName, certificates, cancellationToken);
+        return File(enveloped, "application/pkcs7-mime", envelopeFileName);
     }
 
     /// <summary>

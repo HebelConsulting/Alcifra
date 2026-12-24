@@ -333,10 +333,10 @@ internal static class WebDavReads
         context.Response.Headers["ETag"] = WebDavETag.For(size, modified, contentTag);
         context.Response.Headers["Accept-Ranges"] = "bytes";
 
-        var (present, ok, from, to) = ParseRange(context.Request.Headers["Range"].ToString(), size);
+        var (present, ok, from, to) = Alcifra.Api.Http.ByteRange.Parse(context.Request.Headers["Range"].ToString(), size);
         if (present && !ok)
         {
-            context.Response.Headers["Content-Range"] = $"bytes */{size}";
+            context.Response.Headers["Content-Range"] = Alcifra.Api.Http.ByteRange.Unsatisfiable(size);
             context.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
             return;
         }
@@ -344,7 +344,7 @@ internal static class WebDavReads
         if (present)
         {
             context.Response.StatusCode = StatusCodes.Status206PartialContent;
-            context.Response.Headers["Content-Range"] = $"bytes {from}-{to}/{size}";
+            context.Response.Headers["Content-Range"] = Alcifra.Api.Http.ByteRange.ContentRange(from, to, size);
             context.Response.ContentLength = to - from + 1;
             if (body)
             {
@@ -361,53 +361,6 @@ internal static class WebDavReads
             await using var s = await storage.GetObjectForClientAsync(key, "a mounted drive", context.RequestAborted);
             await s.CopyToAsync(context.Response.Body, context.RequestAborted);
         }
-    }
-
-    // Parses the first byte range of a `Range: bytes=…` header against the object size. Returns Present=false
-    // when there's no range header; Ok=false for a malformed / unsatisfiable range.
-    private static (bool Present, bool Ok, long From, long To) ParseRange(string header, long size)
-    {
-        if (string.IsNullOrEmpty(header) || !header.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
-        {
-            return (false, false, 0, 0);
-        }
-
-        var spec = header["bytes=".Length..].Split(',')[0].Trim(); // first range only
-        var dash = spec.IndexOf('-');
-        if (dash < 0 || size <= 0)
-        {
-            return (true, false, 0, 0);
-        }
-
-        var startStr = spec[..dash];
-        var endStr = spec[(dash + 1)..];
-        long from, to;
-        if (startStr.Length == 0)
-        {
-            if (!long.TryParse(endStr, out var suffix) || suffix <= 0)
-            {
-                return (true, false, 0, 0);
-            }
-
-            from = Math.Max(0, size - suffix);
-            to = size - 1;
-        }
-        else
-        {
-            if (!long.TryParse(startStr, out from))
-            {
-                return (true, false, 0, 0);
-            }
-
-            to = endStr.Length == 0 ? size - 1 : long.TryParse(endStr, out var e) ? e : -1;
-            if (to < 0)
-            {
-                return (true, false, 0, 0);
-            }
-        }
-
-        to = Math.Min(to, size - 1);
-        return from > to || from >= size ? (true, false, 0, 0) : (true, true, from, to);
     }
 
     // Advertise write-lock capability on every resource (exclusive + shared write locks). The server already sends

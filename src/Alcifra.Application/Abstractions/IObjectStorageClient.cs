@@ -189,6 +189,23 @@ public interface IObjectStorageClient
         PutObjectAsync(objectKey, content, contentType, cancellationToken);
 
     /// <summary>
+    /// Stores bytes that are ALREADY ciphertext addressed to their readers — never wrapped again by the at-rest
+    /// decorator.
+    /// </summary>
+    /// <remarks>
+    /// The strict tier's cached per-reader envelope (#2902 option 3) is the one caller: an S/MIME envelope
+    /// addressed to the reader's certificates. Wrapping it in the at-rest AES layer would leave nothing less
+    /// protected (the bytes are already ciphertext) and would turn every ranged read back into a whole-object
+    /// decrypt — which is the cost option 3 exists to remove. So the decorator forwards this write untouched,
+    /// exactly as a client's presigned upload lands raw; the object carries metadata marking what it is but no
+    /// wrapped DEK, and every read of it takes the plaintext-object path. A store implementation that does not
+    /// override this writes through <see cref="PutObjectAsync(string, Stream, string, IReadOnlyDictionary{string, string}, CancellationToken)"/>.
+    /// </remarks>
+    Task PutCiphertextAsync(string objectKey, Stream content, string contentType,
+        IReadOnlyDictionary<string, string> metadata, CancellationToken cancellationToken = default) =>
+        PutObjectAsync(objectKey, content, contentType, metadata, cancellationToken);
+
+    /// <summary>
     /// Writes an object ONLY if that key does not already exist, and reports whether this caller wrote it.
     /// </summary>
     /// <remarks>

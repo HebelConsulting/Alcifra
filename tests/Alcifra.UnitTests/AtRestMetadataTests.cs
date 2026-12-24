@@ -47,4 +47,23 @@ public sealed class AtRestMetadataTests
             new Dictionary<string, string> { ["alcifra-wrapped-dek"] = "new", ["alcifra-kek-generation"] = "kek-v2", ["other"] = "kept" }.OrderBy(p => p.Key),
             metadata.OrderBy(p => p.Key));
     }
+
+    [Fact]
+    public void A_chunked_stamp_marks_the_format_and_the_plaintext_size()
+    {
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        AtRestMetadata.StampChunked(metadata, 1234);
+
+        Assert.True(AtRestMetadata.IsChunked(metadata));
+        Assert.Equal(1234, AtRestMetadata.PlaintextSize(metadata));
+    }
+
+    [Fact]
+    public void An_absent_format_is_the_legacy_whole_object()
+    {
+        var legacy = new Dictionary<string, string> { ["alcifra-wrapped-dek"] = "w" };
+
+        Assert.False(AtRestMetadata.IsChunked(legacy));
+        Assert.Null(AtRestMetadata.PlaintextSize(legacy));
+    }
 }
