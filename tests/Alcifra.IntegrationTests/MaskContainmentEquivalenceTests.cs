@@ -131,6 +131,29 @@ public class MaskContainmentEquivalenceTests
         empty.Verify("orphan.vcf", WellKnownMaskIds.Contact, null);
     }
 
+    [Fact]
+    public async Task The_rules_carry_each_masks_current_version()
+    {
+        // #3023: resolving a well-known mask to the version a save is about to assign reads the id the rules
+        // already loaded, so classification needs no separate round trip. The ids must be the tenant's CURRENT
+        // versions — the same answer the direct MaskVersions query gives — and an unknown mask has none.
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        var rules = await SeededRulesAsync(connection);
+
+        using var read = Ctx(connection);
+        foreach (var maskId in new[] { WellKnownMaskIds.BasicEntry, WellKnownMaskIds.Folder, WellKnownMaskIds.Contact })
+        {
+            var expected = await read.MaskVersions
+                .Where(v => v.MaskId == maskId && v.IsCurrent)
+                .Select(v => v.Id)
+                .SingleAsync();
+            Assert.Equal(expected, rules.CurrentVersionIdOf(maskId));
+        }
+
+        Assert.Null(rules.CurrentVersionIdOf(Guid.NewGuid()));
+    }
+
     // How EnforceTypedFolderContainmentAsync read the STATIC tables before ADR 0655, cardinality excluded —
     // that stays static and is a different question (capacity, not admission).
     private static bool StaticVerdict(Guid childMaskId, Guid? parentMaskId)

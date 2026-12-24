@@ -35,6 +35,7 @@ public sealed class MaskContainmentRules
     private readonly IReadOnlyDictionary<Guid, string> _icons;
     private readonly IReadOnlySet<Guid> _userCreatable;
     private readonly IReadOnlyDictionary<Guid, IReadOnlyList<string>> _requiredFields;
+    private readonly IReadOnlyDictionary<Guid, Guid> _currentVersions;
 
     private MaskContainmentRules(
         IReadOnlySet<Guid> exclusiveFolders,
@@ -45,7 +46,8 @@ public sealed class MaskContainmentRules
         IReadOnlyDictionary<Guid, string> names,
         IReadOnlyDictionary<Guid, string> icons,
         IReadOnlySet<Guid> userCreatable,
-        IReadOnlyDictionary<Guid, IReadOnlyList<string>> requiredFields)
+        IReadOnlyDictionary<Guid, IReadOnlyList<string>> requiredFields,
+        IReadOnlyDictionary<Guid, Guid> currentVersions)
     {
         _exclusiveFolders = exclusiveFolders;
         _admittedChildren = admittedChildren;
@@ -56,11 +58,12 @@ public sealed class MaskContainmentRules
         _icons = icons;
         _userCreatable = userCreatable;
         _requiredFields = requiredFields;
+        _currentVersions = currentVersions;
     }
 
     /// <summary>
-    /// Reads a tenant's containment in two queries (masks with current names and required fields; allowed parents
-    /// and admitted children together), and the caller caches the result for the request.
+    /// Reads a tenant's containment in two queries (masks with current names, version ids and required fields;
+    /// allowed parents and admitted children together), and the caller caches the result for the request.
     /// </summary>
     /// <remarks>
     /// Every query is explicitly scoped by <paramref name="tenantId"/> and therefore ignores the tenant filter,
@@ -90,6 +93,7 @@ public sealed class MaskContainmentRules
                     m.AdmitsNoSubfolders,
                     m.Icon,
                     m.UserCreatable,
+                    VersionId = v != null ? (Guid?)v.Id : null,
                     VersionName = v != null ? v.Name : null,
                     RequiredName = f != null ? f.Name : null,
                     RequiredSortOrder = f != null ? f.SortOrder : 0,
@@ -110,6 +114,13 @@ public sealed class MaskContainmentRules
             .Where(r => r.VersionName is not null)
             .GroupBy(r => r.Id)
             .ToDictionary(g => g.Key, g => g.First().VersionName!);
+
+        // Each mask's CURRENT version id, read from the same query — so resolving a well-known mask to the
+        // version a save is about to assign costs no round trip once the rules are loaded (#3023).
+        var currentVersionIds = rows
+            .Where(r => r.VersionId is not null)
+            .GroupBy(r => r.Id)
+            .ToDictionary(g => g.Key, g => g.First().VersionId!.Value);
 
         // The fields a mask REQUIRES at creation (#2216): what an admits entry tells a client before it offers a
         // name-only create, in the definition's order (the mask endpoint's: sort order, then creation, then id).
@@ -186,12 +197,17 @@ public sealed class MaskContainmentRules
             names,
             masks.Where(m => m.Icon != null).ToDictionary(m => m.Id, m => m.Icon!),
             masks.Where(m => m.UserCreatable).Select(m => m.Id).ToHashSet(),
-            requiredFields);
+            requiredFields,
+            currentVersionIds);
     }
 
     /// <summary>The names of the fields a mask requires at creation (#2216), in the definition's order; empty for none.</summary>
     public IReadOnlyList<string> RequiredFieldsOf(Guid maskId) =>
         _requiredFields.TryGetValue(maskId, out var fields) ? fields : [];
+
+    /// <summary>The version a mask would be assigned TODAY, or <c>null</c> for a mask this tenant does not have.</summary>
+    public Guid? CurrentVersionIdOf(Guid maskId) =>
+        _currentVersions.TryGetValue(maskId, out var versionId) ? versionId : null;
 
     /// <summary>
     /// Refuses a placement that containment forbids. Three independent questions, never an if/else chain.
@@ -278,9 +294,9 @@ public sealed class MaskContainmentRules
     /// <remarks>
     /// Answered from here because this object already holds every mask the tenant has — it is loaded once per
     /// request and shared with the invariant, so the icon costs no query at all. The class is named for
-    /// containment and now carries three things that are not containment (names, folder-ness, icons); what it
-    /// really holds is the tenant's mask facts, and the name is narrower than the type. Worth renaming when
-    /// something else forces a pass over it, not on its own.
+    /// containment and now carries things that are not containment (names, folder-ness, icons, current version
+    /// ids); what it really holds is the tenant's mask facts, and the name is narrower than the type. Worth
+    /// renaming when something else forces a pass over it, not on its own.
     /// </remarks>
     /// <summary>Whether a user may create a document wearing this mask at all (#678).</summary>
     /// <remarks>

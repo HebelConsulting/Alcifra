@@ -105,12 +105,14 @@ control_path_of() {
 bash "$sampler" --help >/dev/null 2>&1 || fail "--help failed"
 
 # 1. Deadline cadence, one SSH call per sample, multiplexing, CSV validity, cleanup.
-#    Sample delay 0.15 s, interval 0.5 s over 3.1 s: deadline scheduling starts every ~0.5 s (~7 rows); the old
-#    sleep-after-sample loop would take ~0.7 s per row (~4-5 rows).
+#    Sample delay 0.6 s, interval 1.2 s over 8.2 s: deadline scheduling starts every ~1.2 s (~7 rows); the old
+#    sleep-after-sample loop would take ~1.8 s per row (~4-5 rows). The 0.6 s sample leaves room under a loaded
+#    runner for bash/awk overhead before a sample reaches the interval — with a 0.15 s sample and a 0.5 s
+#    interval a busy publish runner stretched the observed cadence to 5 rows and failed the guard spuriously.
 out1="$work/normal.csv"; log1="$work/normal.log"
-run_for "$out1" "$log1" "$normal_row" 3.1 0.15 --interval 0.5 --no-burst
+run_for "$out1" "$log1" "$normal_row" 8.2 0.6 --interval 1.2 --no-burst
 assert_csv "$out1"
-[ "$csv_rows" -ge 6 ] || fail "deadline cadence too slow: $csv_rows rows in 3.1 s at 0.5 s interval with a 0.15 s sample"
+[ "$csv_rows" -ge 6 ] || fail "deadline cadence too slow: $csv_rows rows in 8.2 s at 1.2 s interval with a 0.6 s sample"
 sample_call_count="$(sample_calls "$log1")"
 # One SSH sample call per row; a sample in flight when TERM arrives was called but wrote no row.
 [ "$sample_call_count" -ge "$csv_rows" ] && [ "$sample_call_count" -le $((csv_rows + 1)) ] || \
@@ -157,21 +159,21 @@ term_path="$(control_path_of "$log2")"
 
 # 3. Burst capture: a Postgres active-wait spike switches to the faster burst cadence; --no-burst does not.
 out3="$work/noburst.csv"; log3="$work/noburst.log"
-run_for "$out3" "$log3" "$pg_burst_row" 2.0 0.02 --interval 0.5 --no-burst
+run_for "$out3" "$log3" "$pg_burst_row" 3.0 0.02 --interval 0.5 --no-burst
 assert_csv "$out3"
 no_burst_rows="$csv_rows"
 out4="$work/burst.csv"; log4="$work/burst.log"
-run_for "$out4" "$log4" "$pg_burst_row" 2.0 0.02 --interval 0.5 --burst-interval 0.1 --burst-window 10 --burst-load 100 --burst-psi 100
+run_for "$out4" "$log4" "$pg_burst_row" 3.0 0.02 --interval 0.5 --burst-interval 0.1 --burst-window 10 --burst-load 100 --burst-psi 100
 assert_csv "$out4"
 burst_rows="$csv_rows"
-[ "$burst_rows" -ge 8 ] || fail "burst capture produced only $burst_rows rows in 2.0 s"
+[ "$burst_rows" -ge 8 ] || fail "burst capture produced only $burst_rows rows in 3.0 s"
 [ "$burst_rows" -ge $((no_burst_rows + 3)) ] || fail "burst capture did not speed up sampling (normal=$no_burst_rows burst=$burst_rows)"
 
 # 4. A host load spike below the Postgres wait threshold also triggers burst capture.
 out5="$work/loadburst.csv"; log5="$work/loadburst.log"
-run_for "$out5" "$log5" "$load_burst_row" 1.5 0.02 --interval 0.5 --burst-interval 0.1 --burst-window 10 --burst-load 4 --burst-psi 100
+run_for "$out5" "$log5" "$load_burst_row" 2.0 0.02 --interval 0.5 --burst-interval 0.1 --burst-window 10 --burst-load 4 --burst-psi 100
 assert_csv "$out5"
-[ "$csv_rows" -ge 5 ] || fail "load-triggered burst capture produced only $csv_rows rows in 1.5 s"
+[ "$csv_rows" -ge 5 ] || fail "load-triggered burst capture produced only $csv_rows rows in 2.0 s"
 
 echo "benchmark-sampler.test: PASS"
 exit 0

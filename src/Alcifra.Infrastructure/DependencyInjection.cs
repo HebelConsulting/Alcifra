@@ -107,6 +107,16 @@ public static class DependencyInjection
             sp.GetRequiredService<RefreshableDatabasePassword>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("Alcifra.Infrastructure.DatabaseReadiness")));
 
+        // The per-instance pool sample's reader: unpooled like the readiness probe, so it still answers when the
+        // app's own pool is saturated and waits for the slot under investigation (#3003).
+        services.AddSingleton(sp => new NpgsqlPoolStateReader(
+            connectionString,
+            sp.GetRequiredService<RefreshableDatabasePassword>(),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<NpgsqlPoolStateReader>()));
+
+        // Counts this process's open and opening EF connections; the Api's DatabasePoolSampler reads snapshots.
+        services.AddSingleton<DatabasePoolObservation>();
+
         // One memo per request (and per background-job scope), injected into the scope's DbContext so every
         // lookup a request repeats reads the database once; SaveChanges clears it (#2988).
         services.AddScoped<RequestLookupCache>();
@@ -119,7 +129,9 @@ public static class DependencyInjection
             var loggers = sp.GetRequiredService<ILoggerFactory>();
             options.AddInterceptors(
                 new DatabaseConnectionTimingInterceptor(
-                    databaseTiming, loggers.CreateLogger<DatabaseConnectionTimingInterceptor>()),
+                    databaseTiming,
+                    loggers.CreateLogger<DatabaseConnectionTimingInterceptor>(),
+                    sp.GetRequiredService<DatabasePoolObservation>()),
                 new DatabaseCommandTimingInterceptor(
                     databaseTiming, loggers.CreateLogger<DatabaseCommandTimingInterceptor>()));
 

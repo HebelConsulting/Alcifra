@@ -479,7 +479,7 @@ public partial class DocumentFinalizer
 
         try
         {
-            document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(maskId, cancellationToken);
+            document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(document.TenantId, maskId, cancellationToken);
             await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
         }
         catch (Exception)
@@ -508,7 +508,7 @@ public partial class DocumentFinalizer
     // mask, or the mask defines no default.
     private async Task ApplyDefaultSensitivityLabelAsync(Guid documentId, CancellationToken cancellationToken)
     {
-        var document = await _dbContext.Documents.SingleAsync(d => d.Id == documentId, cancellationToken);
+        var document = await TrackedDocumentAsync(documentId, cancellationToken);
         if (document.SensitivityLabelId is not null || document.MaskVersionId == Guid.Empty)
         {
             return;
@@ -571,7 +571,7 @@ public partial class DocumentFinalizer
     private async Task<bool> AutoClassifyAsync(DocumentVersion version, CancellationToken cancellationToken,
         FinalizeStageTimings? timings = null)
     {
-        var document = await _dbContext.Documents.SingleAsync(d => d.Id == version.DocumentId, cancellationToken);
+        var document = await TrackedDocumentAsync(version.DocumentId, cancellationToken);
         timings?.Mark("classify-document");
 
         // Already classified with a real (non-Folder) mask → keep the mask, but REFRESH the indexed fields
@@ -634,7 +634,7 @@ public partial class DocumentFinalizer
         timings?.Mark("classify-module");
         if (moduleItemMaskId is { } admittedItemMaskId)
         {
-            document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(admittedItemMaskId, cancellationToken);
+            document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(document.TenantId, admittedItemMaskId, cancellationToken);
             timings?.Mark("classify-resolve");
             await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
             timings?.Mark("classify-save");
@@ -654,7 +654,7 @@ public partial class DocumentFinalizer
             }
         }
 
-        var maskVersionId = await ResolveCurrentMaskVersionIdAsync(WellKnownMaskIds.BasicEntry, cancellationToken);
+        var maskVersionId = await ResolveCurrentMaskVersionIdAsync(document.TenantId, WellKnownMaskIds.BasicEntry, cancellationToken);
         timings?.Mark("classify-resolve");
         document.MaskVersionId = maskVersionId;
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
@@ -690,6 +690,14 @@ public partial class DocumentFinalizer
     private async Task<Guid?> ModuleItemMaskAsync(Document document, string objectKey, CancellationToken cancellationToken)
     {
         if (document.ParentId is not { } parentId)
+        {
+            return null;
+        }
+
+        // No module declares any accepted content (or no modules are installed), so no module folder can type
+        // this file by its extension: the containment rules and the parent's mask would be read for an answer
+        // that is always null (#3023).
+        if (_modules is null || _modules.AcceptedContentOf.Count == 0)
         {
             return null;
         }
@@ -830,8 +838,25 @@ public partial class DocumentFinalizer
         return (version, attachment.Content.Length);
     }
 
-    private async Task<Guid> ResolveCurrentMaskVersionIdAsync(Guid maskId, CancellationToken cancellationToken)
+    // The Document is already tracked by the time classification runs — the confirm-save loaded it, and the
+    // staged path holds it — and a SingleAsync would round-trip to Postgres for a row the context already has
+    // (#3023). Tracked entities are the same instance the context would return, so callers see no difference.
+    private async Task<Document> TrackedDocumentAsync(Guid documentId, CancellationToken cancellationToken) =>
+        _dbContext.Documents.Local.FirstOrDefault(d => d.Id == documentId)
+        ?? await _dbContext.Documents.SingleAsync(d => d.Id == documentId, cancellationToken);
+
+    private async Task<Guid> ResolveCurrentMaskVersionIdAsync(Guid tenantId, Guid maskId, CancellationToken cancellationToken)
     {
+        // The tenant's containment rules already carry every mask's current version, and they are loaded for
+        // this request — by ModuleItemMaskAsync when a parent is typed, otherwise here — and the containment
+        // invariant the save below runs reuses them, so the common case costs no extra round trip (#3023). A
+        // mask the rules do not carry (not seeded) still goes to the direct query and fails as it always did.
+        var rules = await _containment.ForAsync(_dbContext, tenantId, cancellationToken);
+        if (rules.CurrentVersionIdOf(maskId) is { } current)
+        {
+            return current;
+        }
+
         return await _dbContext.MaskVersions
             .Where(v => v.MaskId == maskId && v.IsCurrent)
             .Select(v => v.Id)

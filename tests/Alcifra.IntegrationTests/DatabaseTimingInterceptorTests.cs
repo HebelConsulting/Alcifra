@@ -76,7 +76,7 @@ public class DatabaseTimingInterceptorTests
         await using var connection = new SqliteConnection("Data Source=:memory:");
         var options = new DbContextOptionsBuilder<AlcifraDbContext>()
             .UseSqlite(connection)
-            .AddInterceptors(new DatabaseConnectionTimingInterceptor(timing, logger))
+            .AddInterceptors(new DatabaseConnectionTimingInterceptor(timing, logger, new DatabasePoolObservation()))
             .Options;
         await using var context = new AlcifraDbContext(options, new CurrentTenantAccessor());
         using var scope = Alcifra.Application.Abstractions.RequestPhaseTrace.BeginScope("corr-456");
@@ -102,7 +102,7 @@ public class DatabaseTimingInterceptorTests
             .UseSqlite(connection)
             .AddInterceptors(
                 new DatabaseCommandTimingInterceptor(timing, logger),
-                new DatabaseConnectionTimingInterceptor(timing, logger))
+                new DatabaseConnectionTimingInterceptor(timing, logger, new DatabasePoolObservation()))
             .Options;
         await using var context = new AlcifraDbContext(options, new CurrentTenantAccessor());
 
@@ -115,6 +115,36 @@ public class DatabaseTimingInterceptorTests
         Assert.True(scope.Trace.DbMs >= 0);
         Assert.True(scope.Trace.DbConnections > 0);
         Assert.True(scope.Trace.DbConnectionMs >= 0);
+    }
+
+    [Fact]
+    public async Task Connection_opens_and_closes_move_the_pool_observation()
+    {
+        // #3003: the sampler's busy/waiting counts are fed by the interceptor that already sees every open — and
+        // the peaks must survive until the next snapshot, because a burst can begin and end between two samples.
+        var observation = new DatabasePoolObservation();
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        var timing = new DatabaseTimingOptions(TimeSpan.MaxValue, TimeSpan.MaxValue);
+        var options = new DbContextOptionsBuilder<AlcifraDbContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(new DatabaseConnectionTimingInterceptor(timing, new CapturingLogger([]), observation))
+            .Options;
+        await using var context = new AlcifraDbContext(options, new CurrentTenantAccessor());
+
+        await context.Database.OpenConnectionAsync();
+        var open = observation.TakeSnapshot();
+        Assert.Equal(1, open.Busy);
+        Assert.Equal(1, open.BusyMax);
+        Assert.Equal(0, open.Waiting);
+        Assert.Equal(1, open.WaitingMax); // the open was in flight when this interval began
+
+        await context.Database.CloseConnectionAsync();
+        var closed = observation.TakeSnapshot();
+        Assert.Equal(0, closed.Busy);
+        Assert.Equal(1, closed.BusyMax); // the interval began with one checked out
+        var quiet = observation.TakeSnapshot();
+        Assert.Equal(0, quiet.Busy);
+        Assert.Equal(0, quiet.BusyMax);
     }
 
     private sealed class CapturingLogger(List<(LogLevel Level, string Message)> entries) : ILogger
