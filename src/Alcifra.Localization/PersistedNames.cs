@@ -19,6 +19,9 @@ namespace Alcifra.Localization;
 /// <item><see cref="DesktopUserAgent"/>: what the update check sends; a log filter may match it.</item>
 /// <item><see cref="EarlierProduct"/>: the product's name before the rename, which healers and the home-folder move
 /// recognise in data written then.</item>
+/// <item><see cref="MobileOfflineCacheV1Label"/> and <see cref="MobileOfflineCacheV1EarlierLabel"/>: the HKDF info
+/// labels the phone's version-1 offline cache sealed every file with — the earlier one until the rename sweep of
+/// #229 changed the literal, the current one since; both stay readable (#520).</item>
 /// </list>
 /// </remarks>
 public static class PersistedNames
@@ -34,4 +37,8 @@ public static class PersistedNames
     public const string DesktopUserAgent = "SimplArchive-DesktopClient";
 
     public const string EarlierProduct = "SimplArchive";
+
+    public const string MobileOfflineCacheV1Label = "Alcifra offline cache v1";
+
+    public const string MobileOfflineCacheV1EarlierLabel = "SimplArchive offline cache v1";
 }

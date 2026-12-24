@@ -170,6 +170,36 @@ public sealed class OfflineWorkingStore
         return store;
     }
 
+    /// <summary>
+    /// Creates a working store with an empty base snapshot and an empty journal, or opens the one already there (#520:
+    /// the phone profile cache starts empty and fills the cache through merges into <c>server-current/</c>).
+    /// </summary>
+    internal static async Task<OfflineWorkingStore> CreateEmptyAsync(
+        string directory,
+        string name,
+        Func<string, byte[], byte[]> seal,
+        Func<string, byte[], CancellationToken, Task<byte[]>> open,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (File.Exists(Path.Combine(directory, StoreMetadataPath)))
+        {
+            return await OpenAsync(directory, seal, open, cancellationToken);
+        }
+
+        if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+        {
+            throw new OfflineWorkingStoreException($"The directory '{directory}' is not empty and holds no working store.");
+        }
+
+        Directory.CreateDirectory(directory);
+        var store = new OfflineWorkingStore(directory, name, seal, open, Guid.NewGuid());
+        store.WriteSealed(SyncMetadata.JournalPath, SyncJournal.ToBytes([]));
+        var metadata = new StoreMetadata(FormatVersion, "working-store", name, DateTimeOffset.UtcNow, store.JournalId);
+        store.WriteSealed(StoreMetadataPath, JsonSerializer.SerializeToUtf8Bytes(metadata, Json));
+        return store;
+    }
+
     /// <summary>Reads the validated overlay journal.</summary>
     public async Task<IReadOnlyList<SyncJournalEntry>> ReadJournalAsync(CancellationToken cancellationToken = default)
     {
@@ -493,6 +523,50 @@ public sealed class OfflineWorkingStore
         }
     }
 
+    /// <summary>The directory of the <c>server-current/</c> snapshot (the phone profile cache's active layout, #520).</summary>
+    internal string ServerCurrentDirectory => Path.Combine(_directory, ServerCurrentPrefix);
+
+    /// <summary>The directory of the sealed auxiliary state documents (<c>sync/</c>).</summary>
+    internal string SyncDirectory => Path.Combine(_directory, "sync");
+
+    /// <summary>
+    /// Opens an <see cref="ArchiveMerger"/> over the <c>server-current/</c> snapshot, materialising it from
+    /// <c>base/</c> first when no server-current snapshot exists yet (#520: the profile cache merges and removes
+    /// documents directly through the merger, the same way <see cref="RefreshAsync"/> does for one export).
+    /// </summary>
+    internal async Task<ArchiveMerger> OpenServerCurrentMergerAsync(Guid? personalRoot, CancellationToken cancellationToken = default)
+    {
+        if (!HasServerCurrent)
+        {
+            foreach (var path in await Base.ListAsync(string.Empty, cancellationToken))
+            {
+                if (path == SyncMetadata.JournalPath)
+                {
+                    continue;
+                }
+
+                if (await Base.ReadAsync(path, cancellationToken) is { } bytes)
+                {
+                    WriteSealed($"{ServerCurrentPrefix}/{path}", bytes);
+                }
+            }
+
+            Directory.CreateDirectory(ServerCurrentDirectory);
+        }
+
+        var merger = await ArchiveMerger.OpenAsync(
+            ServerCurrentDirectory,
+            _name,
+            (path, bytes) => _seal($"{ServerCurrentPrefix}/{path}", bytes),
+            (path, bytes, token) => _open($"{ServerCurrentPrefix}/{path}", bytes, token),
+            cancellationToken);
+        if (personalRoot is { } root)
+        {
+            merger.PersonalRoot = root;
+        }
+
+        return merger;
+    }
 
     // ---- sync coordinator helpers (ADR 1230 client UI) ------------------------------------------------
 

@@ -17,5 +17,7 @@ public sealed class PersistedNamesTests
         Assert.Equal("SimplArchive", PersistedNames.DesktopTempFolder);
         Assert.Equal("SimplArchive-DesktopClient", PersistedNames.DesktopUserAgent);
         Assert.Equal("SimplArchive", PersistedNames.EarlierProduct);
+        Assert.Equal("Alcifra offline cache v1", PersistedNames.MobileOfflineCacheV1Label);
+        Assert.Equal("SimplArchive offline cache v1", PersistedNames.MobileOfflineCacheV1EarlierLabel);
     }
 }
