@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 namespace Alcifra.Infrastructure.Certificates;
@@ -49,4 +50,22 @@ public static class EnvelopeKeys
     /// <summary>Whether the certificate carries the composite MLKEM768 + P-256 key (#2710).</summary>
     public static bool IsMlKemP256(X509Certificate2 certificate) =>
         string.Equals(certificate.PublicKey.Oid.Value, MlKem768P256Oid, StringComparison.Ordinal);
+
+    /// <summary>Whether the certificate carries an ML-KEM half in any of the three shapes (ADR 1139, ADR 1253).</summary>
+    public static bool CarriesMlKem(X509Certificate2 certificate) =>
+        IsMlKem(certificate) || IsMlKemHybrid(certificate) || IsMlKemP256(certificate);
+
+    /// <summary>Whether a stored certificate PEM carries an ML-KEM half; an unreadable PEM answers false.</summary>
+    public static bool CarriesMlKem(string certificatePem)
+    {
+        try
+        {
+            using var certificate = X509Certificate2.CreateFromPem(certificatePem);
+            return CarriesMlKem(certificate);
+        }
+        catch (Exception exception) when (exception is CryptographicException or ArgumentException)
+        {
+            return false;
+        }
+    }
 }

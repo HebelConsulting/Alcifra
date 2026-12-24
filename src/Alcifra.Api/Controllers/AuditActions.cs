@@ -299,6 +299,7 @@ public static class AuditActions
     public const string CertificateEnrolmentRefused = "Certificate.EnrolmentRefused";
     public const string CertificateAttestationAdded = "Certificate.AttestationAdded";
     public const string CertificateUnattestedChanged = "Certificate.UnattestedChanged";
+    public const string CertificateSoftwareCompositeChanged = "Certificate.SoftwareCompositeChanged";
     public const string CertificateAttestationRootsSelected = "Certificate.AttestationRootsSelected";
     public const string AttestationRootAdded = "AttestationRoot.Added";
     public const string AttestationRootChanged = "AttestationRoot.Changed";

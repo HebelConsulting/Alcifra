@@ -117,7 +117,7 @@ internal sealed class ModuleArchiveAccess(
         var now = DateTimeOffset.UtcNow;
         var enrolled = await dbContext.EnrolledCertificates.AsNoTracking()
                 .Where(c => c.RevokedAt == null)
-                .Select(c => new { c.DocumentId, c.TenantId, c.UserId, c.NotBefore, c.NotAfter, c.AttestationRootThumbprint })
+                .Select(c => new { c.DocumentId, c.TenantId, c.UserId, c.NotBefore, c.NotAfter, c.AttestationRootThumbprint, c.CertificatePem })
                 .ToListAsync(cancellationToken);
         if (enrolled.Count == 0)
         {
@@ -134,7 +134,8 @@ internal sealed class ModuleArchiveAccess(
         var storage = services?.GetService(typeof(IObjectStorageClient)) as IObjectStorageClient;
         var trust = await Certificates.Attestation.AttestationTrust.ForTenantAsync(dbContext, enrolled[0].TenantId, storage, cancellationToken);
         var holders = enrolled
-            .Where(c => c.NotBefore <= now && c.NotAfter > now && trust.Addresses(c.AttestationRootThumbprint, formats.GetValueOrDefault(c.DocumentId)))
+            .Where(c => c.NotBefore <= now && c.NotAfter > now && trust.Addresses(c.AttestationRootThumbprint, formats.GetValueOrDefault(c.DocumentId),
+                Certificates.EnvelopeKeys.CarriesMlKem(c.CertificatePem)))
             .Select(c => c.UserId)
             .ToHashSet();
         if (holders.Count == 0)

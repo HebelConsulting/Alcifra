@@ -83,6 +83,10 @@ internal sealed class LegacySchemaContext(
         // rest; the migration fixtures write Tenant rows at revisions that predate it (42703 caught on main CI).
         modelBuilder.Entity<Tenant>().Ignore(t => t.MigrationEnabled);
 
+        // Software-composite-only reader addressing (#2738, ADR 1253): the tenant switch is additive too, and the
+        // migration fixtures write Tenant rows at revisions that predate it.
+        modelBuilder.Entity<Tenant>().Ignore(t => t.CertificateSoftwareCompositeOnly);
+
         // Chat message edit history (#2952, ADR 1251): edited-at and concurrency token are additive on ChatMessages,
         // and the revision table is new; fixtures at an earlier revision write neither.
         modelBuilder.Entity<Domain.Documents.ChatMessage>()

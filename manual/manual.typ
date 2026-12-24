@@ -1671,6 +1671,10 @@ option appears only where the certificate policy allows software keys (`alcifra 
 --phone-key-software allowed`); that key carries an App Attest verdict, and it is the stronger of the two software
 rungs. Both are off by default: a key held in hardware is the product's default.
 
+Once their people hold composite keys, a tenant administrator can stop addressing software reader certificates that
+carry no ML-KEM half (`alcifra certificates settings set --software-composite-only allowed`); hardware-token readers
+stay addressable, and nothing already sealed becomes unreadable.
+
 #note[
   *Hardware holds the classical half only, for now.* No card or phone offers ML-KEM yet, so the post-quantum half
   lives in software; the P-256 half may move to a card or secure element as soon as a client offers it. The

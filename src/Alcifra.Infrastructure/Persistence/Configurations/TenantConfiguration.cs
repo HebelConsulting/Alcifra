@@ -17,6 +17,9 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.Property(t => t.CertificateUnattestedAllowed).HasColumnName("CertificateUnattestedHardwareAllowed");
         // Offline-signing self-enrolment (ADR 1230): off by default so every existing tenant receives false.
         builder.Property(t => t.CertificateOfflineSigningSelfServiceEnabled).HasDefaultValue(false);
+        // Stage 3 of the post-quantum reader retirement (#2738, ADR 1253): off by default so every existing tenant
+        // receives false.
+        builder.Property(t => t.CertificateSoftwareCompositeOnly).HasDefaultValue(false);
 
         // Default OCR languages (ADR "Per-tenant / per-version OCR languages"). NOT NULL with a store default
         // so the migration backfills existing tenants; new tenants get it from the entity initializer.

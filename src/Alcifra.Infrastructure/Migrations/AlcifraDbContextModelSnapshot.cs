@@ -3564,6 +3564,11 @@ namespace Alcifra.Infrastructure.Migrations
                     b.Property<bool>("CertificateSelfServiceEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("CertificateSoftwareCompositeOnly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("CertificateUnattestedAllowed")
                         .HasColumnType("boolean")
                         .HasColumnName("CertificateUnattestedHardwareAllowed");

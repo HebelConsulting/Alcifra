@@ -27,6 +27,14 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
     /// <summary>Whether the tenant's certificate policy admits issuer-trusted certificates (rung 2, #2818, ADR 1172).</summary>
     public bool IssuerTrustedAllowed { get; init; }
 
+    /// <summary>
+    /// Stage 3 of the post-quantum reader retirement (#2738, ADR 1253): when true, a SOFTWARE reader certificate — one
+    /// whose App Attest verdict is its evidence — is addressed only while its key carries an ML-KEM half. Hardware-token
+    /// readers (PIV, Android keystore, and the unattested class) are never filtered by this switch, and certificates
+    /// already holding content keep opening it.
+    /// </summary>
+    public bool SoftwareCompositeOnly { get; init; }
+
     /// <summary>The enabled issuer roots (Kind = issuer) the tenant has not switched off (#2818).</summary>
     public IReadOnlySet<string> IssuerRoots { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
@@ -49,11 +57,13 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
     /// accepting the rest (ADR 0963). The unattested switch admits a certificate with NO EVIDENCE — a token that cannot
     /// attest, an unknown root, and the post-quantum software certificate alike. It no longer admits an App Attest
     /// software key: that verdict IS evidence, and a software key answers only to its own rung (#2738 decision
-    /// 2026-12-11, ADR 1158).
+    /// 2026-12-11, ADR 1158). A tenant that switched <see cref="SoftwareCompositeOnly"/> on addresses a software key
+    /// only when its certificate carries an ML-KEM half (ADR 1253); hardware-token readers are untouched.
     /// </summary>
-    public bool Addresses(string? rootThumbprint, string? format = null) =>
-        StateOf(rootThumbprint, format) is AttestationState.Attested or AttestationState.IssuerTrusted
-        || (UnattestedAllowed && !IsSoftwareAttestation(format));
+    public bool Addresses(string? rootThumbprint, string? format = null, bool carriesMlKem = false) =>
+        !(SoftwareCompositeOnly && IsSoftwareAttestation(format) && !carriesMlKem)
+        && (StateOf(rootThumbprint, format) is AttestationState.Attested or AttestationState.IssuerTrusted
+            || (UnattestedAllowed && !IsSoftwareAttestation(format)));
 
     /// <summary>Whether a stored attestation's format is the App Attest verdict a software enrolment records (#2739).</summary>
     public static bool IsSoftwareAttestation(string? format) =>
@@ -68,7 +78,11 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
     public static async Task<AttestationTrust> ForTenantAsync(
         AlcifraDbContext db, Guid tenantId, IObjectStorageClient? storage = null, CancellationToken cancellationToken = default)
     {
-        var allowed = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.CertificateUnattestedAllowed).FirstOrDefaultAsync(cancellationToken);
+        var tenantSettings = await db.Tenants.Where(t => t.Id == tenantId)
+            .Select(t => new { t.CertificateUnattestedAllowed, t.CertificateSoftwareCompositeOnly })
+            .FirstOrDefaultAsync(cancellationToken);
+        var allowed = tenantSettings?.CertificateUnattestedAllowed ?? false;
+        var softwareCompositeOnly = tenantSettings?.CertificateSoftwareCompositeOnly ?? false;
         // The tenant filter scopes this to the ambient tenant, the one asked about.
         var disabled = await db.TenantDisabledAttestationRoots.Select(d => d.RootId).ToListAsync(cancellationToken);
         var roots = await db.TrustedAttestationRoots.AsNoTracking().Select(r => new { r.Id, r.Thumbprint, r.Name, r.Enabled, r.Kind }).ToListAsync(cancellationToken);
@@ -80,6 +94,7 @@ public sealed record AttestationTrust(bool UnattestedAllowed, IReadOnlySet<strin
         {
             SoftwareAllowed = policy.Software,
             IssuerTrustedAllowed = policy.IssuerTrusted,
+            SoftwareCompositeOnly = softwareCompositeOnly,
             IssuerRoots = roots.Where(r => r.Kind == TrustedAttestationRootIssuer && r.Enabled && !disabled.Contains(r.Id)).Select(r => r.Thumbprint).ToHashSet(StringComparer.Ordinal),
         };
     }

@@ -54,7 +54,8 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
         // (#2739, ADR 1154), so the report says what the reader answer would do — in the same sentence an operator acts on.
         if (AttestationTrust.IsSoftwareAttestation(stored.Format))
         {
-            var addressed = trust.Addresses(rootThumbprint: null, stored.Format);
+            var carriesMlKem = Alcifra.Infrastructure.Certificates.EnvelopeKeys.CarriesMlKem(leaf);
+            var addressed = trust.Addresses(rootThumbprint: null, stored.Format, carriesMlKem);
             return new AttestationReport(
                 documentId, Declared: true, Format: stored.Format, Outcome: "Verified",
                 Reason: "the App Attest proof verified at enrolment",
@@ -64,7 +65,9 @@ public sealed class CertificateAttestationReport(AlcifraDbContext dbContext, ICu
                 FirmwareVersion: stored.FirmwareVersion is { Length: > 0 } firmware ? firmware : null,
                 UserAuthType: null, AuthTimeoutSeconds: null,
                 Verdict: !addressed
-                    ? "Not a reader key: its App Attest proof was verified at enrolment, but this tenant does not allow software keys."
+                    ? trust.SoftwareCompositeOnly && !carriesMlKem
+                        ? "Not a reader key: this tenant addresses only software keys that carry an ML-KEM half."
+                        : "Not a reader key: its App Attest proof was verified at enrolment, but this tenant does not allow software keys."
                     : trust.SoftwareAllowed
                         ? "A reader key: its App Attest proof was verified at enrolment, and this tenant allows software keys."
                         : "A reader key: its App Attest proof was verified at enrolment, and this tenant admits certificates without hardware attestation.");

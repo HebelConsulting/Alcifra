@@ -21,9 +21,9 @@ public sealed class CertificateSettingsShowCommand(ILogger<CertificateSettingsSh
     {
         using var http = TenantHttp.Client(settings);
         var (resource, _) = await CertificateSettingsSurface.ReadAsync(new AlcifraApi(http), cancellationToken);
-        var (selfService, parent, unattested, offlineSigning) = CertificateSettingsSurface.Current(resource);
-        logger.LogInformation("Self-service enrolment: {SelfService}. Offline-signing self-service: {OfflineSigning}. Reader-certificate folder parent: {Parent}. Certificates without attestation: {Unattested}.",
-            selfService ? "on" : "off", offlineSigning ? "on" : "off", parent?.ToString() ?? "not set", unattested ? "allowed" : "refused");
+        var (selfService, parent, unattested, offlineSigning, softwareCompositeOnly) = CertificateSettingsSurface.Current(resource);
+        logger.LogInformation("Self-service enrolment: {SelfService}. Offline-signing self-service: {OfflineSigning}. Reader-certificate folder parent: {Parent}. Certificates without attestation: {Unattested}. Software-composite-only reader addressing: {SoftwareCompositeOnly}.",
+            selfService ? "on" : "off", offlineSigning ? "on" : "off", parent?.ToString() ?? "not set", unattested ? "allowed" : "refused", softwareCompositeOnly ? "allowed" : "refused");
         return 0;
     }
 }
@@ -50,6 +50,10 @@ public sealed class CertificateSettingsSetSettings : TenantSessionSettings
     [Description("Whether certificates with NO attestation at all are accepted (ADR 0963): an un-attestable token, or a post-quantum software certificate. Refused by default. An ATTESTED software key needs software keys allowed in the certificate policy instead.")]
     public string? Unattested { get; init; }
 
+    [CommandOption("--software-composite-only <allowed|refused>")]
+    [Description("Whether new seals address only software reader certificates that carry an ML-KEM half (ADR 1253). Refused by default; hardware-token readers stay addressable either way.")]
+    public string? SoftwareCompositeOnly { get; init; }
+
     public override Spectre.Console.ValidationResult Validate() =>
         SelfService is not (null or "on" or "off")
             ? Spectre.Console.ValidationResult.Error("--self-service takes on or off.")
@@ -57,6 +61,8 @@ public sealed class CertificateSettingsSetSettings : TenantSessionSettings
             ? Spectre.Console.ValidationResult.Error("--offline-signing-self-service takes on or off.")
             : Unattested is not (null or "allowed" or "refused")
             ? Spectre.Console.ValidationResult.Error("--unattested takes allowed or refused.")
+            : SoftwareCompositeOnly is not (null or "allowed" or "refused")
+            ? Spectre.Console.ValidationResult.Error("--software-composite-only takes allowed or refused.")
             : Parent is not null && NoParent
                 ? Spectre.Console.ValidationResult.Error("--parent and --no-parent exclude each other.")
                 : base.Validate();
@@ -77,7 +83,7 @@ public sealed class CertificateSettingsSetCommand(ILogger<CertificateSettingsSet
         using var http = TenantHttp.Client(settings);
         var api = new AlcifraApi(http);
         var (resource, etag) = await CertificateSettingsSurface.ReadAsync(api, cancellationToken);
-        var (selfService, parent, unattested, offlineSigning) = CertificateSettingsSurface.Current(resource);
+        var (selfService, parent, unattested, offlineSigning, softwareCompositeOnly) = CertificateSettingsSurface.Current(resource);
 
         var target = Hypermedia.Href(Hypermedia.LinksOf(resource), "self", "The certificate settings");
         var written = await api.PutWithETagAsync(target, new
@@ -86,11 +92,12 @@ public sealed class CertificateSettingsSetCommand(ILogger<CertificateSettingsSet
             offlineSigningSelfServiceEnabled = settings.OfflineSigningSelfService is { } signing ? signing == "on" : offlineSigning,
             parentFolderId = settings.NoParent ? null : settings.Parent ?? parent,
             unattestedAllowed = settings.Unattested is { } allowed ? allowed == "allowed" : unattested,
+            softwareCompositeOnly = settings.SoftwareCompositeOnly is { } composite ? composite == "allowed" : softwareCompositeOnly,
         }, etag, cancellationToken);
 
-        var (nowSelfService, nowParent, nowUnattested, nowOfflineSigning) = CertificateSettingsSurface.Current(written);
-        logger.LogInformation("Self-service enrolment: {SelfService}. Offline-signing self-service: {OfflineSigning}. Reader-certificate folder parent: {Parent}. Certificates without attestation: {Unattested}.",
-            nowSelfService ? "on" : "off", nowOfflineSigning ? "on" : "off", nowParent?.ToString() ?? "not set", nowUnattested ? "allowed" : "refused");
+        var (nowSelfService, nowParent, nowUnattested, nowOfflineSigning, nowSoftwareCompositeOnly) = CertificateSettingsSurface.Current(written);
+        logger.LogInformation("Self-service enrolment: {SelfService}. Offline-signing self-service: {OfflineSigning}. Reader-certificate folder parent: {Parent}. Certificates without attestation: {Unattested}. Software-composite-only reader addressing: {SoftwareCompositeOnly}.",
+            nowSelfService ? "on" : "off", nowOfflineSigning ? "on" : "off", nowParent?.ToString() ?? "not set", nowUnattested ? "allowed" : "refused", nowSoftwareCompositeOnly ? "allowed" : "refused");
         return 0;
     }
 }
@@ -115,11 +122,12 @@ internal static class CertificateSettingsSurface
         return await api.GetWithETagAsync(href, cancellationToken);
     }
 
-    internal static (bool SelfService, Guid? Parent, bool UnattestedAllowed, bool OfflineSigningSelfService) Current(JsonElement resource) => (
+    internal static (bool SelfService, Guid? Parent, bool UnattestedAllowed, bool OfflineSigningSelfService, bool SoftwareCompositeOnly) Current(JsonElement resource) => (
         resource.TryGetProperty("selfServiceEnabled", out var on) && on.ValueKind == JsonValueKind.True,
         resource.TryGetProperty("parentFolderId", out var parent) && parent.ValueKind == JsonValueKind.String
             ? parent.GetGuid()
             : null,
         resource.TryGetProperty("unattestedAllowed", out var unattested) && unattested.ValueKind == JsonValueKind.True,
-        resource.TryGetProperty("offlineSigningSelfServiceEnabled", out var offline) && offline.ValueKind == JsonValueKind.True);
+        resource.TryGetProperty("offlineSigningSelfServiceEnabled", out var offline) && offline.ValueKind == JsonValueKind.True,
+        resource.TryGetProperty("softwareCompositeOnly", out var composite) && composite.ValueKind == JsonValueKind.True);
 }

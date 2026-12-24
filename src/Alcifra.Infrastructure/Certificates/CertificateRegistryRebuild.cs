@@ -81,11 +81,12 @@ public static class CertificateRegistryRebuild
         // the listing, and an administrator may need to act.
         var trust = await Attestation.AttestationTrust.ForTenantAsync(db, tenantId, storage, cancellationToken);
         var rows = await db.EnrolledCertificates.AsNoTracking().Where(c => c.RevokedAt == null)
-            .Select(c => new { c.DocumentId, c.AttestationRootThumbprint, c.Purpose }).ToListAsync(cancellationToken);
+            .Select(c => new { c.DocumentId, c.AttestationRootThumbprint, c.Purpose, c.CertificatePem }).ToListAsync(cancellationToken);
         var ids = rows.Select(r => r.DocumentId).ToList();
         var formats = await db.CertificateAttestations.AsNoTracking().Where(a => ids.Contains(a.DocumentId))
             .ToDictionaryAsync(a => a.DocumentId, a => a.Format, cancellationToken);
-        var unaddressed = rows.Count(r => !trust.Addresses(r.AttestationRootThumbprint, formats.GetValueOrDefault(r.DocumentId)));
+        var unaddressed = rows.Count(r => !trust.Addresses(r.AttestationRootThumbprint, formats.GetValueOrDefault(r.DocumentId),
+            EnvelopeKeys.CarriesMlKem(r.CertificatePem)));
         if (unaddressed > 0)
         {
             // Reader certificates stop receiving envelopes; offline-signing certificates stop verifying. Both need the

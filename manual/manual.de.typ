@@ -1731,6 +1731,11 @@ Software-Schlüssel-Option des Telefons erscheint nur, wenn die Zertifikatsricht
 ist die stärkere der beiden Software-Stufen. Beides ist standardmässig aus: ein in Hardware gehaltener Schlüssel
 ist der Produktstandard.
 
+Sobald ihre Personen zusammengesetzte Schlüssel besitzen, kann die Mandanten-Administration aufhören,
+Software-Leserzertifikate ohne ML-KEM-Hälfte zu adressieren (`alcifra certificates settings set
+--software-composite-only allowed`); Hardware-Token-Leser bleiben adressierbar, und nichts bereits Versiegeltes
+wird unlesbar.
+
 #note[
   *Hardware trägt vorerst nur die klassische Hälfte.* Keine Karte und kein Telefon bietet heute ML-KEM an, daher
   lebt die quantensichere Hälfte in Software; die P-256-Hälfte kann auf eine Karte oder ein Secure Element wandern,

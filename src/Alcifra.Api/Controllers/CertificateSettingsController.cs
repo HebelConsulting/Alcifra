@@ -53,6 +53,10 @@ public class CertificateSettingsController(
         // Whether people may enrol their own offline-signing certificate (ADR 1230); separate from reader self-service and
         // off by default.
         public bool OfflineSigningSelfServiceEnabled { get; set; }
+
+        // Stage 3 of the post-quantum reader retirement (#2738, ADR 1253): when true, software reader certificates without
+        // an ML-KEM half stop being addressed by new seals; hardware-token readers are unaffected.
+        public bool SoftwareCompositeOnly { get; set; }
     }
 
     public class UpdateCertificateSettingsRequest
@@ -63,6 +67,9 @@ public class CertificateSettingsController(
 
         /// <summary>Offline-signing self-enrolment (ADR 1230); left out, the stored value stands for an older client.</summary>
         public bool? OfflineSigningSelfServiceEnabled { get; set; }
+
+        /// <summary>Software-composite-only reader addressing (ADR 1253); left out, the stored value stands for an older client.</summary>
+        public bool? SoftwareCompositeOnly { get; set; }
     }
 
     [HttpGet]
@@ -95,8 +102,10 @@ public class CertificateSettingsController(
         }
 
         var wasUnattestedAllowed = tenant.CertificateUnattestedAllowed;
-        var before = $"self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, offline-signing self-service {OnOff(tenant.CertificateOfflineSigningSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}";
+        var wasSoftwareCompositeOnly = tenant.CertificateSoftwareCompositeOnly;
+        var before = $"self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, offline-signing self-service {OnOff(tenant.CertificateOfflineSigningSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}, software-composite-only {OnOff(tenant.CertificateSoftwareCompositeOnly)}";
         var offlineSigningSelfService = request.OfflineSigningSelfServiceEnabled ?? tenant.CertificateOfflineSigningSelfServiceEnabled;
+        var softwareCompositeOnly = request.SoftwareCompositeOnly ?? tenant.CertificateSoftwareCompositeOnly;
         await tenants.MutateAsync(Request, tenant,
             apply: () =>
             {
@@ -104,12 +113,13 @@ public class CertificateSettingsController(
                 tenant.CertificateOfflineSigningSelfServiceEnabled = offlineSigningSelfService;
                 tenant.CertificateParentFolderId = request.ParentFolderId;
                 tenant.CertificateUnattestedAllowed = request.UnattestedAllowed;
+                tenant.CertificateSoftwareCompositeOnly = softwareCompositeOnly;
                 return Task.CompletedTask;
             },
             afterCommit: async () =>
             {
                 await audit.RecordAsync(AuditActions.TenantSettingsCertificatesUpdated, "Tenant", tenant.Id, tenant.Name,
-                    $"{before} → self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, offline-signing self-service {OnOff(tenant.CertificateOfflineSigningSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}",
+                    $"{before} → self-service {OnOff(tenant.CertificateSelfServiceEnabled)}, offline-signing self-service {OnOff(tenant.CertificateOfflineSigningSelfServiceEnabled)}, parent {tenant.CertificateParentFolderId?.ToString() ?? "none"}, software-composite-only {OnOff(tenant.CertificateSoftwareCompositeOnly)}",
                     cancellationToken: cancellationToken);
 
                 // Its own event (ADR 0963): admitting keys that may be software keys is a security decision an auditor looks for.
@@ -117,6 +127,13 @@ public class CertificateSettingsController(
                 {
                     await audit.RecordAsync(AuditActions.CertificateUnattestedChanged, "Tenant", tenant.Id, tenant.Name,
                         $"certificates without attestation {(tenant.CertificateUnattestedAllowed ? "allowed" : "refused")}", cancellationToken: cancellationToken);
+                }
+
+                // Its own event (ADR 1253): which software keys new seals are addressed to is a security decision too.
+                if (wasSoftwareCompositeOnly != tenant.CertificateSoftwareCompositeOnly)
+                {
+                    await audit.RecordAsync(AuditActions.CertificateSoftwareCompositeChanged, "Tenant", tenant.Id, tenant.Name,
+                        $"software reader addressing {(tenant.CertificateSoftwareCompositeOnly ? "composite-only" : "any key")}", cancellationToken: cancellationToken);
                 }
             },
             cancellationToken: cancellationToken);
@@ -146,6 +163,7 @@ public class CertificateSettingsController(
             : null,
         UnattestedAllowed = tenant.CertificateUnattestedAllowed,
         OfflineSigningSelfServiceEnabled = tenant.CertificateOfflineSigningSelfServiceEnabled,
+        SoftwareCompositeOnly = tenant.CertificateSoftwareCompositeOnly,
         Links = [new Link("self", "/api/certificate-settings", "GET")],
     };
 }

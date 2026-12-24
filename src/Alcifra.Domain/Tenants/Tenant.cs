@@ -89,6 +89,12 @@ public class Tenant : IConcurrencyTracked
     // administrator's explicit, audited choice; such certificates are marked "not attested".
     public bool CertificateUnattestedAllowed { get; set; }
 
+    // Stage 3 of the post-quantum reader retirement (#2738, ADR 1253): when true, new seals stop ADDRESSING software
+    // reader certificates that carry no ML-KEM half. Software certificates that already hold content keep opening
+    // it, and hardware-token readers stay addressable indefinitely; default false so every existing tenant receives
+    // the old addressing until an administrator switches it on.
+    public bool CertificateSoftwareCompositeOnly { get; set; }
+
     // The tamper-evidence hash chain's retained-window start (ADR "Audit trail retention and purge"): purge
     // deletes the oldest contiguous prefix, so verification walks from here instead of Sequence 0 — a purge
     // therefore isn't flagged as tampering, but an edit/deletion within retained events still is.

@@ -156,7 +156,8 @@ public sealed class CertificateEnrolment(
             .ThenBy(r => r.Thumbprint, StringComparer.Ordinal)
             .Select(r => new Listed(
                 r.DocumentId, r.Label, r.Thumbprint, r.Serial, r.NotAfter, r.RevokedAt,
-                r.RevokedAt is null && r.NotBefore <= now && r.NotAfter > now && trust.Addresses(r.AttestationRootThumbprint, FormatOf(r.DocumentId)),
+                r.RevokedAt is null && r.NotBefore <= now && r.NotAfter > now && trust.Addresses(r.AttestationRootThumbprint, FormatOf(r.DocumentId),
+                    Alcifra.Infrastructure.Certificates.EnvelopeKeys.CarriesMlKem(r.CertificatePem)),
                 PolicyEnforcement.RefusalForEnrolled(policy, r.CertificatePem),
                 StateName(trust.StateOf(r.AttestationRootThumbprint, FormatOf(r.DocumentId))),
                 AttestationNameOf(r.AttestationRootThumbprint, FormatOf(r.DocumentId), trust),

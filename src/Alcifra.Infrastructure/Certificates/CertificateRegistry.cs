@@ -45,7 +45,8 @@ public static class CertificateRegistry
         var trust = await Attestation.AttestationTrust.ForTenantAsync(db, enrolled[0].TenantId, storage, cancellationToken);
         return [.. enrolled
             .Where(c => c.NotBefore <= now && c.NotAfter > now)
-            .Where(c => trust.Addresses(c.AttestationRootThumbprint, formats.GetValueOrDefault(c.DocumentId)))
+            .Where(c => trust.Addresses(c.AttestationRootThumbprint, formats.GetValueOrDefault(c.DocumentId),
+                EnvelopeKeys.CarriesMlKem(c.CertificatePem)))
             .OrderByDescending(c => c.NotAfter)
             .ThenBy(c => c.Thumbprint, StringComparer.Ordinal)
             .Select(c => new ReaderCertificate(c.CertificatePem, c.Label, c.NotAfter))];
