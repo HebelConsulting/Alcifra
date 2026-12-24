@@ -440,10 +440,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
 
     // Bootstraps an already-authenticated session (the logon window did the OAuth, ADR "Desktop logon window") —
     // mirrors LoginAsync's post-authentication steps without opening the browser here.
-    public async Task InitializeSessionAsync(AlcifraApiClient api, string email)
+    public async Task InitializeSessionAsync(AlcifraApiClient api, string email, Guid? profileId = null)
     {
         UseApi(api);
         UserEmail = email;
+        ProfileId = profileId ?? Services.ServerProfileStore.LastSelectedProfile(Services.ServerProfileStore.Load())?.Id ?? Guid.Empty;
+        ResetOfflineProfilePolicy();
         IsLoggedIn = true;
 
         // The session also starts the client-diagnostics reporter (#2684 slice C): one round now, then every quarter
@@ -1232,6 +1234,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
             if (!Superseded())
             {
                 await AutoRefreshSelectionAsync(document); // the populate hook follows selection (ADR 0764)
+                TryScheduleKeepOpened(document);
             }
         }
         catch (Exception e)

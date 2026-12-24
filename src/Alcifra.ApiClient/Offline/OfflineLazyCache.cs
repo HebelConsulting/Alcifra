@@ -5,6 +5,19 @@ using System.Text.Json;
 
 namespace Alcifra.ApiClient.Offline;
 
+/// <summary>Why a lazy cache is kept: explicit Work offline, an opened document kept automatically, or a chosen folder (ADR 1254).</summary>
+public enum OfflineLazyCacheOrigin
+{
+    /// <summary>An explicit Work offline anchor (and every cache written before origins existed); bookkeeping treats it as before.</summary>
+    WorkOffline = 0,
+
+    /// <summary>A document the user opened, kept automatically; evicted least-recently-saved first under the size limit.</summary>
+    OpenedDocument = 1,
+
+    /// <summary>A folder the user chose to keep offline; bookkeeping never evicts it (pending and damaged are protected too).</summary>
+    ChosenFolder = 2,
+}
+
 /// <summary>The identity of one live-workbench offline cache (ADR 1230/1234): the installation, person, and anchor it was kept for.</summary>
 public sealed record OfflineLazyCacheIdentity(
     string ApiRoot,
@@ -17,6 +30,9 @@ public sealed record OfflineLazyCacheIdentity(
 {
     /// <summary>When the cache was last written or refreshed, for ordering the offline picker; null on older caches.</summary>
     public DateTimeOffset? SavedAt { get; init; }
+
+    /// <summary>Why this cache is kept (ADR 1254); a cache written before the field existed reads as Work offline.</summary>
+    public OfflineLazyCacheOrigin Origin { get; init; } = OfflineLazyCacheOrigin.WorkOffline;
 }
 
 /// <summary>

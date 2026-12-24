@@ -42,6 +42,7 @@ public class DesktopGlobalStateCollectionTests
         "ArchiveWorkingStores.RootDirectory",
         "LazyCacheStores.RootDirectory",
         "LazyCacheStores.Policy",
+        "DesktopOfflineChoicesStore.FilePath",
         "OfflineSyncDeviceSettingsFile.FilePath",
         "OfflineDeviceIdentity.FilePath",
         "ServerProfileStore.PathOverride",

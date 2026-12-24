@@ -14,6 +14,66 @@ public sealed partial class MainWindowViewModel
     /// <summary>Supplied by the window: opens the archive-style offline window for a prepared lazy cache.</summary>
     public Action<OfflineLazyCache>? OpenOfflineCacheWindow { get; set; }
 
+    /// <summary>The desktop profile whose offline-copy choices this session uses (ADR 1254).</summary>
+    public Guid ProfileId { get; private set; } = Guid.Empty;
+
+    private ProfileClient.OfflineCachePolicy? _userOfflineCachePolicy;
+    private DateTimeOffset _userOfflineCachePolicyAt;
+    private bool _userOfflineCachePolicyRead;
+
+    private void ResetOfflineProfilePolicy()
+    {
+        _userOfflineCachePolicy = null;
+        _userOfflineCachePolicyAt = default;
+        _userOfflineCachePolicyRead = false;
+    }
+
+    private async Task<ProfileClient.OfflineCachePolicy?> UserOfflineCachePolicyAsync()
+    {
+        if (_api is null)
+        {
+            return null;
+        }
+
+        if (_userOfflineCachePolicyRead && DateTimeOffset.UtcNow - _userOfflineCachePolicyAt < TimeSpan.FromMinutes(1))
+        {
+            return _userOfflineCachePolicy;
+        }
+
+        _userOfflineCachePolicy = await DesktopOfflineCache.PolicyAsync(_api);
+        _userOfflineCachePolicyAt = DateTimeOffset.UtcNow;
+        _userOfflineCachePolicyRead = true;
+        return _userOfflineCachePolicy;
+    }
+
+    private void TryScheduleKeepOpened(NodeViewModel document)
+    {
+        if (document.IsFolder || IsArchive || IsOfflineEditing || _api is null)
+        {
+            return;
+        }
+
+        Services.Safe.Fire(() => TryKeepOpenedAsync(document));
+    }
+
+    private async Task TryKeepOpenedAsync(NodeViewModel document)
+    {
+        try
+        {
+            var policy = await UserOfflineCachePolicyAsync();
+            if (_api is not null)
+            {
+                await DesktopOfflineCache.KeepOpenedDocumentAsync(
+                    _api, ProfileId, UserEmail, document.Id, document.Name, document.Links, policy);
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or IOException
+            or OfflineLazyCacheException)
+        {
+            DesktopLog.Warn(e, "Could not keep opened document {Document} offline", document.Name);
+        }
+    }
+
     [RelayCommand]
     private async Task WorkOfflineAsync()
     {
@@ -46,11 +106,14 @@ public sealed partial class MainWindowViewModel
                     await response.Content.CopyToAsync(file);
                 }
 
-                var fill = await LazyCacheStores.OpenOrCreateWithReportAsync(
-                    _api.Core, folderId, detail.Name, UserEmail, new ZipFileArchiveStorage(temporary));
+                var policy = DesktopOfflineCache.Effective(ProfileId, await UserOfflineCachePolicyAsync());
+                var fill = await LazyCacheStores.OpenOrCreateForProfileAsync(
+                    LazyCacheStores.RootDirectory, _api.Core, folderId, detail.Name, UserEmail,
+                    new ZipFileArchiveStorage(temporary), DesktopOfflineCache.PolicyFor(policy), OfflineLazyCacheOrigin.WorkOffline);
                 var cache = fill.Cache;
                 if (OpenOfflineCacheWindow is { } open)
                 {
+                    DesktopOfflineCache.Track(cache);
                     open(cache);
                 }
                 else

@@ -54,12 +54,18 @@ public static class LazyCacheStores
     }
 
     /// <summary>Applies the cache policy (ADR 1245) and reports what was removed and kept, with sizes.</summary>
+    public static Task<OfflineLazyCacheReport> BookkeepAsync(
+        DateTimeOffset? now = null, string? protectDirectory = null, CancellationToken cancellationToken = default) =>
+        BookkeepAsync(Policy, now, protectDirectory, cancellationToken);
+
+    /// <summary>Applies a caller's effective policy (per-profile choices, ADR 1254) and reports what was removed and kept.</summary>
     public static async Task<OfflineLazyCacheReport> BookkeepAsync(
-        DateTimeOffset? now = null, string? protectDirectory = null, CancellationToken cancellationToken = default)
+        OfflineLazyCachePolicy policy, DateTimeOffset? now = null, string? protectDirectory = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(policy);
         try
         {
-            return await Bookkeeper.BookkeepAsync(now, protectDirectory, cancellationToken);
+            return await new OfflineLazyCacheBookkeeper(RootDirectory, policy).BookkeepAsync(now, protectDirectory, cancellationToken);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -68,10 +74,16 @@ public static class LazyCacheStores
     }
 
     /// <summary>Reports a fill's size and runs bookkeeping while protecting the filled cache (ADR 1245).</summary>
-    public static Task<OfflineLazyCacheFillReport> ReportFillAsync(OfflineLazyCache cache, CancellationToken cancellationToken = default)
+    public static Task<OfflineLazyCacheFillReport> ReportFillAsync(OfflineLazyCache cache, CancellationToken cancellationToken = default) =>
+        ReportFillAsync(cache, Policy, cancellationToken);
+
+    /// <summary>Reports a fill's size and runs a caller's effective policy while protecting the filled cache (ADR 1254).</summary>
+    public static Task<OfflineLazyCacheFillReport> ReportFillAsync(
+        OfflineLazyCache cache, OfflineLazyCachePolicy policy, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        return Bookkeeper.FillAsync(cache, cancellationToken: cancellationToken);
+        ArgumentNullException.ThrowIfNull(policy);
+        return new OfflineLazyCacheBookkeeper(RootDirectory, policy).FillAsync(cache, cancellationToken: cancellationToken);
     }
 
     /// <summary>Opens an existing lazy cache with its key (asking for the card/PIN where it is sealed to one).</summary>
@@ -139,13 +151,24 @@ public static class LazyCacheStores
     /// Opens or creates the cache for the caller's anchor from an offline export (the Work offline fill) and reports
     /// its size, whether it was created or refreshed, and the bookkeeping result protecting it.
     /// </summary>
-    public static async Task<LazyCacheFill> OpenOrCreateWithReportAsync(
+    public static Task<LazyCacheFill> OpenOrCreateWithReportAsync(
         string rootDirectory, ApiCore core, Guid anchorId, string anchorName, string callerEmail, IArchiveStorage exportSnapshot,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        OpenOrCreateForProfileAsync(rootDirectory, core, anchorId, anchorName, callerEmail, exportSnapshot, Policy,
+            OfflineLazyCacheOrigin.WorkOffline, cancellationToken);
+
+    /// <summary>
+    /// Opens or creates a cache for a profile's effective offline policy and origin (ADR 1254): the origin tells
+    /// bookkeeping whether this is an opened document (evictable least-recently-used) or a chosen folder (protected).
+    /// </summary>
+    public static async Task<LazyCacheFill> OpenOrCreateForProfileAsync(
+        string rootDirectory, ApiCore core, Guid anchorId, string anchorName, string callerEmail, IArchiveStorage exportSnapshot,
+        OfflineLazyCachePolicy policy, OfflineLazyCacheOrigin origin, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(rootDirectory);
         ArgumentNullException.ThrowIfNull(core);
         ArgumentNullException.ThrowIfNull(exportSnapshot);
+        ArgumentNullException.ThrowIfNull(policy);
         var who = await new WhoAmIClient(core).GetAsync(cancellationToken);
         if (who.UserId is not { } userId || who.TenantId is not { } tenantId)
         {
@@ -169,8 +192,9 @@ public static class LazyCacheStores
             }
 
             var identity = new OfflineLazyCacheIdentity(
-                core.RootUrl, tenantId, userId, anchorId, anchorName, anchorName, callerEmail);
-            var (cache, report) = await new OfflineLazyCacheBookkeeper(rootDirectory, Policy).OpenOrCreateAsync(
+                core.RootUrl, tenantId, userId, anchorId, anchorName, anchorName, callerEmail)
+            { Origin = origin };
+            var (cache, report) = await new OfflineLazyCacheBookkeeper(rootDirectory, policy).OpenOrCreateAsync(
                 identity, exportSnapshot, matching,
                 (envelope, token) => EnvelopeOpener.OpenRawSelfAddressedAsync(envelope, token), cancellationToken);
             return new LazyCacheFill(cache, report);

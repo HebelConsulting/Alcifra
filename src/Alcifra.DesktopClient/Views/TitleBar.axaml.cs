@@ -49,6 +49,16 @@ public partial class TitleBar : UserControl
 
     private void OnMyKeys(object? sender, RoutedEventArgs e) => Window()?.OnMyKeys(sender, e);
 
+    // The desktop profile's offline-copy choices (ADR 1254), opened here like the key test and file inspection
+    // rather than forwarding to MainWindow, which is on the 1000-line debt list.
+    private void OnOfflineCopy(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (Window() is { } window && DataContext is ViewModels.MainWindowViewModel vm && vm.Api is { } api)
+        {
+            await new OfflineCacheSettingsDialog(api, vm.ProfileId, vm.UserEmail).ShowDialog(window);
+        }
+    });
+
     private void OnNotificationPreferences(object? sender, RoutedEventArgs e) => Window()?.OnNotificationPreferences(sender, e);
 
     private void OnOpenManual(object? sender, RoutedEventArgs e) => Window()?.OnOpenManual(sender, e);

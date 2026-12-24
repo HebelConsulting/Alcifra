@@ -9146,4 +9146,13 @@
   <data name="MobOfflineCopy" xml:space="preserve">
     <value>Copia offline</value>
   </data>
+  <data name="AccountOfflineCopy" xml:space="preserve">
+    <value>Copia offline…</value>
+  </data>
+  <data name="DesktopOfflineCopyOn" xml:space="preserve">
+    <value>Mantieni una copia offline su questo computer</value>
+  </data>
+  <data name="OfflineRemove" xml:space="preserve">
+    <value>Rimuovi</value>
+  </data>
 </root>

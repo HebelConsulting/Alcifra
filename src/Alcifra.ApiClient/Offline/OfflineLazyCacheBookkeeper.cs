@@ -60,6 +60,9 @@ public enum OfflineLazyCacheKeepReason
     /// <summary>The cache being opened or filled on demand is protected for this run.</summary>
     Protected,
 
+    /// <summary>A folder the user chose to keep offline (ADR 1254): never evicted for size or age.</summary>
+    ChosenFolder,
+
     /// <summary>The directory is not an intact cache (missing files or unreadable metadata) and is left alone.</summary>
     Damaged,
 
@@ -270,6 +273,10 @@ public sealed class OfflineLazyCacheBookkeeper
             else if (info.HasPendingJournal)
             {
                 kept.Add(new OfflineLazyCacheRetention(info.Directory, info.Identity, info.SizeBytes, OfflineLazyCacheKeepReason.PendingJournal));
+            }
+            else if (info.Identity.Origin == OfflineLazyCacheOrigin.ChosenFolder)
+            {
+                kept.Add(new OfflineLazyCacheRetention(info.Directory, info.Identity, info.SizeBytes, OfflineLazyCacheKeepReason.ChosenFolder));
             }
             else if (protectedDirectory is not null
                 && string.Equals(Path.GetFullPath(info.Directory), protectedDirectory, StringComparison.Ordinal))

@@ -9146,4 +9146,13 @@ It was submitted through {0}, as {1}.</value>
   <data name="MobOfflineCopy" xml:space="preserve">
     <value>Offline copy</value>
   </data>
+  <data name="AccountOfflineCopy" xml:space="preserve">
+    <value>Offline copy…</value>
+  </data>
+  <data name="DesktopOfflineCopyOn" xml:space="preserve">
+    <value>Keep an offline copy on this computer</value>
+  </data>
+  <data name="OfflineRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
 </root>

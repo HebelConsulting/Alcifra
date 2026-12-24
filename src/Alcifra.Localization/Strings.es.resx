@@ -9146,4 +9146,13 @@ Se envió a través de {0}, como {1}.</value>
   <data name="MobOfflineCopy" xml:space="preserve">
     <value>Copia sin conexión</value>
   </data>
+  <data name="AccountOfflineCopy" xml:space="preserve">
+    <value>Copia sin conexión…</value>
+  </data>
+  <data name="DesktopOfflineCopyOn" xml:space="preserve">
+    <value>Mantener una copia sin conexión en este equipo</value>
+  </data>
+  <data name="OfflineRemove" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
 </root>

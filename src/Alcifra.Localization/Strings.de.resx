@@ -9146,4 +9146,13 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="MobOfflineCopy" xml:space="preserve">
     <value>Offline-Kopie</value>
   </data>
+  <data name="AccountOfflineCopy" xml:space="preserve">
+    <value>Offline-Kopie…</value>
+  </data>
+  <data name="DesktopOfflineCopyOn" xml:space="preserve">
+    <value>Offline-Kopie auf diesem Computer behalten</value>
+  </data>
+  <data name="OfflineRemove" xml:space="preserve">
+    <value>Entfernen</value>
+  </data>
 </root>

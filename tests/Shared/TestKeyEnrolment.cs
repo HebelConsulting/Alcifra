@@ -41,7 +41,7 @@ public static class TestKeyEnrolment
         var root = Links(await http.GetFromJsonAsync<JsonElement>("/api"));
         var settings = root["certificateSettings"];
         var original = await ReadAsync(http, settings);
-        var restore = new Restore(http, settings, original.Body);
+        var restore = new Restore(http, settings, original.Body, root["certificates"], label);
 
         var on = original.Body.DeepClone().AsObject();
         on["selfServiceEnabled"] = true;
@@ -60,9 +60,53 @@ public static class TestKeyEnrolment
         return (restore, key);
     }
 
-    private sealed class Restore(HttpClient http, string href, JsonNode body) : IAsyncDisposable
+    private sealed class Restore(HttpClient http, string href, JsonNode body, string certificatesHref, string label) : IAsyncDisposable
     {
-        public async ValueTask DisposeAsync() => await PutAsync(http, href, body, (await ReadAsync(http, href)).ETag);
+        public async ValueTask DisposeAsync()
+        {
+            await PutAsync(http, href, body, (await ReadAsync(http, href)).ETag);
+            await RevokeEnrolledAsync();
+        }
+
+        // The shared demo tenant allows two active keys: leaving this test's key active fills the limit for the next
+        // test (the heavy suite runs its classes in one fixture), so the scope that switches enrolment on also
+        // revokes the key it enrolled.
+        private async Task RevokeEnrolledAsync()
+        {
+            using var listing = await http.GetAsync(certificatesHref);
+            if (!listing.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            using var document = JsonDocument.Parse(await listing.Content.ReadAsStringAsync());
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
+            foreach (var row in document.RootElement.EnumerateArray())
+            {
+                if (!row.TryGetProperty("label", out var rowLabel) || rowLabel.GetString() != label
+                    || (row.TryGetProperty("revokedAt", out var revokedAt) && revokedAt.ValueKind == JsonValueKind.String))
+                {
+                    continue;
+                }
+
+                if (row.TryGetProperty("links", out var links))
+                {
+                    foreach (var link in links.EnumerateArray())
+                    {
+                        if (link.TryGetProperty("rel", out var rel) && rel.GetString() == "revoke"
+                            && link.TryGetProperty("href", out var revokeHref) && revokeHref.GetString() is { } href)
+                        {
+                            using var answer = await http.PostAsJsonAsync(href, new { reason = "replaced", text = (string?)null });
+                            return;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private static async Task<(JsonNode Body, string ETag)> ReadAsync(HttpClient http, string href)
