@@ -24,7 +24,7 @@ public sealed class CorrelationIdMiddleware
         var correlationId = ResolveCorrelationId(context);
         context.Response.Headers[HeaderName] = correlationId;
 
-        using var phases = Alcifra.Application.Abstractions.RequestPhaseTrace.BeginScope();
+        using var phases = Alcifra.Application.Abstractions.RequestPhaseTrace.BeginScope(correlationId);
         using (LogContext.PushProperty("CorrelationId", correlationId))
         {
             await _next(context);

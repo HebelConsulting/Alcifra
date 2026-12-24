@@ -78,10 +78,13 @@ public sealed class RequestPhaseTraceTests
             seen = RequestPhaseTrace.Current;
             seen?.AddDbCommand(TimeSpan.FromMilliseconds(5));
         });
+        var context = new DefaultHttpContext();
+        context.Request.Headers[CorrelationIdMiddleware.HeaderName] = "corr-123";
 
-        await middleware.InvokeAsync(new DefaultHttpContext());
+        await middleware.InvokeAsync(context);
 
         Assert.NotNull(seen);
+        Assert.Equal("corr-123", seen.CorrelationId);
         Assert.Equal(5, seen.DbMs);
         Assert.Null(RequestPhaseTrace.Current);
     }

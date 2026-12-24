@@ -42,11 +42,14 @@ public sealed class RequestPhaseTrace
     /// <summary>The trace of the request being served, or null outside a request.</summary>
     public static RequestPhaseTrace? Current => Ambient.Value;
 
+    /// <summary>The request's correlation id, so warnings emitted mid-request name it explicitly (#3003).</summary>
+    public string? CorrelationId { get; private set; }
+
     /// <summary>Starts a request's trace, restoring whatever was current when the returned scope is disposed.</summary>
-    public static Scope BeginScope()
+    public static Scope BeginScope(string? correlationId = null)
     {
         var previous = Ambient.Value;
-        var trace = new RequestPhaseTrace();
+        var trace = new RequestPhaseTrace { CorrelationId = correlationId };
         Ambient.Value = trace;
         return new Scope(trace, previous);
     }

@@ -326,8 +326,7 @@ public partial class DocumentFinalizer
         }
         else
         {
-            var classifiedAsEmail = await AutoClassifyAsync(version, cancellationToken);
-            timings.Mark("classification");
+            var classifiedAsEmail = await AutoClassifyAsync(version, cancellationToken, timings);
 
             if (classifiedAsEmail)
             {
@@ -569,20 +568,25 @@ public partial class DocumentFinalizer
         return true;
     }
 
-    private async Task<bool> AutoClassifyAsync(DocumentVersion version, CancellationToken cancellationToken)
+    private async Task<bool> AutoClassifyAsync(DocumentVersion version, CancellationToken cancellationToken,
+        FinalizeStageTimings? timings = null)
     {
         var document = await _dbContext.Documents.SingleAsync(d => d.Id == version.DocumentId, cancellationToken);
+        timings?.Mark("classify-document");
 
         // Already classified with a real (non-Folder) mask → keep the mask, but REFRESH the indexed fields
         // when this is a collection-kind item (Contact/Appointment/Booking): a new version means the
         // bytes changed, and until ADR 0744 nothing re-read them — the editors' "the finalizer re-extracts
         // the index fields" comments described a step that did not exist, so every edit left Name/UID/
         // Start/End stale. For a Booking the refresh is also what makes an edit a REBOOKING.
-        if (!await FolderMask.IsGenericMaskAsync(_dbContext, document.MaskVersionId, cancellationToken))
+        var isGenericMask = await FolderMask.IsGenericMaskAsync(_dbContext, document.MaskVersionId, cancellationToken);
+        timings?.Mark("classify-mask");
+        if (!isGenericMask)
         {
             await _calendarContactClassifier.TryRefreshAsync(document, version, cancellationToken);
             await _invoiceClassifier.TryRefreshAsync(document, version, cancellationToken);
             await _emailClassifier.TryRefreshAsync(document, version, cancellationToken);
+            timings?.Mark("classify-refresh");
             return false;
         }
 
@@ -592,10 +596,14 @@ public partial class DocumentFinalizer
 
         // The e-mail classifies itself (#1466/ADR 0850; its extraction is EmailClassifier's, as the finalizer is
         // at the size the standing rule guards): an unreadable message falls through to the default mask.
-        if (EmailClassifier.Handles(extension)
-            && await _emailClassifier.TryClassifyAsync(document, version, cancellationToken))
+        if (EmailClassifier.Handles(extension))
         {
-            return true;
+            var classifiedAsEmail = await _emailClassifier.TryClassifyAsync(document, version, cancellationToken);
+            timings?.Mark("classify-email");
+            if (classifiedAsEmail)
+            {
+                return true;
+            }
         }
 
         // A .vcf/.ics becomes a Contact/Appointment (#564, ADR 0619) — required, not decorative: the
@@ -606,35 +614,51 @@ public partial class DocumentFinalizer
         // .vcf onto an ordinary folder — filing a card somebody e-mailed you — impossible: the stamp created
         // the very containment violation that then refused the save, and the user met a bare 500. Elsewhere
         // the card stays an ordinary document, which is what it is when it is not in an addressbook.
-        if (CalendarContactClassifier.Handles(extension)
-            && await AdmittedItemMaskAsync(document, extension, cancellationToken) is { } itemMaskId
-            && await _calendarContactClassifier.TryClassifyAsync(document, version, itemMaskId, cancellationToken))
+        if (CalendarContactClassifier.Handles(extension))
         {
-            return false; // classified, but it has no attachments to file
+            var itemMaskId = await AdmittedItemMaskAsync(document, extension, cancellationToken);
+            var classifiedAsCalendarItem = itemMaskId is { } admittedMaskId
+                && await _calendarContactClassifier.TryClassifyAsync(document, version, admittedMaskId, cancellationToken);
+            timings?.Mark("classify-calendar");
+            if (classifiedAsCalendarItem)
+            {
+                return false; // classified, but it has no attachments to file
+            }
         }
 
         // A module's exclusive folder types what is filed into it (ADR 1065): a Tube Channel admits only a Video and a
         // Video Thumbnail, so the Basic Entry below was refused by the channel's admission and no client could file a clip
         // there without naming the mask itself. The same rule as the two above — the destination says what the file is —
         // with the admitted masks' own accepted extensions telling the kinds apart.
-        if (await ModuleItemMaskAsync(document, version.ObjectKey, cancellationToken) is { } moduleItemMaskId)
+        var moduleItemMaskId = await ModuleItemMaskAsync(document, version.ObjectKey, cancellationToken);
+        timings?.Mark("classify-module");
+        if (moduleItemMaskId is { } admittedItemMaskId)
         {
-            document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(moduleItemMaskId, cancellationToken);
+            document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(admittedItemMaskId, cancellationToken);
+            timings?.Mark("classify-resolve");
             await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
+            timings?.Mark("classify-save");
             return false;
         }
 
         // An electronic invoice classifies itself (#2810, ADR 1168): detection assigns the mask and fills its
         // fields from the invoice's own content. Ahead of the Basic Entry default, behind the destination rules
         // above — a typed folder's admission still decides what may sit inside it.
-        if (InvoiceClassifier.Handles(extension)
-            && await _invoiceClassifier.TryClassifyAsync(document, version, cancellationToken))
+        if (InvoiceClassifier.Handles(extension))
         {
-            return false;
+            var classifiedAsInvoice = await _invoiceClassifier.TryClassifyAsync(document, version, cancellationToken);
+            timings?.Mark("classify-invoice");
+            if (classifiedAsInvoice)
+            {
+                return false;
+            }
         }
 
-        document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(WellKnownMaskIds.BasicEntry, cancellationToken);
+        var maskVersionId = await ResolveCurrentMaskVersionIdAsync(WellKnownMaskIds.BasicEntry, cancellationToken);
+        timings?.Mark("classify-resolve");
+        document.MaskVersionId = maskVersionId;
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
+        timings?.Mark("classify-save");
         return false;
     }
 

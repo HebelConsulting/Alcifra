@@ -79,6 +79,7 @@ public class DatabaseTimingInterceptorTests
             .AddInterceptors(new DatabaseConnectionTimingInterceptor(timing, logger))
             .Options;
         await using var context = new AlcifraDbContext(options, new CurrentTenantAccessor());
+        using var scope = Alcifra.Application.Abstractions.RequestPhaseTrace.BeginScope("corr-456");
         await context.Database.OpenConnectionAsync();
         await context.Database.CloseConnectionAsync();
 
@@ -88,6 +89,7 @@ public class DatabaseTimingInterceptorTests
             .ToList();
         Assert.NotEmpty(warnings);
         Assert.All(warnings, w => Assert.DoesNotContain("Data Source", w.Message, StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.Message.Contains("corr-456", StringComparison.Ordinal));
     }
 
     [Fact]

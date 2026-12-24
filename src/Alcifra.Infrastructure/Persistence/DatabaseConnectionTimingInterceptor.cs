@@ -71,13 +71,15 @@ public sealed class DatabaseConnectionTimingInterceptor(DatabaseTimingOptions op
 
         _starts.Remove(connection);
         var elapsed = Stopwatch.GetElapsedTime(started.Value);
-        Alcifra.Application.Abstractions.RequestPhaseTrace.Current?.AddDbConnection(elapsed);
+        var trace = Alcifra.Application.Abstractions.RequestPhaseTrace.Current;
+        trace?.AddDbConnection(elapsed);
         if (elapsed >= options.SlowConnectionOpenWarning)
         {
             logger.LogWarning(
-                "Database connection open took {ElapsedMs} ms (warning from {WarnMs} ms); on a pooled data source this includes the wait for a free connection.",
+                "Database connection open took {ElapsedMs} ms (warning from {WarnMs} ms; request {RequestCorrelationId}); on a pooled data source this includes the wait for a free connection.",
                 (long)elapsed.TotalMilliseconds,
-                (long)options.SlowConnectionOpenWarning.TotalMilliseconds);
+                (long)options.SlowConnectionOpenWarning.TotalMilliseconds,
+                trace?.CorrelationId ?? "none");
             return;
         }
 
