@@ -9,8 +9,9 @@ namespace Alcifra.DesktopClient.Services;
 /// <summary>
 /// A sealed video or sound read from its stored CMS envelope a range at a time (#2316, option 1): the content key is
 /// unwrapped once by <see cref="EnvelopeOpener.OpenRangeAsync"/>, and <see cref="EnvelopeRangeReader"/> fetches only
-/// the ciphertext blocks the player asks for. Only an envelope served straight from ranged storage is opened this way;
-/// strict and at-rest-encrypted routes (our own installation) stay whole-file.
+/// the ciphertext blocks the player asks for. Works for a presigned storage address and for our own installation's
+/// at-rest token door (ADR 1255), whose stored object is the same bare CMS envelope; the strict tier's S/MIME
+/// <c>.p7m</c> message stays whole-file.
 /// </summary>
 public sealed class RangeEnvelopeMedia : IMediaBytes, IDisposable
 {
@@ -59,19 +60,14 @@ public sealed class RangeEnvelopeMedia : IMediaBytes, IDisposable
     }
 
     /// <summary>
-    /// Opens a presigned, ranged, envelope-typed download address for range decryption; null when the address is our
-    /// own installation (strict or at-rest door), does not answer ranges, or is not an envelope (the caller falls back
-    /// to opening the version whole).
+    /// Opens a ranged, envelope-typed download address for range decryption; null when it does not answer ranges, is
+    /// not an envelope, or carries framing the range reader does not support (the caller falls back to opening the
+    /// version whole).
     /// </summary>
     public static async Task<RangeEnvelopeMedia?> OpenAsync(
         string downloadUrl, EnvelopePayloadKind kind, CancellationToken cancellationToken = default)
     {
         var address = ApiCore.ResolveContentUrl(downloadUrl);
-        if (ApiCore.IsOwnInstallation(address))
-        {
-            return null;
-        }
-
         using var probe = await SendAsync(address, 0, 1, cancellationToken).ConfigureAwait(false);
         if (probe.StatusCode != HttpStatusCode.PartialContent
             || probe.Content.Headers.ContentRange?.Length is not { } length
@@ -86,14 +82,21 @@ public sealed class RangeEnvelopeMedia : IMediaBytes, IDisposable
             : null;
     }
 
-    // The anonymous client: a presigned address must never receive our bearer (ApiCore.Anonymous).
+    // Credentials go to OUR OWN installation and nowhere else (ApiCore.IsOwnInstallation): the at-rest token door
+    // works either way, the strict tier's enveloped route needs the bearer, and a presigned address away from the
+    // installation must never receive it.
+    private static HttpClient ClientFor(Uri address) =>
+        ApiCore.IsOwnInstallation(address) && ApiCore.Authenticated is { } authenticated
+            ? authenticated
+            : ApiCore.Anonymous;
+
     private static Task<HttpResponseMessage> SendAsync(Uri address, long offset, int length, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, address)
         {
             Headers = { Range = new RangeHeaderValue(offset, offset + length - 1) },
         };
-        return ApiCore.Anonymous.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        return ClientFor(address).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     }
 
     private sealed class HttpEnvelopeSource(Uri address, long length) : IRandomAccessSource

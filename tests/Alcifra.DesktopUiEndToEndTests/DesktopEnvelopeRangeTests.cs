@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.ApiClient;
@@ -14,7 +16,7 @@ namespace Alcifra.UiEndToEndTests;
 
 // Range decryption of stored envelopes (#2316, option 1) through the desktop's opener and media sources: a sealed
 // document is read through its MIME base64 layer and a Messages file raw, with the signed-in user's admitted keys;
-// an address on the installation's own door (strict / at-rest encrypted) is declined so the whole-file path stays.
+// an at-rest token door on the installation's own address serves the same bare CMS envelope by ranges (ADR 1255).
 [Collection(UiCollection.Name)]
 public sealed class DesktopEnvelopeRangeTests : IDisposable
 {
@@ -97,11 +99,67 @@ public sealed class DesktopEnvelopeRangeTests : IDisposable
     }
 
     [Fact]
-    public async Task An_address_on_the_installations_own_door_is_declined_for_the_whole_path()
+    public async Task An_address_on_the_installations_token_door_opens_a_sealed_video_by_ranges()
     {
+        var payload = Payload(200_000);
+        using var readerKey = NewCertificate();
+        using var publicKey = X509CertificateLoader.LoadCertificate(readerKey.RawData);
+        Admitting(readerKey);
+        var envelope = SealedDocument.Seal(payload, "video/mp4", [publicKey], "clip.mp4");
+        var tokenDoor = new RangeHandler(envelope);
+        var previousAnonymous = ApiCore.Anonymous;
+        var previousAuthenticated = ApiCore.Authenticated;
+        var signedIn = new HttpClient(tokenDoor) { BaseAddress = new Uri(Installation) };
+        var anonymous = new HttpClient(new RefusingHandler());
         DesktopClientOptions.ApiBaseUrl = Installation;
+        ApiCore.Authenticated = signedIn;
+        ApiCore.Anonymous = anonymous;
+        try
+        {
+            using var media = await RangeEnvelopeMedia.OpenAsync(
+                $"{Installation}/api/encrypted-content?t=token", EnvelopePayloadKind.MimeBase64);
 
-        Assert.Null(await RangeEnvelopeMedia.OpenAsync($"{Installation}/api/encrypted-content?t=token", EnvelopePayloadKind.MimeBase64));
+            Assert.NotNull(media);
+            Assert.Equal("video/mp4", media!.MimeContentType);
+            Assert.Equal(payload.LongLength, media.Length);
+            Assert.Equal(payload.AsSpan(100_000, 4096).ToArray(), await media.ReadAsync(100_000, 4096, CancellationToken.None));
+            Assert.NotEmpty(tokenDoor.Requests);
+        }
+        finally
+        {
+            ApiCore.Anonymous = previousAnonymous;
+            ApiCore.Authenticated = previousAuthenticated;
+            signedIn.Dispose();
+            anonymous.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task An_own_installation_smime_message_is_declined_for_the_whole_path()
+    {
+        var smime = System.Text.Encoding.ASCII.GetBytes(
+            "Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=\"smime.p7m\"\r\n\r\nMIIBfake");
+        var door = new RangeHandler(smime);
+        var previousAnonymous = ApiCore.Anonymous;
+        var previousAuthenticated = ApiCore.Authenticated;
+        var signedIn = new HttpClient(door) { BaseAddress = new Uri(Installation) };
+        var anonymous = new HttpClient(new RefusingHandler());
+        DesktopClientOptions.ApiBaseUrl = Installation;
+        ApiCore.Authenticated = signedIn;
+        ApiCore.Anonymous = anonymous;
+        try
+        {
+            Assert.Null(await RangeEnvelopeMedia.OpenAsync(
+                $"{Installation}/api/documents/x/versions/y/enveloped-content", EnvelopePayloadKind.MimeBase64));
+            Assert.NotEmpty(door.Requests);
+        }
+        finally
+        {
+            ApiCore.Anonymous = previousAnonymous;
+            ApiCore.Authenticated = previousAuthenticated;
+            signedIn.Dispose();
+            anonymous.Dispose();
+        }
     }
 
     [Fact]
@@ -168,5 +226,31 @@ public sealed class DesktopEnvelopeRangeTests : IDisposable
 
         public Task<byte[]> ReadAsync(long offset, int length, CancellationToken cancellationToken = default) =>
             Task.FromResult(content.AsSpan((int)offset, length).ToArray());
+    }
+
+    private sealed class RangeHandler(byte[] content) : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            var range = request.Headers.Range?.Ranges.Single();
+            var from = (int)(range?.From ?? 0);
+            var to = (int)Math.Min(range?.To ?? content.Length - 1, content.Length - 1);
+            var response = new HttpResponseMessage(HttpStatusCode.PartialContent)
+            {
+                Content = new ByteArrayContent(content.AsSpan(from, to - from + 1).ToArray()),
+            };
+            response.Content.Headers.ContentType = new MediaTypeHeaderValue("application/pkcs7-mime");
+            response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, content.Length);
+            return Task.FromResult(response);
+        }
+    }
+
+    private sealed class RefusingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException($"Unexpected request to {request.RequestUri}");
     }
 }

@@ -7,8 +7,9 @@ using Alcifra.Keys.Envelopes;
 namespace Alcifra.ApiClient.Offline;
 
 // Range decryption of a stored CMS envelope (#2316, option 1): the content key is unwrapped once (software key,
-// composite key or card), then EnvelopeRangeReader decrypts only the ranges the player asks for. Only an envelope
-// served straight from ranged storage reaches this path; strict and at-rest-encrypted tenants stay whole-file.
+// composite key or card), then EnvelopeRangeReader decrypts only the ranges the player asks for. A stored bare CMS
+// envelope reaches this path wherever it is served by ranges (presigned storage or the at-rest token door); the
+// strict tier's S/MIME .p7m message stays whole-file.
 public static partial class EnvelopeOpener
 {
     private const string AesCbcOid = "2.16.840.1.101.3.4.1.42";
