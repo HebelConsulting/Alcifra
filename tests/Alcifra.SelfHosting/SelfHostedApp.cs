@@ -371,6 +371,10 @@ public sealed class SelfHostedApp : IAsyncDisposable
             // that wants the sweep exercises IRetentionService.SweepAsync directly; no test wants it firing
             // on a wall clock it cannot see.
             ["Retention__InitialDelay"] = "02:00:00",
+            // The ephemeral mail sweep's default first run (app-start+5min) fires inside a leg the same way, and a
+            // background sweep racing a hand-driven EphemeralMailSweepTests update can leave a row behind (#2484).
+            // A test that wants the sweep exercises EphemeralMailSweepWorker.SweepAsync directly.
+            ["EphemeralMail__InitialDelay"] = "02:00:00",
             ["App__BaseUrl"] = BaseUrl, // blazor-client redirect URIs must match the served origin for login
             // The IMAP endpoint (ADR 0594) on a plaintext port chosen distinct from the HTTP port, so the account
             // dialog is fully exercisable (available=true) without racing parallel fixtures. NOT `-1`: the IMAP

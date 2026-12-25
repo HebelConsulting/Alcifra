@@ -39,8 +39,10 @@ namespace Alcifra.Infrastructure.Mail;
 public sealed class EphemeralMailSweepWorker : BackgroundService
 {
     // Long enough that a restarting app is not sweeping while it is still opening connections, and short enough
-    // that a test or a demo does not have to wait a working day to see it happen.
-    private static readonly TimeSpan InitialDelay = TimeSpan.FromMinutes(5);
+    // that a test or a demo does not have to wait a working day to see it happen. Configurable from
+    // EphemeralMail:InitialDelay (a TimeSpan, e.g. "02:00:00") for the same reason Retention:InitialDelay is: a
+    // test host must be able to push the first sweep past its leg's lifetime (#2484).
+    private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(5);
 
     /// <summary>How long an unclaimed mail object is left alone before the orphan half may reclaim it.</summary>
     /// <remarks>
@@ -70,6 +72,7 @@ public sealed class EphemeralMailSweepWorker : BackgroundService
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<EphemeralMailSweepWorker> _logger;
+    private readonly TimeSpan _initialDelay;
     private readonly TimeSpan _interval;
     private readonly int _retentionDays;
 
@@ -80,6 +83,9 @@ public sealed class EphemeralMailSweepWorker : BackgroundService
         _retentionDays = configuration.GetValue<int?>("EphemeralMail:RetentionDays") is { } d && d > 0 ? d : 30;
         var hours = configuration.GetValue<int?>("EphemeralMail:SweepIntervalHours") is { } h && h > 0 ? h : 6;
         _interval = TimeSpan.FromHours(hours);
+        _initialDelay = configuration.GetValue<TimeSpan?>("EphemeralMail:InitialDelay") is { } delay && delay >= TimeSpan.Zero
+            ? delay
+            : DefaultInitialDelay;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -90,7 +96,7 @@ public sealed class EphemeralMailSweepWorker : BackgroundService
 
         try
         {
-            await Task.Delay(InitialDelay, stoppingToken);
+            await Task.Delay(_initialDelay, stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
                 await SweepAsync(stoppingToken);

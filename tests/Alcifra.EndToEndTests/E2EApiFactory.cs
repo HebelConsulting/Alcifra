@@ -376,6 +376,10 @@ public sealed partial class E2EApiFactory : WebApplicationFactory<Program>, IAsy
         // A test that WANTS the sweep calls RunRetentionSweepAsync; no test wants it firing on a wall clock it
         // cannot see.
         Environment.SetEnvironmentVariable("Retention__InitialDelay", "02:00:00");
+        // The ephemeral mail sweep's default first run (app-start+5min) fires inside this leg too, and a background
+        // sweep racing EphemeralMailSweepTests's hand-driven update can leave a row behind (#2484). A test that
+        // wants the sweep invokes EphemeralMailSweepWorker.SweepAsync directly.
+        Environment.SetEnvironmentVariable("EphemeralMail__InitialDelay", "02:00:00");
         // The startup blazor-client seed builds its redirect URIs from App:BaseUrl; use the in-process host so
         // the interactive-login redirect_uri (below) matches a registered URI.
         Environment.SetEnvironmentVariable("App__BaseUrl", "http://localhost");
