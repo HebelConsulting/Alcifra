@@ -1,5 +1,4 @@
 using Alcifra.Infrastructure.Persistence;
-using Npgsql;
 
 namespace Alcifra.Api.Startup;
 
@@ -16,7 +15,7 @@ namespace Alcifra.Api.Startup;
 /// keeps them. A failed warm-up is a warning, never a startup failure: the pool still fills on demand.
 /// </remarks>
 public sealed class DatabasePoolWarmup(
-    NpgsqlDataSource dataSource,
+    DatabaseDataSources dataSources,
     IConfiguration configuration,
     DatabasePoolInfo pool,
     ILogger<DatabasePoolWarmup> logger) : IHostedService
@@ -35,7 +34,7 @@ public sealed class DatabasePoolWarmup(
         {
             await Task.WhenAll(Enumerable.Range(0, warm).Select(async _ =>
             {
-                await using var connection = await dataSource.OpenConnectionAsync(timeout.Token);
+                await using var connection = await dataSources.Primary.OpenConnectionAsync(timeout.Token);
             }));
             logger.LogInformation(
                 "Database connection pool warmed with {WarmPoolSize} standing connections (ceiling {MaxPoolSize} per replica)",

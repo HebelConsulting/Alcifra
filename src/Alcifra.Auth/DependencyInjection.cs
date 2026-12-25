@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using OpenIddict.Abstractions;
+using OpenIddict.EntityFrameworkCore;
 using OpenIddict.Validation.AspNetCore;
 using Alcifra.Infrastructure.Persistence;
 
@@ -200,6 +202,11 @@ public static class DependencyInjection
                 options.EnableAuthorizationEntryValidation();
                 options.UseAspNetCore();
             });
+
+        // Token and authorization validation must read the PRIMARY, never a lagging replica (ADR 1260, ADR 0895):
+        // the request's own context may be routed to a replica for an eligible GET, so OpenIddict's EF Core
+        // stores get their own primary-bound context instead of the request-scoped AlcifraDbContext.
+        services.Replace(ServiceDescriptor.Scoped<IOpenIddictEntityFrameworkCoreContext, PrimaryOpenIddictContext>());
 
         return services;
     }

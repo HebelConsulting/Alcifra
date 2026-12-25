@@ -40,7 +40,14 @@ public partial class AlcifraDbContext
             DocumentChangeStamper.StampAsync(this, CancellationToken.None).GetAwaiter().GetResult();
             RegenerateConcurrencyTokens();
             ModuleDocumentWriteReviews.Review(this, _moduleWriteReviews);
-            return base.SaveChanges();
+            var pinPlan = _writePinRecorder?.Prepare(DescribeChangedEntities());
+            var saved = base.SaveChanges();
+            if (pinPlan is not null)
+            {
+                _writePinRecorder!.RecordAsync(pinPlan).GetAwaiter().GetResult();
+            }
+
+            return saved;
         }
         finally
         {
@@ -108,8 +115,14 @@ public partial class AlcifraDbContext
 
             // Saves, and re-derives any module read model over the documents this save touched, in ONE transaction
             // (ABI 1.1, ADR 0848). A plain base.SaveChangesAsync when no module projects anything, which is most.
+            var pinPlan = _writePinRecorder?.Prepare(DescribeChangedEntities());
             var saved = await ModuleProjectionSave.SaveAsync(
                 this, base.SaveChangesAsync, _moduleProjections, cancellationToken);
+
+            if (pinPlan is not null)
+            {
+                await _writePinRecorder!.RecordAsync(pinPlan);
+            }
 
             await RealtimeChangePusher.PushAsync(_realtimeNotifier, pushes, cancellationToken);
             if (phonePushes.Count > 0)
@@ -124,6 +137,35 @@ public partial class AlcifraDbContext
             // A write in the same request must not be followed by a cached read of the old value (#2988).
             _lookupCache.Clear();
         }
+    }
+
+    private IReadOnlyList<DatabaseChangedEntity> DescribeChangedEntities()
+    {
+        var changed = new List<DatabaseChangedEntity>();
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached)
+            {
+                continue;
+            }
+
+            var modified = new HashSet<string>(StringComparer.Ordinal);
+            if (entry.State == EntityState.Modified)
+            {
+                foreach (var property in entry.Properties)
+                {
+                    if (property.IsModified)
+                    {
+                        modified.Add(property.Metadata.Name);
+                    }
+                }
+            }
+
+            var tenantId = entry.Entity is ITenantScoped scoped ? scoped.TenantId : (Guid?)null;
+            changed.Add(new DatabaseChangedEntity(entry.Metadata.ClrType, entry.State, modified, tenantId));
+        }
+
+        return changed;
     }
 
     // Regenerates ConcurrencyToken to a fresh value for every Added/Modified IConcurrencyTracked entity —

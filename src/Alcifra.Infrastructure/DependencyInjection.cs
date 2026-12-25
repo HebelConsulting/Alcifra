@@ -90,26 +90,22 @@ public static class DependencyInjection
             string.IsNullOrWhiteSpace(directConfiguredConnectionString) ? null : directConnectionString,
             sp.GetRequiredService<RefreshableDatabasePassword>()));
 
+        // An optional read-only replica (ADR 1260, Tranche 1): a second pool whose ceiling is separate from the
+        // primary's, so the deployment's connection arithmetic counts both. Unset keeps every read on the primary.
+        var configuredReplicaConnectionString = configuration.GetConnectionString("ReadReplica");
+        var replicaConnectionString = string.IsNullOrWhiteSpace(configuredReplicaConnectionString)
+            ? null
+            : DatabasePoolCeiling.Apply(
+                NpgsqlGssEncryption.Off(configuredReplicaConnectionString),
+                configuration.GetValue<int?>("Database:ReplicaMaxPoolSize") ?? configuration.GetValue<int?>("Database:MaxPoolSize"),
+                configuration.GetValue<int?>("Database:ReplicaMinPoolSize")).ConnectionString;
+
         services.AddSingleton(sp =>
         {
-            var builder = new Npgsql.NpgsqlDataSourceBuilder(connectionString);
-
-            if (sp.GetRequiredService<RefreshableDatabasePassword>() is { IsActive: true } password)
-            {
-                // PER CONNECTION, not periodic. A timer does not run while the host is suspended, so a rotation
-                // during a sleep left Npgsql holding a dead password and every connection failing 28P01 until a
-                // restart (#1274). Asked per connection, the password can be re-read the moment the database
-                // says it is wrong.
-                //
-                // The cost this would otherwise carry is why RefreshableDatabasePassword exists: a naive
-                // per-connection provider calls the secrets store on every physical connection open, turning an
-                // OpenBao blip into an app outage. Behind the cache this is a memory read in the steady state.
-                builder.UsePasswordProvider(
-                    _ => password.GetAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult(),
-                    (_, cancellationToken) => password.GetAsync(cancellationToken));
-            }
-
-            return builder.Build();
+            var password = sp.GetRequiredService<RefreshableDatabasePassword>();
+            return new DatabaseDataSources(
+                NpgsqlDataSourceFactory.Build(connectionString, password),
+                replicaConnectionString is null ? null : NpgsqlDataSourceFactory.Build(replicaConnectionString, password));
         });
 
         // The readiness probe's own unpooled data source (#1287, ADR 0807). Separate from the one above on
@@ -135,25 +131,26 @@ public static class DependencyInjection
         // lookup a request repeats reads the database once; SaveChanges clears it (#2988).
         services.AddScoped<RequestLookupCache>();
 
-        var databaseTiming = DatabaseTimingOptions.FromConfiguration(configuration);
+        // Tranche 1's read-replica routing and read-after-write pins (ADR 1260). The in-memory pin store is the
+        // single-instance/test default; the Api replaces it with the Valkey-backed one when Valkey is configured.
+        services.AddSingleton(DatabaseTimingOptions.FromConfiguration(configuration));
+        services.AddSingleton(DatabaseReplicaOptions.FromConfiguration(configuration));
+        services.AddScoped<DatabaseRequestRoute>();
+        services.AddSingleton<IDatabaseWritePinStore, InMemoryWritePinStore>();
+        services.AddScoped<DatabaseWritePinRecorder>();
+        services.AddScoped<PrimaryDbContextFactory>();
+        services.AddSingleton<ReadReplicaMonitorState>();
+        services.AddSingleton<ReadReplicaMonitor>();
+        services.AddHostedService(sp => sp.GetRequiredService<ReadReplicaMonitor>());
+
         services.AddDbContext<AlcifraDbContext>((sp, options) =>
         {
-            options.UseNpgsql(sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
-
-            var loggers = sp.GetRequiredService<ILoggerFactory>();
-            options.AddInterceptors(
-                new DatabaseConnectionTimingInterceptor(
-                    databaseTiming,
-                    loggers.CreateLogger<DatabaseConnectionTimingInterceptor>(),
-                    sp.GetRequiredService<DatabasePoolObservation>()),
-                new DatabaseCommandTimingInterceptor(
-                    databaseTiming, loggers.CreateLogger<DatabaseCommandTimingInterceptor>()));
-
-            // The database is the authority on whether the credential is current, and 28P01 is it saying so.
-            if (sp.GetRequiredService<RefreshableDatabasePassword>() is { IsActive: true } password)
-            {
-                options.AddInterceptors(new DatabaseCredentialInterceptor(password));
-            }
+            var sources = sp.GetRequiredService<DatabaseDataSources>();
+            var target = sp.GetRequiredService<DatabaseRequestRoute>().ResolveTarget();
+            var dataSource = target == DatabaseTarget.Replica && sources.Replica is not null
+                ? sources.Replica
+                : sources.Primary;
+            DatabaseDbContextOptions.Configure(sp, options, dataSource);
         });
 
         // Startup states the effective ceiling (Program.cs). The number is otherwise invisible — it lives inside

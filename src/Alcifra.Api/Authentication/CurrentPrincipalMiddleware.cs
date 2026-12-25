@@ -27,7 +27,8 @@ public class CurrentPrincipalMiddleware
         CurrentServiceAccountAccessor currentServiceAccountAccessor,
         CurrentPlatformAdministratorAccessor currentPlatformAdministratorAccessor,
         CurrentUserAccessor currentUserAccessor,
-        CurrentImpersonationAccessor currentImpersonationAccessor)
+        CurrentImpersonationAccessor currentImpersonationAccessor,
+        RequestDatabaseRouter databaseRouter)
     {
         // A module-credential principal (ABI 1.7, ADR 0898) has already set the accessors itself: tenant, the
         // module's own principal. It carries none of the OpenIddict claims read below, so it is left alone.
@@ -82,6 +83,11 @@ public class CurrentPrincipalMiddleware
                 }
             }
         }
+
+        // Once the caller is resolved, choose the database target for this request (ADR 1260): the request's
+        // scoped AlcifraDbContext has not been built yet on the normal path, so an eligible GET can still take
+        // the replica while everything else stays on the primary.
+        await databaseRouter.ApplyAsync(context);
 
         await _next(context);
     }

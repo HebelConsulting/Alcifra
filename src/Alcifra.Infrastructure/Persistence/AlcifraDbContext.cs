@@ -73,6 +73,10 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     // context (tests, design time) gets its own so no two contexts ever share cached values.
     private readonly RequestLookupCache _lookupCache;
 
+    // The read-after-write pin recorder of ADR 1260: optional so manually constructed contexts (tests, design
+    // time) and deployments without a replica need no wiring; DI supplies the scoped one.
+    private readonly DatabaseWritePinRecorder? _writePinRecorder;
+
     public AlcifraDbContext(
         DbContextOptions<AlcifraDbContext> options,
         ICurrentTenantAccessor currentTenantAccessor,
@@ -84,7 +88,8 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         IPhonePushNotifier? phonePush = null,
         IModuleMaskDeclarations? moduleMasks = null,
         IModuleDocumentWriteReviewer? moduleWriteReviews = null,
-        RequestLookupCache? lookupCache = null)
+        RequestLookupCache? lookupCache = null,
+        DatabaseWritePinRecorder? writePinRecorder = null)
         : base(options)
     {
         _moduleMasks = moduleMasks;
@@ -97,6 +102,7 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         _davCollectionKinds = davCollectionKinds;
         _moduleProjections = moduleProjections;
         _lookupCache = lookupCache ?? new RequestLookupCache();
+        _writePinRecorder = writePinRecorder;
     }
 
     /// <summary>The request-scoped lookup memo every Infrastructure read path shares through this context (#2988).</summary>

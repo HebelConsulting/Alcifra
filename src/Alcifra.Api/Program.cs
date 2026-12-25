@@ -122,6 +122,7 @@ builder.Services.AddOpenApi();
 }
 
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<Alcifra.Api.Authentication.RequestDatabaseRouter>();
 builder.Services.AddSingleton(Alcifra.Api.Branding.InstallationPalette.From(builder.Configuration));   // #2319: a bad id stops the start
 
 // Runtime brand packs (ADR 1103, #2408): a tenant's brand after sign-in, from the directory the installation was
@@ -190,8 +191,7 @@ if (!string.IsNullOrWhiteSpace(valkeyConnection))
         return StackExchange.Redis.ConnectionMultiplexer.Connect(options);
     });
 
-    builder.Services.AddSingleton<Alcifra.Api.Security.IThrottleCounterStore, Alcifra.Api.Security.ValkeyThrottleCounterStore>();
-    builder.Services.AddSingleton<Alcifra.Api.WebDav.IWebDavLockStore, Alcifra.Api.WebDav.ValkeyWebDavLockStore>();
+    Alcifra.Api.Database.ValkeyBackedStores.AddValkeyBackedApiStores(builder.Services);
 }
 else
 {

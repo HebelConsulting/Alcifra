@@ -24,6 +24,7 @@ public sealed class DatabasePoolSampler(
     NpgsqlPoolStateReader state,
     DatabasePoolObservation observation,
     DatabasePoolInfo pool,
+    ReadReplicaMonitorState replicaState,
     IConfiguration configuration,
     ILogger<DatabasePoolSampler> logger) : BackgroundService
 {
@@ -49,9 +50,10 @@ public sealed class DatabasePoolSampler(
                     continue;
                 }
 
+                var replica = replicaState.Snapshot();
                 var idle = Math.Max(0, postgres.Total - snapshot.Busy);
                 logger.LogInformation(
-                    "Database pool sample: total {Total} idle {Idle} busy {Busy} busyMax {BusyMax} waiting {Waiting} waitingMax {WaitingMax} maxOpenMs {MaxOpenMs} pgActive {PgActive} ceiling {MaxPoolSize}",
+                    "Database pool sample: total {Total} idle {Idle} busy {Busy} busyMax {BusyMax} waiting {Waiting} waitingMax {WaitingMax} maxOpenMs {MaxOpenMs} pgActive {PgActive} ceiling {MaxPoolSize} replicaHealthy {ReplicaHealthy} replicaLagMs {ReplicaLagMs} replicaFallbacks {ReplicaFallbacks}",
                     postgres.Total,
                     idle,
                     snapshot.Busy,
@@ -60,7 +62,10 @@ public sealed class DatabasePoolSampler(
                     snapshot.WaitingMax,
                     (long)Math.Round(snapshot.MaxOpenMs),
                     postgres.Active,
-                    pool.MaxPoolSize);
+                    pool.MaxPoolSize,
+                    replica.Healthy,
+                    replica.Lag is { } lag ? (long)Math.Round(lag.TotalMilliseconds) : -1,
+                    replica.Fallbacks);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
