@@ -438,7 +438,9 @@ jobs:
       # passing leg). The guest's own docker/containerd journal and kernel OOM lines are the missing witness, so a
       # failed leg now uploads them. BEST-EFFORT BY DESIGN: on the pool the runner user may not read the system
       # journal (`sudo` is not available there), so every command tolerates a refusal and records it in the file
-      # instead of failing the step that exists to explain a failure.
+      # instead of failing the step that exists to explain a failure. daemon-uptime.txt is always readable and
+      # answers the question the empty journal could not: did dockerd/containerd restart, or did the host stall
+      # while the same daemon kept running?
       - name: Daemon evidence on failure
         if: failure()
         run: |
@@ -446,6 +448,18 @@ jobs:
           { free -m; df -h / /var/lib/docker; } > daemon-evidence/state.txt 2>&1 || true
           docker ps -a > daemon-evidence/containers.txt 2>&1 || true
           docker info > daemon-evidence/docker-info.txt 2>&1 || true
+          {
+            date -u
+            uptime
+            cat /proc/uptime
+            systemctl show docker -p ActiveState,SubState,ActiveEnterTimestamp,ActiveEnterTimestampMonotonic,NRestarts,ExecMainStartTimestamp || true
+            systemctl show containerd -p ActiveState,SubState,ActiveEnterTimestamp,ActiveEnterTimestampMonotonic,NRestarts,ExecMainStartTimestamp || true
+            ps -eo pid,lstart,etime,comm | grep -E 'dockerd|containerd' || true
+          } > daemon-evidence/daemon-uptime.txt 2>&1 || true
+          {
+            cat /proc/pressure/cpu /proc/pressure/io /proc/pressure/memory 2>/dev/null || true
+            cat /sys/fs/cgroup/memory.events 2>/dev/null || true
+          } > daemon-evidence/pressure.txt 2>&1 || true
           journalctl -u docker -u containerd --no-pager -n 300 > daemon-evidence/docker-journal.txt 2>&1 || echo "journalctl refused" >> daemon-evidence/docker-journal.txt
           dmesg -T > daemon-evidence/dmesg.txt 2>&1 || echo "dmesg refused" >> daemon-evidence/dmesg.txt
           grep -iE "oom|killed process|out of memory" daemon-evidence/dmesg.txt > daemon-evidence/oom.txt || true
