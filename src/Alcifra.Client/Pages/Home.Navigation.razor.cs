@@ -711,6 +711,8 @@ public partial class Home
         _annotatedPdfUrl = null;
         ClearPreviewPane();
         _selectedNode = null;
+        _folderSubscriptionEpoch++; // a read or toggle for the previous subject must not land on the next one
+        _folderSubscribed = false;
         _comments = [];
         _replyingTo = null;
         _newComment = string.Empty;
@@ -757,9 +759,9 @@ public partial class Home
 
     // These actions belong to DocumentActions now (ADR 0558) — sharing, reminders and following are things the
     // user does to a document they picked, like rename and move beside them. What stays here is the state the
-    // SHELL renders from: whether the ribbon draws the my-links button, and whether the chat header's bell is lit.
+    // SHELL renders from: whether the ribbon draws the my-links button. The chat header's folder-subscription
+    // bell lives in Home.FolderSubscription.razor.cs.
     private string? _myExternalLinksHref;
-    private bool _folderSubscribed;
 
     // #999's Make searchable: post the version's advertised rel; the successor arrives via the worker, so
     // the feedback is "queued" — the versions list the pane already shows is where it lands.
@@ -815,50 +817,6 @@ public partial class Home
         if (await Actions.ToggleSubscriptionAsync(href, Detail.Subscribed, isFolder: false) is { } now)
         {
             Detail.Subscribed = now;
-        }
-    }
-
-    /// <summary>Whether the open folder is subscribed — for a folder that IS a document.</summary>
-    /// <remarks>
-    /// A SYNTHETIC node stands for no document and carries <c>Guid.Empty</c>: the Administration branch, its
-    /// child rows, the Personal launchers. Asking for its subscription means fetching
-    /// <c>/api/documents/00000000-…</c>, which 404s — and the 404 escaped an async event handler into the
-    /// framework's error banner, taking the WHOLE WORKBENCH down for a node that has nothing to subscribe to.
-    ///
-    /// BELT AND BRACES, and the braces came first. <see cref="ShowFolderDetailAsync"/> carries the same check
-    /// and said it was placed there "because this is the one function that describes a folder" — which was not
-    /// true: <see cref="SelectContentFolderAsync"/> and the still-listed branch of the reselect path ran the
-    /// same three loads without it, and clicking an Administration row went through the gap (#1297).
-    /// `SelectContentFolderAsync` now DELEGATES, which makes that claim true for it.
-    ///
-    /// This leaf check stays for the third path, which does not delegate. Worth knowing why it is not
-    /// sufficient on its own: guarding only here stopped the CRASH but left the other two loads still fetching
-    /// a Guid.Empty document, so the click produced two pointless 404s and the UI test — which asserts on any
-    /// "Not Found", not merely on an unhandled exception — kept failing. Stopping the throw is not the same as
-    /// not asking.
-    /// </remarks>
-    private async Task LoadFolderSubscriptionAsync(BrowseNode folder)
-    {
-        if (folder.Id == Guid.Empty)
-        {
-            _folderSubscribed = false;
-            return;
-        }
-
-        _folderSubscribed = await Actions.IsSubscribedAsync(await Browse.FetchRelAsync(folder.Id, "subscription"));
-    }
-
-    private async Task ToggleFolderSubscriptionAsync()
-    {
-        if (_selectedNode is not { IsFolder: true } folder)
-        {
-            return;
-        }
-
-        var href = await Browse.FetchRelAsync(folder.Id, "subscription");
-        if (await Actions.ToggleSubscriptionAsync(href, _folderSubscribed, isFolder: true) is { } now)
-        {
-            _folderSubscribed = now;
         }
     }
 

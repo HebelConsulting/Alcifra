@@ -89,6 +89,9 @@ public class WebMoveFromListAndRibbonTests
         await page.GetByText("Place reference in").First.ClickAsync();
         await PickRootAsync(page);
         await page.GetByText("Demo Repository").First.ClickAsync();
+        // Wait until the ROOT listing is on screen: the box row exists only there, while the old listing still
+        // carries the real item folder — clicking that one races the navigation and selects the wrong row.
+        await Expect(list.Locator(".wb-list-row").Filter(new() { HasText = box })).ToBeVisibleAsync();
 
         var shortcut = list.Locator(".wb-list-row").Filter(new() { HasText = item });
         await shortcut.ClickAsync();
