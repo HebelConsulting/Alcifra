@@ -187,29 +187,46 @@ if (benchAccounts > 0)
     await BenchAccounts.EnsureAsync(app.BaseUrl, email, password, emailTemplate!, benchAccounts, Console.WriteLine);
 }
 
-// One dedicated upload folder per run (#2815, ADR 1187/1201): the repository root `open repository` measures
-// stays fixed, instead of growing by ~477 rows during the run and making every later page walk progressively
-// slower. Native uploads share one folder; each browser account gets its own small folder under one container,
-// so the folder the browser re-lists after an upload never grows through the run.
+// One dedicated upload folder per account (#2815, ADR 1187/1201, #3037): the repository root `open repository`
+// measures stays fixed, instead of growing by ~477 rows during the run and making every later page walk
+// progressively slower. Each browser AND native account gets its own small folder, so the folder it re-lists
+// after an upload never grows through the run — nor through a same-day rehearsal before the next nightly reset.
 var browserAccounts = new List<int>();
+var nativeAccounts = new List<int>();
 if (mix.GetValueOrDefault("browser") > 0)
 {
     browserAccounts.Add(0); // the baseline browser user, account 00
-    var index = 0;
-    foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
+}
+
+if (mix.GetValueOrDefault("desktop") > 0)
+{
+    nativeAccounts.Add(1); // the baseline desktop user, account 01
+}
+
+if (mix.GetValueOrDefault("mobile") > 0)
+{
+    nativeAccounts.Add(2); // the baseline mobile user, account 02
+}
+
+var accountIndex = 0;
+foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
+{
+    for (var i = 0; i < mix[kind]; i++)
     {
-        for (var i = 0; i < mix[kind]; i++)
+        accountIndex++;
+        if (kind == "browser")
         {
-            index++;
-            if (kind == "browser")
-            {
-                browserAccounts.Add(index + 2); // the same account numbering the user loop below assigns
-            }
+            browserAccounts.Add(accountIndex + 2); // the same account numbering the user loop below assigns
+        }
+        else
+        {
+            nativeAccounts.Add(accountIndex + 2);
         }
     }
 }
 
-var (benchmarkRepository, uploadFolderHref) = await LoadFolder.EnsureAsync(app.BaseUrl, email, password, browserAccounts, Console.WriteLine);
+var loadFolders = await LoadFolder.EnsureAsync(app.BaseUrl, email, password, browserAccounts, nativeAccounts, Console.WriteLine);
+var benchmarkRepository = loadFolders.RepositoryName;
 
 Console.WriteLine("Measuring the single-user baseline, one user per kind…");
 var baselineLog = new ActionLog();
@@ -218,7 +235,8 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 {
     // A distinct account per baseline kind (0-2; steady users take 3+) — three sequential sign-ins into one
     // family would be fine, but keeping the pools disjoint is what makes the indices easy to reason about.
-    var baselineMail = Mail(kind switch { "browser" => 0, "desktop" => 1, "mobile" => 2, _ => 0 });
+    var baselineAccountIndex = kind switch { "browser" => 0, "desktop" => 1, "mobile" => 2, _ => 0 };
+    var baselineMail = Mail(baselineAccountIndex);
     if (kind == "browser")
     {
         await using var baselineContext = await browser.NewContextAsync();
@@ -233,7 +251,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
     }
     else
     {
-        var solo = ApiUserFor(kind, baselineLog, user: 0, baselineMail);
+        var solo = ApiUserFor(kind, baselineLog, user: 0, baselineMail, baselineAccountIndex);
         if (await solo.LoginAsync())
         {
             for (var i = 0; i < 4; i++)
@@ -282,7 +300,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         }
         else
         {
-            var user = ApiUserFor(kind, log, userIndex, Mail(userIndex + 2));
+            var user = ApiUserFor(kind, log, userIndex, Mail(userIndex + 2), userIndex + 2);
             loops.Add(Task.Run(async () =>
             {
                 if (!await user.LoginAsync())
@@ -395,14 +413,20 @@ async Task IterateUntilStoppedAsync(Func<int, Task> iterate)
 
 // The one place a kind becomes a client: each native kind signs in through its own app's registration, so the
 // session (and its refresh) is the real one, not a stand-in.
-ApiUser ApiUserFor(string kind, ActionLog actionLog, int user, string mail) => kind switch
+ApiUser ApiUserFor(string kind, ActionLog actionLog, int user, string mail, int accountNumber)
 {
-    "desktop" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri,
-        actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
-    "mobile" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.MobileClientId, Alcifra.Presentation.WireNames.MobileRedirectUri,
-        actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
-    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
-};
+    var uploadFolderHref = loadFolders.NativeUploadHrefs.TryGetValue(accountNumber, out var href)
+        ? href
+        : throw new InvalidOperationException($"No native upload folder was prepared for account {accountNumber}.");
+    return kind switch
+    {
+        "desktop" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri,
+            actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
+        "mobile" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.MobileClientId, Alcifra.Presentation.WireNames.MobileRedirectUri,
+            actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
+    };
+}
 
 string? Arg(string name)
 {
