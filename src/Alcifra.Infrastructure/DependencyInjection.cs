@@ -43,6 +43,15 @@ public static class DependencyInjection
             configuration.GetValue<int?>("Database:MaxPoolSize"),
             configuration.GetValue<int?>("Database:MinPoolSize"));
 
+        // An optional direct runtime endpoint (ADR 1260, Tranche 1): when ConnectionStrings:Default goes through
+        // PgBouncer in transaction pooling mode, operations needing SESSION semantics — the startup seed lock's
+        // advisory lock and the readiness probe's genuinely new physical connection — use this direct Postgres
+        // address instead. Unset for every small/development deployment: they keep their single direct Default.
+        var directConfiguredConnectionString = configuration.GetConnectionString("Direct");
+        var directConnectionString = string.IsNullOrWhiteSpace(directConfiguredConnectionString)
+            ? NpgsqlGssEncryption.Off(configuredConnectionString)
+            : NpgsqlGssEncryption.Off(directConfiguredConnectionString);
+
         // The app-wide clock is the real system clock for EVERYONE — including OpenIddict/auth, which must track
         // real time: a frozen past instant makes issued tokens/cookies look already-expired to a real-time browser
         // and breaks interactive login. TryAdd so a test host can still substitute its own wall clock.
@@ -76,6 +85,11 @@ public static class DependencyInjection
             sp.GetService<IDatabasePasswordProvider>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("Alcifra.Infrastructure.DatabaseCredentials")));
 
+        // The direct runtime endpoint for session-semantics operations (ADR 1260); unconfigured means none.
+        services.AddSingleton(sp => new DatabaseDirectConnection(
+            string.IsNullOrWhiteSpace(directConfiguredConnectionString) ? null : directConnectionString,
+            sp.GetRequiredService<RefreshableDatabasePassword>()));
+
         services.AddSingleton(sp =>
         {
             var builder = new Npgsql.NpgsqlDataSourceBuilder(connectionString);
@@ -103,7 +117,7 @@ public static class DependencyInjection
         // database that has started refusing NEW connections. This one holds nothing between checks, so it does
         // not touch the ceiling ADR 0701 protects.
         services.AddSingleton<IDatabaseReachabilityProbe>(sp => new NpgsqlDatabaseReachabilityProbe(
-            connectionString,
+            directConnectionString,
             sp.GetRequiredService<RefreshableDatabasePassword>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("Alcifra.Infrastructure.DatabaseReadiness")));
 

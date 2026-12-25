@@ -51,11 +51,13 @@ public sealed class StartupSeedLock : IAsyncDisposable
     private const long Key = 0x51_4D_50_4C_53_45_45_44; // "SMPLSEED"
 
     private readonly AlcifraDbContext? _dbContext;
+    private readonly System.Data.Common.DbConnection? _directConnection;
     private readonly ILogger _logger;
 
-    private StartupSeedLock(AlcifraDbContext? dbContext, ILogger logger)
+    private StartupSeedLock(AlcifraDbContext? dbContext, System.Data.Common.DbConnection? directConnection, ILogger logger)
     {
         _dbContext = dbContext;
+        _directConnection = directConnection;
         _logger = logger;
     }
 
@@ -77,17 +79,33 @@ public sealed class StartupSeedLock : IAsyncDisposable
     /// </remarks>
     /// <exception cref="StartupSeedLockTimeoutException">The sibling held the lock for longer than the deadline.</exception>
     public static async Task<StartupSeedLock> AcquireAsync(AlcifraDbContext dbContext, ILogger logger,
-        TimeSpan? deadline = null, TimeSpan? pollEvery = null)
+        TimeSpan? deadline = null, TimeSpan? pollEvery = null, DatabaseDirectConnection? directConnection = null)
     {
         if (!dbContext.Database.IsNpgsql())
         {
-            return new StartupSeedLock(null, logger);
+            return new StartupSeedLock(null, null, logger);
         }
 
         var limit = deadline ?? DefaultDeadline;
         var started = System.Diagnostics.Stopwatch.StartNew();
-        var connection = dbContext.Database.GetDbConnection();
-        await connection.OpenAsync();
+
+        // Through a transaction pooler a session advisory lock does not survive the next statement: the connection
+        // is handed back to the pool at transaction end and the unlock may land on another server connection. The
+        // optional direct endpoint (ADR 1260, Tranche 1) keeps this lock on ONE session connection; without it,
+        // every direct-to-Postgres deployment keeps the existing DbContext connection path unchanged.
+        System.Data.Common.DbConnection? direct = null;
+        System.Data.Common.DbConnection connection;
+        if (directConnection is { IsConfigured: true })
+        {
+            direct = await directConnection.OpenConnectionAsync(CancellationToken.None);
+            connection = direct;
+        }
+        else
+        {
+            connection = dbContext.Database.GetDbConnection();
+            await connection.OpenAsync();
+        }
+
         var waiting = false;
         while (!await TryTakeAsync(connection))
         {
@@ -100,6 +118,11 @@ public sealed class StartupSeedLock : IAsyncDisposable
             if (started.Elapsed >= limit)
             {
                 await connection.CloseAsync();
+                if (direct is not null)
+                {
+                    await direct.DisposeAsync();
+                }
+
                 throw new StartupSeedLockTimeoutException(limit);
             }
 
@@ -112,7 +135,7 @@ public sealed class StartupSeedLock : IAsyncDisposable
         }
 
         logger.LogDebug("Startup seeding lock acquired; any sibling instance waits here until seeding completes.");
-        return new StartupSeedLock(dbContext, logger);
+        return new StartupSeedLock(direct is null ? dbContext : null, direct, logger);
     }
 
     // One immediate attempt on the held connection: true when this session now holds the lock.
@@ -125,6 +148,19 @@ public sealed class StartupSeedLock : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_directConnection is not null)
+        {
+            await using (var command = _directConnection.CreateCommand())
+            {
+                command.CommandText = $"SELECT pg_advisory_unlock({Key})";
+                await command.ExecuteScalarAsync();
+            }
+
+            await _directConnection.DisposeAsync();
+            _logger.LogDebug("Startup seeding lock released.");
+            return;
+        }
+
         if (_dbContext is null)
         {
             return;

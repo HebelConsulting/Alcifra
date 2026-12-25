@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Alcifra.Api.Startup;
@@ -97,6 +98,29 @@ public class StartupSeedLockTests
         var again = StartupSeedLock.AcquireAsync(third, NullLogger.Instance, deadline: TimeSpan.FromSeconds(5));
         Assert.Same(again, await Task.WhenAny(again, Task.Delay(TimeSpan.FromSeconds(10))));
         await (await again).DisposeAsync();
+    }
+
+    [Fact]
+    public async Task The_direct_connection_holds_the_seed_lock_across_two_instances()
+    {
+        // ADR 1260: with ConnectionStrings:Default going through PgBouncer in transaction pooling mode, the seed
+        // lock must use the unpooled direct endpoint (ConnectionStrings:Direct). A pooler would hand the session
+        // connection back between statements; the direct connection keeps the advisory lock on ONE session.
+        var connectionString = _factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Default")!;
+        await using var direct = new DatabaseDirectConnection(
+            connectionString, _factory.Services.GetRequiredService<RefreshableDatabasePassword>());
+        await using var first = NewContext();
+        await using var second = NewContext();
+
+        var held = await StartupSeedLock.AcquireAsync(first, NullLogger.Instance, directConnection: direct);
+        var blocked = StartupSeedLock.AcquireAsync(second, NullLogger.Instance, directConnection: direct);
+        var finishedEarly = await Task.WhenAny(blocked, Task.Delay(TimeSpan.FromSeconds(2)));
+        Assert.NotSame(blocked, finishedEarly);
+
+        await held.DisposeAsync();
+        var acquired = await Task.WhenAny(blocked, Task.Delay(TimeSpan.FromSeconds(30)));
+        Assert.Same(blocked, acquired);
+        await (await blocked).DisposeAsync();
     }
 
     // A context per "instance": the lock is per CONNECTION, so two callers sharing one context would be one

@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
     --local) LOCAL=1; shift ;;
     --i-know-what-im-doing) OVERRIDE=1; shift ;;
     --users) USERS="$2"; EXTRA+=("$1" "$2"); shift 2 ;;
-    --mix|--minutes|--out|--think-ms|--think-max-ms) EXTRA+=("$1" "$2"); shift 2 ;;
+    --mix|--minutes|--out|--think-ms|--think-max-ms|--ramp-seconds) EXTRA+=("$1" "$2"); shift 2 ;;
     # DEDICATED BENCH ACCOUNTS (owner decision 2026-12-10): every simulated user signs in as its own account —
     # one shared account puts all clients in one refresh-token family and a rotated-token reuse revokes it for
     # everyone, which is what the 2026-12-10 night measured as "session ended and could not be renewed".

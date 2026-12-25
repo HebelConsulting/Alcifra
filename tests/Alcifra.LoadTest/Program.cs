@@ -15,6 +15,10 @@ using Alcifra.SelfHosting;
 //                         SAME shared client the desktop and mobile apps are built on (ADR 0917) and sign in through
 //                         each app's own OIDC registration.
 //   --minutes M           steady-state duration after warm-up.
+//   --ramp-seconds S      spread the steady users' startup over S seconds instead of the built-in 2 s per
+//                         browser / 0.5 s per native user stagger. Use a short ramp only for capacity runs (a
+//                         thousand users at the nightly stagger take eleven minutes just to sign in); the
+//                         default is unchanged so the published 30/60 runs keep their pacing.
 //   --out <dir>           where the report and CSV land (default loadtest-results/); browser failure
 //                         screenshots and JSON context land under <dir>/failures/ (#2916 T1).
 //   --aggressive          pace far harder than any real user, to drive the target to SATURATION on purpose —
@@ -44,6 +48,7 @@ var target = Arg("--target");
 var scenario = Arg("--scenario") ?? "steady";
 var users = int.TryParse(Arg("--users"), out var u) ? u : 10;
 var minutes = double.TryParse(Arg("--minutes"), out var m) ? m : 15;
+var rampSeconds = double.TryParse(Arg("--ramp-seconds"), out var ramp) ? ramp : 0;
 var outDir = Arg("--out") ?? "loadtest-results";
 var evidenceDir = Path.Combine(outDir, "failures");
 var emailOption = Arg("--email") ?? NullIfEmpty(Environment.GetEnvironmentVariable("ALCIFRA_LOAD_EMAIL"));
@@ -79,6 +84,12 @@ if (target is not null && (emailOption is null || passwordOption is null))
 if (users < 1)
 {
     Console.Error.WriteLine($"--users {users}: the run needs at least one simulated user.");
+    return 2;
+}
+
+if (rampSeconds < 0)
+{
+    Console.Error.WriteLine($"--ramp-seconds {rampSeconds}: the ramp cannot be negative.");
     return 2;
 }
 
@@ -285,7 +296,12 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 
         // Staggered: sixty clients starting in the same second is a thundering herd, which measures a spike rather
         // than sixty people working. Browsers take longer to bring up than an HTTP session, so the pause matches.
-        await Task.Delay(kind == "browser" ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(500));
+        // --ramp-seconds replaces the per-kind stagger with an even spread over the whole population for
+        // capacity runs; it is opt-in so the published 30/60 benchmark keeps its pacing.
+        var rampPause = rampSeconds > 0
+            ? TimeSpan.FromMilliseconds(rampSeconds * 1000 / users)
+            : TimeSpan.FromMilliseconds(kind == "browser" ? 2000 : 500);
+        await Task.Delay(rampPause);
     }
 }
 

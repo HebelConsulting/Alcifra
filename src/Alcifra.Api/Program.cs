@@ -592,7 +592,8 @@ using (var scope = app.Services.CreateScope())
     // process — which cost the kiosk its MTA on every nightly reset. Released when this scope ends.
     await using var seedLock = await Alcifra.Api.Startup.StartupSeedLock.AcquireAsync(
         services.GetRequiredService<AlcifraDbContext>(),
-        services.GetRequiredService<ILoggerFactory>().CreateLogger("Alcifra.Api.Startup.Seeding"));
+        services.GetRequiredService<ILoggerFactory>().CreateLogger("Alcifra.Api.Startup.Seeding"),
+        directConnection: services.GetRequiredService<Alcifra.Infrastructure.Persistence.DatabaseDirectConnection>());
 
     // Config-gated automatic migration — off by default (existing manual/test workflows are unchanged), on
     // in the Docker Compose stack so `docker compose up` works against a fresh database with no manual
