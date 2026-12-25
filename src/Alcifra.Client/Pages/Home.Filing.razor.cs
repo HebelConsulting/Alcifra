@@ -435,21 +435,28 @@ public partial class Home
 
     [JSInvokable]
     // Files landed in `folderId`, NOT necessarily the folder on screen (#467). This ignored its own parameter
-    // and re-listed whatever was selected, so a drop onto any other tree node uploaded and showed nothing —
+    // and re-listed whatever was selected, so a drop onto another tree node uploaded and showed nothing —
     // indistinguishable from a drop that did nothing. Navigating to the target is the confirmation.
     public async Task OnUploadsCompleteAsync(string folderId)
     {
         _uploading = false;
 
+        // Uploading creates a DOCUMENT, and the tree holds folders only. Re-read only what changed: the folder's
+        // listing (or the target folder when the drop went elsewhere). ReloadTreeAsync here was pure latency —
+        // a get-or-create of the personal repository, a repositories GET and re-expanding every open node all
+        // over again — and it delayed the relist the new row waits for (2026-12-25 benchmark analysis).
         if (Guid.TryParse(folderId, out var target) && target != Guid.Empty && target != _selectedFolder?.Id)
         {
-            await ReloadTreeAsync();       // the target gains a child, so its expander must reflect that
             await NavigateToFolderAsync(target);
             StateHasChanged();
             return;
         }
 
-        await RefreshAsync();
+        if (_selectedFolder is { } folder)
+        {
+            await ReloadFolderContentsAsync(folder);
+        }
+
         StateHasChanged();
     }
 }

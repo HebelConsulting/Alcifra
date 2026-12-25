@@ -636,7 +636,7 @@ public partial class DocumentFinalizer
         {
             document.MaskVersionId = await ResolveCurrentMaskVersionIdAsync(document.TenantId, admittedItemMaskId, cancellationToken);
             timings?.Mark("classify-resolve");
-            await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
+            await SaveClassificationAsync(timings, cancellationToken);
             timings?.Mark("classify-save");
             return false;
         }
@@ -657,9 +657,32 @@ public partial class DocumentFinalizer
         var maskVersionId = await ResolveCurrentMaskVersionIdAsync(document.TenantId, WellKnownMaskIds.BasicEntry, cancellationToken);
         timings?.Mark("classify-resolve");
         document.MaskVersionId = maskVersionId;
-        await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
+        await SaveClassificationAsync(timings, cancellationToken);
         timings?.Mark("classify-save");
         return false;
+    }
+
+    // #3034: classify-save is one SaveChangesAsync (validation + write); record how much of it was database
+    // commands and how many, so a slow warning separates DB work from process time without a second trace.
+    private async Task SaveClassificationAsync(FinalizeStageTimings? timings, CancellationToken cancellationToken)
+    {
+        var trace = RequestPhaseTrace.Current;
+        var dbMs = trace?.DbMs;
+        var commands = trace?.DbCommands;
+        await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
+        if (timings is null)
+        {
+            return;
+        }
+
+        if (trace is null || dbMs is null || commands is null)
+        {
+            timings.Note("classify-save", "db=n/a");
+            return;
+        }
+
+        timings.Note("classify-save",
+            $"db={trace.DbMs - dbMs.Value:0.#}ms/{trace.DbCommands - commands.Value} commands");
     }
 
     /// <summary>The typed-item mask this document's PARENT admits for the extension, or null (#665).</summary>

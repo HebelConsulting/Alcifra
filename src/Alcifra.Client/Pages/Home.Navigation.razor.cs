@@ -90,6 +90,11 @@ public partial class Home
             {
                 AdoptFirstPage(page);
             }
+
+            // Show the listing before the slower tree reveal and folder detail loads below: opening a folder
+            // must not leave the rows blank until comments/subscription/detail have answered (2026-12-25
+            // benchmark: container/folder marker waits were ~0.8 s against a ~0.1-0.2 s children GET).
+            StateHasChanged();
         }
         catch (HttpRequestException)
         {

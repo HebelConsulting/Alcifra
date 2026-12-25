@@ -146,6 +146,14 @@ jobs:
               echo "could not read $container" > "$RUNNER_TEMP/kiosk-logs/$container.log"
             fi
           done
+          # Host-side pressure (#2344): pressure-sample.sh writes one line a minute from cron with host-wide
+          # CPU user/sys/iowait/steal/idle, load, MemAvailable and PSI where the virtualisation exposes it. On
+          # OpenVZ PSI/steal stay '-', but the log still shows whether the host outside the kiosk was loaded;
+          # pair it with the 2-second samples-system.csv (docs/benchmark/runs/2026-12-25/analysis.md).
+          if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk "tail -n 240 /var/log/kiosk-pressure.log" \
+              > "$RUNNER_TEMP/kiosk-logs/kiosk-pressure.log" 2>&1; then
+            echo "could not read kiosk-pressure.log" > "$RUNNER_TEMP/kiosk-logs/kiosk-pressure.log"
+          fi
           ls -la "$RUNNER_TEMP/kiosk-logs"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
