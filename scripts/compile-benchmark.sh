@@ -8,7 +8,9 @@
 # still read, so the first recorded night keeps compiling.
 #
 # The report also carries the trend over the recorded nights: history.json is GENERATED here from every staged
-# run's summary.json, so the chart is drawn from the data and never from a retyped number.
+# NIGHTLY run's summary.json, so the chart is drawn from the data and never from a retyped number. A rehearsal
+# run (directory name or run.json label contains "rehearsal") is never a published night: it is excluded from
+# the history and refused when named with --run.
 #
 # The same PDF serves the manual appendix's source of truth and the WEBSITE (site-bundle.py
 # attach-developers --id benchmark): there is nothing private in it, so one source, one file.
@@ -21,6 +23,24 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 source scripts/brand.sh
 
+# A rehearsal is never a published night: identified by its directory name or its run.json label, so a manual
+# dispatch outside the post-reset window cannot replace the published report or enter the trend.
+is_rehearsal() {
+  local dir="$1"
+  case "$(basename "$dir" | tr '[:upper:]' '[:lower:]')" in
+    *rehearsal*) return 0 ;;
+  esac
+  [ -f "$dir/run.json" ] || return 1
+  python3 - "$dir/run.json" <<'PY'
+import json, sys
+try:
+    label = json.load(open(sys.argv[1], encoding="utf-8")).get("label", "")
+except (OSError, ValueError):
+    label = ""
+raise SystemExit(0 if "rehearsal" in str(label).lower() else 1)
+PY
+}
+
 run=""
 out="manual/benchmark/alcifra-benchmark.pdf"
 while [ $# -gt 0 ]; do
@@ -32,8 +52,21 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$run" ]; then
-  run="$(ls docs/benchmark/runs 2>/dev/null | sort | tail -1)"
-  [ -n "$run" ] || { echo "compile-benchmark: no staged run under docs/benchmark/runs (run scripts/benchmark-kiosk.sh at night first)" >&2; exit 2; }
+  run=""
+  while IFS= read -r candidate; do
+    [ -n "$candidate" ] && [ -d "docs/benchmark/runs/$candidate" ] || continue
+    is_rehearsal "docs/benchmark/runs/$candidate" && continue
+    run="$candidate"
+  done < <(ls docs/benchmark/runs 2>/dev/null | sort)
+  [ -n "$run" ] || {
+    echo "compile-benchmark: no staged nightly run under docs/benchmark/runs (run scripts/benchmark-kiosk.sh at night first; rehearsals are never published)" >&2
+    exit 2
+  }
+fi
+
+if is_rehearsal "docs/benchmark/runs/$run"; then
+  echo "compile-benchmark: '$run' is a rehearsal run; the published report only uses nightly runs." >&2
+  exit 2
 fi
 
 # A night's summaries live in its scenario directories; the first recorded run kept one at the root.
@@ -78,8 +111,21 @@ def convert(times):
             out[action] = round(s, 3)
     return out
 
+def is_rehearsal(night):
+    if "rehearsal" in night.name.lower():
+        return True
+    try:
+        label = json.loads((night / "run.json").read_text()).get("label", "")
+    except (OSError, json.JSONDecodeError):
+        label = ""
+    return "rehearsal" in str(label).lower()
+
 entries = []
+rehearsals = 0
 for night in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
+    if is_rehearsal(night):
+        rehearsals += 1
+        continue
     summaries = [night / "summary.json"] if (night / "summary.json").is_file() else sorted(night.glob("steady*/summary.json"))
     for path in summaries:
         try:
@@ -116,7 +162,7 @@ for night in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
         })
 
 target.write_text(json.dumps(entries, indent=1))
-print(f"history: {len(entries)} (night, scenario) point(s) from {runs_dir.name}/")
+print(f"history: {len(entries)} (night, scenario) point(s) from {runs_dir.name}/; excluded {rehearsals} rehearsal run(s)")
 PY
 
 mkdir -p "$(dirname "$out")"
