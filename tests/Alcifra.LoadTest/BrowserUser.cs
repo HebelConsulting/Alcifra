@@ -213,6 +213,17 @@ public sealed class BrowserUser(
             // workbench. The pane was fine: clicking that folder updates it immediately, verified by hand in a
             // real browser. It was the CLICK that never completed, so the pane was still showing the previous
             // selection exactly as it should. A message that names the wrong step is worse than none.
+            // Split the server's answer from the render (#3003 follow-up, 2026-12-26 analysis): listen for the
+            // document resource GET before the click, so `document_get` is the server round trip and
+            // `index_wait` is what the pane takes to catch up after the answer arrived. Without this, a slow
+            // server GET and a slow render were one number and the calm-time p95 regression could not be placed.
+            _lastStep = $"open document: prepare to observe the document GET for '{name}'";
+            var documentGet = page.WaitForResponseAsync(
+                response => response.Request.Method == "GET"
+                    && Uri.TryCreate(response.Url, UriKind.Absolute, out var uri)
+                    && IsDocumentResource(uri.AbsolutePath),
+                new PageWaitForResponseOptions { Timeout = TimeoutMs });
+
             _lastStep = $"open document: click the row '{name}'";
             try
             {
@@ -232,6 +243,21 @@ public sealed class BrowserUser(
                     $"open document: could not click the row '{name}' within {ClickTimeoutMs} ms "
                     + $"({timeout.Message.Split('\n')[0]}) — the row is present but never held still long enough "
                     + $"for a click. First row is now '{await DescribeFirstRowAsync(page)}'.");
+            }
+
+            // The document GET is the server's part of opening the row; the index pane also waits for the
+            // parallel mask/versions/chat requests and the render. A response that never arrives is recorded as
+            // `document_get_timeout` and left to the index-pane wait below to fail with its own named step —
+            // the harness must not turn a missing response predicate into a new, differently-worded failure.
+            _lastStep = $"open document: wait for the document GET of '{name}'";
+            try
+            {
+                await documentGet;
+                trace.Mark("document_get");
+            }
+            catch (TimeoutException)
+            {
+                trace.Mark("document_get_timeout");
             }
 
             _lastStep = $"open document: wait for the index pane to show '{name}'";
@@ -593,6 +619,12 @@ public sealed class BrowserUser(
         text.Split('\n')[0].Trim();
 
     private static Regex Exact(string name) => new($"^\\s*{Regex.Escape(name)}\\s*$");
+
+    // The document resource itself, not /mask, /versions, /chat or /children: those are the index pane's
+    // follow-up reads and belong to `index_wait`.
+    private static bool IsDocumentResource(string absolutePath) =>
+        absolutePath.StartsWith("/api/documents/", StringComparison.OrdinalIgnoreCase)
+        && Guid.TryParse(absolutePath["/api/documents/".Length..], out _);
 
     private static string FirstLine(Exception exception) =>
         exception.Message.Split('\n')[0].Trim();
