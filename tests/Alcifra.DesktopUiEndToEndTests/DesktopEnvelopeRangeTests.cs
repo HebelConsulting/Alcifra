@@ -8,6 +8,8 @@ using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;
 using Alcifra.Keys.Envelopes;
+using MimeKit;
+using MimeKit.Cryptography;
 using Alcifra.Messenger.Client;
 using Alcifra.Messenger.Client.Display;
 using EnvelopeOpener = Alcifra.ApiClient.Offline.EnvelopeOpener;
@@ -135,7 +137,102 @@ public sealed class DesktopEnvelopeRangeTests : IDisposable
     }
 
     [Fact]
-    public async Task An_own_installation_smime_message_is_declined_for_the_whole_path()
+    public async Task An_own_installation_strict_enveloped_route_opens_a_media_envelope_by_ranges()
+    {
+        var payload = Payload(200_000);
+        using var readerKey = NewCertificate();
+        using var publicKey = X509CertificateLoader.LoadCertificate(readerKey.RawData);
+        Admitting(readerKey);
+        var smime = SmimeMessage(EnvelopeSealer.SealTo(RawBodyMime(payload), [publicKey]));
+        var door = new RangeHandler(smime);
+        var previousAnonymous = ApiCore.Anonymous;
+        var previousAuthenticated = ApiCore.Authenticated;
+        var signedIn = new HttpClient(door) { BaseAddress = new Uri(Installation) };
+        var anonymous = new HttpClient(new RefusingHandler());
+        DesktopClientOptions.ApiBaseUrl = Installation;
+        ApiCore.Authenticated = signedIn;
+        ApiCore.Anonymous = anonymous;
+        try
+        {
+            using var media = await RangeEnvelopeMedia.OpenAsync(
+                $"{Installation}/api/documents/x/versions/y/enveloped-content", EnvelopePayloadKind.MimeBase64);
+
+            Assert.NotNull(media);
+            Assert.Equal("video/mp4", media!.MimeContentType);
+            Assert.Equal(payload.LongLength, media.Length);
+            Assert.Equal(payload.AsSpan(100_000, 4096).ToArray(), await media.ReadAsync(100_000, 4096, CancellationToken.None));
+            Assert.NotEmpty(door.Requests);
+        }
+        finally
+        {
+            ApiCore.Anonymous = previousAnonymous;
+            ApiCore.Authenticated = previousAuthenticated;
+            signedIn.Dispose();
+            anonymous.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task A_strict_smime_envelope_is_range_decrypted_through_its_outer_smime_framing()
+    {
+        var payload = Payload(200_000);
+        using var readerKey = NewCertificate();
+        using var publicKey = X509CertificateLoader.LoadCertificate(readerKey.RawData);
+        Admitting(readerKey);
+        var smime = SmimeMessage(EnvelopeSealer.SealTo(RawBodyMime(payload), [publicKey]));
+
+        using var reader = await EnvelopeOpener.OpenRangeAsync(new MemorySource(smime), EnvelopePayloadKind.MimeBase64);
+
+        Assert.NotNull(reader);
+        Assert.Equal("video/mp4", reader!.MimeContentType);
+        Assert.Equal(payload.LongLength, reader.Length);
+        Assert.Equal(payload.AsSpan(100_000, 4096).ToArray(), await reader.ReadAsync(100_000, 4096));
+        Assert.Equal(payload.AsSpan(payload.Length - 32, 32).ToArray(), await reader.ReadAsync(payload.Length - 32, 32));
+    }
+
+    [Fact]
+    public async Task A_strict_media_preview_renders_from_ranges_through_the_sealed_stream_path()
+    {
+        var payload = Payload(200_000);
+        using var readerKey = NewCertificate();
+        using var publicKey = X509CertificateLoader.LoadCertificate(readerKey.RawData);
+        Admitting(readerKey);
+        var smime = SmimeMessage(EnvelopeSealer.SealTo(RawBodyMime(payload), [publicKey]));
+        var door = new RangeHandler(smime);
+        var previousAnonymous = ApiCore.Anonymous;
+        var previousAuthenticated = ApiCore.Authenticated;
+        var signedIn = new HttpClient(door) { BaseAddress = new Uri(Installation) };
+        var anonymous = new HttpClient(new RefusingHandler());
+        var wasAvailable = MediaPlayback.Available;
+        DesktopClientOptions.ApiBaseUrl = Installation;
+        ApiCore.Authenticated = signedIn;
+        ApiCore.Anonymous = anonymous;
+        MediaPlayback.Available = true;
+        try
+        {
+            var vm = new PreviewViewModel(new TestShell()) { Api = new AlcifraApiClient("test-token") };
+            ApiCore.Authenticated = signedIn; // the client's own constructor republishes itself; the ranged source uses this
+            await vm.RenderAsync(new Preview(
+                null, false, $"{Installation}/api/documents/x/versions/y/enveloped-content", null, null, ".mp4"));
+
+            var media = Assert.IsType<PlayableMedia>(vm.Media);
+            Assert.Equal("public.mpeg-4", media.Identifier);
+            var ranged = Assert.IsType<RangeEnvelopeMedia>(media.Bytes);
+            Assert.Equal("video/mp4", ranged.MimeContentType);
+            Assert.Equal(payload.AsSpan(50_000, 2048).ToArray(), await ranged.ReadAsync(50_000, 2048, CancellationToken.None));
+        }
+        finally
+        {
+            MediaPlayback.Available = wasAvailable;
+            ApiCore.Anonymous = previousAnonymous;
+            ApiCore.Authenticated = previousAuthenticated;
+            signedIn.Dispose();
+            anonymous.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task A_malformed_smime_message_still_declines_for_the_whole_path()
     {
         var smime = System.Text.Encoding.ASCII.GetBytes(
             "Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=\"smime.p7m\"\r\n\r\nMIIBfake");
@@ -203,6 +300,23 @@ public sealed class DesktopEnvelopeRangeTests : IDisposable
         EnvelopeOpener.CompositeKeys = () => [];
         var enrolled = EnrolledKey.Of(certificate, "Office key");
         EnvelopeOpener.SignedIn = _ => Task.FromResult(new EnrolledKeysAnswer([enrolled]));
+    }
+
+    private static byte[] RawBodyMime(byte[] content)
+    {
+        var header = System.Text.Encoding.ASCII.GetBytes(
+            "Content-Type: video/mp4; name=\"clip.mp4\"\r\n" +
+            "Content-Disposition: attachment; filename=\"clip.mp4\"\r\n\r\n");
+        return [.. header, .. content];
+    }
+
+    private static byte[] SmimeMessage(byte[] cms)
+    {
+        var message = new MimeMessage { Subject = "clip" };
+        message.Body = new ApplicationPkcs7Mime(SecureMimeType.EnvelopedData, new MemoryStream(cms));
+        using var output = new MemoryStream();
+        message.WriteTo(output);
+        return output.ToArray();
     }
 
     private static byte[] Payload(int length)

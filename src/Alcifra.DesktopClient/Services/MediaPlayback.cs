@@ -55,7 +55,7 @@ public static class MediaPlayback
     /// <summary>
     /// A document's video or sound read from storage a range at a time (owner, 2026-11-11), or null where it is not: no
     /// player, not a type that plays, or an address that is not ranged storage (<see cref="RangedMediaBytes.OpenAsync"/>).
-    /// A null sends the caller to read the version whole, as a sealed one must be.
+    /// A null sends the caller to the sealed/enveloped range path or the whole-file read.
     /// </summary>
     public static async Task<PlayableMedia?> StreamedAsync(Preview preview, CancellationToken cancellationToken = default)
     {
@@ -69,10 +69,9 @@ public static class MediaPlayback
     }
 
     /// <summary>
-    /// A sealed document whose inner content plays as video or sound, read from its stored envelope a range at a time
-    /// (#2316, option 1). Null where it is not such an envelope, its inner type does not play, or its address is not
-    /// unwrapped ranged storage (strict / at-rest encrypted stays whole-file). A key refusal propagates so the pane
-    /// shows its sealed state.
+    /// A sealed document or a strict-tier delivery whose inner content plays as video or sound, read from its stored
+    /// envelope a range at a time (#2316, option 1; #3024). Null where it is not such an envelope, its inner type does
+    /// not play, or its address does not answer ranges. A key refusal propagates so the pane shows its sealed state.
     /// </summary>
     public static async Task<PlayableMedia?> SealedStreamedAsync(Preview preview, CancellationToken cancellationToken = default)
     {

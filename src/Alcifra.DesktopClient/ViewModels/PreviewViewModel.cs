@@ -351,9 +351,9 @@ public sealed partial class PreviewViewModel : ObservableObject
             return;
         }
 
-        // A video or a sound plays where this build has the system's player (#2036): from storage a range at a time where
-        // the version is ranged storage (owner, 2026-11-11), else read whole below, as a sealed one must be. Without a player
-        // there is nothing to draw, so nothing is fetched to find that out (#2160); the open action stays where it was.
+        // A video or a sound plays where this build has the system's player (#2036): from storage a range at a time,
+        // from a sealed or strict envelope by ranges when its door answers them (#3024), else read whole below. Without
+        // a player there is nothing to draw, so nothing is fetched to find that out (#2160); the open action stays.
         if (Alcifra.Presentation.MediaFiles.IsMedia(preview.FileExtension))
         {
             if (!MediaPlayback.Available)
@@ -367,6 +367,29 @@ public sealed partial class PreviewViewModel : ObservableObject
                 Reset(null);
                 Media = streamed;
                 return;
+            }
+
+            // A strict-tier media document arrives as an S/MIME envelope under the same media extension (#3024):
+            // range-read the cached envelope when it answers ranges, before falling back to reading it whole.
+            try
+            {
+                if (await MediaPlayback.SealedStreamedAsync(preview) is { } sealedStreamed)
+                {
+                    Reset(null);
+                    Media = sealedStreamed;
+                    return;
+                }
+            }
+            catch (Exception e) when (SealedContent.OutcomeOf(e) is { } outcome)
+            {
+                DesktopLog.Debug("The sealed media stays sealed ({State}): {Reason}", outcome.State, e.Message);
+                ShowSealed(outcome);
+                return;
+            }
+            catch (Exception e) when (e is Alcifra.Keys.Envelopes.EnvelopeRangeUnsupportedException)
+            {
+                // Framing the range reader does not support: the whole-file path below handles it as before.
+                DesktopLog.Debug("The sealed media cannot be read by ranges: {Reason}", e.Message);
             }
 
             // Read whole, within the large-preview rule below: the installation's own door serves octet-stream, so the

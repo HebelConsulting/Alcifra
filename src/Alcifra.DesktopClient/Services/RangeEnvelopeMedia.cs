@@ -9,9 +9,8 @@ namespace Alcifra.DesktopClient.Services;
 /// <summary>
 /// A sealed video or sound read from its stored CMS envelope a range at a time (#2316, option 1): the content key is
 /// unwrapped once by <see cref="EnvelopeOpener.OpenRangeAsync"/>, and <see cref="EnvelopeRangeReader"/> fetches only
-/// the ciphertext blocks the player asks for. Works for a presigned storage address and for our own installation's
-/// at-rest token door (ADR 1255), whose stored object is the same bare CMS envelope; the strict tier's S/MIME
-/// <c>.p7m</c> message stays whole-file.
+/// the ciphertext blocks the player asks for. Works for a presigned storage address, our own installation's at-rest
+/// token door (ADR 1255), and a strict-tier S/MIME <c>.p7m</c> delivery (#3024, ADR 1256's cached envelope).
 /// </summary>
 public sealed class RangeEnvelopeMedia : IMediaBytes, IDisposable
 {

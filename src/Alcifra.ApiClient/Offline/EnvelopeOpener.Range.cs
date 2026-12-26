@@ -8,8 +8,8 @@ namespace Alcifra.ApiClient.Offline;
 
 // Range decryption of a stored CMS envelope (#2316, option 1): the content key is unwrapped once (software key,
 // composite key or card), then EnvelopeRangeReader decrypts only the ranges the player asks for. A stored bare CMS
-// envelope reaches this path wherever it is served by ranges (presigned storage or the at-rest token door); the
-// strict tier's S/MIME .p7m message stays whole-file.
+// envelope reaches this path wherever it is served by ranges (presigned storage or the at-rest token door), and a
+// strict-tier S/MIME .p7m message is unwrapped to the CMS inside its base64 body (#3024).
 public static partial class EnvelopeOpener
 {
     private const string AesCbcOid = "2.16.840.1.101.3.4.1.42";
@@ -23,14 +23,25 @@ public static partial class EnvelopeOpener
         IRandomAccessSource envelope, EnvelopePayloadKind kind, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        var prefixLength = (int)Math.Min(envelope.Length, EnvelopeHeader.PrefixBytes);
-        if (prefixLength <= 0)
+        EnvelopeRangeSource prepared;
+        try
+        {
+            prepared = await EnvelopeRangeSource.PrepareAsync(envelope, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EnvelopeRangeUnsupportedException e)
+        {
+            ApiClientSettings.Logger.LogDebug("The envelope cannot be read by ranges ({Reason}); opening it whole.", e.Message);
+            return null;
+        }
+
+        var cms = prepared.Cms;
+        var prefix = prepared.Prefix;
+        if (prefix.Length == 0)
         {
             return null;
         }
 
-        var prefix = await envelope.ReadAsync(0, prefixLength, cancellationToken).ConfigureAwait(false);
-        if (EnvelopeHeader.TryParse(prefix, envelope.Length) is not { } header || header.CipherOid != AesCbcOid)
+        if (EnvelopeHeader.TryParse(prefix, cms.Length) is not { } header || header.CipherOid != AesCbcOid)
         {
             return null;
         }
@@ -38,7 +49,7 @@ public static partial class EnvelopeOpener
         // The recipient SET is cut from the prefix by the range reader's own BER walk: the platform's reader cannot
         // walk a large indefinite-length envelope from its first 64 KiB, and the SET always sits inside the prefix.
         IReadOnlyList<(string Issuer, string Serial)> recipients =
-            EnvelopeHeader.RecipientInfosOf(prefix, envelope.Length) is { } recipientSet
+            EnvelopeHeader.RecipientInfosOf(prefix, cms.Length) is { } recipientSet
                 ? EnvelopeRecipients.OfRecipientSet(recipientSet)
                 : [];
         if (recipients.Count == 0)
@@ -80,7 +91,7 @@ public static partial class EnvelopeOpener
 
                 using (key)
                 {
-                    if (await ReaderWithKeyAsync(envelope, prefix, kind, key, cancellationToken).ConfigureAwait(false) is { } reader)
+                    if (await ReaderWithKeyAsync(cms, prefix, kind, key, cancellationToken).ConfigureAwait(false) is { } reader)
                     {
                         return reader;
                     }
@@ -98,7 +109,7 @@ public static partial class EnvelopeOpener
                         continue;
                     }
 
-                    if (await ReaderWithKeyAsync(envelope, prefix, kind, key, cancellationToken).ConfigureAwait(false) is { } reader)
+                    if (await ReaderWithKeyAsync(cms, prefix, kind, key, cancellationToken).ConfigureAwait(false) is { } reader)
                     {
                         return reader;
                     }
@@ -114,7 +125,7 @@ public static partial class EnvelopeOpener
             {
                 using (cardContent)
                 {
-                    return await CreateReaderAsync(envelope, prefix, kind, cardContent, cancellationToken).ConfigureAwait(false);
+                    return await CreateReaderAsync(cms, prefix, kind, cardContent, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -135,12 +146,12 @@ public static partial class EnvelopeOpener
     // One key's attempt: a decline (EnvelopeException) returns null so the next key is tried; an unsupported layout
     // (EnvelopeRangeUnsupportedException) propagates so the caller falls back to opening the envelope whole.
     private static async Task<EnvelopeRangeReader?> ReaderWithKeyAsync(
-        IRandomAccessSource envelope, byte[] prefix, EnvelopePayloadKind kind, IEnvelopeKey key, CancellationToken cancellationToken)
+        IRandomAccessSource cms, byte[] prefix, EnvelopePayloadKind kind, IEnvelopeKey key, CancellationToken cancellationToken)
     {
         try
         {
             using var content = Alcifra.Keys.Envelopes.EnvelopeOpener.OpenContentKey(prefix, key);
-            return await CreateReaderAsync(envelope, prefix, kind, content, cancellationToken).ConfigureAwait(false);
+            return await CreateReaderAsync(cms, prefix, kind, content, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is EnvelopeException or CryptographicException)
         {
@@ -150,6 +161,6 @@ public static partial class EnvelopeOpener
     }
 
     private static Task<EnvelopeRangeReader> CreateReaderAsync(
-        IRandomAccessSource envelope, byte[] prefix, EnvelopePayloadKind kind, EnvelopeContentKey content, CancellationToken cancellationToken) =>
-        EnvelopeRangeReader.OpenAsync(envelope, content, kind, prefix, cancellationToken);
+        IRandomAccessSource cms, byte[] prefix, EnvelopePayloadKind kind, EnvelopeContentKey content, CancellationToken cancellationToken) =>
+        EnvelopeRangeReader.OpenAsync(cms, content, kind, prefix, cancellationToken);
 }
