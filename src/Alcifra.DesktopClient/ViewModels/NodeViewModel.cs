@@ -42,6 +42,9 @@ public sealed class NodeViewModel
 
     public required string Name { get; init; }
 
+    /// <summary>The stable personal kind of a provisioned personal-space item (ADR 1266, #2012), or null.</summary>
+    public string? PersonalKind { get; init; }
+
     public required bool HasChildren { get; init; }
 
     public required bool HasVersions { get; init; }
@@ -108,8 +111,11 @@ public sealed class NodeViewModel
     // Checked out by a DIFFERENT user — the red lock + the "Override check-out" action.
     public bool CheckedOutByOther => CheckedOut && !CheckedOutByMe;
 
+    /// <summary>The row's own name for a person: the localized label for a known personal kind, else the stored name (ADR 1266, #2012).</summary>
+    public string Label => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+
     // The row label: a checked-out document is prefixed with the holder's display name.
-    public string DisplayName => CheckedOut && !string.IsNullOrEmpty(CheckedOutByName) ? $"[{CheckedOutByName}] {Name}" : Name;
+    public string DisplayName => CheckedOut && !string.IsNullOrEmpty(CheckedOutByName) ? $"[{CheckedOutByName}] {Label}" : Label;
 
     // Virtual rows shown while browsing a .zip's contents (ADR "Zip file browsing"): an archive entry (a file
     // inside the zip, ArchiveEntryPath set) or the "back" row that exits the archive view. Neither is a real

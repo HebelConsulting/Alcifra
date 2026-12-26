@@ -147,7 +147,7 @@
     [
         .. _collections
             .Where(c => _checked.Contains(c.Id) && c.CanCreateEntries && c.Href("contacts") is not null)
-            .Select(c => new CreateTarget(c.Id, c.DisplayName, c.Href("contacts")!, c.CollectionKind)),
+            .Select(c => new CreateTarget(c.Id, c.Label, c.Href("contacts")!, c.CollectionKind)),
     ];
 
     /// <summary>
@@ -159,7 +159,7 @@
     [
         .. _collections
             .Where(c => c.CanCreateEntries && c.CollectionKind == collectionKind && c.Href("contacts") is not null)
-            .Select(c => new CreateTarget(c.Id, c.DisplayName, c.Href("contacts")!, c.CollectionKind)),
+            .Select(c => new CreateTarget(c.Id, c.Label, c.Href("contacts")!, c.CollectionKind)),
     ];
 
     private bool CanCreate => CreateTargets().Count > 0;
@@ -217,7 +217,7 @@
                     rows.Add(new ContactRow(
                         collection.Id,
                         collection.CollectionKind,
-                        entry.Id, collection.Color ?? "#8a8a8a", collection.DisplayName,
+                        entry.Id, collection.Color ?? "#8a8a8a", collection.Label,
                         entry.FullName is { Length: > 0 } full ? full : entry.Name,
                         entry.Organization ?? string.Empty, entry.Email ?? string.Empty,
                         entry.Phone ?? string.Empty, entry.Href("self"), entry.Href("photo")));

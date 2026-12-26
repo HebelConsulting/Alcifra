@@ -61,7 +61,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsPlaceholder}">
                         <i:Icon Value="{Binding IconValue}" FontSize="16" VerticalAlignment="Center" />
                         <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                  IsEnabled="{Binding !IsCheckedReadOnly}" Content="{Binding Name}" />
+                                  IsEnabled="{Binding !IsCheckedReadOnly}" Content="{Binding DisplayName}" />
                     </StackPanel>
                 </TreeDataTemplate>
             </TreeView.DataTemplates>

@@ -135,7 +135,7 @@
                     <DataTemplate x:DataType="vm:BreadcrumbViewModel">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="/" Foreground="{DynamicResource WbFaint}" Margin="4,0" VerticalAlignment="Center" IsVisible="{Binding ShowSeparator}" />
-                            <Button Content="{Binding Name}" CommandParameter="{Binding}"
+                            <Button Content="{Binding Label}" CommandParameter="{Binding}"
                                     Command="{ReflectionBinding $parent[ItemsControl].DataContext.NavigateToBreadcrumbCommand}"
                                     Background="Transparent" BorderThickness="0" Padding="3,1" Foreground="{DynamicResource WbAccentText}" Cursor="Hand" />
                         </StackPanel>

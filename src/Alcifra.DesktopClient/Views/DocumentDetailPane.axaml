@@ -88,7 +88,7 @@
                 <Grid ColumnDefinitions="110,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,8,0,0"
                       IsVisible="{Binding SysCreated, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Tr Name}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" />
-                    <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SysName}" VerticalAlignment="Center" Margin="0,2" IsVisible="{Binding !IsEditing}" />
+                    <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SysDisplayName}" VerticalAlignment="Center" Margin="0,2" IsVisible="{Binding !IsEditing}" />
                     <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SysName}" Height="28" Padding="4,2" VerticalContentAlignment="Center" Margin="0,2" IsVisible="{Binding IsEditing}" />
 
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Tr SysFileExtension}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" />

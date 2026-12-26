@@ -490,6 +490,9 @@ public partial class RepositoriesController : ControllerBase
 
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The stable personal kind, when this row is a provisioned personal-space item (ADR 1266, #2012).</summary>
+        public string? PersonalKind { get; set; }
+
         // Presentation metadata for the browse tree (ADR "Blazor repository/document browsing").
         public bool HasChildren { get; set; }
 
@@ -505,7 +508,7 @@ public partial class RepositoriesController : ControllerBase
         public bool OnLegalHold { get; set; }
     }
 
-    private record DocumentSummaryRow(Guid Id, string Name, DateTimeOffset CreatedAt, bool HasChildren, bool HasVersions, bool HasReferences, bool OnLegalHold, Guid? MaskId);
+    private record DocumentSummaryRow(Guid Id, string Name, DateTimeOffset CreatedAt, bool HasChildren, bool HasVersions, bool HasReferences, bool OnLegalHold, Guid? MaskId, string? PersonalKind);
 
     public class DocumentListResource : HypermediaResource
     {
@@ -538,6 +541,15 @@ public partial class RepositoriesController : ControllerBase
             query = query.Where(d => d.CreatedAt > cursorCreatedAt || (d.CreatedAt == cursorCreatedAt && d.Id > cursorId));
         }
 
+        var parent = await _dbContext.Documents
+            .Where(d => d.Id == repositoryId)
+            .Select(d => new
+            {
+                IsPersonalRoot = d.PersonalOfUserId != null,
+                MaskId = _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
         var fetched = await query
             .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id)
             .Take(pageSize + 1)
@@ -554,7 +566,8 @@ public partial class RepositoriesController : ControllerBase
                 // The document's MASK, for CanCreateChildren's mask half (#889) — the rights half comes from
                 // the batch below. Resolved through MaskVersion the same way the children listing does it;
                 // Document itself carries only MaskVersionId.
-                _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault()))
+                _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault(),
+                null))
             .ToListAsync(cancellationToken);
         var (page, hasMore) = Cursor.Split(fetched, pageSize);
 
@@ -575,6 +588,7 @@ public partial class RepositoriesController : ControllerBase
         {
             Id = d.Id,
             Name = d.Name,
+            PersonalKind = PersonalKindRule.For(d.MaskId, parent is { IsPersonalRoot: true }, parent?.MaskId),
             HasChildren = d.HasChildren,
             HasVersions = d.HasVersions,
             IsFolder = rules.IsFolderRow(d.MaskId, d.HasVersions),

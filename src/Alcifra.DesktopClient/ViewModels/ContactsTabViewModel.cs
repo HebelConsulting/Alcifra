@@ -67,7 +67,7 @@ public sealed partial class ContactCollectionViewModel : ObservableObject
 
     partial void OnIsCheckedChanged(bool value) => Toggled?.Invoke();
 
-    public string DisplayName => Collection.DisplayName;
+    public string DisplayName => Collection.Label;
 
     public bool Writable => Collection.Writable;
 }

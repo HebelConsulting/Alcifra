@@ -9,6 +9,12 @@ public sealed class SearchResultViewModel
 
     public required string Name { get; init; }
 
+    /// <summary>The hit's stable personal kind, when it is a provisioned personal-space item (ADR 1266, #2012).</summary>
+    public string? PersonalKind { get; init; }
+
+    /// <summary>The hit's name for a person: the localized label for a known personal kind, else the stored name.</summary>
+    public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+
     public required bool IsFolder { get; init; }
 
     public required Guid? ParentId { get; init; }
@@ -17,6 +23,15 @@ public sealed class SearchResultViewModel
     public LinkMap? Links { get; init; }
 
     public required string Path { get; init; }
+
+    /// <summary>The display path as its segments, each with its personal kind (ADR 1266, #2012); null from an older server.</summary>
+    public IReadOnlyList<Alcifra.ApiClient.SearchClient.SearchPathPart>? PathParts { get; init; }
+
+    /// <summary>The hit's display path with every segment localized, falling back to the server's stored path.</summary>
+    public string DisplayPath => Alcifra.Localization.PersonalKinds.PathLabel(
+        Alcifra.Localization.Strings.Get("TabRepositories"),
+        (PathParts ?? []).Select(part => (part.Name, part.PersonalKind)),
+        Path);
 
     // A snippet with the matched terms wrapped in <em>…</em> (ADR "Search result highlighting"), or "" when
     // nothing textual matched. Rendered into bold runs by the InlineHighlighter attached property.

@@ -323,9 +323,11 @@ public partial class SearchTabViewModel : ObservableObject
                 {
                     Id = result.Id,
                     Name = result.Name,
+                    PersonalKind = result.PersonalKind,
                     IsFolder = result.IsFolder,
                     ParentId = result.ParentId,
                     Path = result.Path,
+                    PathParts = result.PathParts,
                     Highlight = result.Highlight,
                     VersionsHref = result.VersionsHref,
                     Links = result.Links,

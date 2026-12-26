@@ -132,6 +132,13 @@ public partial class DocumentChildrenController : ControllerBase
 
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>
+        /// The stable personal kind of a provisioned personal-space item (ADR 1266, #2012): <c>my-documents</c>,
+        /// <c>my-calendar</c>, <c>my-addressbook</c>, <c>my-mailbox</c>, <c>notebook</c> or <c>my-passwords</c>;
+        /// null for anything else, which keeps its stored name.
+        /// </summary>
+        public string? PersonalKind { get; set; }
+
         // Presentation metadata (ADR "Blazor repository/document browsing", "Workbench pane content fixes"):
         // HasVersions picks the icon (folder when false, downloadable document when true — a folder is a
         // Document with zero versions); HasChildren = anything filed here at all — a child document, a subfolder,
@@ -574,6 +581,7 @@ public partial class DocumentChildrenController : ControllerBase
         {
             Id = d.Id,
             Name = d.Name,
+            PersonalKind = d.PersonalKind,
             HasChildren = d.HasChildren,
             HasVersions = d.HasVersions,
             IsFolder = rules.IsFolderRow(d.MaskId, d.HasVersions),

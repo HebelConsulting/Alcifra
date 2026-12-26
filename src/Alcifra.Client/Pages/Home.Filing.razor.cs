@@ -335,13 +335,13 @@ public partial class Home
         }
 
         // The dropped-on document is a child of the currently-open folder — that's the "in folder" target.
-        var docName = _folderContents.FirstOrDefault(n => n.Id == docId)?.Name ?? "document";
+        var docName = _folderContents.FirstOrDefault(n => n.Id == docId)?.DisplayName ?? "document";
         var parameters = new DialogParameters<FilingDialog>
         {
             { x => x.DocumentId, fileCount > 1 ? null : (Guid?)docId },
             { x => x.DocumentName, fileCount > 1 ? null : docName },
             { x => x.FolderId, _selectedFolder?.Id },
-            { x => x.FolderName, _selectedFolder?.Name },
+            { x => x.FolderName, _selectedFolder?.DisplayName },
             { x => x.Bulk, fileCount > 1 },
         };
         var dialog = await DialogService.ShowAsync<FilingDialog>(fileCount > 1 ? $"File {fileCount} files" : $"File '{docName}'", parameters);

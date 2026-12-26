@@ -282,8 +282,14 @@ public sealed class TreeState(HttpClient http, ApiRoot apiRoot, BrowseService br
         // the corresponding bottom tab, where the full staging / check-out UX lives.
         if (node.PersonalKind == "personal-root")
         {
-            children.Insert(0, PersonalLauncherItem("checkout", "Check-out", Icons.Material.Filled.LockOpen));
-            children.Insert(0, PersonalLauncherItem("intray", "Intray", Icons.Material.Filled.Inbox));
+            children.Insert(0, PersonalLauncherItem(
+                Alcifra.Localization.PersonalKinds.Checkout,
+                Alcifra.Localization.PersonalKinds.Label(Alcifra.Localization.PersonalKinds.Checkout, "Check-out"),
+                Icons.Material.Filled.LockOpen));
+            children.Insert(0, PersonalLauncherItem(
+                Alcifra.Localization.PersonalKinds.Intray,
+                Alcifra.Localization.PersonalKinds.Label(Alcifra.Localization.PersonalKinds.Intray, "Intray"),
+                Icons.Material.Filled.Inbox));
         }
 
         return children;

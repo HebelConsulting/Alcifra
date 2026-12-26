@@ -72,7 +72,8 @@ public class DocumentDetailWriter(
         Guid? MaskId,
         string? MaskName,
         string? SensitivityLabelName,
-        bool IsFolder);
+        bool IsFolder,
+        string? PersonalKind);
 
     public async Task<Snapshot?> ReadAsync(Guid documentId, CancellationToken cancellationToken)
     {
@@ -131,8 +132,9 @@ public class DocumentDetailWriter(
         // a consequence that also holds for a document whose upload never finished. ANY folder mask, typed ones
         // included (an address book), as every listing row now says (#1708); this used to know only "Folder".
         var isFolder = await dbContext.IsFolderAsync(document.MaskVersionId, cancellationToken);
+        var personalKind = await PersonalKindRule.ForDocumentAsync(dbContext, mask?.MaskId, document.ParentId, cancellationToken);
 
-        return new Snapshot(document, currentVersion, ocrSource, tags, fields, mask?.MaskId, mask?.Name, labelName, isFolder);
+        return new Snapshot(document, currentVersion, ocrSource, tags, fields, mask?.MaskId, mask?.Name, labelName, isFolder, personalKind);
     }
 
     /// <summary>

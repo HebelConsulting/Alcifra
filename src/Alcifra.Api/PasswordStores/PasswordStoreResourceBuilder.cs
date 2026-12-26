@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Documents;
 using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.Infrastructure.Storage;
 
@@ -50,14 +51,21 @@ public sealed class PasswordStoreResourceBuilder(
         var entriesUnavailable = rights.CanCreateSubItems ? await entryCreation.UnavailableReasonAsync(folder.StoreId, cancellationToken) : null;
 
         // A store reads as it does in the store list (ADR 0619); a folder sits inside a store and keeps its own name.
-        var parentName = folder.Kind == PasswordItemKind.Store && folder.ParentId is { } storeParent
-            ? await dbContext.Documents.Where(d => d.Id == storeParent).Select(d => d.Name).FirstOrDefaultAsync(cancellationToken)
+        var parent = folder.Kind == PasswordItemKind.Store && folder.ParentId is { } storeParent
+            ? await dbContext.Documents.Where(d => d.Id == storeParent)
+                .Select(d => new { d.Name, IsPersonalRoot = d.PersonalOfUserId != null })
+                .FirstOrDefaultAsync(cancellationToken)
             : null;
+        var parentName = parent?.Name;
 
         var resource = new PasswordFolderResource
         {
             Id = folder.Id,
             Name = folder.Name,
+            ParentName = parentName,
+            PersonalKind = folder.Kind == PasswordItemKind.Store && folder.Family.StoreMask == WellKnownMaskIds.PasswordStore
+                ? PersonalKindRule.For(folder.Family.StoreMask, parent?.IsPersonalRoot ?? false, parentMaskId: null)
+                : null,
             DisplayName = ParentQualifiedName.For(parentName, folder.Name),
             Kind = folder.Kind == PasswordItemKind.Store ? "store" : "folder",
             StoreKind = KindName(folder.Family),

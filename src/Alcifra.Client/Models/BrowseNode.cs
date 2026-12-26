@@ -41,9 +41,10 @@ public record BrowseNode(Guid Id, string Name, bool HasChildren, bool HasVersion
     bool HasReferences = false, bool IsReference = false, Guid ReferenceId = default, Guid? RealParentId = null,
     Guid RepositoryId = default, string FileExtension = "", bool OnLegalHold = false,
     bool CheckedOut = false, bool CheckedOutByMe = false, string CheckedOutByName = "",
-    // Synthetic Personal-space tree nodes (ADR "GUI-tree Personal space grouping"): "personal-root" (the
-    // Personal repository, which also injects Intray/Check-out children) and the leaf launchers "intray" /
-    // "checkout" (clicking them switches to the corresponding bottom tab, mirroring /Alcifra/Personal).
+    // Personal-space nodes: the synthetic groupings the tree carries (ADR "GUI-tree Personal space grouping")
+    // — "personal-root" and the leaf launchers "intray" / "checkout" — and the stable personal kinds the server
+    // publishes for provisioned personal folders (ADR 1266, #2012): my-documents, my-calendar, my-addressbook,
+    // my-mailbox, notebook, my-passwords. Empty for every other node.
     string PersonalKind = "",
     // List-row columns (ADR "List-row columns and sorting"). CreatedBy is who filed the current version,
     // falling back to who created the document (#768) — a name, ready to draw.
@@ -118,8 +119,12 @@ public record BrowseNode(Guid Id, string Name, bool HasChildren, bool HasVersion
         : PersonalKind is "intray" or "checkout" ? "wb-tree-muted"
         : "wb-tree-folder";
 
+    /// <summary>The row's name for a person: the localized label for a known personal kind, else the stored name
+    /// (ADR 1266, #2012).</summary>
+    public string Label => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+
     // A checked-out document is shown as "[holder] name" (ADR "Check-out working-copy stash").
-    public string DisplayName => CheckedOut && !string.IsNullOrEmpty(CheckedOutByName) ? $"[{CheckedOutByName}] {Name}" : Name;
+    public string DisplayName => CheckedOut && !string.IsNullOrEmpty(CheckedOutByName) ? $"[{CheckedOutByName}] {Label}" : Label;
 
     public bool CheckedOutByOther => CheckedOut && !CheckedOutByMe;
 

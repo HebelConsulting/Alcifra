@@ -1,5 +1,7 @@
+using System.Globalization;
 using Alcifra.DesktopClient;
 using Alcifra.DesktopClient.ViewModels;
+using Alcifra.Localization;
 
 namespace Alcifra.UiEndToEndTests;
 
@@ -37,5 +39,25 @@ public class DesktopPersonalSpaceTreeTests
         Assert.True(checkout.IsLauncher);
         Assert.Equal(2, checkout.LauncherTab);
         Assert.Equal("mdi-lock-open-variant-outline", checkout.IconValue);
+    }
+
+    [Fact]
+    public void A_provisioned_personal_folder_is_shown_localized_and_is_not_a_launcher()
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo("de");
+            var node = new TreeNodeViewModel(Guid.NewGuid(), "My Documents", hasSubfolders: true, loadChildren: null,
+                personalKind: PersonalKinds.MyDocuments);
+
+            Assert.False(node.IsLauncher);
+            Assert.Equal("Meine Dokumente", node.DisplayName);
+            Assert.Equal("My Documents", node.Name);   // the stored name stays canonical for protocols and rename
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
     }
 }

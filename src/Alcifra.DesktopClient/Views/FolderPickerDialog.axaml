@@ -56,7 +56,7 @@
                             <Style Selector="StackPanel.notarget"><Setter Property="Opacity" Value="0.55" /></Style>
                         </StackPanel.Styles>
                         <i:Icon Value="{Binding IconValue}" Foreground="#d9a400" />
-                        <TextBlock Text="{Binding Name}" />
+                        <TextBlock Text="{Binding DisplayName}" />
                     </StackPanel>
                 </TreeDataTemplate>
             </TreeView.DataTemplates>

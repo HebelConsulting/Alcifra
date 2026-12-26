@@ -354,9 +354,15 @@ public sealed partial class MainWindowViewModel
     private void AdoptSavedDetail(
         JsonElement saved, Guid? labelId, string? utcDateStr, string? timeStr, Guid? maskId, List<string> tags, bool sortOrderChanged, Guid documentId)
     {
-        DetailTitle = _originalName = saved.TryGetProperty("name", out var name) && name.ValueKind != JsonValueKind.Null
+        _originalName = saved.TryGetProperty("name", out var name) && name.ValueKind != JsonValueKind.Null
             ? name.GetString() ?? _originalName
             : _originalName;
+        _detailDocumentName = _originalName;
+        _detailPersonalKind = saved.TryGetProperty("personalKind", out var savedKind) && savedKind.ValueKind == JsonValueKind.String
+            ? savedKind.GetString()
+            : _detailPersonalKind;
+        DetailTitle = Alcifra.Localization.PersonalKinds.Label(_detailPersonalKind, _originalName);
+        OnPropertyChanged(nameof(SysDisplayName));
 
         // Back to the STORED pair the read-only line converts for display (#1254). Leaving the picker's local
         // date here would have the display convert an already-local value a second time, shifting the document

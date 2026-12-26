@@ -125,6 +125,9 @@ public class DocumentsController : ControllerBase
 
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The stable personal kind of a provisioned personal-space item, if it is one (ADR 1266, #2012).</summary>
+        public string? PersonalKind { get; set; }
+
         // Data-classification / sensitivity label (ADR "Configurable sensitivity labels + upload defaults") — the
         // per-tenant label id (null = None) + its name/colour + whether it triggers the watermark, for the
         // detail-pane picker + badge + preview watermark.
@@ -351,6 +354,7 @@ public class DocumentsController : ControllerBase
         {
             Id = documentId,
             Name = document.Name,
+            PersonalKind = await PersonalKindRule.ForDocumentAsync(_dbContext, document.MaskId, document.ParentId, cancellationToken),
             SensitivityLabelId = document.SensitivityLabelId,
             SensitivityLabelName = document.SensitivityLabelName ?? "",
             SensitivityLabelColor = document.SensitivityLabelColor,
@@ -461,22 +465,37 @@ public class DocumentsController : ControllerBase
         }
 
         var ancestors = new List<AncestorResource>();
+        var chain = new List<AncestorRow>();
         var currentId = await _dbContext.Documents
             .Where(d => d.Id == documentId).Select(d => d.ParentId).FirstAsync(cancellationToken);
         // Walk up ParentId to the root. The guard is a defensive backstop — SaveChanges already forbids cycles.
         for (var guard = 0; currentId is { } id && guard < 256; guard++)
         {
             var folder = await _dbContext.Documents
-                .Where(d => d.Id == id).Select(d => new { d.Id, d.Name, d.ParentId }).FirstOrDefaultAsync(cancellationToken);
+                .Where(d => d.Id == id)
+                .Select(d => new AncestorRow(
+                    d.Id, d.Name, d.ParentId, d.PersonalOfUserId != null,
+                    _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault()))
+                .FirstOrDefaultAsync(cancellationToken);
             if (folder is null)
             {
                 break;
             }
 
+            chain.Add(folder);
+            currentId = folder.ParentId;
+        }
+
+        chain.Reverse(); // repository-root first
+        var facts = chain.ToDictionary(a => a.Id, a => new PersonalKindParent(a.IsPersonalRoot, a.MaskId));
+        foreach (var folder in chain)
+        {
+            var parent = folder.ParentId is { } parentId ? facts.GetValueOrDefault(parentId) : null;
             ancestors.Add(new AncestorResource
             {
                 Id = folder.Id,
                 Name = folder.Name,
+                PersonalKind = PersonalKindRule.For(folder.MaskId, parent?.IsPersonalRoot ?? false, parent?.MaskId),
                 // The row's own address, so a consumer can OPEN an ancestor rather than only name it (#1266).
                 // Without it the listing hands out ids with no way to follow them, and a client that wants to
                 // navigate has to compose a URL — which ADR 0543 forbids and which is exactly why the desktop
@@ -485,10 +504,7 @@ public class DocumentsController : ControllerBase
                 // `document` everywhere else on this API (ADR 0200).
                 Links = [new Link("document", $"/api/documents/{folder.Id}", "GET")],
             });
-            currentId = folder.ParentId;
         }
-
-        ancestors.Reverse(); // repository-root first
         return Ok(new AncestorsResource
         {
             Ancestors = ancestors,
@@ -519,7 +535,12 @@ public class DocumentsController : ControllerBase
         public Guid Id { get; set; }
 
         public string Name { get; set; } = string.Empty;
+
+        /// <summary>The stable personal kind of a provisioned personal-space ancestor, if it is one (ADR 1266, #2012).</summary>
+        public string? PersonalKind { get; set; }
     }
+
+    private sealed record AncestorRow(Guid Id, string Name, Guid? ParentId, bool IsPersonalRoot, Guid? MaskId);
 
     // Lets a client check the current ETag before a PUT without transferring the full representation —
     // a separate action, since ASP.NET Core doesn't automatically strip GET's body for a HEAD request.

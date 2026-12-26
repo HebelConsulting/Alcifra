@@ -140,6 +140,10 @@ public sealed class DetailState
     /// </summary>
     public long? SysSizeBytes { get; set; }
     public string SysName { get; set; } = string.Empty;
+
+    /// <summary>The subject's stable personal kind (ADR 1266, #2012), so <see cref="SysName"/> stays localized
+    /// after a save while the stored name remains in <see cref="OrigName"/>.</summary>
+    public string? PersonalKind { get; set; }
     public string SysFileExtension { get; set; } = string.Empty;
     public DateTime? SysDocumentDate { get; set; }
 

@@ -74,6 +74,9 @@ public class DocumentReferencesController : ControllerBase
 
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The target's stable personal kind, when it is a provisioned personal-space item (ADR 1266, #2012).</summary>
+        public string? PersonalKind { get; set; }
+
         public bool HasChildren { get; set; }
 
         public bool HasVersions { get; set; }
@@ -349,6 +352,7 @@ public class DocumentReferencesController : ControllerBase
             ReferenceId = referenceId,
             Id = row.Id,
             Name = row.Name,
+            PersonalKind = columns?.PersonalKind,
             HasChildren = columns?.HasChildren ?? false,
             HasVersions = columns?.HasVersions ?? false,
             IsFolder = rules.IsFolderRow(columns?.MaskId, columns?.HasVersions ?? false),

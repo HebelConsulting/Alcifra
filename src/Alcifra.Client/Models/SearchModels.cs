@@ -20,11 +20,26 @@ public record SearchHit
 
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>The hit's stable personal kind, when it is a provisioned personal-space item (ADR 1266, #2012).</summary>
+    public string? PersonalKind { get; set; }
+
     public bool IsFolder { get; set; }
 
     public Guid? ParentId { get; set; }
 
     public string Path { get; set; } = string.Empty;
+
+    /// <summary>The display path as its segments, each with its personal kind (ADR 1266, #2012); empty from an older server.</summary>
+    public List<SearchPathPart> PathParts { get; set; } = [];
+
+    /// <summary>The hit's name for a person: the localized label for a known personal kind, else the stored name.</summary>
+    public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+
+    /// <summary>The hit's display path with every segment localized, falling back to the server's stored path.</summary>
+    public string DisplayPath => Alcifra.Localization.PersonalKinds.PathLabel(
+        Alcifra.Localization.Strings.Get("TabRepositories"),
+        PathParts.Select(part => (part.Name, part.PersonalKind)),
+        Path);
 
     public string Highlight { get; set; } = string.Empty;
 
@@ -38,6 +53,14 @@ public record SearchHit
     /// knows there is nothing to preview — a missing rel means "not available here" (ADR 0543).
     /// </remarks>
     public List<LinkResponse> Links { get; set; } = [];
+}
+
+/// <summary>One segment of a search hit's display path: its stored name and its personal kind, if any.</summary>
+public record SearchPathPart
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string? PersonalKind { get; set; }
 }
 
 /// <summary>A page of search results, its facets, and the link to the next page.</summary>

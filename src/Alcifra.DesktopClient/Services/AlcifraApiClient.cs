@@ -191,7 +191,10 @@ public sealed class AlcifraApiClient
 
 
     /// <summary>The essentials of a document reached by ADDRESS — what a cross-tab open needs in one read.</summary>
-    public sealed record DocumentStub(Guid Id, string Name, LinkMap Links);
+    public sealed record DocumentStub(Guid Id, string Name, LinkMap Links, string? PersonalKind = null)
+    {
+        public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+    }
 
     /// <summary>
     /// A document by its ADVERTISED address (#443): id, name and rels from one GET. This is what a payload-row
@@ -205,7 +208,8 @@ public sealed class AlcifraApiClient
         return new DocumentStub(
             json.GetProperty("id").GetGuid(),
             json.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
-            ParseLinks(json) ?? throw new InvalidOperationException($"'{documentHref}' advertised no links at all (ADR 0543)."));
+            ParseLinks(json) ?? throw new InvalidOperationException($"'{documentHref}' advertised no links at all (ADR 0543)."),
+            json.TryGetProperty("personalKind", out var pk) && pk.ValueKind == System.Text.Json.JsonValueKind.String ? pk.GetString() : null);
     }
 
     // Downloads one archive entry's bytes at the address its row advertised (ADR 0543/0555).

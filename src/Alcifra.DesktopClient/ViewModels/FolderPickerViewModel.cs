@@ -154,7 +154,7 @@ public sealed partial class FolderPickerViewModel : ObservableObject
             // it holds at least the provisioned ones even when HasSubfolders has not caught up.
             Roots.Add(new TreeNodeViewModel(
                 root.Node.Id, root.Node.Name, root.Node.HasSubfolders || !root.Selectable, LoadChildrenAsync,
-                isPersonal: !root.Selectable, links: root.Node.Links, canCreateChildren: root.Node.CanCreateChildren));
+                isPersonal: !root.Selectable, links: root.Node.Links, canCreateChildren: root.Node.CanCreateChildren, personalKind: root.Node.PersonalKind));
         }
     }
 
@@ -169,6 +169,6 @@ public sealed partial class FolderPickerViewModel : ObservableObject
                                     // "you may not create here" in the safe direction but the wrong one. This picker's two sites are
                                     // its own, separate from the tree's, and they are exactly the ones the conversion first missed.
             .Select(c => new TreeNodeViewModel(
-                c.Id, c.Name, c.HasSubfolders, LoadChildrenAsync, links: c.Links, canCreateChildren: c.CanCreateChildren));
+                c.Id, c.Name, c.HasSubfolders, LoadChildrenAsync, links: c.Links, canCreateChildren: c.CanCreateChildren, personalKind: c.PersonalKind));
     }
 }

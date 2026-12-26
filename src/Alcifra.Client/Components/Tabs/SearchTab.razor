@@ -239,13 +239,13 @@
                      @ondblclick="() => OpenHitAsync(hit)">
                     <MudIcon Icon="@(MaskIcon.Filled(hit.Icon) ?? (hit.IsFolder ? Icons.Material.Filled.Folder : Icons.Material.Filled.Description))" Size="Size.Small" />
                     <div style="min-width:0; flex:1 1 auto;">
-                        <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@hit.Name</div>
+                        <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@hit.DisplayName</div>
                         @if (!string.IsNullOrEmpty(hit.Highlight))
                         {
                             @* Highlight is HTML-escaped surrounding text with only <em> match tags (ADR "Search result highlighting") — safe to render as markup. *@
                             <div class="wb-search-snippet">@((MarkupString)hit.Highlight)</div>
                         }
-                        <div class="wb-search-path">@hit.Path</div>
+                        <div class="wb-search-path">@hit.DisplayPath</div>
                     </div>
                     @* On a hover device the toolbar's Go to + double-click cover leaving the tab, so the
                        per-row button is gone (#530 tranche 8, by decision). Touch has no double-click and no

@@ -97,7 +97,8 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
                     chain.Add(new AncestorInfo(
                         id,
                         a.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty,
-                        LinkMap.From(a)));
+                        LinkMap.From(a),
+                        a.TryGetProperty("personalKind", out var pk) && pk.ValueKind == JsonValueKind.String ? pk.GetString() : null));
                 }
             }
         }
@@ -105,8 +106,12 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         return chain;
     }
 
-    /// <summary>One ancestor folder: its id, its display name, and the address the listing advertised for it.</summary>
-    public sealed record AncestorInfo(Guid Id, string Name, LinkMap? Links);
+    /// <summary>One ancestor folder: its id, its display name, the address the listing advertised for it, and its
+    /// stable personal kind when it is a provisioned personal-space folder (ADR 1266, #2012).</summary>
+    public sealed record AncestorInfo(Guid Id, string Name, LinkMap? Links, string? PersonalKind = null)
+    {
+        public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+    }
 
     // Lists a .zip document's entries on demand (ADR "Zip file browsing") — nothing is unpacked.
     public async Task<IReadOnlyList<ArchiveEntryInfo>> GetArchiveEntriesAsync(string archiveEntriesHref, CancellationToken cancellationToken = default)
@@ -178,8 +183,13 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         IReadOnlyList<ModuleActionInfo>? ModuleActions = null,
         // Whether this caller may change a sealed document's audience (ADR 0975), and the ETag of the read that
         // said so — the precondition a re-seal must carry (ADR 0794: the tag of what the user SAW, never a re-read).
-        bool CanChangeAudience = false, string? ETag = null)
+        bool CanChangeAudience = false, string? ETag = null,
+        // The stable personal kind of a provisioned personal-space item (ADR 1266, #2012), or null.
+        string? PersonalKind = null)
     {
+        /// <summary>What a person reads for this document: the localized label for a known personal kind, else the stored name.</summary>
+        public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+
         /// <summary>The advertised href for <paramref name="rel"/>; throws rather than composing one.</summary>
         public string Href(string rel) =>
             Links is not null && Links.Href(rel) is { } href
@@ -215,7 +225,8 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
             ParseMachineStatuses(json),
             ParseModuleActions(json),
             json.TryGetProperty("canChangeAudience", out var audience) && audience.ValueKind == JsonValueKind.True,
-            eTag);
+            eTag,
+            json.TryGetProperty("personalKind", out var personalKind) && personalKind.ValueKind == JsonValueKind.String ? personalKind.GetString() : null);
     }
 
     /// <summary>A machine-derived status with its diagnoses (#1062) — what the detail pane's Status section

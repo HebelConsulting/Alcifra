@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Alcifra.Localization;
 
 namespace Alcifra.ApiClient;
 
@@ -26,8 +27,14 @@ namespace Alcifra.ApiClient;
 /// <param name="Links">Its advertised addresses; the tab follows these and composes nothing (ADR 0543).</param>
 public sealed record DavCollection(
     Guid Id, string DisplayName, string Name, string Kind, string? Color, bool Writable, bool IsPersonalDefault,
-    bool CanCreateEntries, LinkMap Links, string CollectionKind)
+    bool CanCreateEntries, LinkMap Links, string CollectionKind, string? ParentName = null, string? PersonalKind = null)
 {
+    /// <summary>What a person reads for the collection: the parent-qualified name with the leaf localized through
+    /// the shared personal-kind rule (ADR 1266, #2012); the server's stored DisplayName for any other collection.</summary>
+    public string Label => PersonalKind is { Length: > 0 } kind
+        ? PersonalKinds.QualifiedLabel(ParentName, kind, Name)
+        : DisplayName;
+
     public string Href(string rel) => Links.Href(rel) is { } href
         ? href
         : throw new ApiActionException($"This collection does not offer '{rel}'.");
@@ -84,7 +91,9 @@ public sealed class DavCollectionsClient
             c.TryGetProperty("isPersonalDefault", out var p) && p.GetBoolean(),
             c.TryGetProperty("canCreateEntries", out var cc) && cc.GetBoolean(),
             ApiCore.ParseLinks(c) ?? LinkMap.Empty,
-            c.TryGetProperty("collectionKind", out var ck) ? ck.GetString() ?? string.Empty : string.Empty)).ToList();
+            c.TryGetProperty("collectionKind", out var ck) ? ck.GetString() ?? string.Empty : string.Empty,
+            c.TryGetProperty("parentName", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString() : null,
+            c.TryGetProperty("personalKind", out var pk) && pk.ValueKind == JsonValueKind.String ? pk.GetString() : null)).ToList();
     }
 
     /// <summary>

@@ -503,7 +503,7 @@
                 {
                     <div class="wb-phone-topbar">
                         <MudIconButton Icon="@Icons.Material.Filled.Menu" Size="Size.Small" aria-label="Folders" OnClick="ToggleTreeDrawer" />
-                        <span class="wb-phone-title">@(_selectedFolder?.Name ?? Strings.Get("TabRepositories"))</span>
+                        <span class="wb-phone-title">@(_selectedFolder?.DisplayName ?? Strings.Get("TabRepositories"))</span>
                     </div>
                 }
                 @* wb-has-selection is what lets the landscape-tablet tier pick its two panes in CSS alone
@@ -830,9 +830,9 @@
             {
                 @* The tree's current folder pre-fills the filing dialog; the tab owns everything else,
                    including its own drop-zone and the DotNetObjectReference behind it (ADR 0558). *@
-                <IntrayTab CurrentFolderId="_selectedFolder?.Id" CurrentFolderName="@(_selectedFolder?.Name)"
+                <IntrayTab CurrentFolderId="_selectedFolder?.Id" CurrentFolderName="@(_selectedFolder?.DisplayName)"
                           CurrentDocumentId="@(_selectedItem is { IsFolder: false, IsReference: false } d ? (Guid?)d.Id : null)"
-                          CurrentDocumentName="@(_selectedItem?.Name)"
+                          CurrentDocumentName="@(_selectedItem?.DisplayName)"
                           MyUserId="_myUserId" CanManageIntrays="_canManageIntrays" />
             }
             else if (_activeTab == Tab.Checkout)
@@ -1338,7 +1338,7 @@
     // + the update-existing flag; the archive is POSTed as multipart form data.
     private async Task OpenImportDialogAsync()
     {
-        var dialog = await DialogService.ShowAsync<ImportDialog>(Strings.Get("SaRightImport"), new DialogParameters { ["TargetName"] = _selectedFolder?.Name });
+        var dialog = await DialogService.ShowAsync<ImportDialog>(Strings.Get("SaRightImport"), new DialogParameters { ["TargetName"] = _selectedFolder?.DisplayName });
         if ((await dialog.Result) is not { Canceled: false, Data: ImportDialog.Result options })
         {
             return;

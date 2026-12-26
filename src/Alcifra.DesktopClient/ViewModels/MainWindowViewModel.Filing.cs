@@ -154,9 +154,9 @@ public sealed partial class MainWindowViewModel
             return null;
         }
 
-        var folderPath = string.Join(" / ", Breadcrumbs.Select(b => b.Name));
-        var folderName = Breadcrumbs.LastOrDefault()?.Name ?? "";
-        var context = new DocumentFilingContext(document.Id, document.Name, $"{folderPath} / {document.Name}", fid, folderName, folderPath,
+        var folderPath = string.Join(" / ", Breadcrumbs.Select(b => b.Label));
+        var folderName = Breadcrumbs.LastOrDefault()?.Label ?? "";
+        var context = new DocumentFilingContext(document.Id, document.DisplayName, $"{folderPath} / {document.DisplayName}", fid, folderName, folderPath,
             document.Links,
             // "Into its folder": a reference row's real home travels as its `go-to` address; a real row files
             // into the OPEN folder, whose links the navigation stored (ADR 0555).

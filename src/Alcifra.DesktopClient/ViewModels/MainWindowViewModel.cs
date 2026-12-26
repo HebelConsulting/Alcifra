@@ -164,7 +164,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
     // Name / DocumentDate / OCR languages are read-write; Created / CreatedBy / File extension are read-only.
     // Every read-write field is only editable while the whole pane is in edit mode (ADR "Single pane-level
     // edit toggle on the detail pane"). OCR languages shows only for a TIFF-sourced document.
-    [ObservableProperty] private string _sysName = string.Empty;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(SysDisplayName))] private string _sysName = string.Empty;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(SysDocumentDateText))] private DateTime? _sysDocumentDate;
 
     // The document date's optional UTC time (ADR 0758): SysDocumentTime is the wire "HH:mm" (display);
@@ -692,7 +692,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         Breadcrumbs.Add(new BreadcrumbViewModel { Name = Strings.Get("TabRepositories"), FolderId = null, ShowSeparator = false });
         foreach (var ancestor in chain)
         {
-            Breadcrumbs.Add(new BreadcrumbViewModel { Name = ancestor.Name, FolderId = ancestor.Id, Links = ancestor.Links, ShowSeparator = true });
+            Breadcrumbs.Add(new BreadcrumbViewModel { Name = ancestor.Name, DisplayName = ancestor.DisplayName, FolderId = ancestor.Id, Links = ancestor.Links, ShowSeparator = true });
         }
     }
 
@@ -970,9 +970,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         if (SelectedItem is { IsFolder: false, IsReference: false, IsArchiveEntry: false, IsArchiveBack: false } doc
             && _currentFolderId is { } folderId)
         {
-            var folderPath = string.Join(" / ", Breadcrumbs.Select(b => b.Name));
-            var folderName = Breadcrumbs.LastOrDefault()?.Name ?? "";
-            context = new DocumentFilingContext(doc.Id, doc.Name, $"{folderPath} / {doc.Name}", folderId, folderName, folderPath);
+            var folderPath = string.Join(" / ", Breadcrumbs.Select(b => b.Label));
+            var folderName = Breadcrumbs.LastOrDefault()?.Label ?? "";
+            context = new DocumentFilingContext(doc.Id, doc.DisplayName, $"{folderPath} / {doc.DisplayName}", folderId, folderName, folderPath);
         }
 
         return new FolderPickerViewModel(_api, context);
@@ -990,14 +990,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         DocumentFilingContext? context = null;
         if (SelectedItem is { IsReference: false, IsArchiveEntry: false, IsArchiveBack: false } item)
         {
-            var folderPath = string.Join(" / ", Breadcrumbs.Select(b => b.Name));
+            var folderPath = string.Join(" / ", Breadcrumbs.Select(b => b.Label));
             if (item.IsFolder)
             {
-                context = new DocumentFilingContext(Guid.Empty, "", "", item.Id, item.Name, $"{folderPath} / {item.Name}");
+                context = new DocumentFilingContext(Guid.Empty, "", "", item.Id, item.DisplayName, $"{folderPath} / {item.DisplayName}");
             }
             else if (_currentFolderId is { } folderId)
             {
-                context = new DocumentFilingContext(Guid.Empty, "", "", folderId, Breadcrumbs.LastOrDefault()?.Name ?? "", folderPath);
+                context = new DocumentFilingContext(Guid.Empty, "", "", folderId, Breadcrumbs.LastOrDefault()?.Label ?? "", folderPath);
             }
         }
 
@@ -1177,7 +1177,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         OnPropertyChanged(nameof(DetailIsFolder));
         OnPropertyChanged(nameof(DetailGlyph));
         OnPropertyChanged(nameof(DetailGlyphBrushKey));
-        DetailTitle = document.Name;
+        DetailTitle = document.DisplayName;
         IndexFields.Clear();
         Comments.Clear();
         IsEditing = false;
@@ -1204,7 +1204,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
             // is nothing to preview and no current version to name. Asked with TryHref so a folder takes the
             // branch instead of throwing halfway through and leaving the pane half-loaded under a Status line.
             var versions = document.TryHref("versions");
-            await LoadSystemFieldsAsync(document.DocumentSelfHref, versions, document.Name);
+            await LoadSystemFieldsAsync(document.DocumentSelfHref, versions, document.Name, document.Id);
             if (Superseded()) { return; }
 
             if (versions is not null)

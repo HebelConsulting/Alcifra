@@ -381,7 +381,7 @@
     [
         .. _collections
             .Where(c => _checked.Contains(c.Id) && c.CanCreateEntries && c.Href("appointments") is not null)
-            .Select(c => new CreateTarget(c.Id, c.DisplayName, c.Href("appointments")!, c.CollectionKind)),
+            .Select(c => new CreateTarget(c.Id, c.Label, c.Href("appointments")!, c.CollectionKind)),
     ];
 
     private bool CanCreate => CreateTargets().Count > 0;
@@ -399,7 +399,7 @@
     [
         .. _collections
             .Where(c => c.CanCreateEntries && c.CollectionKind == collectionKind && c.Href("appointments") is not null)
-            .Select(c => new CreateTarget(c.Id, c.DisplayName, c.Href("appointments")!, c.CollectionKind)),
+            .Select(c => new CreateTarget(c.Id, c.Label, c.Href("appointments")!, c.CollectionKind)),
     ];
 
     private IEnumerable<AppointmentRow> Visible
@@ -477,7 +477,7 @@
                         collection.Id,
                         collection.CollectionKind,
                         entry.RecurrenceId,
-                        entry.Id, collection.Color ?? "#8a8a8a", collection.DisplayName, entry.Name,
+                        entry.Id, collection.Color ?? "#8a8a8a", collection.Label, entry.Name,
                         entry.StartsAt, entry.EndsAt, entry.Location ?? string.Empty, entry.Href("self"),
                         entry.Day, entry.AllDay, entry.EndDay, entry.Repeats, entry.Href("appointment")));
                 }

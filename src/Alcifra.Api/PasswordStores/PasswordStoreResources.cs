@@ -20,6 +20,12 @@ public class PasswordStoreSummary : HypermediaResource
     /// of one name — two users' My Passwords — can be told apart. <see cref="Name"/> stays the document's own name.</summary>
     public string DisplayName { get; set; } = string.Empty;
 
+    /// <summary>The parent's own name, so a client can localize the leaf and qualify it the same way (ADR 1266, #2012).</summary>
+    public string? ParentName { get; set; }
+
+    /// <summary><c>my-passwords</c> for a personal space's provisioned password store (ADR 1266, #2012).</summary>
+    public string? PersonalKind { get; set; }
+
     /// <summary>True for the caller's own My Passwords.</summary>
     public bool IsPersonal { get; set; }
 }
@@ -36,6 +42,12 @@ public class PasswordFolderResource : HypermediaResource
 
     /// <summary>A store's name as the store list shows it, <c>Parent / Name</c> (ADR 0619); a folder's own name.</summary>
     public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>The parent's own name for a store, so a client can localize the leaf and qualify it (ADR 1266, #2012).</summary>
+    public string? ParentName { get; set; }
+
+    /// <summary><c>my-passwords</c> for a personal space's provisioned password store; null for a folder or another store.</summary>
+    public string? PersonalKind { get; set; }
 
     /// <summary><c>store</c> or <c>folder</c>.</summary>
     public string Kind { get; set; } = string.Empty;

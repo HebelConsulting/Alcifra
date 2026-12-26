@@ -4,7 +4,13 @@ namespace Alcifra.DesktopClient.ViewModels;
 // A clickable crumb in the ribbon breadcrumb. FolderId is null for the "Repositories" root crumb.
 public sealed class BreadcrumbViewModel
 {
+    /// <summary>The stored name — what the WebDAV folder path and the export root name use.</summary>
     public required string Name { get; init; }
+
+    /// <summary>What the crumb shows: the localized label for a known personal kind (ADR 1266, #2012); falls back to <see cref="Name"/>.</summary>
+    public string? DisplayName { get; init; }
+
+    public string Label => string.IsNullOrEmpty(DisplayName) ? Name : DisplayName;
 
     public required Guid? FolderId { get; init; }
 

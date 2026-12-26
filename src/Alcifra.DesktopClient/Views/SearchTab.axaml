@@ -248,11 +248,11 @@
                     <Grid ColumnDefinitions="Auto,*" Margin="0,3" Background="Transparent">
                         <i:Icon Grid.Column="0" Value="{Binding IconValue}" Foreground="{DynamicResource WbMuted}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Text="{Binding DisplayName}" />
                             <!-- Highlight snippet: <em> match tags → bold runs (ADR "Search result highlighting"). -->
                             <TextBlock v:InlineHighlighter.Html="{Binding Highlight}" Foreground="{DynamicResource WbMuted}" FontSize="11" TextTrimming="CharacterEllipsis"
                                        IsVisible="{Binding Highlight, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                            <TextBlock Text="{Binding Path}" Foreground="{DynamicResource WbFaint}" FontSize="11" />
+                            <TextBlock Text="{Binding DisplayPath}" Foreground="{DynamicResource WbFaint}" FontSize="11" />
                         </StackPanel>
                         <Grid.ContextMenu>
                             <ContextMenu>

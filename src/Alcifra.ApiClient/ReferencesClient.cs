@@ -52,10 +52,15 @@ public sealed class ReferencesClient(ApiCore core)
         bool? Folder = null,
         // Only from an offline copy (core ADR 0959): why its target cannot be opened there, "NotInCopy" (not brought
         // in, or evicted); null where it opens.
-        string? OfflineUnavailable = null)
+        string? OfflineUnavailable = null,
+        // The target's stable personal kind when it is a provisioned personal-space item (ADR 1266, #2012).
+        string? PersonalKind = null)
     {
         /// <summary>Whether the target is a folder: the server's answer, else the old "has no file" inference.</summary>
         public bool IsFolder => Folder ?? !HasVersions;
+
+        /// <summary>What a person reads for the row: the localized label for a known personal kind, else the stored name.</summary>
+        public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
     }
 
     // The references (shortcuts) filed in a folder — see ADR "Desktop drag-and-drop move and reference".
@@ -178,5 +183,6 @@ public sealed class ReferencesClient(ApiCore core)
         item.TryGetProperty("versionCreatedAt", out var vca) && vca.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(vca.GetString(), out var vcaDt) ? vcaDt : null,
         item.TryGetProperty("icon", out var ic) && ic.ValueKind == JsonValueKind.String ? ic.GetString() : null,
         RowFlags.IsFolderOf(item),
-        item.TryGetProperty("offlineUnavailable", out var ou) && ou.ValueKind == JsonValueKind.String ? ou.GetString() : null);
+        item.TryGetProperty("offlineUnavailable", out var ou) && ou.ValueKind == JsonValueKind.String ? ou.GetString() : null,
+        item.TryGetProperty("personalKind", out var pk) && pk.ValueKind == JsonValueKind.String ? pk.GetString() : null);
 }

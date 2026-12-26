@@ -15,6 +15,15 @@ namespace Alcifra.DesktopClient.ViewModels;
 // the field it stages, because the view hands it a code list and nothing else touches it.
 public sealed partial class MainWindowViewModel
 {
+    // The subject's stable personal kind (ADR 1266, #2012), read with the detail resource: SysName stays the stored
+    // name the edit box and a rename use, while the read-only line shows SysDisplayName — the localized label.
+    private string? _detailPersonalKind;
+
+    /// <summary>What the read-only Name line shows: the localized label for a known personal kind, else the stored name.</summary>
+    public string SysDisplayName => SysName.Length == 0
+        ? string.Empty
+        : Alcifra.Localization.PersonalKinds.Label(_detailPersonalKind, SysName);
+
     // The filing INSTANT, stored raw and rendered derived — the same shape as SysDocumentDate rather than a
     // pre-formatted string (#1315). A string materialised once at load cannot re-render when the viewer
     // changes their display zone, so the two rows of this pane would disagree until a reload: the document
@@ -36,9 +45,13 @@ public sealed partial class MainWindowViewModel
     // field"). OCR languages only apply to a TIFF-sourced document.
     /// <param name="versionsHref">Null for a FOLDER, which advertises no versions (#686) — the system fields
     /// below the sensitivity/tags block are a current version's, so there are none to read.</param>
-    private async Task LoadSystemFieldsAsync(string documentSelfHref, string? versionsHref, string name)
+    /// <param name="subjectId">The document this load is for: the title and personal kind below are written only
+    /// while it is still the selected subject, so a superseded load cannot repaint the pane (ADR 0559).</param>
+    private async Task LoadSystemFieldsAsync(string documentSelfHref, string? versionsHref, string name, Guid subjectId)
     {
         SysName = name;
+        _detailPersonalKind = null;
+        OnPropertyChanged(nameof(SysDisplayName));
         // Cleared with everything else on subject change (ADR 0559): an inherited action would execute
         // against the wrong document.
         SetDetailGenericActions(null);
@@ -93,6 +106,12 @@ public sealed partial class MainWindowViewModel
             SetDetailModuleActions(detail.ModuleActions);
             RebuildDetailActionEntries(); // Bookings… follows the links captured above
             _detailDocumentName = detail.Name;
+            if (_selectedDocumentId == subjectId)
+            {
+                _detailPersonalKind = detail.PersonalKind;
+                OnPropertyChanged(nameof(SysDisplayName));
+                DetailTitle = detail.DisplayName;
+            }
             CanShareDocument = detail.ExternalLinksHref is not null;
             // "Change audience…" is the author's act (ADR 0975); the server answers whether it is, and the ETag of
             // THIS read is the precondition the re-seal carries (ADR 0794: never a re-read just before writing).

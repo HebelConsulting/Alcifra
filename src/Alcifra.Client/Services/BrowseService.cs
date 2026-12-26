@@ -256,7 +256,7 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
         DocumentType: c.DocumentType, DocumentDate: c.DocumentDate, DocumentTime: c.DocumentTime, SizeBytes: c.SizeBytes, Tags: c.Tags, CreatedBy: c.CreatedBy,
         SensitivityLabelName: c.SensitivityLabelName, SensitivityLabelColor: c.SensitivityLabelColor, VersionCount: c.VersionCount, VersionCreatedAt: c.VersionCreatedAt,
         ChatHref: Links.Href(c.Links, "chat"), Links: Links.RelMap(c.Links), Admits: c.Admits, Icon: c.Icon, Folder: c.IsFolder,
-        EncryptedForCaller: c.EncryptedForCaller, HasCode: c.HasCode, HasPasskey: c.HasPasskey);
+        EncryptedForCaller: c.EncryptedForCaller, HasCode: c.HasCode, HasPasskey: c.HasPasskey, PersonalKind: c.PersonalKind ?? string.Empty);
 
     // The TARGET's list-row columns travel with the reference (#768): a reference is another appearance of a document.
     private static BrowseNode ToNode(ReferenceSummary r, Guid repositoryId) => new(
@@ -265,7 +265,7 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
         DocumentType: r.DocumentType, DocumentDate: r.DocumentDate, DocumentTime: r.DocumentTime, SizeBytes: r.SizeBytes, Tags: r.Tags, CreatedBy: r.CreatedBy,
         SensitivityLabelName: r.SensitivityLabelName, SensitivityLabelColor: r.SensitivityLabelColor,
         VersionCount: r.VersionCount, VersionCreatedAt: r.VersionCreatedAt,
-        ChatHref: Links.Href(r.Links, "chat"), Links: Links.RelMap(r.Links), Icon: r.Icon, Folder: r.IsFolder);
+        ChatHref: Links.Href(r.Links, "chat"), Links: Links.RelMap(r.Links), Icon: r.Icon, Folder: r.IsFolder, PersonalKind: r.PersonalKind ?? string.Empty);
 
     private static string AppendQuery(string href, string query) =>
         $"{href}{(href.Contains('?') ? '&' : '?')}{query}";
@@ -326,7 +326,7 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
         // The tree is folders-only, so the caret reflects sub-folders (not any child) — a folder holding
         // only documents is a leaf in the tree. See ADR "Workbench pane content fixes".
         Expandable = node.HasSubfolders,
-        Text = node.Name,
+        Text = node.DisplayName,
         Icon = TreeIcon(node),
     };
 

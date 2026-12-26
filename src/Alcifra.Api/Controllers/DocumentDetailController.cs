@@ -90,6 +90,9 @@ public class DocumentDetailController(
     {
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The stable personal kind of a provisioned personal-space item, if it is one (ADR 1266, #2012).</summary>
+        public string? PersonalKind { get; set; }
+
         public string? DocumentDate { get; set; }
 
         public string? DocumentTime { get; set; }
@@ -360,6 +363,7 @@ public class DocumentDetailController(
         return new DetailResource
         {
             Name = document.Name,
+            PersonalKind = stored.PersonalKind,
             DocumentDate = stored.CurrentVersion?.DocumentDate.ToString("yyyy-MM-dd"),
             DocumentTime = stored.CurrentVersion?.DocumentTime?.ToString("HH\\:mm"),
             OcrLanguages = stored.OcrSourceVersion?.OcrLanguages?.Split('+', StringSplitOptions.RemoveEmptyEntries).ToList() ?? [],

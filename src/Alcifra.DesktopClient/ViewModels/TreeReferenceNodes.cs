@@ -52,6 +52,6 @@ public static class TreeReferenceNodes
             .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .Select(r => new TreeNodeViewModel(
                 r.TargetId, r.Name, r.HasSubfolders, expand,
-                isReference: true, hasReferences: r.HasReferences, hasChildren: r.HasChildren, links: r.Links));
+                isReference: true, hasReferences: r.HasReferences, hasChildren: r.HasChildren, links: r.Links, personalKind: r.PersonalKind));
     }
 }

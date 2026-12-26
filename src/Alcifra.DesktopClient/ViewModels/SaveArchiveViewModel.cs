@@ -218,7 +218,7 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
                 // here it IS a valid one — the copy is the user's own.
                 var node = new TreeNodeViewModel(root.Node.Id, root.Node.Name,
                     root.Node.HasSubfolders || !root.Selectable, ChildrenAsync,
-                    isPersonal: !root.Selectable, links: root.Node.Links, canCreateChildren: root.Node.CanCreateChildren);
+                    isPersonal: !root.Selectable, links: root.Node.Links, canCreateChildren: root.Node.CanCreateChildren, personalKind: root.Node.PersonalKind);
                 Subscribe(node);
                 Roots.Add(node);
             }
@@ -253,7 +253,7 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
             .Select(child =>
             {
                 var childNode = new TreeNodeViewModel(child.Id, child.Name, child.HasSubfolders, ChildrenAsync,
-                    links: child.Links, canCreateChildren: child.CanCreateChildren);
+                    links: child.Links, canCreateChildren: child.CanCreateChildren, personalKind: child.PersonalKind);
 
                 // Children loaded AFTER the parent was ticked arrive ticked and read-only too, so expanding a
                 // ticked folder never shows an empty box where the export takes the subtree (#2895).

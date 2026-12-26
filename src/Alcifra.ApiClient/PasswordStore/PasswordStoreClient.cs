@@ -45,7 +45,9 @@ public sealed class PasswordStoreClient(ApiCore core, IEnvelopeOpener? opener = 
                 s.GetProperty("name").GetString() ?? string.Empty,
                 s.GetProperty("isPersonal").GetBoolean(),
                 ApiCore.RequireRel(s, "self", "A password store"),
-                ApiWire.StrOrNull(s, "displayName")))
+                ApiWire.StrOrNull(s, "displayName"),
+                ApiWire.StrOrNull(s, "parentName"),
+                ApiWire.StrOrNull(s, "personalKind")))
             .ToList();
         return (stores, ApiCore.RelHref(json, "my-passwords") is not null);
     }
@@ -548,5 +550,7 @@ public sealed class PasswordStoreClient(ApiCore core, IEnvelopeOpener? opener = 
         LinkMap.From(json) ?? LinkMap.Empty,
         ApiWire.StrOrNull(json, "newEntryUnavailableReason"),
         ApiWire.StrOrNull(json, "displayName"),
-        json.TryGetProperty("entriesNeedingReseal", out var needing) ? needing.GetInt32() : 0);
+        json.TryGetProperty("entriesNeedingReseal", out var needing) ? needing.GetInt32() : 0,
+        ApiWire.StrOrNull(json, "parentName"),
+        ApiWire.StrOrNull(json, "personalKind"));
 }

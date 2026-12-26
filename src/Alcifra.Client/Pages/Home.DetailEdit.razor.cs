@@ -103,7 +103,7 @@ public partial class Home
             var rows = _selectedFolder is { } folder
                 ? await ReloadFolderContentsAsync(folder)
                 : _folderContents;
-            var fresh = rows.FirstOrDefault(c => c.Id == item.Id) ?? item with { Name = Detail.SysName };
+            var fresh = rows.FirstOrDefault(c => c.Id == item.Id) ?? item with { Name = Detail.OrigName };
             await SelectItemAsync(fresh);
         }
         else

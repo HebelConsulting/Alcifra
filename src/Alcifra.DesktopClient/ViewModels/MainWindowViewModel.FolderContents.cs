@@ -187,6 +187,7 @@ public partial class MainWindowViewModel
         CanCreateChildren = child.CanCreateChildren,
         Id = child.Id,
         Name = child.Name,
+        PersonalKind = child.PersonalKind,
         HasChildren = child.HasChildren,
         HasVersions = child.HasVersions,
         Folder = child.IsFolder,

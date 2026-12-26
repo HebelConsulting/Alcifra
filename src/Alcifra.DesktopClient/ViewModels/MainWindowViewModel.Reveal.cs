@@ -85,7 +85,7 @@ public sealed partial class MainWindowViewModel
         else
         {
             // Not mirrored in the tree — fall back to a contents-only open of the already-fetched resource.
-            await OpenLoadedFolderAsync(stub.Id, stub.Name, stub.Links, null);
+            await OpenLoadedFolderAsync(stub.Id, stub.Name, stub.PersonalKind, stub.Links, null);
         }
     }
 

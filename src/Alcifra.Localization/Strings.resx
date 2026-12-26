@@ -6603,6 +6603,21 @@
   <data name="WkFieldExposedSince" xml:space="preserve">
     <value>Exposed since</value>
   </data>
+  <data name="PersonalKindMyDocuments" xml:space="preserve">
+    <value>My Documents</value>
+  </data>
+  <data name="PersonalKindMyCalendar" xml:space="preserve">
+    <value>My Calendar</value>
+  </data>
+  <data name="PersonalKindMyAddressbook" xml:space="preserve">
+    <value>My Addressbook</value>
+  </data>
+  <data name="PersonalKindMyMailbox" xml:space="preserve">
+    <value>My Mailbox</value>
+  </data>
+  <data name="PersonalKindNotebook" xml:space="preserve">
+    <value>Notebook</value>
+  </data>
   <data name="PwMyPasswords" xml:space="preserve">
     <value>My Passwords</value>
   </data>

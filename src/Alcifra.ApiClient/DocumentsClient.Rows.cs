@@ -51,7 +51,8 @@ public sealed partial class DocumentsClient
         EncryptedForOf(item),
         ApiWire.TrueOrFalse(item, "hasCode"),
         ApiWire.TrueOrFalse(item, "hasPasskey"),
-        item.TryGetProperty("canEditContent", out var cec) && cec.ValueKind == JsonValueKind.True);
+        item.TryGetProperty("canEditContent", out var cec) && cec.ValueKind == JsonValueKind.True,
+        item.TryGetProperty("personalKind", out var pk) && pk.ValueKind == JsonValueKind.String ? pk.GetString() : null);
 
     // The row's sign for encrypted content (ADR 0983); an absent or unknown value marks nothing.
     internal static EncryptedFor EncryptedForOf(JsonElement item) =>

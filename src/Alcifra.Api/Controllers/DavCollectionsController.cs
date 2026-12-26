@@ -51,6 +51,12 @@ public class DavCollectionsController : ControllerBase
         /// <summary>The folder's own name, for when the pane shows the hierarchy itself.</summary>
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The parent's own name, so a client can localize the leaf and qualify it the same way (ADR 1266, #2012).</summary>
+        public string? ParentName { get; set; }
+
+        /// <summary><c>my-calendar</c> or <c>my-addressbook</c> for the personal space's provisioned collection (ADR 1266, #2012).</summary>
+        public string? PersonalKind { get; set; }
+
         /// <summary><c>addressbook</c> or <c>calendar</c>.</summary>
         public string Kind { get; set; } = string.Empty;
 
@@ -224,6 +230,10 @@ public class DavCollectionsController : ControllerBase
             {
                 Id = candidate.Id,
                 Name = candidate.Name,
+                ParentName = parent?.Name,
+                PersonalKind = parent?.PersonalOfUserId is null
+                    ? null
+                    : PersonalKindRule.For(folderMaskId, parentIsPersonalRoot: true, parentMaskId: null),
                 DisplayName = ParentQualifiedName.For(parent?.Name, candidate.Name),
                 Kind = kindByMaskVersion.GetValueOrDefault(candidate.MaskVersionId, "calendar"),
                 CollectionKind = collectionKindByMaskVersion.GetValueOrDefault(candidate.MaskVersionId, string.Empty),

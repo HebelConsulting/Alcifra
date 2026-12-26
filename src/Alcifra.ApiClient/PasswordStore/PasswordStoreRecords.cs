@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Alcifra.Localization;
 
 namespace Alcifra.ApiClient.PasswordStore;
 
@@ -7,10 +8,14 @@ namespace Alcifra.ApiClient.PasswordStore;
 /// <param name="Name">The store document's own name.</param>
 /// <param name="DisplayName">The name qualified by its parent's, <c>Parent / Name</c> (ADR 0619), as the server sends it;
 /// null from a server older than the field.</param>
-public sealed record PasswordStoreInfo(Guid Id, string Name, bool IsPersonal, string Href, string? DisplayName = null)
+public sealed record PasswordStoreInfo(Guid Id, string Name, bool IsPersonal, string Href, string? DisplayName = null,
+    string? ParentName = null, string? PersonalKind = null)
 {
-    /// <summary>What a list shows: <see cref="DisplayName"/>, else <see cref="Name"/> (an older server).</summary>
-    public string Label => string.IsNullOrEmpty(DisplayName) ? Name : DisplayName;
+    /// <summary>What a list shows: the parent-qualified name with the leaf localized for a known personal kind
+    /// (ADR 1266, #2012), else <see cref="DisplayName"/>, else <see cref="Name"/> (an older server).</summary>
+    public string Label => PersonalKind is { Length: > 0 } kind
+        ? PersonalKinds.QualifiedLabel(ParentName, kind, Name)
+        : string.IsNullOrEmpty(DisplayName) ? Name : DisplayName;
 }
 
 /// <summary>A row of a store or folder: a folder or an entry, with the flags that gate its actions (ADR 0719).</summary>
@@ -39,11 +44,14 @@ public sealed record PasswordItemInfo(
 public sealed record PasswordFolderInfo(
     Guid Id, string Name, bool IsStore, Guid StoreId, bool IsPersonal, bool NeedsReseal, bool UrgentReseal, int ReaderCertificateCount,
     string ETag, IReadOnlyList<PasswordItemInfo> Items, LinkMap Links, string? NewEntryUnavailableReason = null, string? DisplayName = null,
-    int EntriesNeedingReseal = 0)
+    int EntriesNeedingReseal = 0, string? ParentName = null, string? PersonalKind = null)
 {
-    /// <summary>What a header shows: a store as the store list shows it, <c>Parent / Name</c> (ADR 0619); a folder's
-    /// own name, and <see cref="Name"/> from a server older than the field.</summary>
-    public string Label => string.IsNullOrEmpty(DisplayName) ? Name : DisplayName;
+    /// <summary>What a header shows: a store as the store list shows it, <c>Parent / Name</c> (ADR 0619) with the
+    /// leaf localized for a known personal kind (ADR 1266, #2012); a folder's own name, and <see cref="Name"/> from
+    /// a server older than the field.</summary>
+    public string Label => PersonalKind is { Length: > 0 } kind
+        ? PersonalKinds.QualifiedLabel(ParentName, kind, Name)
+        : string.IsNullOrEmpty(DisplayName) ? Name : DisplayName;
 
     /// <summary>
     /// Whether a new entry may be created here: the <c>password-entries</c> rel is advertised, which the server does only

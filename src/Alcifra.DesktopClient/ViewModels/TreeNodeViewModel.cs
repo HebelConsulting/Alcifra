@@ -114,18 +114,24 @@ public sealed partial class TreeNodeViewModel : ObservableObject
 
     public Guid Id { get; }
 
+    /// <summary>The stored name — what rename, protocol paths and lookups use.</summary>
     public string Name { get; }
+
+    /// <summary>What a person reads in the tree: the localized label for a known personal kind, else the stored name (ADR 1266, #2012).</summary>
+    public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
 
     public bool IsReference { get; }
 
     // The user's personal repository, pinned at the top of the tree (ADR "Per-user personal repository").
     public bool IsPersonal { get; }
 
-    // Non-null ("intray" / "checkout") for the launcher nodes nested under Personal (ADR "GUI-tree Personal space
-    // grouping") — selecting one switches to the matching bottom tab instead of loading folder contents.
+    // The Personal-space kinds (ADR "GUI-tree Personal space grouping", ADR 1266): the launcher nodes nested under
+    // Personal ("intray" / "checkout") switch to the matching bottom tab, and a provisioned personal folder carries
+    // the server's stable kind (my-documents, my-calendar, …) so the tree shows its localized label.
     public string? PersonalKind { get; }
 
-    public bool IsLauncher => PersonalKind is not null;
+    public bool IsLauncher => PersonalKind
+        is Alcifra.Localization.PersonalKinds.Intray or Alcifra.Localization.PersonalKinds.Checkout;
 
     // At least one reference (shortcut) points at this folder — gates the tree context menu's "References…"
     // entry, exactly as SelectedHasReferences gates the contents-list one.

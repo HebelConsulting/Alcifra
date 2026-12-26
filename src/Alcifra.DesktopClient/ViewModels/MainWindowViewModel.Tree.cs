@@ -71,7 +71,7 @@ public sealed partial class MainWindowViewModel
             // load through the loader that adds them.
             Tree.Add(root.Selectable
                 ? new TreeNodeViewModel(repository.Id, repository.Name, repository.HasSubfolders, LoadTreeChildrenAsync, links: repository.Links, hasReferences: repository.HasReferences, hasChildren: repository.HasChildren, admits: repository.Admits, icon: repository.Icon, documentType: repository.DocumentType,
-                    canDelete: repository.CanDelete, canEditIndexData: repository.CanEditIndexData, canMove: repository.CanMove, canManagePermissions: repository.CanManagePermissions, canCreateChildren: repository.CanCreateChildren)
+                    canDelete: repository.CanDelete, canEditIndexData: repository.CanEditIndexData, canMove: repository.CanMove, canManagePermissions: repository.CanManagePermissions, canCreateChildren: repository.CanCreateChildren, personalKind: repository.PersonalKind)
                 : new TreeNodeViewModel(repository.Id, repository.Name, hasSubfolders: true, LoadPersonalChildrenAsync, links: repository.Links, isPersonal: true));
         }
 
@@ -147,7 +147,7 @@ public sealed partial class MainWindowViewModel
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .Select(c => new TreeNodeViewModel(c.Id, c.Name, c.HasSubfolders, LoadTreeChildrenAsync, links: c.Links, hasReferences: c.HasReferences, hasChildren: c.HasChildren, admits: c.Admits, icon: c.Icon, documentType: c.DocumentType,
                 canDelete: c.CanDelete, canEditIndexData: c.CanEditIndexData, canMove: c.CanMove, canManagePermissions: c.CanManagePermissions, canCreateChildren: c.CanCreateChildren,
-                encryptedFor: c.EncryptedFor));
+                encryptedFor: c.EncryptedFor, personalKind: c.PersonalKind));
 
         // Shortcuts, or none where the folder advertises none — see TreeReferenceNodes for why that is not the
         // same question as `children` above, and for the crash it stopped being (#735).

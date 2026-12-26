@@ -152,6 +152,9 @@ public record DocumentDetailResponse
 {
     public List<LinkResponse> Links { get; set; } = [];
 
+    /// <summary>The stable personal kind of a provisioned personal-space item (ADR 1266, #2012), or null.</summary>
+    public string? PersonalKind { get; set; }
+
     public DetailRetentionDto? Retention { get; set; }
 
     public Guid? SensitivityLabelId { get; set; }

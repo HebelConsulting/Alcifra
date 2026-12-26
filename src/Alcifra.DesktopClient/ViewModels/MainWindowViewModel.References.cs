@@ -70,7 +70,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             var doc = await _api.GetDocumentByAddressAsync(folderHref);
-            await OpenLoadedFolderAsync(doc.Id, doc.Name, doc.Links, selectTargetId);
+            await OpenLoadedFolderAsync(doc.Id, doc.Name, doc.PersonalKind, doc.Links, selectTargetId);
         }
         catch (Exception e)
         {
@@ -79,10 +79,10 @@ public sealed partial class MainWindowViewModel
     }
 
     // The shared tail of both opens: contents, breadcrumbs, selection.
-    private async Task OpenLoadedFolderAsync(Guid folderId, string name, LinkMap? folderLinks, Guid? selectTargetId)
+    private async Task OpenLoadedFolderAsync(Guid folderId, string name, string? personalKind, LinkMap? folderLinks, Guid? selectTargetId)
     {
         await LoadFolderContentsAsync(folderId, folderLinks);
-        await SetBreadcrumbFromAncestorsAsync(folderId, name, folderLinks);
+        await SetBreadcrumbFromAncestorsAsync(folderId, name, personalKind, folderLinks);
         if (selectTargetId is { } targetId)
         {
             // Prefer the item's real row; fall back to its reference (shortcut) row when the folder holds only
@@ -123,7 +123,7 @@ public sealed partial class MainWindowViewModel
     /// short one, because it looks like a fact.
     /// </para>
     /// </remarks>
-    private async Task SetBreadcrumbFromAncestorsAsync(Guid folderId, string name, LinkMap? folderLinks)
+    private async Task SetBreadcrumbFromAncestorsAsync(Guid folderId, string name, string? personalKind, LinkMap? folderLinks)
     {
         var chain = new List<DocumentsClient.AncestorInfo>();
         if (_api is not null && folderLinks?.Href("ancestors") is { } ancestorsHref)
@@ -145,13 +145,21 @@ public sealed partial class MainWindowViewModel
             Breadcrumbs.Add(new BreadcrumbViewModel
             {
                 Name = ancestor.Name,
+                DisplayName = ancestor.DisplayName,
                 FolderId = ancestor.Id,
                 Links = ancestor.Links,
                 ShowSeparator = true,
             });
         }
 
-        Breadcrumbs.Add(new BreadcrumbViewModel { Name = name, FolderId = folderId, Links = folderLinks, ShowSeparator = true });
+        Breadcrumbs.Add(new BreadcrumbViewModel
+        {
+            Name = name,
+            DisplayName = Alcifra.Localization.PersonalKinds.Label(personalKind, name),
+            FolderId = folderId,
+            Links = folderLinks,
+            ShowSeparator = true,
+        });
 
         // The recycle bin lists against the repository ROOT, which is the top of the chain when there is one
         // and the folder itself when there is not (a repository opened directly).
@@ -201,6 +209,7 @@ public sealed partial class MainWindowViewModel
         Links = reference.Links,
         Id = reference.TargetId,
         Name = reference.Name,
+        PersonalKind = reference.PersonalKind,
         HasChildren = reference.HasChildren,
         HasVersions = reference.HasVersions,
         Folder = reference.IsFolder,

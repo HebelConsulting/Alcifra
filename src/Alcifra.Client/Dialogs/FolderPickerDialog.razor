@@ -33,7 +33,7 @@
     </DialogContent>
     <DialogActions>
         <MudText Typo="Typo.caption" Class="mud-text-secondary mr-auto ml-2">
-            @(_selected is { } s ? string.Format(Strings.Get("FolderPickerSelected"), s.Name) : Strings.Get("FolderPickerSelectPrompt"))
+            @(_selected is { } s ? string.Format(Strings.Get("FolderPickerSelected"), s.DisplayName) : Strings.Get("FolderPickerSelectPrompt"))
         </MudText>
         <MudButton OnClick="Cancel">@Strings.Get("Cancel")</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_selected is null or { Selectable: false })" OnClick="Select">@Strings.Get("FolderPickerConfirm")</MudButton>
@@ -50,7 +50,10 @@
 
     // ChildrenHref is the row's own `children` rel — the tree walks by following it, so no level of this
     // picker composes /documents/{id}/children from an id (ADR 0543, issue #416).
-    private record PickNode(Guid Id, string Name, bool HasSubfolders, string? ChildrenHref = null, bool Selectable = true);
+    private record PickNode(Guid Id, string Name, bool HasSubfolders, string? ChildrenHref = null, bool Selectable = true, string? PersonalKind = null)
+    {
+        public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -93,7 +96,7 @@
             var page = await Http.GetFromJsonAsync<ChildrenResponse>(url);
             foreach (var c in (page?.Children ?? []).Where(c => c.IsFolder ?? !c.HasVersions))
             {
-                children.Add(ToItem(new PickNode(c.Id, c.Name, c.HasSubfolders, Rel(c.Links, "children"), c.CanCreateChildren)));
+                children.Add(ToItem(new PickNode(c.Id, c.Name, c.HasSubfolders, Rel(c.Links, "children"), c.CanCreateChildren, c.PersonalKind)));
             }
             url = Next(page?.Links);
         }
@@ -101,7 +104,7 @@
     }
 
 
-    private static TreeItemData<PickNode> ToItem(PickNode n) => new() { Value = n, Text = n.Name, Expandable = n.HasSubfolders };
+    private static TreeItemData<PickNode> ToItem(PickNode n) => new() { Value = n, Text = n.DisplayName, Expandable = n.HasSubfolders };
 
     private void Select()
     {
@@ -136,5 +139,5 @@
     private record ListResponse { public List<Repo> Repositories { get; set; } = []; public List<Link> Links { get; set; } = []; }
     private record Repo { public Guid Id { get; set; } public string Name { get; set; } = string.Empty; public bool HasSubfolders { get; set; } public bool CanCreateChildren { get; set; } public List<Link> Links { get; set; } = []; }
     private record ChildrenResponse { public List<Child> Children { get; set; } = []; public List<Link> Links { get; set; } = []; }
-    private record Child { public Guid Id { get; set; } public string Name { get; set; } = string.Empty; public bool HasVersions { get; set; } public bool? IsFolder { get; set; } public bool HasSubfolders { get; set; } public bool CanCreateChildren { get; set; } public List<Link> Links { get; set; } = []; }
+    private record Child { public Guid Id { get; set; } public string Name { get; set; } = string.Empty; public string? PersonalKind { get; set; } public bool HasVersions { get; set; } public bool? IsFolder { get; set; } public bool HasSubfolders { get; set; } public bool CanCreateChildren { get; set; } public List<Link> Links { get; set; } = []; }
 }

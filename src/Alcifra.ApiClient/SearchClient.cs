@@ -261,8 +261,21 @@ public sealed class SearchClient(ApiCore core)
     // VersionsHref is the address the HIT advertised (#462) — the row carries its own addresses, so previewing a
     // result follows what the listing handed over instead of resolving the document again (ADR 0555/0557). Null
     // for a folder, which advertises no `versions` because it has nothing to preview.
-    public sealed record SearchResult(Guid Id, string Name, bool IsFolder, Guid? ParentId, string Path, string Highlight, string? VersionsHref = null, LinkMap? Links = null, string? Icon = null);
+    /// <summary>One segment of a search hit's display path: its stored name and its personal kind, if any (ADR 1266).</summary>
+    public sealed record SearchPathPart(string Name, string? PersonalKind);
 
+    public sealed record SearchResult(Guid Id, string Name, bool IsFolder, Guid? ParentId, string Path, string Highlight, string? VersionsHref = null, LinkMap? Links = null, string? Icon = null,
+        string? PersonalKind = null, IReadOnlyList<SearchPathPart>? PathParts = null)
+    {
+        /// <summary>What a person reads for the hit's own name: the localized label for a known personal kind, else the stored name.</summary>
+        public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
+
+        /// <summary>The hit's display path with every segment localized through the shared rule, falling back to the server's stored path.</summary>
+        public string DisplayPath => Alcifra.Localization.PersonalKinds.PathLabel(
+            Alcifra.Localization.Strings.Get("TabRepositories"),
+            (PathParts ?? []).Select(part => (part.Name, part.PersonalKind)),
+            Path);
+    }
 
     private static SearchResult ParseSearchResult(JsonElement item) => new(
         item.GetProperty("id").GetGuid(),
@@ -273,7 +286,13 @@ public sealed class SearchClient(ApiCore core)
         item.TryGetProperty("highlight", out var hl) ? hl.GetString() ?? "" : "",
         ApiCore.FindLink(item, "versions"),
         ApiCore.ParseLinks(item),
-        item.TryGetProperty("icon", out var ic) && ic.ValueKind == JsonValueKind.String ? ic.GetString() : null);
+        item.TryGetProperty("icon", out var ic) && ic.ValueKind == JsonValueKind.String ? ic.GetString() : null,
+        item.TryGetProperty("personalKind", out var pk) && pk.ValueKind == JsonValueKind.String ? pk.GetString() : null,
+        item.TryGetProperty("pathParts", out var parts) && parts.ValueKind == JsonValueKind.Array
+            ? [.. parts.EnumerateArray().Select(part => new SearchPathPart(
+                part.TryGetProperty("name", out var pn) ? pn.GetString() ?? "" : "",
+                part.TryGetProperty("personalKind", out var ppk) && ppk.ValueKind == JsonValueKind.String ? ppk.GetString() : null))]
+            : null);
 
     private static string RequireHref(SavedSearchInfo search, string rel) =>
         search.Href(rel)

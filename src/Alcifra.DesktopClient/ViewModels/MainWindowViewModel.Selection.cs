@@ -90,7 +90,7 @@ public partial class MainWindowViewModel
     }
 
     // The open folder's name for the import target label — null at the repository-list root (a new repository).
-    public string? CurrentFolderName => _currentFolderId is null || Breadcrumbs.Count == 0 ? null : Breadcrumbs[^1].Name;
+    public string? CurrentFolderName => _currentFolderId is null || Breadcrumbs.Count == 0 ? null : Breadcrumbs[^1].Label;
 
     public Task<byte[]>? ExportRepositoryBytesAsync(RepositoryArchiveClient.RepositoryExportOptions options) =>
         _currentFolderLinks is { } links && _api is { } api ? ExportRepositoryCoreAsync(api, links, options) : null;

@@ -101,7 +101,7 @@ public sealed partial class MainWindowViewModel
             // Drill into a folder, or a document that has child documents (an email with filed attachments,
             // ADR "Email attachments as child documents") — append it to the breadcrumb path and list its
             // contents.
-            Breadcrumbs.Add(new BreadcrumbViewModel { Name = node.Name, FolderId = node.Id, ShowSeparator = Breadcrumbs.Count > 0, Links = node.Links });
+            Breadcrumbs.Add(new BreadcrumbViewModel { Name = node.Name, DisplayName = node.DisplayName, FolderId = node.Id, ShowSeparator = Breadcrumbs.Count > 0, Links = node.Links });
             await LoadFolderContentsAsync(node.Id, node.Links);
             RecordCurrentPlace();
             return;

@@ -114,7 +114,9 @@ public sealed class DetailEditor(HttpClient http, DetailState detail, DetailCata
         detail.Busy = true;
         try
         {
-            detail.EditName = detail.OrigName = detail.SysName;
+            // EditName is the STORED name (what a rename sends); SysName is what the pane displays, localized by
+            // personal kind (ADR 1266), so the pencil must never seed the form from it.
+            detail.EditName = detail.OrigName;
             // The pane DISPLAYS the pair in the viewer's zone, so it must EDIT it there too (#1254): opening
             // an editor on the UTC value would show one time read-only and a different one the moment the
             // pencil is clicked. The save converts back.
@@ -391,7 +393,12 @@ public sealed class DetailEditor(HttpClient http, DetailState detail, DetailCata
         string? Text(string property) =>
             saved.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetString() : null;
 
-        detail.SysName = detail.OrigName = Text("name") ?? detail.SysName;
+        var savedName = Text("name") ?? detail.OrigName;
+        detail.PersonalKind = saved.TryGetProperty("personalKind", out var kind) && kind.ValueKind == JsonValueKind.String
+            ? kind.GetString()
+            : detail.PersonalKind;
+        detail.OrigName = savedName;
+        detail.SysName = Alcifra.Localization.PersonalKinds.Label(detail.PersonalKind, savedName);
         // Sys* is the STORED pair, so what was just sent goes back in — not the local pair the fields hold
         // (#1254). Adopting the local values here would leave the read-only line converting an already-local
         // time a second time, shifting the document by the offset on every save.

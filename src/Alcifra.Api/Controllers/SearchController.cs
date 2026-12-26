@@ -5,6 +5,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Alcifra.Api.Documents;
 using Alcifra.Api.Errors;
 using Alcifra.Api.Errors.Exceptions.Search;
 using Alcifra.Api.Hypermedia;
@@ -73,6 +74,9 @@ public partial class SearchController : ControllerBase
 
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The hit's stable personal kind, when it is a provisioned personal-space item (ADR 1266, #2012).</summary>
+        public string? PersonalKind { get; set; }
+
         public bool IsFolder { get; set; }
 
         // The item's home folder (Document.ParentId) — null if it's a repository root. Lets the client open
@@ -81,6 +85,13 @@ public partial class SearchController : ControllerBase
 
         // Full display path, e.g. "Repositories / Contracts / Invoice 42".
         public string Path { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The display path as its segments, each with its personal kind (ADR 1266, #2012), so a client can localize
+        /// the server-created names in it. A client prepends its own word for "Repositories"; the stored
+        /// <see cref="Path"/> stays as sent for older clients and non-UI consumers.
+        /// </summary>
+        public List<SearchPathPartResource> PathParts { get; set; } = [];
 
         // A snippet with the matched terms wrapped in <em>…</em> (ADR "Search result highlighting") — a content
         // excerpt, else a matched index-field value, else the name; empty when nothing textual matched or the
@@ -119,6 +130,14 @@ public partial class SearchController : ControllerBase
         }
 
         return links;
+    }
+
+    /// <summary>One segment of a search hit's display path: its stored name and its personal kind, if any.</summary>
+    public class SearchPathPartResource
+    {
+        public string Name { get; set; } = string.Empty;
+
+        public string? PersonalKind { get; set; }
     }
 
     public class SearchResultsResource : HypermediaResource
@@ -254,9 +273,11 @@ public partial class SearchController : ControllerBase
             {
                 Id = hit.Id,
                 Name = hit.Name,
+                PersonalKind = context.PersonalKind,
                 IsFolder = hit.IsFolder,
                 ParentId = hit.ParentId,
                 Path = context.Path,
+                PathParts = context.PathParts,
                 Icon = rules.IconOf(context.MaskId),
                 Highlight = hit.Highlight ?? "",
                 Links = BuildHitLinks(hit.Id, hit.IsFolder, hit.ParentId),
@@ -557,8 +578,9 @@ public partial class SearchController : ControllerBase
     [HttpHead("fields")]
     public IActionResult HeadFields() => NoContent();
 
-    /// <summary>The hit's display path and its own mask — everything the walk below already had in hand.</summary>
-    private sealed record HitContext(string Path, Guid? MaskId);
+    /// <summary>The hit's display path and its own mask — everything the walk below already had in hand — plus the
+    /// stable personal kind of the hit and of every path segment (ADR 1266, #2012).</summary>
+    private sealed record HitContext(string Path, Guid? MaskId, string? PersonalKind, List<SearchPathPartResource> PathParts);
 
     // Builds an item's full display path (Repositories / … / item) by walking up ParentId, and returns the
     // hit's OWN mask on the way past — the first iteration reads the hit's row, so the mask that decides its
@@ -568,9 +590,8 @@ public partial class SearchController : ControllerBase
     // stale index hit the caller (SearchController.Search) skips rather than surfacing.
     private async Task<HitContext?> BuildPathAsync(Guid documentId, CancellationToken cancellationToken)
     {
-        var names = new List<string>();
+        var nodes = new List<(string Name, Guid? ParentId, Guid? MaskId, bool IsPersonalRoot)>();
         Guid? currentId = documentId;
-        Guid? maskId = null;
 
         while (currentId is { } id)
         {
@@ -583,6 +604,7 @@ public partial class SearchController : ControllerBase
                 {
                     d.Name,
                     d.ParentId,
+                    IsPersonalRoot = d.PersonalOfUserId != null,
                     MaskId = _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault(),
                 })
                 .SingleOrDefaultAsync(cancellationToken);
@@ -591,13 +613,25 @@ public partial class SearchController : ControllerBase
                 return null;
             }
 
-            maskId ??= node.MaskId;
-            names.Add(node.Name);
+            nodes.Add((node.Name, node.ParentId, node.MaskId, node.IsPersonalRoot));
             currentId = node.ParentId;
         }
 
-        names.Reverse();
-        return new HitContext(string.Join(" / ", names.Prepend("Repositories")), maskId);
+        nodes.Reverse();
+        var parts = new List<SearchPathPartResource>(nodes.Count);
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var parent = i > 0 ? nodes[i - 1] : default;
+            parts.Add(new SearchPathPartResource
+            {
+                Name = nodes[i].Name,
+                PersonalKind = PersonalKindRule.For(
+                    nodes[i].MaskId, i > 0 && parent.IsPersonalRoot, i > 0 ? parent.MaskId : null),
+            });
+        }
+
+        var path = string.Join(" / ", nodes.Select(n => n.Name).Prepend("Repositories"));
+        return new HitContext(path, nodes[^1].MaskId, parts[^1].PersonalKind, parts);
     }
 
     // The caller's indexed-ACL context (ADR "Indexed ACL in search") — ServiceAccount first, then a

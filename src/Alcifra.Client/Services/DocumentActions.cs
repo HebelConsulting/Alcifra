@@ -153,7 +153,7 @@ public sealed class DocumentActions(HttpClient http, IDialogService dialogs, ISn
     {
         // The folder itself, as the one place this create can land. The dialog draws its collection picker only
         // above a single target, so handing it one both fixes the destination and removes the choice.
-        var targets = new List<CreateTarget> { new(node.Id, node.Name, admitted.Href) };
+        var targets = new List<CreateTarget> { new(node.Id, node.DisplayName, admitted.Href) };
 
         object payload;
         string typed;

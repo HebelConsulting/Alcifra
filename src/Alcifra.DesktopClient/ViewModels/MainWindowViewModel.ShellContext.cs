@@ -85,7 +85,7 @@ public sealed partial class MainWindowViewModel
         {
             await LoadCommentsAsync(DetailHref("chat"));
             await LoadPreviewAsync(DetailHref("versions"));
-            await LoadSystemFieldsAsync(DetailHref("self"), DetailHref("versions"), DetailTitle);
+            await LoadSystemFieldsAsync(DetailHref("self"), DetailHref("versions"), _detailDocumentName, documentId);
         }
 
         // …and the ROWS follow (the standing principle "a mutation refreshes the row and its actions, not just the

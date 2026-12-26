@@ -45,6 +45,7 @@ public sealed class SealedStoreListing(
                 d.Name,
                 d.PersonalRootOwnerId,
                 ParentName = dbContext.Documents.Where(p => p.Id == d.ParentId).Select(p => p.Name).FirstOrDefault(),
+                ParentIsPersonalRoot = dbContext.Documents.Any(p => p.Id == d.ParentId && p.PersonalOfUserId != null),
             })
             .ToListAsync(cancellationToken);
 
@@ -63,6 +64,8 @@ public sealed class SealedStoreListing(
                         Id = r.Id,
                         Name = r.Name,
                         DisplayName = ParentQualifiedName.For(r.ParentName, r.Name),
+                        ParentName = r.ParentName,
+                        PersonalKind = PersonalKindRule.For(family.StoreMask, r.ParentIsPersonalRoot, parentMaskId: null),
                         IsPersonal = me is not null && r.PersonalRootOwnerId == me,
                         Links = [new Link("self", PasswordStoreResourceBuilder.FolderHref(r.Id), "GET")],
                     }),

@@ -36,6 +36,10 @@ public record DocumentSummary
 
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The stable personal kind of a provisioned personal-space item (ADR 1266, #2012), or null.</summary>
+    public string? PersonalKind { get; set; }
+
     public bool HasChildren { get; set; }
     public bool HasVersions { get; set; }
 
@@ -96,6 +100,10 @@ public record ReferenceSummary
     public Guid ReferenceId { get; set; }
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The target's stable personal kind, when it is a provisioned personal-space item (ADR 1266, #2012).</summary>
+    public string? PersonalKind { get; set; }
+
     public bool HasChildren { get; set; }
     public bool HasVersions { get; set; }
 

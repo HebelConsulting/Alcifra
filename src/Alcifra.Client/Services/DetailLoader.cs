@@ -48,8 +48,11 @@ public sealed class DetailLoader(
     public async Task<DetailLoadResult> LoadAsync(BrowseNode item, int token)
     {
         // Set unconditionally, unlike the version-derived fields: a folder has a name to show but no version to
-        // derive one from, which is exactly why it used to fall out of this pane entirely.
-        detail.SysName = detail.OrigName = item.Name;
+        // derive one from, which is exactly why it used to fall out of this pane entirely. SysName is what a
+        // person reads (localized by personal kind, ADR 1266); OrigName stays the stored name a save edits.
+        detail.OrigName = item.Name;
+        detail.PersonalKind = item.PersonalKind;
+        detail.SysName = item.Label;
 
         try
         {
@@ -70,6 +73,8 @@ public sealed class DetailLoader(
                 return DetailLoadResult.Nothing;
             }
 
+            detail.PersonalKind = document?.PersonalKind ?? detail.PersonalKind;
+            detail.SysName = Alcifra.Localization.PersonalKinds.Label(detail.PersonalKind, detail.OrigName);
             detail.Links = Links.RelMap(document?.Links);
             // The generic action surface (ADR 0743): a labeled non-GET link is an action; the label being
             // the signal spares this client a known-rel list that would drift the moment a module ships.
@@ -197,7 +202,7 @@ public sealed class DetailLoader(
         // in hand.
         detail.SysSizeBytes = item.SizeBytes;
         detail.VersionCount = confirmed.Count;
-        detail.SysName = item.Name;
+        detail.SysName = Alcifra.Localization.PersonalKinds.Label(detail.PersonalKind, item.Name);
         detail.SysFileExtension = current.FileExtension ?? "";
         detail.SysDocumentDate = DateTime.TryParse(current.DocumentDate, out var d) ? d.Date : null;
         detail.SysDocumentTime = current.DocumentTime;

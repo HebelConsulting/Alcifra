@@ -9,7 +9,7 @@ internal record DocumentSummaryRow(
     bool HasReferences, bool OnLegalHold, Guid? CheckedOutByUserId, string? CheckedOutByName, string? LatestObjectKey,
     string? DocumentType, DateOnly? DocumentDate, TimeOnly? DocumentTime, long? SizeBytes, Guid? SensitivityLabelId,
     string? SensitivityLabelName, string? SensitivityLabelColor, int VersionCount, DateTimeOffset? VersionCreatedAt,
-    Guid? MaskId, string? CreatedByName, List<string> Tags);
+    Guid? MaskId, string? CreatedByName, List<string> Tags, string? PersonalKind);
 
 /// <summary>The document's own columns a list row starts from; the rest is completed in batches by
 /// <see cref="DocumentSummaryQueries.CompleteAsync"/> (ADR 1236). The derived display columns are joined
@@ -185,6 +185,7 @@ internal static class DocumentSummaryQueries
             d => PickCurrent(d.CurrentVersionId, versionsByDocument.GetValueOrDefault(d.Id)));
 
         var facts = await LoadSummaryFactsAsync(db, ids, cancellationToken);
+        var parents = await PersonalKindRule.ParentsAsync(db, documents.Select(d => d.ParentId), cancellationToken);
 
         var rows = new List<DocumentSummaryRow>(documents.Count);
         foreach (var document in documents)
@@ -195,6 +196,7 @@ internal static class DocumentSummaryQueries
                 ? current.CreatedByName
                 : document.CreatedByName;
             var hasVersions = versionsByDocument.ContainsKey(document.Id);
+            var parent = document.ParentId is { } parentId ? parents.GetValueOrDefault(parentId) : null;
 
             rows.Add(new DocumentSummaryRow(
                 document.Id,
@@ -219,7 +221,8 @@ internal static class DocumentSummaryQueries
                 current?.CreatedAt,
                 document.MaskId,
                 createdByName,
-                facts.Tags.TryGetValue(document.Id, out var tags) ? tags : []));
+                facts.Tags.TryGetValue(document.Id, out var tags) ? tags : [],
+                PersonalKindRule.For(document.MaskId, parent?.IsPersonalRoot ?? false, parent?.MaskId)));
         }
 
         return rows;

@@ -18,6 +18,18 @@ public sealed class DavCollection
 
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>The parent's own name, so the leaf can be localized and qualified (ADR 1266, #2012).</summary>
+    public string? ParentName { get; set; }
+
+    /// <summary><c>my-calendar</c> or <c>my-addressbook</c> for a provisioned personal-space collection (ADR 1266, #2012).</summary>
+    public string? PersonalKind { get; set; }
+
+    /// <summary>What a person reads: the parent-qualified name with the leaf localized through the shared personal-kind
+    /// rule (ADR 1266, #2012), or the server's stored DisplayName for any other collection.</summary>
+    public string Label => PersonalKind is { Length: > 0 } kind
+        ? Alcifra.Localization.PersonalKinds.QualifiedLabel(ParentName, kind, Name)
+        : DisplayName;
+
     /// <summary><c>addressbook</c> or <c>calendar</c> — the FAMILY the tab lists.</summary>
     public string Kind { get; set; } = string.Empty;
 

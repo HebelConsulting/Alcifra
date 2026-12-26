@@ -106,11 +106,17 @@ public sealed record Node(Guid Id, string Name, bool HasChildren, bool HasVersio
     bool HasPasskey = false,
     // May the caller file a NEW VERSION of this row? Named for the right the versions POST enforces (mobile #346's
     // document picker gates on it); false by default for the ADR 0543 reason the other flags carry.
-    bool CanEditContent = false)
+    bool CanEditContent = false,
+    // The stable personal kind of a provisioned personal-space item (ADR 1266, #2012): my-documents, my-calendar,
+    // my-addressbook, my-mailbox, notebook or my-passwords; null for anything else, which keeps its stored name.
+    string? PersonalKind = null)
 {
     /// <summary>Whether the row is a folder: the server's answer from the mask (#1708), else the old inference
     /// "has no file version", which reads a file-less record (a push key, a credential) as an empty folder.</summary>
     public bool IsFolder => Folder ?? !HasVersions;
+
+    /// <summary>What a person reads for this row: the localized label for a known personal kind, else the stored name.</summary>
+    public string DisplayName => Alcifra.Localization.PersonalKinds.Label(PersonalKind, Name);
 
     /// <summary>The advertised href for <paramref name="rel"/>.</summary>
     /// <remarks>
