@@ -139,7 +139,7 @@ public sealed partial class MainWindowViewModel
         }
 
         Breadcrumbs.Clear();
-        Breadcrumbs.Add(new BreadcrumbViewModel { Name = "Repositories", FolderId = null, ShowSeparator = false });
+        Breadcrumbs.Add(new BreadcrumbViewModel { Name = Strings.Get("TabRepositories"), FolderId = null, ShowSeparator = false });
         foreach (var ancestor in chain)
         {
             Breadcrumbs.Add(new BreadcrumbViewModel
