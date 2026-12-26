@@ -18,6 +18,8 @@ using Alcifra.ManualCapture;
 //   --variant <id> the brand's palette variant to capture in (#2319), for that variant's manual
 //   --serve-strict-phone <file>  boot the local strict stack for the phone manual's figures (#2590), write its
 //                     connection details to <file>, and serve until SIGTERM/SIGINT
+//   --serve-strict-desktop <file>  boot the local strict stack for the desktop strict film (#2590), write its
+//                     connection details to <file>, and serve until SIGTERM/SIGINT
 //   --serve-mobile-extra <ready> <done>  boot the disposable Manual-shaped tenant for the mobile manual's password
 //                     and offline-archive figures (#2927), writing its connection details and then the archive
 //
@@ -45,6 +47,18 @@ if (servePhoneIndex >= 0)
     }
 
     await StrictPhoneCaptureServer.RunAsync(args[servePhoneIndex + 1], log);
+    return Alcifra.ExitCodes.Success;
+}
+
+var serveDesktopIndex = Array.IndexOf(args, "--serve-strict-desktop");
+if (serveDesktopIndex >= 0)
+{
+    if (serveDesktopIndex + 1 >= args.Length)
+    {
+        throw new ArgumentException("--serve-strict-desktop needs the ready-file path.");
+    }
+
+    await StrictDesktopCaptureServer.RunAsync(args[serveDesktopIndex + 1], log);
     return Alcifra.ExitCodes.Success;
 }
 
@@ -131,6 +145,7 @@ static string? ValidateArgs(string[] args)
             case "--only":
             case "--variant":
             case "--serve-strict-phone":
+            case "--serve-strict-desktop":
                 if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                 {
                     return $"{args[i]} needs a value.";
@@ -147,7 +162,7 @@ static string? ValidateArgs(string[] args)
                 i += 2;
                 break;
             default:
-                return $"unknown argument '{args[i]}'. Known flags: --desktop, --desktop-live, --web, --out, --lang, --only, --variant, --serve-strict-phone, --serve-mobile-extra.";
+                return $"unknown argument '{args[i]}'. Known flags: --desktop, --desktop-live, --web, --out, --lang, --only, --variant, --serve-strict-phone, --serve-strict-desktop, --serve-mobile-extra.";
         }
     }
 

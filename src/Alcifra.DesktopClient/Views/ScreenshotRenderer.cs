@@ -88,7 +88,38 @@ internal static class ScreenshotRenderer
         string dir, string baseUrl, string accessToken, string screen, int seconds, int fps)
     {
         Directory.CreateDirectory(dir);
-        var window = OpenLive(baseUrl, accessToken, screen);
+
+        // The strict film's two dialog scenes (#2590) are windows of their own — the refusal dialog reads the
+        // tenant's answer from the server, the card PIN prompt draws the invented card the sealed figure names —
+        // so each is built exactly as its figure builds it and filmed as frames of that window.
+        if (screen == "strict-files-refused")
+        {
+            WriteFrames(StrictFilesRefusedDialog(baseUrl, accessToken), dir, seconds, fps);
+            return;
+        }
+
+        if (screen == "strict-pin")
+        {
+            AppBuilder.Configure<App>()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .UseSkia()
+                .WithBrandFont()
+                .SetupWithoutStarting();
+            WriteFrames(WindowShots.OfficeCardPinDialog(), dir, seconds, fps);
+            return;
+        }
+
+        WriteFrames(OpenLive(baseUrl, accessToken, screen), dir, seconds, fps);
+    }
+
+    /// <summary>Writes one window's frame sequence (frame-0001.png…), the render timer advanced between frames.</summary>
+    private static void WriteFrames(Window window, string dir, int seconds, int fps)
+    {
+        if (!window.IsVisible)
+        {
+            window.Show();
+        }
+
         var total = Math.Max(1, seconds * fps);
         for (var i = 0; i < total; i++)
         {
@@ -207,7 +238,15 @@ internal static class ScreenshotRenderer
     /// Renders the strict tenant's device dialog (#2590, ADR 0829): the server's own <c>FilesAvailable</c> answer
     /// decides whether the files switch is locked, so the figure shows the refusal only where the server refuses it.
     /// </summary>
-    private static void RenderStrictFilesRefusedLive(string path, string baseUrl, string accessToken)
+    private static void RenderStrictFilesRefusedLive(string path, string baseUrl, string accessToken) =>
+        CaptureDialog(StrictFilesRefusedDialog(baseUrl, accessToken), path);
+
+    /// <summary>
+    /// Builds the strict tenant's device dialog (#2590, ADR 0829): the server's own <c>FilesAvailable</c> answer
+    /// decides whether the files switch is locked, so the figure (and the film's frames) show the refusal only where
+    /// the server refuses it.
+    /// </summary>
+    private static DeviceEditDialog StrictFilesRefusedDialog(string baseUrl, string accessToken)
     {
         AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -226,9 +265,8 @@ internal static class ScreenshotRenderer
                 + "A strict tenant must refuse plaintext doors (ADR 0829) — check the capture tenant's mode.");
         }
 
-        var dialog = new DeviceEditDialog(null, list.EncryptMailLocked, _ => Task.CompletedTask,
+        return new DeviceEditDialog(null, list.EncryptMailLocked, _ => Task.CompletedTask,
             filesLocked: !list.FilesAvailable);
-        CaptureDialog(dialog, path);
     }
 
     /// <summary>

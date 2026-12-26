@@ -18,6 +18,15 @@ namespace Alcifra.DesktopClient.Views;
 /// </remarks>
 public static class WindowShots
 {
+    /// <summary>
+    /// The card PIN prompt over the invented card, named as a multi-card prompt names it (#1500, #2590) — the
+    /// <c>--card-screenshot --pin --rows</c> figure's window, and the strict film's PIN scene (ADR 1099). The caller
+    /// has already set the headless platform up.
+    /// </summary>
+    internal static Avalonia.Controls.Window OfficeCardPinDialog() =>
+        new Views.CardPinDialog(new Alcifra.HardwareKeys.CardBeingUnlocked(
+            "YubiKey 5C NFC", "67 240 118", "Office key"));
+
     /// <summary>Runs the matching hook, if any; false means the argument belonged to somebody else.</summary>
     public static bool TryRun(string[] args)
     {
@@ -236,10 +245,7 @@ public static class WindowShots
             {
                 // --rows names the card and its certificate, as a multi-card prompt does (#1500); the values are
                 // INVENTED (ADR 1099) and match the strict capture figures' reader key (#2590).
-                cardWin = args.Contains("--rows")
-                    ? new Views.CardPinDialog(new Alcifra.HardwareKeys.CardBeingUnlocked(
-                        "YubiKey 5C NFC", "67 240 118", "Office key"))
-                    : new Views.CardPinDialog();
+                cardWin = args.Contains("--rows") ? OfficeCardPinDialog() : new Views.CardPinDialog();
             }
             else
             {
