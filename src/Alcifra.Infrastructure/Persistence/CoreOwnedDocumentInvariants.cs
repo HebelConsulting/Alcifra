@@ -63,7 +63,7 @@ public static class CoreOwnedDocumentInvariants
         if (entry.State == EntityState.Modified && entry.Property(d => d.MaskVersionId).IsModified
             && entry.Property(d => d.MaskVersionId).OriginalValue is var originalVersion && originalVersion != Guid.Empty)
         {
-            originalMaskId = await MaskIdOfAsync(dbContext, originalVersion, cancellationToken);
+            originalMaskId = (await MaskLookup.GetForVersionAsync(dbContext, originalVersion, cancellationToken))?.MaskId;
             if (originalMaskId is { } original && WellKnownMaskIds.CoreOwnedMasks.Contains(original) && maskId != original)
             {
                 throw CoreOwnedMaskException.CannotChange(document.Name, await NameOfAsync(dbContext, document.TenantId, original, cancellationToken));
@@ -120,7 +120,7 @@ public static class CoreOwnedDocumentInvariants
             // The mask it WORE: a change of mask is refused above, so the original is the one that matters here.
             var worn = entry.Property(d => d.MaskVersionId).OriginalValue;
             if (worn != Guid.Empty
-                && await MaskIdOfAsync(dbContext, worn, cancellationToken) is { } maskId
+                && (await MaskLookup.GetForVersionAsync(dbContext, worn, cancellationToken))?.MaskId is { } maskId
                 && WellKnownMaskIds.ProtectedCoreFolders.Contains(maskId))
             {
                 // The core's OWN acts on a protected folder (ADR 1095), each needing the grant that names it: the
@@ -169,12 +169,6 @@ public static class CoreOwnedDocumentInvariants
             .Where(d => d.Id == documentId)
             .Join(dbContext.MaskVersions.IgnoreQueryFilters(), d => d.MaskVersionId, v => v.Id, (_, v) => (Guid?)v.MaskId)
             .FirstOrDefaultAsync(cancellationToken);
-
-    private static Task<Guid?> MaskIdOfAsync(AlcifraDbContext dbContext, Guid maskVersionId, CancellationToken cancellationToken) =>
-        dbContext.MaskVersions.IgnoreQueryFilters()
-            .Where(v => v.Id == maskVersionId)
-            .Select(v => (Guid?)v.MaskId)
-            .SingleOrDefaultAsync(cancellationToken);
 
     private static async Task<string> NameOfAsync(AlcifraDbContext dbContext, Guid tenantId, Guid maskId, CancellationToken cancellationToken) =>
         await dbContext.MaskVersions.IgnoreQueryFilters()

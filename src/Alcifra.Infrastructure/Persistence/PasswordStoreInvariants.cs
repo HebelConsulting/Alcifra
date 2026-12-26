@@ -30,8 +30,9 @@ public static class PasswordStoreInvariants
         }
 
         var maskVersionId = document.MaskVersionId;
-        var isStore = maskVersionId != Guid.Empty && await dbContext.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
-            .AnyAsync(v => v.Id == maskVersionId && v.MaskId == WellKnownMaskIds.PasswordStore, cancellationToken);
+        var isStore = maskVersionId != Guid.Empty
+            && (await MaskLookup.GetForVersionAsync(dbContext, maskVersionId, cancellationToken))?.MaskId
+                == WellKnownMaskIds.PasswordStore;
         if (!isStore)
         {
             return;

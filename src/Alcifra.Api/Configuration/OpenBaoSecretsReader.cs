@@ -103,9 +103,13 @@ public sealed class OpenBaoSecretsReader
         if (!string.IsNullOrWhiteSpace(_options.DatabaseConnectionTemplate))
         {
             var template = _options.DatabaseConnectionTemplate.TrimEnd(';');
+            (string Username, string Password)? runtime = null;
+            if (!string.IsNullOrWhiteSpace(_options.DatabaseRuntimeStaticRole))
+            {
+                runtime = await ReadStaticDatabaseCredentialAsync(token, _options.DatabaseRuntimeStaticRole, cancellationToken);
+            }
 
-            if (!string.IsNullOrWhiteSpace(_options.DatabaseRuntimeStaticRole)
-                && await ReadStaticDatabaseCredentialAsync(token, _options.DatabaseRuntimeStaticRole, cancellationToken) is { } runtime)
+            if (runtime is { } active)
             {
                 // The runtime connects as a FIXED login whose password OpenBao rotates, and the password is
                 // deliberately ABSENT here: Npgsql refuses a password provider on a connection string that
@@ -115,7 +119,9 @@ public sealed class OpenBaoSecretsReader
                 // app connects as cannot drift from the one OpenBao is rotating. The password in that same
                 // response is deliberately DISCARDED: the provider fetches it at connect time, and baking a
                 // snapshot in here would recreate the very staleness this change removes.
-                data["ConnectionStrings:Default"] = $"{template};Username={runtime.Username}";
+                data["ConnectionStrings:Default"] = $"{template};Username={active.Username}";
+                ComposeRuntimeEndpoint(data, "Direct", _options.DatabaseDirectConnectionTemplate, active.Username);
+                ComposeRuntimeEndpoint(data, "ReadReplica", _options.DatabaseReplicaConnectionTemplate, active.Username);
             }
             else
             {
@@ -124,6 +130,13 @@ public sealed class OpenBaoSecretsReader
                 // expiry took the dev stack down, so it is not the default anywhere we provision.
                 var (username, password) = await ReadDatabaseCredentialAsync(token, cancellationToken);
                 data["ConnectionStrings:Default"] = $"{template};Username={username};Password={password}";
+                if (!string.IsNullOrWhiteSpace(_options.DatabaseDirectConnectionTemplate)
+                    || !string.IsNullOrWhiteSpace(_options.DatabaseReplicaConnectionTemplate))
+                {
+                    Log.Warning(
+                        "OpenBao Direct/ReadReplica connection templates are set but static runtime role '{Role}' is not available; they stay unset because the dynamic credential cannot refresh them.",
+                        _options.DatabaseRuntimeStaticRole);
+                }
             }
 
             // Dedicated migration-owner credential (ADRs "Dedicated migration owner role" +
@@ -141,6 +154,20 @@ public sealed class OpenBaoSecretsReader
 
         Log.Debug("Read {Count} secret(s) from OpenBao at {Address}.", data.Count, _options.Address);
         return data;
+    }
+
+    // ADR 1260: an extra runtime endpoint (the direct primary for session semantics, or a read-only replica)
+    // gets the same runtime username and no password, so OpenBaoDatabasePasswordProvider supplies the rotating
+    // password on every physical connection, exactly as for ConnectionStrings:Default.
+    private static void ComposeRuntimeEndpoint(
+        IDictionary<string, string?> data, string connectionName, string template, string username)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            return;
+        }
+
+        data[$"ConnectionStrings:{connectionName}"] = $"{template.TrimEnd(';')};Username={username}";
     }
 
     /// <summary>

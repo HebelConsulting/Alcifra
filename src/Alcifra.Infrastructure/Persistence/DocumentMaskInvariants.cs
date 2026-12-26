@@ -23,7 +23,7 @@ public static class DocumentMaskInvariants
         // FIRST, because everything below asks which mask the document wears and the answer must be settled.
         await AssignDefaultMaskAsync(dbContext, document, cancellationToken);
 
-        var maskId = await MaskIdOfAsync(dbContext, document.MaskVersionId, cancellationToken);
+        var maskId = (await MaskLookup.GetForVersionAsync(dbContext, document.MaskVersionId, cancellationToken))?.MaskId;
 
         await EnforceStructuralMaskImmutableAsync(dbContext, document, maskId, cancellationToken);
         await EnforceRepositoryLockstepAsync(dbContext, document, maskId, cancellationToken);
@@ -177,7 +177,7 @@ public static class DocumentMaskInvariants
             return;
         }
 
-        var originalMaskId = await MaskIdOfAsync(dbContext, originalVersionId, cancellationToken);
+        var originalMaskId = (await MaskLookup.GetForVersionAsync(dbContext, originalVersionId, cancellationToken))?.MaskId;
         if (originalMaskId is not { } original
             || !WellKnownMaskIds.ImmutableStructuralMasks.Contains(original)
             || newMaskId == original)
@@ -187,10 +187,7 @@ public static class DocumentMaskInvariants
 
         // The name comes from the version the document is LEAVING, so a renamed mask produces the right message
         // rather than one hardcoded here — the same reasoning the containment invariant uses.
-        var maskName = await dbContext.MaskVersions.IgnoreQueryFilters()
-            .Where(v => v.Id == originalVersionId)
-            .Select(v => v.Name)
-            .SingleOrDefaultAsync(cancellationToken);
+        var maskName = (await MaskLookup.GetForVersionAsync(dbContext, originalVersionId, cancellationToken))?.Name;
 
         throw StructuralMaskImmutableException.CannotChange(document.Name, maskName ?? "typed folder");
     }
@@ -232,13 +229,4 @@ public static class DocumentMaskInvariants
                 + "document (ADR 0590).");
         }
     }
-
-    private static async Task<Guid?> MaskIdOfAsync(
-        AlcifraDbContext dbContext, Guid? maskVersionId, CancellationToken cancellationToken) =>
-        maskVersionId is not { } id
-            ? null
-            : await dbContext.MaskVersions.IgnoreQueryFilters()
-                .Where(v => v.Id == id)
-                .Select(v => (Guid?)v.MaskId)
-                .SingleOrDefaultAsync(cancellationToken);
 }

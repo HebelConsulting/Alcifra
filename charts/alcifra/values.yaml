@@ -60,6 +60,20 @@ config:
     # Worked example — a 2 GiB managed instance (max_connections ≈ 225, reserved 3) with maxReplicas 6:
     #   (225 − 3 − 10 for the migration Job and OpenBao) / 6 ≈ 35  →  maxPoolSize: 35
     maxPoolSize: ""
+    # ADR 1260 (Tranche 1) connection profile — leave empty for the single direct primary every small
+    # installation uses. When Default goes through PgBouncer in transaction pooling mode, the DIRECT primary
+    # endpoint of the same runtime role is needed for the startup seed lock and the readiness probe; an
+    # optional read-only hot standby takes eligible GETs (write pinning keeps a principal's reads on the
+    # primary for writePinSeconds after it writes). With OpenBao, prefer config.openBao's two templates below so
+    # the runtime username is read from OpenBao and no password is baked in; these literal values are for
+    # deployments without the OpenBao runtime static role. Omit Password when a password provider supplies it.
+    directConnectionString: ""          # e.g. "Host=pg.internal;Port=5432;Database=alcifra;Username=alcifra_runtime"
+    readReplicaConnectionString: ""     # e.g. "Host=pg-replica.internal;Port=5432;Database=alcifra;Username=alcifra_runtime"
+    replicaMaxPoolSize: ""              # default: maxPoolSize, else 40; add it to the replica's max_connections budget
+    replicaMinPoolSize: ""
+    writePinSeconds: ""                 # default 2
+    replicaProbeIntervalMs: ""          # default 1000
+    replicaLagThresholdSeconds: ""      # default 1; above it eligible reads fall back to the primary
   objectStorage:
     serviceUrl: ""        # server-side S3 endpoint (e.g. https://s3.eu-central-1.amazonaws.com)
     publicServiceUrl: ""  # browser-facing endpoint for presigned URLs (often the same)
@@ -100,6 +114,13 @@ config:
     address: ""                       # e.g. https://openbao.internal:8200
     roleId: ""                        # AppRole RoleId (non-secret)
     databaseConnectionTemplate: ""    # host/port/db, e.g. "Host=pg;Port=5432;Database=alcifra"
+    # ADR 1260: with Default through PgBouncer, the direct primary endpoint and an optional read-only replica.
+    # Composed with the runtime static role's username (from OpenBao) and no password; they need
+    # OpenBao__DatabaseRuntimeStaticRole (set by the in-cluster OpenBao dep; set config.openBao.runtimeStaticRole
+    # for an external OpenBao).
+    databaseDirectConnectionTemplate: ""   # e.g. "Host=pg;Port=5432;Database=alcifra"
+    databaseReplicaConnectionTemplate: ""  # e.g. "Host=pg-replica;Port=5432;Database=alcifra"
+    runtimeStaticRole: ""             # external OpenBao: database secrets-engine static role for the runtime login
   bootstrap:
     name: "bootstrap-admin"
     clientId: "bootstrap-platform-admin"

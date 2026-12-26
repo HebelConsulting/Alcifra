@@ -244,6 +244,13 @@ public static class Report
         sb.AppendLine("thresholds to go stale. It does carry cold-start cost (first render, WASM boot), so an");
         sb.AppendLine(CultureInfo.InvariantCulture,
             $"action getting *faster* under load is normal rather than suspicious.");
+        if (r.Kinds.Values.Any(kind => kind.Baseline.ContainsKey("login")))
+        {
+            sb.AppendLine();
+            sb.AppendLine("**Login is measured once per user during warm-up; steady state holds no login samples by design**");
+            sb.AppendLine("(ADR 1264, #3028). Steady state measures signed-in work; a sign-in regression under load needs a");
+            sb.AppendLine("dedicated auth scenario rather than being mixed into this workload.");
+        }
         if (r.Pacing.IsAggressive)
         {
             sb.AppendLine(CultureInfo.InvariantCulture,

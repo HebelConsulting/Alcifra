@@ -518,10 +518,7 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     {
         async Task<Guid?> MaskIdOfAsync(Guid? maskVersionId) => maskVersionId is not { } mv
             ? null
-            : await MaskVersions.IgnoreQueryFilters()
-                .Where(v => v.Id == mv)
-                .Select(v => (Guid?)v.MaskId)
-                .SingleOrDefaultAsync(cancellationToken);
+            : (await MaskLookup.GetForVersionAsync(this, mv, cancellationToken))?.MaskId;
 
         var ownMaskId = await MaskIdOfAsync(document.MaskVersionId);
         Guid? parentMaskId = null;

@@ -38,15 +38,15 @@ public partial class AlcifraDbContext
         // The tracked entity wins over a query: the new mask is not saved yet, so a projection would read the
         // mask the document had BEFORE this save — the exact trap the principal mapping's first fix fell into.
         var versionIds = becameBookable.Select(d => d.MaskVersionId).Distinct().ToList();
-        var bookableVersions = await MaskVersions.IgnoreQueryFilters()
-            .Where(v => versionIds.Contains(v.Id))
-            .Join(Masks.IgnoreQueryFilters(),
-                v => new { v.TenantId, Id = v.MaskId },
-                m => new { m.TenantId, m.Id },
-                (v, m) => new { VersionId = v.Id, m.IsBookable })
-            .Where(x => x.IsBookable)
-            .Select(x => x.VersionId)
-            .ToListAsync(cancellationToken);
+        var bookableVersions = new List<Guid>();
+        foreach (var versionId in versionIds)
+        {
+            if ((await MaskLookup.GetForVersionAsync(this, versionId, cancellationToken))?.IsBookable == true)
+            {
+                bookableVersions.Add(versionId);
+            }
+        }
+
         if (bookableVersions.Count == 0)
         {
             return;

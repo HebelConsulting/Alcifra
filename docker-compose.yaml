@@ -137,7 +137,14 @@ x-api-env: &api-env
   OpenBao__Address: "http://openbao:8200"
   OpenBao__RoleId: "alcifra-role"
   OpenBao__SecretId: "alcifra-secret"
-  OpenBao__DatabaseConnectionTemplate: "Host=db;Port=5432;Database=alcifra"
+  # ADR 1260 (Tranche 1): these three templates are overridable for the optional `pgbouncer` profile below.
+  # With it active set ALCIFRA_DATABASE_TEMPLATE=Host=pgbouncer;Port=6432;Database=alcifra and
+  # ALCIFRA_DATABASE_DIRECT_TEMPLATE=Host=db;Port=5432;Database=alcifra; ALCIFRA_DATABASE_REPLICA_TEMPLATE points
+  # eligible GETs at a read replica. The direct/replica strings carry the runtime static role's username and no
+  # password, so the rotating credential provider supplies it.
+  OpenBao__DatabaseConnectionTemplate: "${ALCIFRA_DATABASE_TEMPLATE:-Host=db;Port=5432;Database=alcifra}"
+  OpenBao__DatabaseDirectConnectionTemplate: "${ALCIFRA_DATABASE_DIRECT_TEMPLATE:-}"
+  OpenBao__DatabaseReplicaConnectionTemplate: "${ALCIFRA_DATABASE_REPLICA_TEMPLATE:-}"
   # The database static role whose OpenBao-rotated password backs the migration connection (ADR 0359).
   OpenBao__DatabaseOwnerStaticRole: "alcifra-owner"
   # The database static role backing the RUNTIME connection (ADR "Database credential refresh"). Set here,
@@ -272,6 +279,57 @@ services:
       # doesn't mangle the PL/pgSQL dollar-quoting.
       - ./scripts/db-init.sql:/db-init.sql:ro
     entrypoint: ["psql", "-h", "db", "-U", "postgres", "-d", "alcifra", "-v", "ON_ERROR_STOP=1", "-f", "/db-init.sql"]
+
+  # PgBouncer in transaction pooling mode (ADR 1260, Tranche 1) — an OPTIONAL profile, OFF by default:
+  #   ALCIFRA_DATABASE_TEMPLATE='Host=pgbouncer;Port=6432;Database=alcifra' \
+  #   ALCIFRA_DATABASE_DIRECT_TEMPLATE='Host=db;Port=5432;Database=alcifra' \
+  #   docker compose --profile pgbouncer up -d --build
+  # The one-shot writes the auth_user's own verifier from Postgres into the shared volume; every other login
+  # (including OpenBao's rotating alcifra_runtime static role) is authenticated by auth_query against
+  # pg_shadow, so PgBouncer never stores a user password. DATABASES_* configures edoburu-style env for the
+  # official pgbouncer/pgbouncer image's entrypoint (max_prepared_statements stays off — ADR 1260).
+  pgbouncer-auth:
+    profiles: ["pgbouncer"]
+    image: postgres:${POSTGRES_TAG:-16.16-alpine}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: postgres
+    volumes:
+      - pgbouncer-auth:/auth
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        psql -h db -U postgres -d alcifra -At -c \
+          "SELECT '\"' || rolname || '\" \"' || rolpassword || '\"' FROM pg_authid WHERE rolname = 'postgres'" \
+          > /auth/userlist.txt
+        chmod 644 /auth/userlist.txt
+
+  pgbouncer:
+    profiles: ["pgbouncer"]
+    image: pgbouncer/pgbouncer:${PGBOUNCER_TAG:-1.25.2-20260920}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      pgbouncer-auth:
+        condition: service_completed_successfully
+    environment:
+      DATABASES_HOST: db
+      DATABASES_PORT: "5432"
+      DATABASES_DBNAME: alcifra
+      DATABASES_AUTH_USER: postgres
+      PGBOUNCER_AUTH_TYPE: scram-sha-256
+      PGBOUNCER_AUTH_USER: postgres
+      PGBOUNCER_AUTH_QUERY: "SELECT usename, passwd FROM pg_shadow WHERE usename=$1"
+      PGBOUNCER_AUTH_FILE: /etc/pgbouncer/auth/userlist.txt
+      PGBOUNCER_POOL_MODE: transaction
+      PGBOUNCER_MAX_CLIENT_CONN: "200"
+      PGBOUNCER_DEFAULT_POOL_SIZE: "40"
+    volumes:
+      - pgbouncer-auth:/etc/pgbouncer/auth:ro
 
   # S3-compatible object store (ADR 0360). SeaweedFS replaced MinIO, which was archived by its owner in 2026
   # (server + `mc` client) and is EOL as open source. SeaweedFS is maintained, lightweight, and — critically —
@@ -781,6 +839,7 @@ services:
 
 volumes:
   db-data:
+  pgbouncer-auth:
   seaweedfs-data:
   opensearch-data:
   openbao-data:

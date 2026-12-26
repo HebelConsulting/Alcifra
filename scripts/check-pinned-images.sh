@@ -46,6 +46,7 @@ done
 repo_for() {
   case "$1" in
     POSTGRES_TAG) echo postgres ;;
+    PGBOUNCER_TAG) echo pgbouncer/pgbouncer ;;
     OPENSEARCH_TAG) echo opensearchproject/opensearch ;;
     TIKA_TAG) echo apache/tika ;;
     GOTENBERG_TAG) echo gotenberg/gotenberg ;;

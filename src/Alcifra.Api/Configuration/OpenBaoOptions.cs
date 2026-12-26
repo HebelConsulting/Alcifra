@@ -33,6 +33,16 @@ public sealed class OpenBaoOptions
     // fall back to ConnectionStrings:Default), so tests / non-OpenBao deployments are unaffected.
     public string DatabaseOwnerStaticRole { get; set; } = string.Empty;
 
+    // Optional non-secret templates for the runtime role's DIRECT Postgres endpoint and a READ-ONLY replica
+    // (ADR 1260, Tranche 1). When DatabaseConnectionTemplate points at PgBouncer in transaction pooling mode,
+    // the startup seed lock and the readiness probe need the direct endpoint; an optional replica takes eligible
+    // GETs. Both are composed with the SAME runtime static role's username and NO password, so the rotating
+    // credential provider (OpenBaoDatabasePasswordProvider) supplies the password on every new physical
+    // connection — a password written at startup would go stale on the next rotation. Ignored without a
+    // DatabaseRuntimeStaticRole: there is no rotating password for the extra endpoints to use.
+    public string DatabaseDirectConnectionTemplate { get; set; } = string.Empty;
+    public string DatabaseReplicaConnectionTemplate { get; set; } = string.Empty;
+
     // The database secrets-engine *static* role for the RUNTIME connection — a fixed login whose password
     // OpenBao rotates. When set, ConnectionStrings:Default is composed with that username and NO password, and
     // the password is supplied at connect time by OpenBaoDatabasePasswordProvider so it can be re-read as it

@@ -147,12 +147,25 @@ jobs:
             fi
           done
           # Host-side pressure (#2344): pressure-sample.sh writes one line a minute from cron with host-wide
-          # CPU user/sys/iowait/steal/idle, load, MemAvailable and PSI where the virtualisation exposes it. On
-          # OpenVZ PSI/steal stay '-', but the log still shows whether the host outside the kiosk was loaded;
-          # pair it with the 2-second samples-system.csv (docs/benchmark/runs/2026-12-25/analysis.md).
+          # CPU user/sys/iowait/steal/idle, load, MemAvailable, extra run-queue/context-switch fields and the
+          # script's own duration, plus PSI where the virtualisation exposes it. On OpenVZ PSI/steal stay '-',
+          # but the log still shows whether the host outside the kiosk was loaded; pair it with the 2-second
+          # samples-system.csv (docs/benchmark/runs/2026-12-25/analysis.md).
           if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk "tail -n 240 /var/log/kiosk-pressure.log" \
               > "$RUNNER_TEMP/kiosk-logs/kiosk-pressure.log" 2>&1; then
             echo "could not read kiosk-pressure.log" > "$RUNNER_TEMP/kiosk-logs/kiosk-pressure.log"
+          fi
+          # What the host runs on its own schedule (#3003 follow-up, 2026-12-26 analysis): a burst cannot be
+          # attributed to host cron after the fact without the schedule and the CRON journal from the run window.
+          if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk \
+              "{ echo '--- /etc/crontab'; cat /etc/crontab 2>/dev/null; echo '--- /etc/cron.d'; for f in /etc/cron.d/*; do echo \"== \$f\"; cat \"\$f\" 2>/dev/null; done; echo '--- root crontab'; crontab -l 2>/dev/null; echo '--- timers'; systemctl list-timers --all --no-pager 2>/dev/null; }" \
+              > "$RUNNER_TEMP/kiosk-logs/kiosk-cron.txt" 2>&1; then
+            echo "could not read kiosk cron snapshot" > "$RUNNER_TEMP/kiosk-logs/kiosk-cron.txt"
+          fi
+          if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk \
+              "journalctl --since '3 hours ago' --no-pager -t CRON 2>/dev/null" \
+              > "$RUNNER_TEMP/kiosk-logs/kiosk-cron-journal.log" 2>&1; then
+            echo "could not read the CRON journal" > "$RUNNER_TEMP/kiosk-logs/kiosk-cron-journal.log"
           fi
           ls -la "$RUNNER_TEMP/kiosk-logs"
 

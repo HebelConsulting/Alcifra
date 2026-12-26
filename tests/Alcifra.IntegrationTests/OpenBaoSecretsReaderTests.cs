@@ -20,6 +20,7 @@ public class OpenBaoSecretsReaderTests
         public string? SentSecretId { get; private set; }
         public string? SentToken { get; private set; }
         public bool IncludeOwner { get; init; } = true;
+        public bool IncludeRuntime { get; init; }
         public bool IncludeWebPush { get; init; }
         public bool IncludeArchiveSigning { get; init; }
 
@@ -59,6 +60,10 @@ public class OpenBaoSecretsReaderTests
             else if (IncludeOwner && path.EndsWith("/v1/database/static-creds/alcifra-owner"))
             {
                 body = """{"data":{"username":"alcifra","password":"owner-pass","rotation_period":86400,"ttl":80000}}""";
+            }
+            else if (IncludeRuntime && path.EndsWith("/v1/database/static-creds/alcifra-runtime"))
+            {
+                body = """{"data":{"username":"alcifra_runtime","password":"runtime-pass","rotation_period":86400,"ttl":80000}}""";
             }
             else if (IncludeWebPush && path.EndsWith("/v1/secret/data/alcifra/webpush"))
             {
@@ -219,5 +224,59 @@ public class OpenBaoSecretsReaderTests
 
         Assert.False(data.ContainsKey("ConnectionStrings:Default"));
         Assert.Equal("AK123", data["ObjectStorage:AccessKey"]);
+    }
+
+    [Fact]
+    public async Task Direct_and_replica_templates_use_the_runtime_static_username_without_a_password()
+    {
+        // ADR 1260: Default goes through PgBouncer in transaction pooling mode; Direct names the primary for the
+        // startup seed lock and readiness probe, ReadReplica tries the hot standby. Both carry the runtime
+        // static role's username and NO Password, so RefreshableDatabasePassword supplies the rotating secret on
+        // every new physical connection.
+        var handler = new FakeOpenBaoHandler { IncludeRuntime = true };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://openbao.test:8200/") };
+        var options = new OpenBaoOptions
+        {
+            Address = "http://openbao.test:8200",
+            RoleId = "r",
+            SecretId = "s",
+            DatabaseConnectionTemplate = "Host=pgbouncer;Port=6432;Database=alcifra",
+            DatabaseRuntimeStaticRole = "alcifra-runtime",
+            DatabaseDirectConnectionTemplate = "Host=pg;Port=5432;Database=alcifra",
+            DatabaseReplicaConnectionTemplate = "Host=pg-replica;Port=5432;Database=alcifra;",
+        };
+
+        var data = await new OpenBaoSecretsReader(http, options).ReadAsync();
+
+        Assert.Equal("Host=pgbouncer;Port=6432;Database=alcifra;Username=alcifra_runtime", data["ConnectionStrings:Default"]);
+        Assert.Equal("Host=pg;Port=5432;Database=alcifra;Username=alcifra_runtime", data["ConnectionStrings:Direct"]);
+        Assert.Equal("Host=pg-replica;Port=5432;Database=alcifra;Username=alcifra_runtime", data["ConnectionStrings:ReadReplica"]);
+        Assert.DoesNotContain("Password", data["ConnectionStrings:Direct"], StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Password", data["ConnectionStrings:ReadReplica"], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Direct_and_replica_templates_are_ignored_without_the_runtime_static_role()
+    {
+        // The legacy dynamic credential is read once and cannot be refreshed; composing extra endpoints with it
+        // would hand them a password that dies after its lease. They stay unset (and the app uses Default for
+        // both operations, as it always did without Direct/ReadReplica).
+        var handler = new FakeOpenBaoHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://openbao.test:8200/") };
+        var options = new OpenBaoOptions
+        {
+            Address = "http://openbao.test:8200",
+            RoleId = "r",
+            SecretId = "s",
+            DatabaseConnectionTemplate = "Host=pgbouncer;Port=6432;Database=alcifra",
+            DatabaseDirectConnectionTemplate = "Host=pg;Port=5432;Database=alcifra",
+            DatabaseReplicaConnectionTemplate = "Host=pg-replica;Port=5432;Database=alcifra",
+        };
+
+        var data = await new OpenBaoSecretsReader(http, options).ReadAsync();
+
+        Assert.Contains("Password=", data["ConnectionStrings:Default"]); // legacy dynamic path unchanged
+        Assert.False(data.ContainsKey("ConnectionStrings:Direct"));
+        Assert.False(data.ContainsKey("ConnectionStrings:ReadReplica"));
     }
 }

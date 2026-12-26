@@ -97,6 +97,7 @@ public class LoadTestVerdictTests
 
         var markdown = Report.Markdown(result);
         Assert.Contains("no steady-state samples", markdown, StringComparison.Ordinal);
+        Assert.Contains("ADR 1264", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("0.00 s | 0.00×", markdown, StringComparison.Ordinal);
     }
 

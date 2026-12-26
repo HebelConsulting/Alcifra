@@ -85,8 +85,7 @@ public static class AcceptedContentInvariants
             return null;
         }
 
-        var maskId = await dbContext.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
-            .Where(v => v.Id == id).Select(v => (Guid?)v.MaskId).FirstOrDefaultAsync(cancellationToken);
+        var maskId = (await MaskLookup.GetForVersionAsync(dbContext, id, cancellationToken))?.MaskId;
         return maskId is { } mask ? masks.AcceptedContentOf.GetValueOrDefault(mask) : null;
     }
 }

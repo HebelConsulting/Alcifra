@@ -88,20 +88,19 @@ public partial class AlcifraDbContext
         }
 
         var versionIds = documents.Select(d => d.MaskVersionId).Distinct().ToList();
-        var declaring = await MaskVersions.IgnoreQueryFilters()
-            .Where(v => versionIds.Contains(v.Id))
-            .Join(Masks.IgnoreQueryFilters(),
-                v => new { v.TenantId, Id = v.MaskId },
-                m => new { m.TenantId, m.Id },
-                (v, m) => new { VersionId = v.Id, m.RepresentsPrincipalField })
-            .Where(x => x.RepresentsPrincipalField != null)
-            .ToListAsync(cancellationToken);
-        if (declaring.Count == 0)
+        var fieldOf = new Dictionary<Guid, string>();
+        foreach (var versionId in versionIds)
+        {
+            if ((await MaskLookup.GetForVersionAsync(this, versionId, cancellationToken))?.RepresentsPrincipalField is { } field)
+            {
+                fieldOf[versionId] = field;
+            }
+        }
+
+        if (fieldOf.Count == 0)
         {
             return;
         }
-
-        var fieldOf = declaring.ToDictionary(x => x.VersionId, x => x.RepresentsPrincipalField!);
         var fieldIds = written.Select(v => v.FieldDefinitionId).Distinct().ToList();
         var fieldNames = await FieldDefinitions.IgnoreQueryFilters()
             .Where(f => fieldIds.Contains(f.Id))

@@ -152,6 +152,34 @@ rolls the Deployment automatically (the pod template changes). Secrets come from
 - name: Database__MaxPoolSize
   value: {{ $pool | quote }}
 {{- end }}
+{{- with .Values.config.database.directConnectionString }}
+- name: ConnectionStrings__Direct
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.database.readReplicaConnectionString }}
+- name: ConnectionStrings__ReadReplica
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.database.replicaMaxPoolSize }}
+- name: Database__ReplicaMaxPoolSize
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.database.replicaMinPoolSize }}
+- name: Database__ReplicaMinPoolSize
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.database.writePinSeconds }}
+- name: Database__WritePinSeconds
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.database.replicaProbeIntervalMs }}
+- name: Database__ReplicaProbeIntervalMs
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.database.replicaLagThresholdSeconds }}
+- name: Database__ReplicaLagThresholdSeconds
+  value: {{ . | quote }}
+{{- end }}
 {{- if .Values.postfix.enabled }}
 {{- /* The outgoing server a device profile names (#1970): the installation's own MX, until #2046 adds submission. */}}
 - name: Mail__OutgoingHost
@@ -237,6 +265,18 @@ rolls the Deployment automatically (the pod template changes). Secrets come from
   value: {{ include "alcifra.openBaoRoleId" . | quote }}
 - name: OpenBao__DatabaseConnectionTemplate
   value: {{ include "alcifra.openBaoDbTemplate" . | quote }}
+{{- with .Values.config.openBao.databaseDirectConnectionTemplate }}
+- name: OpenBao__DatabaseDirectConnectionTemplate
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.openBao.databaseReplicaConnectionTemplate }}
+- name: OpenBao__DatabaseReplicaConnectionTemplate
+  value: {{ . | quote }}
+{{- end }}
+{{- if and (not .Values.deps.openbao.enabled) .Values.config.openBao.runtimeStaticRole }}
+- name: OpenBao__DatabaseRuntimeStaticRole
+  value: {{ .Values.config.openBao.runtimeStaticRole | quote }}
+{{- end }}
 {{- if .Values.deps.openbao.enabled }}
 - name: OpenBao__SecretId
   valueFrom:

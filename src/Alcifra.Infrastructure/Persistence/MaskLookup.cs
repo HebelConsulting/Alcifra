@@ -1,9 +1,15 @@
 using Microsoft.EntityFrameworkCore;
+using Alcifra.Domain.Masks;
 
 namespace Alcifra.Infrastructure.Persistence;
 
-/// <summary>The mask facts a document detail needs, read from the identity row rather than its current version.</summary>
-public sealed record MaskFacts(Guid? MaskId, bool IsFolderMask, bool IsBookable);
+/// <summary>
+/// The mask facts a document detail and the SaveChanges invariants need, read from the identity row rather than
+/// its current version. Name and RepresentsPrincipalField joined so one cached lookup answers every caller in a
+/// save (#3003 follow-up: classify-save issued seven lookups of two mask versions, plus bookable/principal ones).
+/// </summary>
+public sealed record MaskFacts(
+    Guid? MaskId, bool IsFolderMask, bool IsBookable, string? Name = null, string? RepresentsPrincipalField = null);
 
 /// <summary>
 /// Per-request memo of the mask identity facts for a mask version, shared through
@@ -20,20 +26,82 @@ public static class MaskLookup
     public static async Task<MaskFacts?> GetForVersionAsync(
         AlcifraDbContext db, Guid maskVersionId, CancellationToken cancellationToken = default)
     {
+        if (maskVersionId == Guid.Empty)
+        {
+            return null;
+        }
+
         if (db.LookupCache.TryGet<Entry>(Key(db, maskVersionId), out var cached))
         {
             return cached.Facts;
         }
 
+        // The change tracker is what this save is ABOUT to write — a mask version or mask added or edited in the
+        // same SaveChanges is not visible to a query. Prefer the tracked entities where both exist; a tracked
+        // version whose mask is untracked still asks the database for the mask's flags.
+        var trackedVersion = db.ChangeTracker.Entries<MaskVersion>()
+            .FirstOrDefault(e => e.Entity.Id == maskVersionId)?.Entity;
+        if (trackedVersion is not null)
+        {
+            var trackedMask = db.ChangeTracker.Entries<Mask>()
+                .FirstOrDefault(e => e.Entity.TenantId == trackedVersion.TenantId && e.Entity.Id == trackedVersion.MaskId)?.Entity;
+            if (trackedMask is not null)
+            {
+                var tracked = new MaskFacts(
+                    trackedVersion.MaskId, trackedMask.IsFolderMask, trackedMask.IsBookable,
+                    trackedVersion.Name, trackedMask.RepresentsPrincipalField);
+                db.LookupCache.Set(Key(db, maskVersionId), new Entry(tracked));
+                return tracked;
+            }
+
+            // The version is tracked but its mask is not (a caller edited a mask version, or a test seeded one
+            // in this context): the version's own row may not be persisted yet, so ask only the Masks table.
+            var maskFlags = await db.Masks
+                .IgnoreQueryFilters(["TenantFilter"])
+                .Where(m => m.TenantId == trackedVersion.TenantId && m.Id == trackedVersion.MaskId)
+                .Select(m => new { m.IsFolderMask, m.IsBookable, m.RepresentsPrincipalField })
+                .FirstOrDefaultAsync(cancellationToken);
+            var trackedFacts = maskFlags is null
+                ? null
+                : new MaskFacts(
+                    trackedVersion.MaskId, maskFlags.IsFolderMask, maskFlags.IsBookable,
+                    trackedVersion.Name, maskFlags.RepresentsPrincipalField);
+            db.LookupCache.Set(Key(db, maskVersionId), new Entry(trackedFacts));
+            return trackedFacts;
+        }
+
         var row = await db.MaskVersions
+            .IgnoreQueryFilters(["TenantFilter"])
             .Where(v => v.Id == maskVersionId)
             .Join(
-                db.Masks,
+                db.Masks.IgnoreQueryFilters(["TenantFilter"]),
                 v => new { v.TenantId, Id = v.MaskId },
                 m => new { m.TenantId, m.Id },
-                (v, m) => new { v.MaskId, m.IsFolderMask, m.IsBookable })
+                (v, m) => new
+                {
+                    v.TenantId,
+                    v.MaskId,
+                    v.Name,
+                    m.IsFolderMask,
+                    m.IsBookable,
+                    m.RepresentsPrincipalField,
+                })
             .SingleOrDefaultAsync(cancellationToken);
-        var facts = row is null ? null : new MaskFacts(row.MaskId, row.IsFolderMask, row.IsBookable);
+        if (row is null)
+        {
+            db.LookupCache.Set(Key(db, maskVersionId), new Entry(null));
+            return null;
+        }
+
+        // A Mask tracked in this save wins over the queried row: the save is about to write its new flags.
+        var trackedMaskForRow = db.ChangeTracker.Entries<Mask>()
+            .FirstOrDefault(e => e.Entity.TenantId == row.TenantId && e.Entity.Id == row.MaskId)?.Entity;
+        var facts = new MaskFacts(
+            row.MaskId,
+            trackedMaskForRow?.IsFolderMask ?? row.IsFolderMask,
+            trackedMaskForRow?.IsBookable ?? row.IsBookable,
+            row.Name,
+            trackedMaskForRow?.RepresentsPrincipalField ?? row.RepresentsPrincipalField);
         db.LookupCache.Set(Key(db, maskVersionId), new Entry(facts));
         return facts;
     }

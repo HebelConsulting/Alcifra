@@ -96,7 +96,5 @@ public static class MaskHeldByReferenceInvariants
     private static async Task<Guid?> MaskOfVersionAsync(AlcifraDbContext dbContext, Guid maskVersionId, CancellationToken cancellationToken) =>
         maskVersionId == Guid.Empty
             ? null
-            : dbContext.ChangeTracker.Entries<MaskVersion>().FirstOrDefault(e => e.Entity.Id == maskVersionId)?.Entity.MaskId
-                ?? await dbContext.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
-                    .Where(v => v.Id == maskVersionId).Select(v => (Guid?)v.MaskId).FirstOrDefaultAsync(cancellationToken);
+            : (await MaskLookup.GetForVersionAsync(dbContext, maskVersionId, cancellationToken))?.MaskId;
 }
