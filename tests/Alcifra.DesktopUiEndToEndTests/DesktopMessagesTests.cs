@@ -6,6 +6,7 @@ using Alcifra.DesktopClient.Services;
 using Alcifra.DesktopClient.ViewModels;
 using Alcifra.Localization;
 using Alcifra.Messenger.Client;
+using Alcifra.Messenger.Client.Api;
 using Alcifra.Messenger.Client.Display;
 
 namespace Alcifra.UiEndToEndTests;
@@ -113,6 +114,22 @@ public class DesktopMessagesTests(SelfHostedAppFixture app) : IDisposable
             [$"{Strings.Get("MsgFileOpenFailed").Replace("{0}", "no key here")}", $"{Strings.Get("MsgRestoreFailed").Replace("{0}", "disk full")}"],
             shell.Reports);
         Assert.DoesNotContain(shell.Reports, r => r.StartsWith(Strings.Get("MobBackupFailed").Replace("{0}", string.Empty), StringComparison.Ordinal));
+    }
+
+    // AlcifraMessenger #62: the desktop's Messages wording delegates to the shared Messenger.Client wording, keeping
+    // the sealed refusal's localized state text first (#2864).
+    [Fact]
+    public void A_refusal_is_worded_by_the_shared_messenger_wording_with_a_sealed_outcome_first()
+    {
+        Assert.Equal(ViewText.Get("ChangedElsewhere"),
+            MessengerRefusal.Wording(new MessengerApiException("ETAG_MISMATCH", 412, "etag")));
+        Assert.Equal(ViewText.Get("LastAdmin"),
+            MessengerRefusal.Wording(new MessengerApiException("MESSENGER_LAST_ADMIN", 409, "last admin")));
+        Assert.Equal("plain failure", MessengerRefusal.Wording(new InvalidOperationException("plain failure")));
+
+        var sealedOutcome = new SealedOutcome(SealedContentState.SealedForOtherKeys);
+        Assert.Equal(sealedOutcome.Text,
+            MessengerRefusal.Wording(new EnvelopeStaysSealedException("invariant sentence", sealedOutcome)));
     }
 
     private static X509Certificate2 NewCertificate()

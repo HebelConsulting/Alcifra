@@ -153,21 +153,13 @@ public sealed class MessengerDialogs
 /// <summary>A refusal or a failure in words a person can act on: a stale edit and the last administrator say so plainly.</summary>
 internal static class MessengerRefusal
 {
-    // DEBT (ADR 0967): the same wording as the phone screens' MessengerScreens.ShowAsync, which keeps it inside the MAUI
-    // package; it moves to Alcifra.Messenger.Client with the thread's read and send orchestration
-    // (AlcifraMessenger#34), and this copy goes then.
-    public static string Wording(Exception exception) => exception switch
-    {
-        // A sealed refusal carries its localized state text (PIN length/PIN/blocked, missing key, …), not the
-        // English invariant refusal sentence (#2864).
-        Alcifra.ApiClient.ISealedRefusal refusal => refusal.Outcome.Text,
-        MessengerApiException { Code: "ETAG_MISMATCH" } => ViewText.Get("ChangedElsewhere"),
-        MessengerApiException { Code: "MESSENGER_LAST_ADMIN" } => ViewText.Get("LastAdmin"),
-        _ => exception.Message,
-    };
+    // The wording of every failure is shared with the phone screens in Alcifra.Messenger.Client (AlcifraMessenger #62);
+    // a sealed refusal carries its localized state text (PIN length/PIN/blocked, missing key, …) instead of the English
+    // invariant refusal sentence (#2864), which only the core's API client knows.
+    public static string Wording(Exception exception) => exception is Alcifra.ApiClient.ISealedRefusal refusal
+        ? refusal.Outcome.Text
+        : RefusalWording.Wording(exception);
 
     /// <summary>The failures an act in the Messages tab reports rather than throws.</summary>
-    public static bool IsReported(Exception e) => e is HttpRequestException or MessengerApiException or EnvelopeNotOpenedException
-        or IOException or UnauthorizedAccessException or TaskCanceledException or ContinuationBlockedException
-        or System.Security.Cryptography.CryptographicException;
+    public static bool IsReported(Exception e) => e is EnvelopeNotOpenedException || RefusalWording.IsReported(e);
 }

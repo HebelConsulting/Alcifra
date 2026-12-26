@@ -27,7 +27,7 @@ internal sealed class ConversationKeyOpener : IConversationKeyOpener
         var enrolled = await EnvelopeOpener.SignedIn(cancellationToken);
         if (enrolled.Keys is null)
         {
-            throw new EnvelopeStaysSealedException("the keys enrolled for you could not be checked", SealedOutcome.Unknown);
+            throw new EnvelopeStaysSealedException(ConversationKeyWording.EnrolledKeysUnknown, SealedOutcome.Unknown);
         }
 
         bool Admitted(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate) => SealedContent.Admits(certificate, enrolled);
