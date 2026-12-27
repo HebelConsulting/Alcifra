@@ -470,7 +470,9 @@ public sealed partial class ContactsTabViewModel : ObservableObject
         {
             try
             {
-                var bytes = await _api.Core.Http.GetByteArrayAsync(row.Links.Href("photo")!);
+                // Through the content funnel, not a raw GET: a strict tenant delivers the photo as a CMS envelope
+                // (#3064), and the funnel is where the reader's key opens it.
+                var (bytes, _) = await AlcifraApiClient.DownloadAsync(row.Links.Href("photo")!);
                 using var stream = new MemoryStream(bytes);
                 row.Photo = new Bitmap(stream);
             }

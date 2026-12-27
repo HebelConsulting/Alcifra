@@ -24,7 +24,12 @@ namespace Alcifra.Api.Controllers;
 [Route("api/documents/{documentId:guid}/email-card")]
 [Authorize]
 public class DocumentEmailCardController(
-    AlcifraDbContext dbContext, DocumentAccessService access, IObjectStorageClient storage, IEmailCardReader reader) : ControllerBase
+    AlcifraDbContext dbContext,
+    DocumentAccessService access,
+    IObjectStorageClient storage,
+    IEmailCardReader reader,
+    StrictEnvelopeDelivery envelopes,
+    Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json) : ControllerBase
 {
     public class EmailCardResource : HypermediaResource
     {
@@ -78,7 +83,8 @@ public class DocumentEmailCardController(
             return Forbid();
         }
 
-        if (await ResolveAsync(documentId, cancellationToken) is not { } card)
+        if (await ResolveAsync(documentId, StructuredCardDelivery.AcceptsEnvelope(Request), cancellationToken)
+            is not var (card, enveloped))
         {
             return NotFound();
         }
@@ -113,7 +119,12 @@ public class DocumentEmailCardController(
             Links = [new Link("self", $"/api/documents/{c.Id}", "GET"), new Link("versions", $"/api/documents/{c.Id}/versions", "GET")],
         })];
 
-        return body ? Ok(resource) : new EmptyResult();
+        // On a strict tenant the card travels as an envelope addressed to the reader's certificates (#3064); the
+        // client opens it through the same content funnel as document content.
+        return enveloped
+            ? await StructuredCardDelivery.RespondAsync(
+                Response, envelopes, json.Value.JsonSerializerOptions, resource, "email-card.json", body, cancellationToken)
+            : body ? Ok(resource) : new EmptyResult();
     }
 
     private async Task<IActionResult> InlineAsync(Guid documentId, int index, bool body, CancellationToken cancellationToken)
@@ -123,7 +134,10 @@ public class DocumentEmailCardController(
             return Forbid();
         }
 
-        if (await ResolveAsync(documentId, cancellationToken) is not { } card || index < 0 || index >= card.Inline.Count
+        // An inline image always travels as an envelope on a strict tenant (no Accept needed): a client that cannot
+        // open one shows no image, exactly as the 409 refusal this replaces did.
+        if (await ResolveAsync(documentId, acceptsEnvelope: true, cancellationToken) is not var (card, enveloped)
+            || index < 0 || index >= card.Inline.Count
             || ImageType(card.Inline[index].Bytes) is not { } contentType)
         {
             return NotFound();
@@ -131,6 +145,13 @@ public class DocumentEmailCardController(
 
         var bytes = card.Inline[index].Bytes;
         Response.Headers.CacheControl = "private, max-age=300";
+        if (enveloped)
+        {
+            return await StructuredCardDelivery.RespondBytesAsync(
+                Response, envelopes, bytes, contentType,
+                $"inline-{index}{StructuredCardDelivery.ExtensionFor(contentType)}", body, cancellationToken);
+        }
+
         if (!body)
         {
             Response.ContentType = contentType;
@@ -141,8 +162,10 @@ public class DocumentEmailCardController(
         return File(bytes, contentType);
     }
 
-    // The mail behind a document that wears the eMail mask, read through the content door the client's own reads use.
-    private async Task<EmailCard?> ResolveAsync(Guid documentId, CancellationToken cancellationToken)
+    // The mail behind a document that wears the eMail mask, read through the content door the client's own reads use —
+    // or, on a tenant whose doors refuse plaintext, read in process for the card and answered as an envelope (#3064).
+    private async Task<(EmailCard Card, bool Enveloped)?> ResolveAsync(
+        Guid documentId, bool acceptsEnvelope, CancellationToken cancellationToken)
     {
         var document = await dbContext.Documents.FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
         if (document is null || !await dbContext.MaskVersions.AnyAsync(v => v.Id == document.MaskVersionId && v.MaskId == WellKnownMaskIds.EMail, cancellationToken))
@@ -157,10 +180,9 @@ public class DocumentEmailCardController(
             return null;
         }
 
-        await using var stream = await storage.GetObjectForClientAsync(version.ObjectKey, "the mail view", cancellationToken);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken);
-        return reader.Read(buffer.ToArray(), extension);
+        var (bytes, enveloped) = await StructuredCardDelivery.ReadAsync(
+            storage, version.ObjectKey, "the mail view", acceptsEnvelope, cancellationToken);
+        return reader.Read(bytes, extension) is { } card ? (card, enveloped) : null;
     }
 
     // The sanitised HTML names an inline image as cid:{index}; the client reaches it at this card's own address.

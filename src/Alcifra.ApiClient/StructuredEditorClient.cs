@@ -66,13 +66,17 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
             return null;
         }
 
-        using var response = await core.Http.GetAsync(href, cancellationToken);
+        using var request = CardRequest(href);
+        using var response = await core.Http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             return null;
         }
 
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        if (await JsonBodyAsync(response, cancellationToken) is not { } body)
+        {
+            return null;
+        }
 
         // The ETag is the DOCUMENT's token, and the save needs it verbatim — quotes included, since that is
         // what If-Match compares against.
@@ -99,12 +103,51 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
     {
         try
         {
-            using var response = await core.Http.GetAsync(href, cancellationToken);
-            return response.IsSuccessStatusCode
-                ? parse(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken))
-                : null;
+            using var request = CardRequest(href);
+            using var response = await core.Http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await JsonBodyAsync(response, cancellationToken) is { } body ? parse(body) : null;
         }
         catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // The card read, accepting a CMS envelope beside JSON: that is the signal a strict tenant answers the card
+    // enveloped to the reader's certificates (#3064) — a client that does not send it keeps reading the
+    // plaintext-door refusal that stood before.
+    private static HttpRequestMessage CardRequest(string href)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, href);
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("application/pkcs7-mime");
+        return request;
+    }
+
+    // The resource body, opening it with the reader's key where the server answered with a CMS envelope (#3064): on
+    // a tenant whose doors refuse plaintext the structured cards travel the same way document content does (ADR
+    // 0828). Null when an envelope cannot be opened here (a host without a key) — the caller treats that as "no
+    // card", exactly as the 409 refusal it replaces used to read.
+    private static async Task<JsonElement?> JsonBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var served = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+        try
+        {
+            if (!Envelopes.IsEnvelope(served))
+            {
+                return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            }
+
+            var envelope = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            var (bytes, _, _) = await ApiClientSettings.EnvelopeOpener.OpenNamedAsync(envelope, served);
+            return JsonSerializer.Deserialize<JsonElement>(bytes);
+        }
+        catch (Exception e) when (e is EnvelopeNotOpenedException or JsonException or InvalidOperationException)
         {
             return null;
         }
@@ -133,7 +176,11 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
             return null;
         }
 
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        if (await JsonBodyAsync(response, cancellationToken) is not { } body)
+        {
+            return null;
+        }
+
         return new RawSource(
             body.TryGetProperty("text", out var text) ? text.GetString() ?? string.Empty : string.Empty,
             body.TryGetProperty("format", out var format) ? format.GetString() ?? string.Empty : string.Empty,

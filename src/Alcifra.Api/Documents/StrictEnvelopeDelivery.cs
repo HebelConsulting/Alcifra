@@ -262,6 +262,19 @@ public sealed class StrictEnvelopeDelivery(
     }
 
     /// <summary>
+    /// Envelopes bytes this process BUILT for the reader — the structured cards (#3064; ADR 1072, ADR 1073):
+    /// the same delivery as <see cref="EnvelopeAsync"/>, for a response that is not a stored object (a card's
+    /// JSON, a photo decoded out of a vCard, a mail's inline image).
+    /// </summary>
+    public async Task<byte[]> EnvelopeBytesAsync(
+        byte[] content, string contentType, string fileName, CancellationToken cancellationToken)
+    {
+        var certificates = await RequireReaderCertificatesAsync(cancellationToken);
+        return enveloper.TryEnvelopeDocument(content, contentType, fileName, from: null, certificates)
+            ?? throw new Errors.Exceptions.Encryption.ContentCannotBeEnvelopedException();
+    }
+
+    /// <summary>
     /// The same envelope, answering null where it could not be built — for a caller with its own refusal.
     /// </summary>
     /// <remarks>

@@ -45,6 +45,8 @@ public class DocumentAppointmentController : ControllerBase
     private readonly DocumentFinalizer _finalizer;
     private readonly Concurrency.DocumentVerbs _documents;
     private readonly ICurrentUserAccessor _currentUser;
+    private readonly StrictEnvelopeDelivery _envelopes;
+    private readonly Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> _json;
 
     public DocumentAppointmentController(
         AlcifraDbContext dbContext,
@@ -54,7 +56,9 @@ public class DocumentAppointmentController : ControllerBase
         DocumentFinalizer finalizer,
         TypedItemWriter writer,
         Concurrency.DocumentVerbs documents,
-        ICurrentUserAccessor currentUser)
+        ICurrentUserAccessor currentUser,
+        StrictEnvelopeDelivery envelopes,
+        Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json)
     {
         _dbContext = dbContext;
         _access = access;
@@ -64,6 +68,8 @@ public class DocumentAppointmentController : ControllerBase
         _writer = writer;
         _documents = documents;
         _currentUser = currentUser;
+        _envelopes = envelopes;
+        _json = json;
     }
 
     // Plain mutable classes, not records — XmlSerializer (ADRs 0189/0190).
@@ -167,26 +173,36 @@ public class DocumentAppointmentController : ControllerBase
             return Forbid();
         }
 
-        if (await ResolveAsync(documentId, cancellationToken) is not var (document, blob))
+        if (await ResolveForReadAsync(documentId, StructuredCardDelivery.AcceptsEnvelope(Request), cancellationToken)
+            is not var (document, blob, enveloped))
         {
             return NotFound();
         }
 
         var resource = ToResource(_composer.Read(blob), blob);
-        resource.CanEdit = rights.CanEditContent;
+        // On a strict tenant the card travels as an envelope and stays READ-ONLY (#3064): the save path still reads
+        // through the client content door, which this tier refuses.
+        resource.CanEdit = rights.CanEditContent && !enveloped;
         resource.Links.Add(new Link("self", $"/api/documents/{documentId}/appointment", "GET"));
         resource.Links.Add(new Link("document", $"/api/documents/{documentId}", "GET"));
 
         // The RAW source behind this resource (#648, ADR 0643) — how a user sees, and changes, the properties
         // this form does not model. Advertised HERE rather than on the document, so a client that has just read
         // the structured item already holds the address and does not spend a request to learn it (ADR 0557).
-        // Withheld from a caller who cannot read content, which the Forbid above already settled.
-        resource.Links.Add(new Link("source", DocumentItemSourceController.SourceHref(documentId, isContact: false), "GET"));
+        // Withheld from a caller who cannot read content, which the Forbid above already settled — and from an
+        // enveloped card, whose source endpoint is refused on this tier.
+        if (!enveloped)
+        {
+            resource.Links.Add(new Link("source", DocumentItemSourceController.SourceHref(documentId, isContact: false), "GET"));
+        }
 
         // The DOCUMENT's token: a version is append-only and carries none, and a concurrent save moves the
         // document's, which is exactly the collision this needs to detect.
         Response.Headers.ETag = $"\"{document.ConcurrencyToken}\"";
-        return body ? Ok(resource) : new EmptyResult();
+        return enveloped
+            ? await StructuredCardDelivery.RespondAsync(
+                Response, _envelopes, _json.Value.JsonSerializerOptions, resource, "appointment.json", body, cancellationToken)
+            : body ? Ok(resource) : new EmptyResult();
     }
 
     [HttpPut]
@@ -389,6 +405,32 @@ public class DocumentAppointmentController : ControllerBase
         await using var stream = await _storage.GetObjectForClientAsync(version.ObjectKey, "the appointment view", cancellationToken);
         using var reader = new StreamReader(stream);
         return (document, await reader.ReadToEndAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// The same read for the card's GET: on a tenant whose doors refuse plaintext (#3064) it reads the content in
+    /// process and says so, so the response travels as an envelope (<see cref="StructuredCardDelivery"/>).
+    /// </summary>
+    private async Task<(Document Document, string Blob, bool Enveloped)?> ResolveForReadAsync(
+        Guid documentId, bool acceptsEnvelope, CancellationToken cancellationToken)
+    {
+        var document = await _dbContext.Documents.FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
+        if (document is null)
+        {
+            return null;
+        }
+
+        var version = await CurrentVersion.ResolveAsync(
+            _dbContext.DocumentVersions, document.Id, document.CurrentVersionId, cancellationToken);
+        if (version is null || !version.ObjectKey.EndsWith(".ics", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var (bytes, enveloped) = await StructuredCardDelivery.ReadAsync(
+            _storage, version.ObjectKey, "the appointment view", acceptsEnvelope, cancellationToken);
+        using var reader = new StreamReader(new MemoryStream(bytes));
+        return (document, await reader.ReadToEndAsync(cancellationToken), enveloped);
     }
 
     // Attendees and the reminder count are read straight off the blob rather than modelled on Appointment:

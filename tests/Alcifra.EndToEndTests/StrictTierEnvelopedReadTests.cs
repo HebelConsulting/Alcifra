@@ -319,6 +319,86 @@ public class StrictTierEnvelopedReadTests
         return JsonDocument.Parse(json).RootElement.Clone();
     }
 
+    [Fact]
+    public async Task A_strict_card_travels_as_an_envelope_the_readers_key_opens()
+    {
+        // #3064's follow-up (ADR 1072, ADR 1073): on a tenant whose doors refuse plaintext the structured card is
+        // built server-side and delivered as an envelope to the reader's certificates — the same delivery as
+        // document content — where the 409 made a strict client fall back to the rendition. It stays READ-ONLY.
+        var tenantId = await _factory.SeedTenantNamedAsync(E2EApiFactory.StrictTenantName);
+        var email = $"strict-card-{Guid.NewGuid():N}@e2e.local";
+        var userId = await _factory.SeedUserAsync(tenantId, email, "sc-1234", "Strict Card Reader", canManageRepositories: true);
+        var api = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, "sc-1234"));
+        var (pem, pkcs12) = NewReaderCertificate(email);
+        await _factory.EnrolReaderCertificateAsync(tenantId, userId, pem);
+
+        // 1. A mail's card (.eml, classified eMail at finalize).
+        var repository = (await TestJson.Post(api, "/api/repositories",
+            new { name = $"repo-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        var documentId = (await TestJson.Post(api, $"/api/documents/{repository}/children",
+            new { name = $"mail-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        await UploadAsync(api, documentId, ConvertibleSample(".eml"), ".eml");
+
+        var mail = await TestJson.Get(api, $"/api/documents/{documentId}");
+
+        // A caller that does not accept an envelope keeps the plaintext-door refusal it always got: the card never
+        // travels as bytes that client cannot parse (a client from before the enveloped card).
+        using var refusal = await api.GetAsync(Href(mail, "email-card"));
+        Assert.Equal(HttpStatusCode.Conflict, refusal.StatusCode);
+
+        using var cardResponse = await GetAcceptingEnvelopeAsync(api, Href(mail, "email-card"));
+        Assert.Equal(HttpStatusCode.OK, cardResponse.StatusCode);
+        Assert.Equal("application/pkcs7-mime", cardResponse.Content.Headers.ContentType?.MediaType);
+        var card = await OpenEnvelopeAsync(await cardResponse.Content.ReadAsByteArrayAsync(), pkcs12);
+        Assert.Equal("A message the archive renders", card.GetProperty("subject").GetString());
+
+        // 2. An appointment's card, created on the personal calendar: the same envelope, and read-only — CanEdit
+        //    false and no `source` rel, because saving still goes through the client content door this tier refuses.
+        var personalId = (await TestJson.Post(api, "/api/me/personal-repository", new { })).GetProperty("id").GetGuid();
+        var calendarId = (await TestJson.Get(api, $"/api/documents/{personalId}/children")).GetProperty("children").EnumerateArray()
+            .Single(c => c.GetProperty("name").GetString() == "My Calendar").GetProperty("id").GetGuid();
+        var calendar = await TestJson.Get(api, $"/api/documents/{calendarId}");
+        var start = new DateTime(2026, 9, 1, 10, 0, 0, DateTimeKind.Utc);
+        var appointmentId = (await TestJson.Post(api, Href(calendar, "appointments")!, new
+        {
+            summary = "Board meeting",
+            start,
+            end = start.AddHours(1),
+        })).GetProperty("id").GetGuid();
+
+        var appointmentDocument = await TestJson.Get(api, $"/api/documents/{appointmentId}");
+        using var appointmentResponse = await GetAcceptingEnvelopeAsync(api, Href(appointmentDocument, "appointment"));
+        Assert.Equal("application/pkcs7-mime", appointmentResponse.Content.Headers.ContentType?.MediaType);
+        var appointment = await OpenEnvelopeAsync(await appointmentResponse.Content.ReadAsByteArrayAsync(), pkcs12);
+        Assert.Equal("Board meeting", appointment.GetProperty("summary").GetString());
+        Assert.False(appointment.GetProperty("canEdit").GetBoolean());
+        Assert.DoesNotContain(appointment.GetProperty("links").EnumerateArray(),
+            l => l.GetProperty("rel").GetString() == "source");
+    }
+
+    /// <summary>A card read that says it can open a CMS envelope — the Accept a client sends for an enveloped card.</summary>
+    private static async Task<HttpResponseMessage> GetAcceptingEnvelopeAsync(HttpClient api, string? href)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, href);
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("application/pkcs7-mime");
+        return await api.SendAsync(request);
+    }
+
+    /// <summary>Opens a card envelope with the reader's own key and parses the JSON it carried.</summary>
+    private static async Task<JsonElement> OpenEnvelopeAsync(byte[] envelope, byte[] pkcs12)
+    {
+        var message = await MimeMessage.LoadAsync(new MemoryStream(envelope));
+        using var context = new TemporarySecureMimeContext();
+        await context.ImportAsync(new MemoryStream(pkcs12), "reader");
+        var enveloped = Assert.IsAssignableFrom<ApplicationPkcs7Mime>(message.Body);
+        var decrypted = Assert.IsAssignableFrom<MimePart>(enveloped.Decrypt(context));
+        using var opened = new MemoryStream();
+        Assert.NotNull(decrypted.Content);
+        await decrypted.Content!.DecodeToAsync(opened);
+        return JsonDocument.Parse(opened.ToArray()).RootElement.Clone();
+    }
+
     /// <summary>A smallest-possible document of <paramref name="fileExtension"/> that the server converts.</summary>
     /// <remarks>
     /// Synthesized rather than committed: an opaque binary under <c>tests/</c> is one nobody can review or

@@ -9,6 +9,9 @@ namespace Alcifra.UnitTests;
 // The signed door's CLIENT half (#2710, slice 7's adoption): a version that advertises `envelopeDoor` is fetched by
 // minting at our own installation (authenticated) and presenting the door at the encryption service (ANONYMOUS — no
 // user token may cross that origin), and the envelope opens through the one funnel.
+// The static ApiClientSettings are shared by every test host, so this runs in the settings collection (one class at a
+// time) like every other test that sets them.
+[Collection(Alcifra.UnitTests.ApiClient.ApiClientSettingsCollection.Name)]
 public class ClientDoorContentTests : IDisposable
 {
     private readonly HttpClient? _originalAuthenticated = ApiCore.Authenticated;

@@ -40,6 +40,8 @@ public class DocumentContactCardController : ControllerBase
     private readonly DocumentFinalizer _finalizer;
     private readonly Concurrency.DocumentVerbs _documents;
     private readonly ICurrentUserAccessor _currentUser;
+    private readonly StrictEnvelopeDelivery _envelopes;
+    private readonly Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> _json;
 
     public DocumentContactCardController(
         AlcifraDbContext dbContext,
@@ -48,7 +50,9 @@ public class DocumentContactCardController : ControllerBase
         IContactCardComposer composer,
         DocumentFinalizer finalizer,
         Concurrency.DocumentVerbs documents,
-        ICurrentUserAccessor currentUser)
+        ICurrentUserAccessor currentUser,
+        StrictEnvelopeDelivery envelopes,
+        Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json)
     {
         _dbContext = dbContext;
         _access = access;
@@ -57,6 +61,8 @@ public class DocumentContactCardController : ControllerBase
         _finalizer = finalizer;
         _documents = documents;
         _currentUser = currentUser;
+        _envelopes = envelopes;
+        _json = json;
     }
 
     // Plain mutable classes, not records — XmlSerializer (ADR "JSON/XML content negotiation").
@@ -144,10 +150,19 @@ public class DocumentContactCardController : ControllerBase
             return Forbid();
         }
 
-        if (await ResolveCardAsync(documentId, cancellationToken) is not var (_, _, blob)
+        // The photo always travels as an envelope on a strict tenant (no Accept needed): a client that cannot open
+        // one falls back to the initials placeholder, exactly as the 409 refusal this replaces did.
+        if (await ResolveCardForReadAsync(documentId, acceptsEnvelope: true, cancellationToken) is not var (_, _, blob, enveloped)
             || _composer.ReadPhoto(blob) is not { } photo)
         {
             return NotFound();
+        }
+
+        if (enveloped)
+        {
+            return await StructuredCardDelivery.RespondBytesAsync(
+                Response, _envelopes, photo.Bytes, photo.ContentType,
+                $"contact-photo{StructuredCardDelivery.ExtensionFor(photo.ContentType)}", body, cancellationToken);
         }
 
         if (!body)
@@ -167,28 +182,36 @@ public class DocumentContactCardController : ControllerBase
 
     private async Task<IActionResult> ReadAsync(Guid documentId, bool body, CancellationToken cancellationToken)
     {
-        if (!(await _access.GetCallerRightsAsync(documentId, cancellationToken)).CanReadContent)
+        var rights = await _access.GetCallerRightsAsync(documentId, cancellationToken);
+        if (!rights.CanReadContent)
         {
             return Forbid();
         }
 
-        var resolved = await ResolveCardAsync(documentId, cancellationToken);
-        if (resolved is not var (document, version, blob))
+        var resolved = await ResolveCardForReadAsync(
+            documentId, StructuredCardDelivery.AcceptsEnvelope(Request), cancellationToken);
+        if (resolved is not var (document, version, blob, enveloped))
         {
             return NotFound();
         }
 
         var card = _composer.Read(blob);
         var resource = ToResource(card);
-        resource.CanEdit = (await _access.GetCallerRightsAsync(documentId, cancellationToken)).CanEditContent;
+        // On a strict tenant the card travels as an envelope and stays READ-ONLY (#3064): the save path still reads
+        // through the client content door, which this tier refuses.
+        resource.CanEdit = rights.CanEditContent && !enveloped;
         resource.Links.Add(new Link("self", $"/api/documents/{documentId}/contact-card", "GET"));
         resource.Links.Add(new Link("document", $"/api/documents/{documentId}", "GET"));
 
         // The RAW source behind this resource (#648, ADR 0643) — how a user sees, and changes, the properties
         // this form does not model. Advertised HERE rather than on the document, so a client that has just read
         // the structured item already holds the address and does not spend a request to learn it (ADR 0557).
-        // Withheld from a caller who cannot read content, which the Forbid above already settled.
-        resource.Links.Add(new Link("source", DocumentItemSourceController.SourceHref(documentId, isContact: true), "GET"));
+        // Withheld from a caller who cannot read content, which the Forbid above already settled — and from an
+        // enveloped card, whose source endpoint is refused on this tier.
+        if (!enveloped)
+        {
+            resource.Links.Add(new Link("source", DocumentItemSourceController.SourceHref(documentId, isContact: true), "GET"));
+        }
 
         // Advertised ONLY when the card actually carries an inline picture. A missing rel means "not available
         // to you, here, now" (ADR 0543), which here reads as "this contact has no photo" — so the client draws
@@ -202,7 +225,10 @@ public class DocumentContactCardController : ControllerBase
         // document's, which is exactly the collision this needs to detect.
         Response.Headers.ETag = $"\"{document.ConcurrencyToken}\"";
         _ = version;
-        return body ? Ok(resource) : new EmptyResult();
+        return enveloped
+            ? await StructuredCardDelivery.RespondAsync(
+                Response, _envelopes, _json.Value.JsonSerializerOptions, resource, "contact-card.json", body, cancellationToken)
+            : body ? Ok(resource) : new EmptyResult();
     }
 
     [HttpPut]
@@ -297,6 +323,39 @@ public class DocumentContactCardController : ControllerBase
     private async Task<(Document Document, DocumentVersion Version, string Blob)?> ResolveCardAsync(
         Guid documentId, CancellationToken cancellationToken)
     {
+        var found = await FindCardAsync(documentId, cancellationToken);
+        if (found is not var (document, version))
+        {
+            return null;
+        }
+
+        await using var stream = await _storage.GetObjectForClientAsync(version.ObjectKey, "the contact view", cancellationToken);
+        using var reader = new StreamReader(stream);
+        return (document, version, await reader.ReadToEndAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// The same read for the card's GET, HEAD and photo: on a tenant whose doors refuse plaintext (#3064) the content
+    /// is read in process and the response travels as an envelope (<see cref="StructuredCardDelivery"/>).
+    /// </summary>
+    private async Task<(Document Document, DocumentVersion Version, string Blob, bool Enveloped)?> ResolveCardForReadAsync(
+        Guid documentId, bool acceptsEnvelope, CancellationToken cancellationToken)
+    {
+        var found = await FindCardAsync(documentId, cancellationToken);
+        if (found is not var (document, version))
+        {
+            return null;
+        }
+
+        var (bytes, enveloped) = await StructuredCardDelivery.ReadAsync(
+            _storage, version.ObjectKey, "the contact view", acceptsEnvelope, cancellationToken);
+        using var reader = new StreamReader(new MemoryStream(bytes));
+        return (document, version, await reader.ReadToEndAsync(cancellationToken), enveloped);
+    }
+
+    private async Task<(Document Document, DocumentVersion Version)?> FindCardAsync(
+        Guid documentId, CancellationToken cancellationToken)
+    {
         var document = await _dbContext.Documents.FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
         if (document is null)
         {
@@ -310,9 +369,7 @@ public class DocumentContactCardController : ControllerBase
             return null;
         }
 
-        await using var stream = await _storage.GetObjectForClientAsync(version.ObjectKey, "the contact view", cancellationToken);
-        using var reader = new StreamReader(stream);
-        return (document, version, await reader.ReadToEndAsync(cancellationToken));
+        return (document, version);
     }
 
     private static ContactCardResource ToResource(ContactCard card) => new()

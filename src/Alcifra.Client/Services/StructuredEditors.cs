@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Alcifra.ApiClient;
 
 namespace Alcifra.Client.Services;
 
@@ -57,13 +58,22 @@ public sealed class StructuredEditors
     {
         try
         {
-            return parse(await _http.GetFromJsonAsync<JsonElement>(href, cancellationToken));
+            using var response = await _http.GetAsync(href, cancellationToken);
+            return CanRead(response)
+                ? parse(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken))
+                : null;
         }
         catch (HttpRequestException)
         {
             return null;
         }
     }
+
+    // A strict tenant delivers the structured cards as CMS envelopes (#3064): the browser holds no key, so it reads
+    // no card there — null, exactly as the 409 refusal this replaces read.
+    private static bool CanRead(HttpResponseMessage response) =>
+        response.IsSuccessStatusCode
+        && !Envelopes.IsEnvelope(response.Content.Headers.ContentType?.MediaType ?? string.Empty);
 
     /// <summary>
     /// Follows <paramref name="rel"/> off the document at <paramref name="documentHref"/> and reads it. Null
@@ -89,7 +99,7 @@ public sealed class StructuredEditors
         }
 
         using var response = await _http.GetAsync(href, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        if (!CanRead(response))
         {
             return null;
         }
@@ -119,7 +129,7 @@ public sealed class StructuredEditors
         }
 
         using var response = await _http.GetAsync(href, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        if (!CanRead(response))
         {
             return null;
         }
