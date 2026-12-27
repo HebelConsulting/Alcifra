@@ -180,7 +180,8 @@ beside one that does not:
 On top of that, a **strict** level for organisations such as government and defence, where the
 archive serves no readable content at all — every read is encrypted to the certificate on the reader's
 smartcard, and full-text search across document contents is given up in exchange, while names, index fields and
-dates stay searchable.
+dates stay searchable. A contact, an appointment and an email are previewed there as cards too: sealed
+envelopes that the reader's key opens in memory, read-only.
 
 It is **custody, not mathematics**: with the Service, content is never stored in readable form, the keys live in
 hardware the organisation controls, and every decryption is recorded — but it *can* decrypt, because that is
