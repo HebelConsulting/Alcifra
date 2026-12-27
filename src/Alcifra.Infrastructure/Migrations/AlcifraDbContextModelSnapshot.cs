@@ -4406,6 +4406,48 @@ namespace Alcifra.Infrastructure.Migrations
                     b.ToTable("SearchablePdfOutbox");
                 });
 
+            modelBuilder.Entity("Alcifra.Infrastructure.Documents.FinalizeOutbox", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DocumentVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("EnqueuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentVersionId", "Kind")
+                        .IsUnique();
+
+                    b.HasIndex("State", "EnqueuedAt", "Id");
+
+                    b.ToTable("FinalizeOutbox");
+                });
+
             modelBuilder.Entity("Alcifra.Infrastructure.Notifications.EmailOutbox", b =>
                 {
                     b.Property<Guid>("Id")

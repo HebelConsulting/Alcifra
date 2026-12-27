@@ -296,6 +296,11 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     // Notices mailed to a module's EXTERNAL recipient (ABI 1.10, ADR 0902): written with the act that queued them.
     public DbSet<Notifications.ExternalEmailOutbox> ExternalEmailOutbox => Set<Notifications.ExternalEmailOutbox>();
 
+    // Durable post-commit obligations of a finalized version (ADR 1272, ADR 1259 Tranche 3) — chat entry and
+    // subscriber notifications, written in the finalize transaction and drained by FinalizeOutboxWorker, which
+    // CLAIMS each row first (ADR 0836). Not ITenantScoped (the worker spans every tenant).
+    public DbSet<Documents.FinalizeOutbox> FinalizeOutbox => Set<Documents.FinalizeOutbox>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
