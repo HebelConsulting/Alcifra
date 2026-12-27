@@ -377,7 +377,8 @@ var result = new ScenarioResult(
     log.UsersAffected(steadyFrom),
     [.. log.Samples.Where(s => s.Failed && s.StartedAt >= steadyFrom).Select(s => $"{s.Kind} {s.Action}: {s.Error}").Distinct()],
     generator.PeakPercent, generator.RunIsValid,
-    CanceledAtShutdown: log.Canceled(steadyFrom));
+    CanceledAtShutdown: log.Canceled(steadyFrom),
+    SteadyFrom: steadyFrom, SteadyUntil: steadyUntil);
 
 Directory.CreateDirectory(outDir);
 var stamp = startedAt.ToString("yyyyMMdd-HHmmss");

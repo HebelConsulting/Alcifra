@@ -145,10 +145,18 @@ public sealed class OpenBaoSecretsReader
             // database/static-creds/<role> and compose ConnectionStrings:Migration. Optional — when the static
             // role isn't configured (empty option / not provisioned) migrations fall back to the Default
             // connection, so tests / non-OpenBao deployments are unaffected.
+            //
+            // ADR 1260: migrations stay on the DIRECT endpoint when Default goes through PgBouncer — EF's
+            // migration lock is a session-level lock, which transaction pooling cannot hold. The direct template
+            // names the same server without the pooler; the owner credential carries its own password, so it
+            // needs no runtime static role.
             if (!string.IsNullOrWhiteSpace(_options.DatabaseOwnerStaticRole)
                 && await ReadStaticDatabaseCredentialAsync(token, _options.DatabaseOwnerStaticRole, cancellationToken) is { } owner)
             {
-                data["ConnectionStrings:Migration"] = $"{template};Username={owner.Username};Password={owner.Password}";
+                var migrationTemplate = string.IsNullOrWhiteSpace(_options.DatabaseDirectConnectionTemplate)
+                    ? template
+                    : _options.DatabaseDirectConnectionTemplate.TrimEnd(';');
+                data["ConnectionStrings:Migration"] = $"{migrationTemplate};Username={owner.Username};Password={owner.Password}";
             }
         }
 

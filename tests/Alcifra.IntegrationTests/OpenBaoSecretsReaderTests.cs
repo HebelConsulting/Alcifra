@@ -242,6 +242,7 @@ public class OpenBaoSecretsReaderTests
             SecretId = "s",
             DatabaseConnectionTemplate = "Host=pgbouncer;Port=6432;Database=alcifra",
             DatabaseRuntimeStaticRole = "alcifra-runtime",
+            DatabaseOwnerStaticRole = "alcifra-owner",
             DatabaseDirectConnectionTemplate = "Host=pg;Port=5432;Database=alcifra",
             DatabaseReplicaConnectionTemplate = "Host=pg-replica;Port=5432;Database=alcifra;",
         };
@@ -253,6 +254,9 @@ public class OpenBaoSecretsReaderTests
         Assert.Equal("Host=pg-replica;Port=5432;Database=alcifra;Username=alcifra_runtime", data["ConnectionStrings:ReadReplica"]);
         Assert.DoesNotContain("Password", data["ConnectionStrings:Direct"], StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Password", data["ConnectionStrings:ReadReplica"], StringComparison.OrdinalIgnoreCase);
+        // Migrations must stay DIRECT even though Default is pooled: EF's migration lock is session-level and
+        // PgBouncer's transaction pooling cannot hold it. The owner credential carries its own password.
+        Assert.Equal("Host=pg;Port=5432;Database=alcifra;Username=alcifra;Password=owner-pass", data["ConnectionStrings:Migration"]);
     }
 
     [Fact]
@@ -269,6 +273,7 @@ public class OpenBaoSecretsReaderTests
             RoleId = "r",
             SecretId = "s",
             DatabaseConnectionTemplate = "Host=pgbouncer;Port=6432;Database=alcifra",
+            DatabaseOwnerStaticRole = "alcifra-owner",
             DatabaseDirectConnectionTemplate = "Host=pg;Port=5432;Database=alcifra",
             DatabaseReplicaConnectionTemplate = "Host=pg-replica;Port=5432;Database=alcifra",
         };
@@ -278,5 +283,7 @@ public class OpenBaoSecretsReaderTests
         Assert.Contains("Password=", data["ConnectionStrings:Default"]); // legacy dynamic path unchanged
         Assert.False(data.ContainsKey("ConnectionStrings:Direct"));
         Assert.False(data.ContainsKey("ConnectionStrings:ReadReplica"));
+        // Migrations still take the direct template when one is configured (owner credential, own password).
+        Assert.Equal("Host=pg;Port=5432;Database=alcifra;Username=alcifra;Password=owner-pass", data["ConnectionStrings:Migration"]);
     }
 }

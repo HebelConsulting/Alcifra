@@ -43,7 +43,15 @@ public sealed record ScenarioResult(
     /// In-flight actions the harness's own shutdown cancelled after the steady state ended. Reported apart from
     /// failures and not counted in the verdict (#2850): the harness stopped them, not the target.
     /// </summary>
-    int CanceledAtShutdown = 0)
+    int CanceledAtShutdown = 0,
+    /// <summary>
+    /// When steady state began and ended (UTC), recorded so the analysis can read the steady window from the
+    /// record instead of re-deriving it from the measure log (#3003, 2026-12-27 analysis): the calm/burst views
+    /// of the nightly analysis filter logs and samples to exactly this span. Optional so records written before
+    /// the field existed stay readable.
+    /// </summary>
+    DateTimeOffset? SteadyFrom = null,
+    DateTimeOffset? SteadyUntil = null)
 {
     /// <summary>The verdict as ONE word, for the JSON beside the markdown — the trend reads it rather than
     /// re-deriving the rule from percentiles in another language.</summary>

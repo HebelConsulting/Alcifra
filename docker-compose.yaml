@@ -141,7 +141,8 @@ x-api-env: &api-env
   # With it active set ALCIFRA_DATABASE_TEMPLATE=Host=pgbouncer;Port=6432;Database=alcifra and
   # ALCIFRA_DATABASE_DIRECT_TEMPLATE=Host=db;Port=5432;Database=alcifra; ALCIFRA_DATABASE_REPLICA_TEMPLATE points
   # eligible GETs at a read replica. The direct/replica strings carry the runtime static role's username and no
-  # password, so the rotating credential provider supplies it.
+  # password, so the rotating credential provider supplies it; the migration connection (the owner role) follows
+  # the direct template too, because its session-level lock cannot run through transaction pooling.
   OpenBao__DatabaseConnectionTemplate: "${ALCIFRA_DATABASE_TEMPLATE:-Host=db;Port=5432;Database=alcifra}"
   OpenBao__DatabaseDirectConnectionTemplate: "${ALCIFRA_DATABASE_DIRECT_TEMPLATE:-}"
   OpenBao__DatabaseReplicaConnectionTemplate: "${ALCIFRA_DATABASE_REPLICA_TEMPLATE:-}"
@@ -284,16 +285,18 @@ services:
   #   ALCIFRA_DATABASE_TEMPLATE='Host=pgbouncer;Port=6432;Database=alcifra' \
   #   ALCIFRA_DATABASE_DIRECT_TEMPLATE='Host=db;Port=5432;Database=alcifra' \
   #   docker compose --profile pgbouncer up -d --build
-  # The one-shot writes the auth_user's own verifier from Postgres into the shared volume; every other login
-  # (including OpenBao's rotating alcifra_runtime static role) is authenticated by auth_query against
-  # pg_shadow, so PgBouncer never stores a user password. DATABASES_* configures edoburu-style env for the
-  # official pgbouncer/pgbouncer image's entrypoint (max_prepared_statements stays off — ADR 1260).
+  # The one-shot writes the auth_user's (`postgres`, the dev superuser) PLAINTEXT password into the shared auth
+  # file: PgBouncer must log into Postgres as the auth_user to run auth_query, and it cannot do that from a
+  # stored SCRAM secret — a verifier holds no ClientKey, so the server's SCRAM challenge as a client fails with
+  # `server login failed: wrong password type` (measured on the pinned 1.25.2 image). Every other login —
+  # including OpenBao's rotating alcifra_runtime static role — is authenticated by auth_query against pg_shadow
+  # (client SCRAM keys pass through to the server), so PgBouncer stores no other user's password. Production
+  # uses a restricted auth_user with a SECURITY DEFINER lookup function (docs/deploy/README.md).
+  # DATABASES_* configures edoburu-style env for the official pgbouncer/pgbouncer image's entrypoint
+  # (max_prepared_statements stays off — ADR 1260).
   pgbouncer-auth:
     profiles: ["pgbouncer"]
     image: postgres:${POSTGRES_TAG:-16.16-alpine}
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
       PGPASSWORD: postgres
     volumes:
@@ -302,9 +305,7 @@ services:
       - sh
       - -ec
       - |
-        psql -h db -U postgres -d alcifra -At -c \
-          "SELECT '\"' || rolname || '\" \"' || rolpassword || '\"' FROM pg_authid WHERE rolname = 'postgres'" \
-          > /auth/userlist.txt
+        printf '"postgres" "%s"\n' "$$PGPASSWORD" > /auth/userlist.txt
         chmod 644 /auth/userlist.txt
 
   pgbouncer:
