@@ -173,6 +173,15 @@ public sealed class ApiCore
         await ReadNamedContentAsync(url, doorHref, cancellationToken) is var (bytes, type, enveloped, _) ? (bytes, type, enveloped) : default;
 
     /// <summary>
+    /// The same read, asking the signed door for the INLINE object (#3064): with a door answering the address, the
+    /// door is minted for what a viewer shows — the server-rendered rendition — exactly as the <c>preview</c> rel's
+    /// <c>?inline=true</c> asks of the enveloped route, instead of the original stored file.
+    /// </summary>
+    public static async Task<(byte[] Bytes, string ContentType, bool WasEnveloped)> ReadContentAsync(
+        string url, string? doorHref, bool inline, CancellationToken cancellationToken = default) =>
+        await ReadNamedContentAsync(url, doorHref, inline, cancellationToken) is var (bytes, type, enveloped, _) ? (bytes, type, enveloped) : default;
+
+    /// <summary>
     /// The same read, also handing on the file name sealed with a decrypted document (#2312): what a file written out of
     /// the client is named after (<see cref="SealedDocument.OpenedFileName"/>). Null for content that was not enveloped.
     /// </summary>
@@ -185,11 +194,24 @@ public sealed class ApiCore
     /// <c>envelopeDoor</c>, the envelope comes straight from the encryption service and this process serves no bytes.
     /// </summary>
     public static async Task<(byte[] Bytes, string ContentType, bool WasEnveloped, string? FileName)> ReadNamedContentAsync(
-        string url, string? doorHref, CancellationToken cancellationToken = default)
+        string url, string? doorHref, CancellationToken cancellationToken = default) =>
+        await ReadNamedContentAsync(url, doorHref, inline: false, cancellationToken);
+
+    /// <summary>
+    /// The same read, minting the door for the INLINE object when <paramref name="inline"/> is set (#3064): the
+    /// door's <c>inline</c> query mirrors the enveloped route's, so a converted document's preview arrives as its
+    /// server-rendered rendition (the PDF sidecar) rather than as the original file.
+    /// </summary>
+    public static async Task<(byte[] Bytes, string ContentType, bool WasEnveloped, string? FileName)> ReadNamedContentAsync(
+        string url, string? doorHref, bool inline, CancellationToken cancellationToken = default)
     {
         if (doorHref is { Length: > 0 })
         {
-            var doorEnvelope = await ReadDoorAsync(doorHref, cancellationToken);
+            // Appending a query to an advertised href is following it (ADR 0557); the door mint takes `inline` as
+            // the enveloped route does. Without it the door names the ORIGINAL object — an office document, or an
+            // e-mail's message/rfc822 — and a preview cannot be shown from it (#3064).
+            var door = inline ? $"{doorHref}{(doorHref.Contains('?') ? '&' : '?')}inline=true" : doorHref;
+            var doorEnvelope = await ReadDoorAsync(door, cancellationToken);
             var (doorBytes, doorType, doorName) = await ApiClientSettings.EnvelopeOpener.OpenNamedAsync(doorEnvelope, "application/pkcs7-mime");
             return (doorBytes, doorType, true, doorName);
         }

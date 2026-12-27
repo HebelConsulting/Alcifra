@@ -306,9 +306,13 @@ public sealed class AlcifraApiClient
         ApiCore.GetContentAsync(url, cancellationToken);
 
     /// <summary>The same download, also saying whether it arrived as a CMS envelope (#1450).</summary>
+    /// <param name="inline">
+    /// True for a PREVIEW read: the signed door is then minted for the INLINE object (the server-rendered
+    /// rendition), as the <c>preview</c> rel's <c>?inline=true</c> asks of the enveloped route (#3064).
+    /// </param>
     public static Task<(byte[] Bytes, string ContentType, bool WasEnveloped)> DownloadDetailedAsync(
-        string url, string? doorHref = null, CancellationToken cancellationToken = default) =>
-        ApiCore.ReadContentAsync(url, doorHref, cancellationToken);
+        string url, string? doorHref = null, bool inline = false, CancellationToken cancellationToken = default) =>
+        ApiCore.ReadContentAsync(url, doorHref, inline, cancellationToken);
 
     /// <summary>The same download, also handing on the file name sealed with decrypted content (#2312).</summary>
     public static Task<(byte[] Bytes, string ContentType, bool WasEnveloped, string? FileName)> DownloadNamedAsync(

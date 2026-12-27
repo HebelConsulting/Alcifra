@@ -57,6 +57,38 @@ public class ClientDoorContentTests : IDisposable
     }
 
     [Fact]
+    public async Task An_inline_read_mints_the_door_for_the_inline_object()
+    {
+        // #3064: the preview rel's address says inline=true, and the door mint takes the same query — without it
+        // the door names the ORIGINAL object, so a converted document's preview arrived as its original bytes.
+        var calls = new List<(string Method, string Uri, string? Authorization, string Body)>();
+        var mint = Scripted(calls, request => request.RequestUri!.AbsolutePath == "/api/documents/d/versions/v/envelope-door"
+            ? Json(HttpStatusCode.OK, """{"door":"the-door","serviceUrl":"http://service.example/api/door/envelope"}""")
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+        var service = Scripted(calls, request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(Encoding.ASCII.GetBytes("SEALED-BYTES")) { Headers = { ContentType = MediaTypeHeaderValue.Parse("application/pkcs7-mime") } },
+        });
+
+        ApiCore.Anonymous = service;
+        ApiClientSettings.EnvelopeOpener = new StubOpener();
+        ApiClientSettings.Sessions = new InMemoryTokenSessionStore();
+        mint.BaseAddress = new Uri("http://installation.example/");
+        mint.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "test-token");
+        ApiCore.Authenticated = mint;
+
+        var (bytes, contentType, enveloped) = await ApiCore.ReadContentAsync(
+            "/api/documents/d/versions/v/enveloped-content?inline=true",
+            "http://installation.example/api/documents/d/versions/v/envelope-door", inline: true);
+
+        Assert.Equal("OPENED", Encoding.ASCII.GetString(bytes));
+        Assert.Equal("application/pdf", contentType);
+        Assert.True(enveloped);
+        Assert.Contains(calls, c => c.Method == "POST"
+            && c.Uri.EndsWith("/envelope-door?inline=true", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Without_a_door_href_the_read_stays_the_ordinary_funnel()
     {
         var calls = new List<(string Method, string Uri, string? Authorization, string Body)>();

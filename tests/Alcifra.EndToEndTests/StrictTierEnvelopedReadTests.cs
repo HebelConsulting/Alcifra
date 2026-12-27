@@ -277,6 +277,48 @@ public class StrictTierEnvelopedReadTests
         Assert.NotEqual(0, claims.RootElement.GetProperty("certificates").GetArrayLength());
     }
 
+    [Fact]
+    public async Task A_door_minted_inline_names_the_rendition_a_converted_preview_shows()
+    {
+        // #3064: the door's `inline` query mirrors the enveloped route's. Without it the door names the ORIGINAL
+        // object, so a converted document's preview arrives as its original bytes — an e-mail's message/rfc822
+        // opens to no document at all on the desktop (#3064's logged EnvelopeNotOpenedException); with it the
+        // door names the server-rendered PDF rendition the preview should show.
+        var tenantId = await _factory.SeedTenantNamedAsync(E2EApiFactory.StrictTenantName);
+        var email = $"inline-door-{Guid.NewGuid():N}@e2e.local";
+        var userId = await _factory.SeedUserAsync(tenantId, email, "id-1234", "Inline Door Reader", canManageRepositories: true);
+        var api = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, "id-1234"));
+        var (pem, _) = NewReaderCertificate(email);
+        await _factory.EnrolReaderCertificateAsync(tenantId, userId, pem);
+
+        var repository = (await TestJson.Post(api, "/api/repositories",
+            new { name = $"repo-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        var documentId = (await TestJson.Post(api, $"/api/documents/{repository}/children",
+            new { name = $"doc-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+        var versionSelf = await UploadAsync(api, documentId, ConvertibleSample(".eml"), ".eml");
+
+        var version = await TestJson.Get(api, versionSelf);
+        var doorHref = Href(version, "envelopeDoor");
+        Assert.False(string.IsNullOrEmpty(doorHref), "a door-configured strict tenant advertises envelopeDoor");
+        Assert.Contains("inline=true", Href(version, "preview")!, StringComparison.Ordinal);
+
+        var original = DoorClaims(await TestJson.Post(api, doorHref!, new { }));
+        var rendition = DoorClaims(await TestJson.Post(api, $"{doorHref}?inline=true", new { }));
+
+        Assert.Equal("message/rfc822", original.GetProperty("innerContentType").GetString());
+        Assert.Equal("application/pdf", rendition.GetProperty("innerContentType").GetString());
+        Assert.Contains(".preview.pdf", rendition.GetProperty("ciphertextUrl").GetString()!, StringComparison.Ordinal);
+    }
+
+    /// <summary>The claims of a door the installation minted: base64url(payload).base64url(signature).</summary>
+    private static JsonElement DoorClaims(JsonElement minted)
+    {
+        var payload = minted.GetProperty("door").GetString()!.Split('.')[0];
+        var json = Convert.FromBase64String(
+            payload.Replace('-', '+').Replace('_', '/') + new string('=', (4 - payload.Length % 4) % 4));
+        return JsonDocument.Parse(json).RootElement.Clone();
+    }
+
     /// <summary>A smallest-possible document of <paramref name="fileExtension"/> that the server converts.</summary>
     /// <remarks>
     /// Synthesized rather than committed: an opaque binary under <c>tests/</c> is one nobody can review or

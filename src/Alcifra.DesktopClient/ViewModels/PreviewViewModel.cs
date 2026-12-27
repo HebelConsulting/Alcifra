@@ -581,7 +581,10 @@ public sealed partial class PreviewViewModel : ObservableObject
             return;
         }
 
-        var (bytes, contentType, enveloped) = await AlcifraApiClient.DownloadDetailedAsync(preview.PreviewUrl, preview.DoorHref);
+        // INLINE (#3064): with a signed door answering this read, the door is minted for the display object — the
+        // server-rendered rendition — not for the original file; without the query a converted document's preview
+        // arrived as its original bytes (an e-mail's message/rfc822 opened to no document at all).
+        var (bytes, contentType, enveloped) = await AlcifraApiClient.DownloadDetailedAsync(preview.PreviewUrl, preview.DoorHref, inline: true);
         await ShowBytesAsync(bytes, contentType, preview.TextLayoutUrl);
 
         // AFTER the render, because every branch calls Reset() — which clears this, correctly: a reset means
