@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.EndToEndTests;
 
@@ -30,6 +33,7 @@ public class DocumentSubscriptionsTests
         var repoId = (await TestJson.Post(owner, "/api/repositories", new { name = $"Sub {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         var docId = (await TestJson.Post(owner, $"/api/documents/{repoId}/children", new { name = "sub-doc" })).GetProperty("id").GetGuid();
         await AddVersionAsync(owner, docId);
+        await WaitForFinalizeOutboxAsync(docId);
 
         // A ServiceAccount can't subscribe (no in-app intray).
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsync($"/api/documents/{docId}/subscription", null)).StatusCode);
@@ -40,6 +44,7 @@ public class DocumentSubscriptionsTests
 
         // The owner adds a new version → the follower gets a SubscribedActivity notification for the document.
         await AddVersionAsync(owner, docId);
+        await WaitForFinalizeOutboxAsync(docId);
         var afterFollow = (await TestJson.Get(follower, "/api/notifications")).GetProperty("notifications").EnumerateArray()
             .Count(n => n.GetProperty("type").GetString() == "SubscribedActivity" && n.GetProperty("documentId").GetGuid() == docId);
         Assert.Equal(1, afterFollow);
@@ -49,6 +54,7 @@ public class DocumentSubscriptionsTests
         Assert.False((await TestJson.Get(follower, $"/api/documents/{docId}/subscription")).GetProperty("subscribed").GetBoolean());
 
         await AddVersionAsync(owner, docId);
+        await WaitForFinalizeOutboxAsync(docId);
         var afterUnfollow = (await TestJson.Get(follower, "/api/notifications")).GetProperty("notifications").EnumerateArray()
             .Count(n => n.GetProperty("type").GetString() == "SubscribedActivity" && n.GetProperty("documentId").GetGuid() == docId);
         Assert.Equal(1, afterUnfollow); // unchanged
@@ -75,10 +81,29 @@ public class DocumentSubscriptionsTests
         // A brand-new document is filed inside the folder → the folder-follower is notified (implicit subtree).
         var leafId = (await TestJson.Post(owner, $"/api/documents/{folderId}/children", new { name = "subtree-doc" })).GetProperty("id").GetGuid();
         await AddVersionAsync(owner, leafId);
+        await WaitForFinalizeOutboxAsync(leafId);
 
         var afterFile = (await TestJson.Get(follower, "/api/notifications")).GetProperty("notifications").EnumerateArray()
             .Count(n => n.GetProperty("type").GetString() == "SubscribedActivity" && n.GetProperty("documentId").GetGuid() == leafId);
         Assert.True(afterFile >= 1); // notified about the new document deep in the followed folder
+    }
+
+    // The subscriber notification is a FinalizeOutbox obligation drained by the worker (ADR 1272): wait until
+    // the document has no pending obligation before reading the follower's notifications.
+    private async Task WaitForFinalizeOutboxAsync(Guid documentId)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
+            if (!await db.FinalizeOutbox.AnyAsync(o => o.DocumentId == documentId))
+            {
+                return;
+            }
+
+            await Task.Delay(200);
+        }
     }
 
     private static async Task AddVersionAsync(HttpClient client, Guid docId)

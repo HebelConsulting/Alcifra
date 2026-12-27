@@ -1,8 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Alcifra.Domain.Documents;
 using Alcifra.Infrastructure.Persistence;
 
-namespace Alcifra.Api.Documents;
+namespace Alcifra.Infrastructure.Documents;
 
 // Writes the automatic entries in a document's chat thread (ADR 0545): a version was confirmed (which for a
 // first version IS the document being filed), or an older version was made current again.
@@ -13,9 +14,10 @@ namespace Alcifra.Api.Documents;
 // DocumentVersionId at render time, never copied here, so editing a comment can't leave a stale copy in the feed.
 //
 // Deliberately narrow: this is called only from the paths where a PERSON files something — DocumentFinalizer,
-// which every interactive upload funnels through, and the version-restore action. A repository import, the demo
-// seeder and the searchable-PDF worker all create confirmed versions without it, and stay silent: a bulk import
-// would otherwise flood every document's thread on day one, and an OCR successor isn't something anyone did.
+// through the FinalizeOutbox (ADR 1272), which every interactive upload funnels through — and the version-restore
+// action. A repository import, the demo seeder and the searchable-PDF worker all create confirmed versions
+// without it, and stay silent: a bulk import would otherwise flood every document's thread on day one, and an OCR
+// successor isn't something anyone did.
 public sealed class ChatSystemEntryRecorder
 {
     private readonly AlcifraDbContext _dbContext;
@@ -39,12 +41,22 @@ public sealed class ChatSystemEntryRecorder
     // not — the entry took DateTimeOffset.UtcNow while the version kept its own CreatedAt, so a demo document
     // filed in June carried a feed entry stamped today, and the manual's chat screenshots changed on every
     // capture run because the timestamp was literally the moment of capture (issue #478).
-    public async Task RecordVersionFiledAsync(DocumentVersion version, CancellationToken cancellationToken)
+    //
+    // Adds WITHOUT saving: the caller commits the entry in its own unit — FinalizeOutboxWorker deletes the
+    // obligation row in the same save (ADR 1272). Idempotent, because a crash between writing the entry and
+    // deleting the row replays the obligation: false means the entry was already there and nothing was added.
+    public async Task<bool> EnsureVersionFiledAsync(DocumentVersion version, CancellationToken cancellationToken)
     {
+        var exists = await _dbContext.ChatMessages.AnyAsync(
+            m => m.Kind == ChatMessageKind.VersionFiled && m.DocumentVersionId == version.Id, cancellationToken);
+        if (exists)
+        {
+            return false;
+        }
+
         Add(version.TenantId, version.DocumentId, ChatMessageKind.VersionFiled, version.Id,
             version.CreatedByUserId, version.CreatedByServiceAccountId, version.CreatedAt);
-
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     // Called when an older version is pinned as current. The author is the person doing the pinning, NOT whoever

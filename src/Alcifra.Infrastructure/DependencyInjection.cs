@@ -310,6 +310,14 @@ public static class DependencyInjection
                 Http.GuardedOutboundHandler.Create(provider.GetRequiredService<IOutboundAddressPolicy>()));
         services.AddScoped<ISensitivityLabelSeeder, Documents.SensitivityLabelSeeder>();
         services.AddScoped<INotificationService, Notifications.NotificationService>();
+
+        // Non-security post-commit obligations of a finalized version (ADR 1272): the chat entry and the
+        // subscribers' notification are rows in FinalizeOutbox, drained by a claimed sweep off the request path.
+        // The recorder moved here beside the queue it now feeds, so the worker and the version-restore action
+        // share one implementation.
+        services.AddScoped<Documents.ChatSystemEntryRecorder>();
+        services.AddScoped<Documents.FinalizeOutboxDispatcher>();
+        services.AddHostedService<Documents.FinalizeOutboxWorker>();
         // Default no-op real-time notifier (ADR "Real-time notifications (SignalR)"); the Api overrides this with
         // a SignalR hub-context broadcaster after AddInfrastructure.
         services.AddSingleton<IRealtimeNotifier, Notifications.NullRealtimeNotifier>();

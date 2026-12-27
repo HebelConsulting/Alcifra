@@ -19,6 +19,7 @@ using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Domain.Workflow;
+using Alcifra.Infrastructure.Documents;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Controllers;
@@ -59,7 +60,7 @@ public partial class DocumentVersionsController : ControllerBase
         ICurrentUserAccessor currentUserAccessor,
         IDocumentIndexQueue queue,
         DocumentFinalizer finalizer,
-        Documents.ChatSystemEntryRecorder chatEntries,
+        ChatSystemEntryRecorder chatEntries,
         IWormLockService wormLock,
         IStorageQuotaService storageQuota,
         IAuditRecorder audit,
@@ -113,7 +114,7 @@ public partial class DocumentVersionsController : ControllerBase
     private Task EnsureNotCheckedOutByOtherAsync(Guid documentId, CancellationToken cancellationToken) =>
         _access.EnsureNotCheckedOutByOtherAsync(documentId, cancellationToken);
     private readonly DocumentFinalizer _finalizer;
-    private readonly Documents.ChatSystemEntryRecorder _chatEntries;
+    private readonly ChatSystemEntryRecorder _chatEntries;
     private readonly Documents.DocumentVersionResourceBuilder _versionResources;
     private readonly PasswordStores.PasswordEntryVersions _sealedVersions;
     private readonly PasswordStores.PasswordSelfHostGuard _selfHostGuard;

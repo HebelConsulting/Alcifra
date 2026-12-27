@@ -1,9 +1,9 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Alcifra.Api.Documents;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Tenants;
 using Alcifra.Domain.Users;
+using Alcifra.Infrastructure.Documents;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.IntegrationTests;
@@ -68,7 +68,8 @@ public class ChatSystemEntryTimestampTests
             // The clock deliberately reads a DIFFERENT instant from the version's: if the recorder ever goes
             // back to stamping "now", this is what catches it.
             var recorder = new ChatSystemEntryRecorder(context, TimeProvider.System);
-            await recorder.RecordVersionFiledAsync(version, CancellationToken.None);
+            await recorder.EnsureVersionFiledAsync(version, CancellationToken.None);
+            await context.SaveChangesAsync();
         }
 
         using (var verify = CreateContext(connection, tenantAccessor))

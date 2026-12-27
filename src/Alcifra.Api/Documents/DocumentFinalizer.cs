@@ -4,10 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
-using Alcifra.Domain.Notifications;
+using Alcifra.Infrastructure.Documents;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.Infrastructure.Storage;
-using Alcifra.Presentation;
 
 namespace Alcifra.Api.Documents;
 
@@ -25,7 +24,6 @@ public partial class DocumentFinalizer
     private readonly ISearchablePdfQueue _searchablePdfQueue;
     private readonly IWormLockService _wormLock;
     private readonly IStorageQuotaService _storageQuota;
-    private readonly INotificationService _notifications;
     private readonly ChatSystemEntryRecorder _chatEntries;
     private readonly CalendarContactClassifier _calendarContactClassifier;
     private readonly InvoiceClassifier _invoiceClassifier;
@@ -49,7 +47,6 @@ public partial class DocumentFinalizer
         ISearchablePdfQueue searchablePdfQueue,
         IWormLockService wormLock,
         IStorageQuotaService storageQuota,
-        INotificationService notifications,
         ChatSystemEntryRecorder chatEntries,
         CalendarContactClassifier calendarContactClassifier,
         InvoiceClassifier invoiceClassifier,
@@ -67,7 +64,6 @@ public partial class DocumentFinalizer
         _searchablePdfQueue = searchablePdfQueue;
         _wormLock = wormLock;
         _storageQuota = storageQuota;
-        _notifications = notifications;
         _chatEntries = chatEntries;
         _calendarContactClassifier = calendarContactClassifier;
         _invoiceClassifier = invoiceClassifier;
@@ -303,14 +299,35 @@ public partial class DocumentFinalizer
             document.CurrentVersionId = null;
         }
 
+        // Non-security post-commit obligations travel through the outbox (ADR 1272): the chat entry that says a
+        // version was filed (ADR 0545) and the subscribers' notification (ADR "Folder / subtree subscriptions").
+        // They are written HERE, in the SAME save as the confirmation — so a rolled-back finalize leaves neither
+        // behind — and FinalizeOutboxWorker drains them after this transaction commits. The upload stops waiting
+        // for work it does not render, and the worker reads the document's post-classification name (the email
+        // subject) when it composes the notification.
+        var enqueuedAt = DateTimeOffset.UtcNow;
+        _dbContext.FinalizeOutbox.AddRange(
+            new FinalizeOutbox
+            {
+                Id = Guid.NewGuid(),
+                TenantId = version.TenantId,
+                DocumentId = version.DocumentId,
+                DocumentVersionId = version.Id,
+                Kind = FinalizeOutboxKind.ChatEntry,
+                EnqueuedAt = enqueuedAt,
+            },
+            new FinalizeOutbox
+            {
+                Id = Guid.NewGuid(),
+                TenantId = version.TenantId,
+                DocumentId = version.DocumentId,
+                DocumentVersionId = version.Id,
+                Kind = FinalizeOutboxKind.SubscriberNotifications,
+                EnqueuedAt = enqueuedAt,
+            });
+
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
         timings.Mark("confirm-save");
-
-        // The document's chat thread records that this was filed (ADR 0545). This method is the single point
-        // every interactive upload reaches — the versions endpoint, check-in, intray filing and WebDAV all funnel
-        // through it — and the early return above makes it idempotent, so a re-finalize can't post twice.
-        await _chatEntries.RecordVersionFiledAsync(version, cancellationToken);
-        timings.Mark("chat-entry");
 
         // Classification: a staged intray draft (ADR "Consume the staged mask sidecar at filing") takes over
         // when present — the user classified the item in the intray, so its Name/Document date/mask/index-data
@@ -377,22 +394,6 @@ public partial class DocumentFinalizer
         // seen. Best-effort inside the service.
         await _wormLock.ReconcileAsync(version.DocumentId, cancellationToken);
         timings.Mark("worm-lock");
-
-        // Notify everyone following the document — or any ancestor folder (ADR "Folder / subtree subscriptions")
-        // — that a version landed. The uploader (the actor) is skipped by the service. Uses the document's
-        // current name (post-classification, which may have renamed an email to its subject). A version 1 is a
-        // newly-filed document ("new document"); a later version is an update ("new version").
-        var documentName = await _dbContext.Documents
-            .Where(d => d.Id == version.DocumentId)
-            .Select(d => d.Name)
-            .SingleOrDefaultAsync(cancellationToken) ?? "a document";
-        var isNewDocument = version.VersionNumber == 1;
-        var text = isNewDocument
-            ? SystemNotificationText.Of(SystemText.DocumentFiledTitle, SystemText.DocumentFiledBody, ("documentName", documentName))
-            : SystemNotificationText.Of(SystemText.DocumentUpdatedTitle, SystemText.DocumentUpdatedBody, ("documentName", documentName));
-        await _notifications.NotifyDocumentSubscribersAsync(version.DocumentId, NotificationType.SubscribedActivity, text,
-            cancellationToken: cancellationToken);
-        timings.Mark("notifications");
 
         // LAST, so the tenant row lock taken by AdjustUsageAsync is held only until this transaction commits,
         // never through the slow stages above (#2851). It includes bytes filed with email attachments below.

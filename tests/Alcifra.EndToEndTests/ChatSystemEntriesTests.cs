@@ -35,7 +35,9 @@ public class ChatSystemEntriesTests
         // version are the same event, and saying it twice is what this replaced.
         var v1 = await ConfirmVersionAsync(api, docId, "first draft");
 
-        var afterFirst = await MessagesAsync(api, docId);
+        // The version-filed entry is a FinalizeOutbox obligation drained by the worker (ADR 1272), so it appears
+        // shortly AFTER finalize returns.
+        var afterFirst = await MessagesUntilAsync(api, docId, 1);
         var filed = Assert.Single(afterFirst);
         Assert.Equal(VersionFiled, filed.GetProperty("kind").GetInt32());
 
@@ -48,7 +50,7 @@ public class ChatSystemEntriesTests
         // A second version adds one more, distinguishable from the first only by its number — which is exactly
         // what makes it read as "saved a new working version" rather than "filed a new document".
         await ConfirmVersionAsync(api, docId, "second pass");
-        var afterSecond = await MessagesAsync(api, docId);
+        var afterSecond = await MessagesUntilAsync(api, docId, 2);
         Assert.Equal(2, afterSecond.Count);
         Assert.Equal(VersionFiled, afterSecond[1].GetProperty("kind").GetInt32());
         Assert.Equal(2, afterSecond[1].GetProperty("versionNumber").GetInt32());
@@ -83,7 +85,7 @@ public class ChatSystemEntriesTests
         var docId = (await PostJson(api, $"/api/documents/{repoId}/children", new { name = "agreeing-comment" })).GetProperty("id").GetGuid();
         var versionId = await ConfirmVersionAsync(api, docId, "reviewed by legal");
 
-        var fromThread = (await MessagesAsync(api, docId)).Single(m => m.GetProperty("kind").GetInt32() == VersionFiled);
+        var fromThread = (await MessagesUntilAsync(api, docId, 1)).Single(m => m.GetProperty("kind").GetInt32() == VersionFiled);
         var fromVersion = await GetJson(api, $"/api/documents/{docId}/versions/{versionId}");
 
         Assert.Equal(fromVersion.GetProperty("comment").GetString(), fromThread.GetProperty("versionComment").GetString());
@@ -102,7 +104,7 @@ public class ChatSystemEntriesTests
         var docId = (await PostJson(api, $"/api/documents/{repoId}/children", new { name = "no-comment" })).GetProperty("id").GetGuid();
         await ConfirmVersionAsync(api, docId, comment: null);
 
-        var entry = (await MessagesAsync(api, docId)).Single(m => m.GetProperty("kind").GetInt32() == VersionFiled);
+        var entry = (await MessagesUntilAsync(api, docId, 1)).Single(m => m.GetProperty("kind").GetInt32() == VersionFiled);
         Assert.Equal(1, entry.GetProperty("versionNumber").GetInt32());
         Assert.Equal(JsonValueKind.Null, entry.GetProperty("versionComment").ValueKind);
     }
@@ -140,6 +142,22 @@ public class ChatSystemEntriesTests
 
     private static async Task<List<JsonElement>> MessagesAsync(HttpClient api, Guid docId) =>
         (await GetJson(api, $"/api/documents/{docId}/chat")).GetProperty("messages").EnumerateArray().ToList();
+
+    // The version-filed entry is an outbox obligation now (ADR 1272): wait for the worker's drain before reading.
+    private static async Task<List<JsonElement>> MessagesUntilAsync(HttpClient api, Guid docId, int expectedCount)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            var messages = await MessagesAsync(api, docId);
+            if (messages.Count >= expectedCount || DateTimeOffset.UtcNow >= deadline)
+            {
+                return messages;
+            }
+
+            await Task.Delay(250);
+        }
+    }
 
     private static async Task<JsonElement> PostJson(HttpClient api, string url, object body)
     {

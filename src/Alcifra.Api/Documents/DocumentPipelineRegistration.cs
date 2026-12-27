@@ -25,7 +25,6 @@ public static class DocumentPipelineRegistration
         // Files a typed item's bytes — a new entry, or a new version of one (#1133). Shared, because editing
         // ONE occurrence of a series does both in a single request.
         services.AddScoped<TypedItemWriter>();
-        services.AddScoped<ChatSystemEntryRecorder>();
         return services;
     }
 }
