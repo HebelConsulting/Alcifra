@@ -24,16 +24,30 @@ public static class TenantLookup
             return cached.Facts;
         }
 
+        var facts = db.MetadataCache is { } cache && !db.HasPendingMetadataChanges
+            ? await cache.GetOrLoadAsync(
+                tenantId,
+                "tenant",
+                "facts",
+                token => LoadAsync(db, tenantId, token),
+                cancellationToken)
+            : await LoadAsync(db, tenantId, cancellationToken);
+
+        db.LookupCache.Set(Key(tenantId), new Entry(facts));
+        return facts;
+    }
+
+    private static async Task<TenantFacts?> LoadAsync(
+        AlcifraDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
         var row = await db.Tenants
             .Where(t => t.Id == tenantId)
             .Select(t => new { t.Id, t.Status, t.EnforceClearance, t.AllowExternalLinks })
             .SingleOrDefaultAsync(cancellationToken);
 
-        var facts = row is null
+        return row is null
             ? null
             : new TenantFacts(row.Id, row.Status, row.EnforceClearance, row.AllowExternalLinks);
-        db.LookupCache.Set(Key(tenantId), new Entry(facts));
-        return facts;
     }
 
     /// <summary>Records facts already loaded by a joined query (principal lookup) so later calls need no query.</summary>

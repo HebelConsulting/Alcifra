@@ -48,6 +48,9 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
+    <!-- Valkey client for the versioned tenant metadata cache (ADR 1273). MIT; the same package/version the
+         Api already pulls transitively for the SignalR backplane. -->
+    <PackageReference Include="StackExchange.Redis" Version="2.7.27" />
     <!-- Email preview parsing (ADR "Email (.eml/.msg) preview"). Both MIT-licensed (Apache-2.0-compatible):
          MimeKit parses .eml, MSGReader parses Outlook .msg. -->
     <PackageReference Include="MimeKit" Version="4.17.0" />

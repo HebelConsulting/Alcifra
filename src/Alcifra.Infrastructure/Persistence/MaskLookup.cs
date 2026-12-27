@@ -70,6 +70,26 @@ public static class MaskLookup
             return trackedFacts;
         }
 
+        // Mask identity facts are tenant-wide metadata: cached across requests when the versioned metadata
+        // cache is wired (ADR 1273). Pending metadata changes bypass it so a SaveChanges invariant sees the
+        // state the save is about to write.
+        if (db.MetadataCache is { } cache && db.CurrentTenantId is { } tenantId && !db.HasPendingMetadataChanges)
+        {
+            var fromCache = await cache.GetOrLoadAsync(
+                tenantId, "mask-version", maskVersionId.ToString("N"),
+                loadToken => LoadFactsAsync(db, maskVersionId, loadToken), cancellationToken);
+            db.LookupCache.Set(Key(db, maskVersionId), new Entry(fromCache));
+            return fromCache;
+        }
+
+        var facts = await LoadFactsAsync(db, maskVersionId, cancellationToken);
+        db.LookupCache.Set(Key(db, maskVersionId), new Entry(facts));
+        return facts;
+    }
+
+    private static async Task<MaskFacts?> LoadFactsAsync(
+        AlcifraDbContext db, Guid maskVersionId, CancellationToken cancellationToken)
+    {
         var row = await db.MaskVersions
             .IgnoreQueryFilters(["TenantFilter"])
             .Where(v => v.Id == maskVersionId)
@@ -89,20 +109,17 @@ public static class MaskLookup
             .SingleOrDefaultAsync(cancellationToken);
         if (row is null)
         {
-            db.LookupCache.Set(Key(db, maskVersionId), new Entry(null));
             return null;
         }
 
         // A Mask tracked in this save wins over the queried row: the save is about to write its new flags.
         var trackedMaskForRow = db.ChangeTracker.Entries<Mask>()
             .FirstOrDefault(e => e.Entity.TenantId == row.TenantId && e.Entity.Id == row.MaskId)?.Entity;
-        var facts = new MaskFacts(
+        return new MaskFacts(
             row.MaskId,
             trackedMaskForRow?.IsFolderMask ?? row.IsFolderMask,
             trackedMaskForRow?.IsBookable ?? row.IsBookable,
             row.Name,
             trackedMaskForRow?.RepresentsPrincipalField ?? row.RepresentsPrincipalField);
-        db.LookupCache.Set(Key(db, maskVersionId), new Entry(facts));
-        return facts;
     }
 }

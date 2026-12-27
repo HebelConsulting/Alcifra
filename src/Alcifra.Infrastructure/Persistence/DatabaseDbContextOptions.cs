@@ -25,7 +25,11 @@ public static class DatabaseDbContextOptions
                 loggers.CreateLogger<DatabaseConnectionTimingInterceptor>(),
                 services.GetRequiredService<DatabasePoolObservation>()),
             new DatabaseCommandTimingInterceptor(
-                timing, loggers.CreateLogger<DatabaseCommandTimingInterceptor>()));
+                timing, loggers.CreateLogger<DatabaseCommandTimingInterceptor>()),
+            // Flushes a transactional metadata write's cache invalidation at commit, never before (ADR 1273).
+            new MetadataInvalidationInterceptor(
+                services.GetRequiredService<MetadataInvalidationQueue>(),
+                services.GetRequiredService<Alcifra.Application.Abstractions.ITenantMetadataCache>()));
 
         // The database is the authority on whether the credential is current, and 28P01 is it saying so.
         if (services.GetRequiredService<RefreshableDatabasePassword>() is { IsActive: true } password)

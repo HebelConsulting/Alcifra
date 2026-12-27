@@ -41,11 +41,20 @@ public partial class AlcifraDbContext
             RegenerateConcurrencyTokens();
             ModuleDocumentWriteReviews.Review(this, _moduleWriteReviews);
             var pinPlan = _writePinRecorder?.Prepare(DescribeChangedEntities());
+
+            // Capture the tenants whose cached metadata this save changes BEFORE the save (the entries become
+            // Unchanged afterwards). Inside an explicit transaction the bump waits for the commit (ADR 1273):
+            // invalidating before it would let a peer cache the still-uncommitted database state.
+            var metadataTenants = CaptureMetadataTenants();
+            var metadataInTransaction = Database.CurrentTransaction is not null;
+
             var saved = base.SaveChanges();
             if (pinPlan is not null)
             {
                 _writePinRecorder!.RecordAsync(pinPlan).GetAwaiter().GetResult();
             }
+
+            FlushMetadataInvalidation(metadataTenants, metadataInTransaction);
 
             return saved;
         }
@@ -116,6 +125,13 @@ public partial class AlcifraDbContext
             // Saves, and re-derives any module read model over the documents this save touched, in ONE transaction
             // (ABI 1.1, ADR 0848). A plain base.SaveChangesAsync when no module projects anything, which is most.
             var pinPlan = _writePinRecorder?.Prepare(DescribeChangedEntities());
+
+            // Capture the tenants whose cached metadata this save changes BEFORE the save (the entries become
+            // Unchanged afterwards). Inside an explicit transaction the bump waits for the commit (ADR 1273):
+            // invalidating before it would let a peer cache the still-uncommitted database state.
+            var metadataTenants = CaptureMetadataTenants();
+            var metadataInTransaction = Database.CurrentTransaction is not null;
+
             var saved = await ModuleProjectionSave.SaveAsync(
                 this, base.SaveChangesAsync, _moduleProjections, cancellationToken);
 
@@ -130,6 +146,7 @@ public partial class AlcifraDbContext
                 _phonePush!.Notify(phonePushes);
             }
             await DavChangeRecorder.NotifyAsync(_davChangeNotifier, davChanges, cancellationToken);
+            await FlushMetadataInvalidationAsync(metadataTenants, metadataInTransaction);
             return saved;
         }
         finally
@@ -180,6 +197,65 @@ public partial class AlcifraDbContext
             {
                 entry.Entity.ConcurrencyToken = Guid.NewGuid();
             }
+        }
+    }
+
+    private IReadOnlyList<Guid> CaptureMetadataTenants() =>
+        _metadataCache is null ? [] : MetadataChangeDetector.ChangedTenantIds(ChangeTracker);
+
+    private void FlushMetadataInvalidation(IReadOnlyList<Guid> tenants, bool inTransaction)
+    {
+        if (tenants.Count == 0 || _metadataCache is null)
+        {
+            return;
+        }
+
+        if (inTransaction && _metadataInvalidationQueue is not null)
+        {
+            _metadataInvalidationQueue.Add(tenants);
+            return;
+        }
+
+        InvalidateMetadataSynchronously(tenants);
+    }
+
+    private async Task FlushMetadataInvalidationAsync(IReadOnlyList<Guid> tenants, bool inTransaction)
+    {
+        if (tenants.Count == 0 || _metadataCache is null)
+        {
+            return;
+        }
+
+        if (inTransaction && _metadataInvalidationQueue is not null)
+        {
+            _metadataInvalidationQueue.Add(tenants);
+            return;
+        }
+
+        await InvalidateMetadataAsync(tenants);
+    }
+
+    private void InvalidateMetadataSynchronously(IReadOnlyList<Guid> tenants)
+    {
+        try
+        {
+            _metadataCache!.InvalidateAsync(tenants, CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            // Best-effort: the cache logs its own failure; it must never fail a committed save (ADR 1273).
+        }
+    }
+
+    private async Task InvalidateMetadataAsync(IReadOnlyList<Guid> tenants)
+    {
+        try
+        {
+            await _metadataCache!.InvalidateAsync(tenants, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // Best-effort: the cache logs its own failure; it must never fail a committed save (ADR 1273).
         }
     }
 }

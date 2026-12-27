@@ -36,6 +36,26 @@ public sealed class MaskContainmentProvider : IMaskContainmentProvider
         AlcifraDbContext dbContext, Guid tenantId, CancellationToken cancellationToken) =>
         dbContext.LookupCache.GetOrAddAsync(
             $"containment:{tenantId:N}",
-            token => MaskContainmentRules.LoadAsync(dbContext, tenantId, token),
+            async token =>
+            {
+                // The tenant's rules are tenant-wide and cached across requests when the versioned metadata
+                // cache is wired (ADR 1273). A pending metadata change in this context bypasses it: a
+                // SaveChanges invariant must judge the state the save is ABOUT to write.
+                if (dbContext.MetadataCache is { } cache && !dbContext.HasPendingMetadataChanges)
+                {
+                    var snapshot = await cache.GetOrLoadAsync(
+                        tenantId,
+                        "containment",
+                        "rules",
+                        async loadToken => (await MaskContainmentRules.LoadAsync(dbContext, tenantId, loadToken)).ToSnapshot(),
+                        token);
+                    if (snapshot is not null)
+                    {
+                        return MaskContainmentRules.FromSnapshot(snapshot);
+                    }
+                }
+
+                return await MaskContainmentRules.LoadAsync(dbContext, tenantId, token);
+            },
             cancellationToken);
 }

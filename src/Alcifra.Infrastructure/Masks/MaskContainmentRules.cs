@@ -201,6 +201,36 @@ public sealed class MaskContainmentRules
             currentVersionIds);
     }
 
+    /// <summary>The serializable snapshot the tenant metadata cache stores for a tenant (ADR 1273).</summary>
+    public MaskContainmentSnapshot ToSnapshot() => new(
+        [.. _exclusiveFolders],
+        _admittedChildren.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()),
+        _allowedParents.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()),
+        [.. _leafFolders],
+        [.. _folderMasks],
+        new Dictionary<Guid, string>(_names),
+        new Dictionary<Guid, string>(_icons),
+        [.. _userCreatable],
+        _requiredFields.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()),
+        new Dictionary<Guid, Guid>(_currentVersions));
+
+    /// <summary>Rebuilds the rules from a cached snapshot — the same object the loader would have built.</summary>
+    public static MaskContainmentRules FromSnapshot(MaskContainmentSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return new MaskContainmentRules(
+            snapshot.ExclusiveFolders.ToHashSet(),
+            snapshot.AdmittedChildren.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Guid>)pair.Value),
+            snapshot.AllowedParents.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Guid>)pair.Value),
+            snapshot.LeafFolders.ToHashSet(),
+            snapshot.FolderMasks.ToHashSet(),
+            snapshot.Names,
+            snapshot.Icons,
+            snapshot.UserCreatable.ToHashSet(),
+            snapshot.RequiredFields.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value),
+            snapshot.CurrentVersions);
+    }
+
     /// <summary>The names of the fields a mask requires at creation (#2216), in the definition's order; empty for none.</summary>
     public IReadOnlyList<string> RequiredFieldsOf(Guid maskId) =>
         _requiredFields.TryGetValue(maskId, out var fields) ? fields : [];
@@ -374,3 +404,16 @@ public sealed class MaskContainmentRules
             : Refusal.None;
     }
 }
+
+/// <summary>A tenant's containment rules in serializable form (ADR 1273): what the metadata cache stores.</summary>
+public sealed record MaskContainmentSnapshot(
+    List<Guid> ExclusiveFolders,
+    Dictionary<Guid, List<Guid>> AdmittedChildren,
+    Dictionary<Guid, List<Guid>> AllowedParents,
+    List<Guid> LeafFolders,
+    List<Guid> FolderMasks,
+    Dictionary<Guid, string> Names,
+    Dictionary<Guid, string> Icons,
+    List<Guid> UserCreatable,
+    Dictionary<Guid, List<string>> RequiredFields,
+    Dictionary<Guid, Guid> CurrentVersions);

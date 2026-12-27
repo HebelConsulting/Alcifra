@@ -73,6 +73,14 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
     // context (tests, design time) gets its own so no two contexts ever share cached values.
     private readonly RequestLookupCache _lookupCache;
 
+    // The versioned cross-request metadata cache (ADR 1273): optional, so a manually constructed context (tests,
+    // design time) and a deployment without Valkey keep today's per-request loads. DI supplies the singleton.
+    private readonly ITenantMetadataCache? _metadataCache;
+
+    // Saves made inside an explicit transaction park their tenant ids here until the transaction commits
+    // (MetadataInvalidationInterceptor); optional for the same manual-context reason.
+    private readonly MetadataInvalidationQueue? _metadataInvalidationQueue;
+
     // The read-after-write pin recorder of ADR 1260: optional so manually constructed contexts (tests, design
     // time) and deployments without a replica need no wiring; DI supplies the scoped one.
     private readonly DatabaseWritePinRecorder? _writePinRecorder;
@@ -89,7 +97,9 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         IModuleMaskDeclarations? moduleMasks = null,
         IModuleDocumentWriteReviewer? moduleWriteReviews = null,
         RequestLookupCache? lookupCache = null,
-        DatabaseWritePinRecorder? writePinRecorder = null)
+        DatabaseWritePinRecorder? writePinRecorder = null,
+        ITenantMetadataCache? metadataCache = null,
+        MetadataInvalidationQueue? metadataInvalidationQueue = null)
         : base(options)
     {
         _moduleMasks = moduleMasks;
@@ -103,10 +113,25 @@ public partial class AlcifraDbContext : DbContext, IDataProtectionKeyContext
         _moduleProjections = moduleProjections;
         _lookupCache = lookupCache ?? new RequestLookupCache();
         _writePinRecorder = writePinRecorder;
+        _metadataCache = metadataCache;
+        _metadataInvalidationQueue = metadataInvalidationQueue;
     }
 
     /// <summary>The request-scoped lookup memo every Infrastructure read path shares through this context (#2988).</summary>
     public RequestLookupCache LookupCache => _lookupCache;
+
+    /// <summary>The versioned tenant metadata cache (ADR 1273), or null when the cache is not wired in this context.</summary>
+    public ITenantMetadataCache? MetadataCache => _metadataCache;
+
+    /// <summary>
+    /// True when this context holds an unsaved change to an entity the metadata cache caches — the lookups
+    /// bypass the cross-request cache then, so a SaveChanges invariant sees the state the save is about to
+    /// write (ADR 1273) — or when a metadata change was saved inside an open transaction whose invalidation is
+    /// still parked: the database state a lookup would read there is uncommitted and must not be cached.
+    /// </summary>
+    public bool HasPendingMetadataChanges =>
+        MetadataChangeDetector.HasPendingChanges(ChangeTracker)
+        || (_metadataInvalidationQueue?.HasPending ?? false);
 
     /// <summary>The kinds the change recorder records against — the registry's when present, else the core set.</summary>
     /// <remarks>

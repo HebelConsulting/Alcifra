@@ -131,6 +131,34 @@ public static class DependencyInjection
         // lookup a request repeats reads the database once; SaveChanges clears it (#2988).
         services.AddScoped<RequestLookupCache>();
 
+        // The versioned tenant metadata cache (ADR 1273): active only when ConnectionStrings:Valkey is set, and
+        // fail-closed otherwise (IMetadataStore absent → every lookup loads from the database). The queue and
+        // interceptor defer a transactional write's invalidation until its commit.
+        services.AddScoped<MetadataInvalidationQueue>();
+        var valkeyConnection = configuration.GetConnectionString("Valkey");
+        if (!string.IsNullOrWhiteSpace(valkeyConnection))
+        {
+            // TryAdd so the Api's own Valkey registration (SignalR backplane and stores) wins when it is later in
+            // the service collection; the Worker host, which has no such registration, gets this one.
+            services.TryAddSingleton<StackExchange.Redis.IConnectionMultiplexer>(_ =>
+            {
+                var options = StackExchange.Redis.ConfigurationOptions.Parse(valkeyConnection);
+                options.AbortOnConnectFail = false;
+                return StackExchange.Redis.ConnectionMultiplexer.Connect(options);
+            });
+            services.AddSingleton<Caching.IMetadataStore, Caching.ValkeyMetadataStore>();
+        }
+
+        services.AddSingleton<Caching.TenantMetadataCache>(sp => new Caching.TenantMetadataCache(
+            sp.GetService<Caching.IMetadataStore>(),
+            sp.GetRequiredService<ILogger<Caching.TenantMetadataCache>>(),
+            sp.GetService<TimeProvider>()));
+        services.AddSingleton<ITenantMetadataCache>(sp => sp.GetRequiredService<Caching.TenantMetadataCache>());
+        services.AddHostedService(sp => new Caching.MetadataCacheSubscriber(
+            sp.GetService<Caching.IMetadataStore>(),
+            sp.GetRequiredService<Caching.TenantMetadataCache>(),
+            sp.GetRequiredService<ILogger<Caching.MetadataCacheSubscriber>>()));
+
         // Tranche 1's read-replica routing and read-after-write pins (ADR 1260). The in-memory pin store is the
         // single-instance/test default; the Api replaces it with the Valkey-backed one when Valkey is configured.
         services.AddSingleton(DatabaseTimingOptions.FromConfiguration(configuration));
