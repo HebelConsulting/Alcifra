@@ -140,7 +140,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/kiosk-logs"
           since="$(date -u -v-3H +%FT%TZ)"
-          for container in alcifra-api-1 alcifra-api-b-1 alcifra-edge-caddy-1 alcifra-db-1 alcifra-opensearch-1 alcifra-encryption-1; do
+          # pgbouncer joins the list with the ADR 1260 profile (kiosk .env, 2026-12-27): its log carries the
+          # client/server pool stats and any server-login or pooler error behind a burst (it is absent, and its
+          # log file says so, on a night the profile is off).
+          for container in alcifra-api-1 alcifra-api-b-1 alcifra-edge-caddy-1 alcifra-db-1 alcifra-opensearch-1 alcifra-encryption-1 alcifra-pgbouncer-1; do
             if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk "docker logs --since $since $container" \
                 > "$RUNNER_TEMP/kiosk-logs/$container.log" 2>&1; then
               echo "could not read $container" > "$RUNNER_TEMP/kiosk-logs/$container.log"
