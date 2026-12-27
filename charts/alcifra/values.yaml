@@ -585,16 +585,19 @@ modules:
       version: 0.3.0
       sha512: IZitFBTisP7A6l6L8N9lw0T5CIa3S7sHsKmissaMEilgfyw38xs1P5hDSSzlfGmrxtmCtzQ3ZirEjUjHl5THqQ==
     # Open source, no licence: from nuget.org, anonymously (ADR 0948).
+    # 0.12.0 carries the corrected module manual (0.10.1's still named saconsole and .simplarchive-messages) and the
+    # offline copy's conversations section; needs host ABI 2.6 (core v0.69.0+).
     MESSENGER:
       package: Alcifra.Messenger
-      version: 0.10.1
-      sha512: rnADtGU1jkFGd7gi8Wa1z/F+Lx8cOiJ+36O8J7Ao+behRcKyNAabct4gP8UkNgSm8aiUwJK7ziCuBLog3VFF6g==
+      version: 0.12.0
+      sha512: uVIPpTSXlxPEKWP+9VQX8bBYIL0IUS9CemqS0P9NEZjXNOJE6K9wj1mv08idCgB+knXOGXDVbA2v8HXdlOt9VA==
       source: nuget.org
     # The tube module, open source and free like the Messenger: from nuget.org (needs core v0.60.1, ABI 2.1).
+    # 0.9.1 declares the Video Subtitle mask so the core seeds it and captions are filed.
     TUBE:
       package: Alcifra.Tube
-      version: 0.9.0
-      sha512: EQ6lytr0Zqp5lBdcne5FXQCmocIYiFz6OMKCv5X5TBC003rzm22naaCqyAoFN7hwk8qy1PqZu+eCTPPC+BpD2A==
+      version: 0.9.1
+      sha512: 8m/iOEtb+9d8Lkx3Jzmmpabb76o0CyMvDPsDc0tozZ7SpUdH2JFFFRI8UW4soQvf7Yo/AXH8u0Ryv80jIabvoQ==
       source: nuget.org
 
   # Plain alpine: a .nupkg is a zip, so the installer needs no NuGet tooling and no SDK image.
