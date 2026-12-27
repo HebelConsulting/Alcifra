@@ -732,6 +732,9 @@ solange sie im Lesegerät steckt. Nur ein Hardware-Schlüssel öffnet einen Eint
 Einträge nur für attestierte Hardware-Schlüssel versiegelt werden. Brechen Sie die PIN-Abfrage ab, bleibt der Eintrag versiegelt, und *Mit Schlüssel
 öffnen* fragt erneut. Ziehen Sie die Karte heraus, schliesst sich der Eintrag mit ihr.
 
+#shot("screenshots/de/desktop-passwords-pin.png",
+  [Einen Eintrag mit der Karte öffnen: Die Abfrage nennt die Karte, und die Karten-PIN wird einmal pro Sitzung abgefragt.])
+
 *Ihn lesen.* Die Felder erscheinen in derselben Reihenfolge wie auf dem Telefon: URL, Benutzername, Passwort, PIN, Bestätigungscode, dann
 alles Übrige.
 Das Passwort, die PIN und jedes als geheim markierte Feld zeigen Punkte. Halten Sie die Augen-Schaltfläche gedrückt (oder die Leertaste, während

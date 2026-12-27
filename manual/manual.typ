@@ -726,6 +726,9 @@ it while the card stays in the reader. Only a hardware key opens an entry, never
 entries are sealed only to attested hardware keys. If you cancel the PIN prompt, the entry stays sealed and *Open with
 key* asks again. When you take the card out, the entry closes with it.
 
+#shot("screenshots/desktop-passwords-pin.png",
+  [Opening an entry with your card: the prompt names the card, and the card PIN is asked once per session.])
+
 *Reading it.* The fields come in the same order as on the phone: URL, user name, password, PIN, verification code, then
 everything else.
 The password, the PIN and every field marked secret show dots. Hold the eye button down (or hold the space bar while

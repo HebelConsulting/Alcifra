@@ -137,6 +137,10 @@ public static class Screens
         new("strict-pin", [], DesktopWindow.CardPin, WhyFixture:
             "The card PIN prompt is a card dialog and the capture stack has no reader: the figure shows it with an "
             + "invented card, as the sealed-audience figures show invented keys (ADR 1099)."),
+        // The same prompt in the desktop Passwords chapter, where an entry is opened with the card (#2590). Its own
+        // screen, because the site bundle refuses one figure id twice in a manual.
+        new("passwords-pin", [], DesktopWindow.CardPin, WhyFixture:
+            "As the strict-pin figure: the card PIN prompt rendered with an invented card (ADR 1099)."),
         // The strict tenant refuses plaintext doors (#2590, ADR 0829): the device dialog shows the files switch
         // LOCKED with the reason (#2311). LIVE, because the server's FilesAvailable decides the lock; the fixture
         // pass draws the same locked switch for the PR gate.
