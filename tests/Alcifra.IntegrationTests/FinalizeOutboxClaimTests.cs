@@ -22,9 +22,10 @@ public class FinalizeOutboxClaimTests
         new(new DbContextOptionsBuilder<AlcifraDbContext>().UseSqlite(connection).Options, tenantAccessor);
 
     private static FinalizeOutboxDispatcher Dispatcher(
-        AlcifraDbContext context, CurrentTenantAccessor tenantAccessor, INotificationService notifications) =>
+        AlcifraDbContext context, CurrentTenantAccessor tenantAccessor, INotificationService notifications,
+        IDocumentPreviewService? previews = null) =>
         new(context, tenantAccessor, notifications, new ChatSystemEntryRecorder(context, TimeProvider.System),
-            NullLogger<FinalizeOutboxDispatcher>.Instance);
+            previews ?? new NoopPreviewService(), NullLogger<FinalizeOutboxDispatcher>.Instance);
 
     private static INotificationService RealNotifications(AlcifraDbContext context, CurrentTenantAccessor tenantAccessor) =>
         new NotificationService(context, tenantAccessor, new CurrentUserAccessor(), NullLogger<NotificationService>.Instance);
@@ -412,6 +413,114 @@ public class FinalizeOutboxClaimTests
         using var read = CreateContext(connection, new CurrentTenantAccessor { TenantId = seeded.TenantId });
         Assert.Empty(await read.ChatMessages.ToListAsync());
         Assert.Empty(await read.FinalizeOutbox.ToListAsync());
+    }
+
+    [Fact]
+    public async Task An_office_preview_warm_row_warms_the_version_preview_and_deletes_the_row()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using (var setup = CreateContext(connection, new CurrentTenantAccessor()))
+        {
+            await setup.Database.EnsureCreatedAsync();
+        }
+
+        var seeded = await SeedAsync(connection);
+        using (var insert = CreateContext(connection, new CurrentTenantAccessor { TenantId = seeded.TenantId }))
+        {
+            insert.FinalizeOutbox.Add(Row(seeded, FinalizeOutboxKind.OfficePreviewWarm));
+            await insert.SaveChangesAsync();
+        }
+
+        var previews = new RecordingPreviewService();
+        var tenantAccessor = new CurrentTenantAccessor();
+        using (var act = CreateContext(connection, tenantAccessor))
+        {
+            var result = await Dispatcher(act, tenantAccessor, RealNotifications(act, tenantAccessor), previews)
+                .DispatchPendingAsync();
+            Assert.Equal(1, result.Completed);
+            Assert.Equal(0, result.Failed);
+        }
+
+        var warmed = Assert.Single(previews.Warmed);
+        Assert.Equal("tenants/x/2026/y/content.txt", warmed.ObjectKey);
+        Assert.Equal("Filed doc", warmed.FileName);
+
+        using var read = CreateContext(connection, new CurrentTenantAccessor { TenantId = seeded.TenantId });
+        Assert.Empty(await read.FinalizeOutbox.ToListAsync());
+    }
+
+    [Fact]
+    public async Task An_office_preview_warm_row_for_a_missing_version_is_dropped_without_warming()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using (var setup = CreateContext(connection, new CurrentTenantAccessor()))
+        {
+            await setup.Database.EnsureCreatedAsync();
+        }
+
+        var seeded = await SeedAsync(connection);
+        using (var insert = CreateContext(connection, new CurrentTenantAccessor { TenantId = seeded.TenantId }))
+        {
+            var row = Row(seeded, FinalizeOutboxKind.OfficePreviewWarm);
+            row.DocumentVersionId = Guid.NewGuid();
+            insert.FinalizeOutbox.Add(row);
+            await insert.SaveChangesAsync();
+        }
+
+        var previews = new RecordingPreviewService();
+        var tenantAccessor = new CurrentTenantAccessor();
+        using (var act = CreateContext(connection, tenantAccessor))
+        {
+            await Dispatcher(act, tenantAccessor, RealNotifications(act, tenantAccessor), previews)
+                .DispatchPendingAsync();
+        }
+
+        Assert.Empty(previews.Warmed);
+        using var read = CreateContext(connection, new CurrentTenantAccessor { TenantId = seeded.TenantId });
+        Assert.Empty(await read.FinalizeOutbox.ToListAsync());
+    }
+
+    private sealed class NoopPreviewService : IDocumentPreviewService
+    {
+        public Task<DocumentPreview?> GetPreviewUrlAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default, bool sourceMayHaveChanged = false) =>
+            Task.FromResult<DocumentPreview?>(null);
+
+        public Task WarmPreviewAsync(string objectKey, string? fileName = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<string> GetDisplayObjectKeyAsync(string objectKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult(objectKey);
+
+        public Task<PreviewPages?> GetPreviewPagesAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<PreviewPages?>(null);
+
+        public Task<IReadOnlyList<string>> GetDisplayObjectKeysAsync(string objectKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([objectKey]);
+    }
+
+    private sealed class RecordingPreviewService : IDocumentPreviewService
+    {
+        public List<(string ObjectKey, string? FileName)> Warmed { get; } = [];
+
+        public Task<DocumentPreview?> GetPreviewUrlAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default, bool sourceMayHaveChanged = false) =>
+            Task.FromResult<DocumentPreview?>(null);
+
+        public Task WarmPreviewAsync(string objectKey, string? fileName = null, CancellationToken cancellationToken = default)
+        {
+            Warmed.Add((objectKey, fileName));
+            return Task.CompletedTask;
+        }
+
+        public Task<string> GetDisplayObjectKeyAsync(string objectKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult(objectKey);
+
+        public Task<PreviewPages?> GetPreviewPagesAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<PreviewPages?>(null);
+
+        public Task<IReadOnlyList<string>> GetDisplayObjectKeysAsync(string objectKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([objectKey]);
     }
 
     private sealed class ThrowingNotificationService : INotificationService

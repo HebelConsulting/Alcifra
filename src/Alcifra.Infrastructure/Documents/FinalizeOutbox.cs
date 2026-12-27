@@ -20,7 +20,8 @@ public sealed class FinalizeOutbox
     public Guid DocumentVersionId { get; set; }
 
     // Which obligation: ChatEntry = the system entry that a version was filed; SubscriberNotifications = the
-    // followers' notification ("new document" for version 1, "new version" afterwards).
+    // followers' notification ("new document" for version 1, "new version" afterwards); OfficePreviewWarm = render
+    // the cached preview rendition of an office document (ADR 1269 §4, ADR 1274).
     public FinalizeOutboxKind Kind { get; set; }
 
     public DateTimeOffset EnqueuedAt { get; set; }
@@ -44,6 +45,7 @@ public enum FinalizeOutboxKind
 {
     ChatEntry = 1,
     SubscriberNotifications = 2,
+    OfficePreviewWarm = 3,
 }
 
 public enum FinalizeOutboxState

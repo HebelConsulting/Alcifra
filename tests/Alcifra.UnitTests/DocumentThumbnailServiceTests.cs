@@ -159,6 +159,9 @@ public class DocumentThumbnailServiceTests
         public Task<DocumentPreview?> GetPreviewUrlAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default, bool sourceMayHaveChanged = false) =>
             Task.FromResult<DocumentPreview?>(null);
 
+        public Task WarmPreviewAsync(string objectKey, string? fileName = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
         public Task<PreviewPages?> GetPreviewPagesAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<PreviewPages?>(null);
     }

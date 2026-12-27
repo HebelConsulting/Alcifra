@@ -163,6 +163,54 @@ public static class DesktopOfflineCache
         return removed;
     }
 
+    /// <summary>
+    /// ADR 1270 §1: adds a preview generated on this device to every kept copy this person has on this machine
+    /// that holds the version. A copy whose key needs a card is skipped here (no PIN prompt for a background
+    /// write) and gets its preview when the copy is opened; a written preview is sealed inside a sealed copy.
+    /// </summary>
+    public static async Task<int> StoreGeneratedPreviewAsync(
+        AlcifraApiClient api, string callerEmail, PreviewGeneration generation, CancellationToken cancellationToken = default)
+    {
+        var stored = 0;
+        foreach (var identity in LazyCacheStores.List())
+        {
+            if (!string.Equals(identity.CallerEmail, callerEmail, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(identity.ApiRoot.TrimEnd('/'), api.Core.RootUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var cache = await LazyCacheStores.TryOpenExistingQuietAsync(identity, cancellationToken);
+            if (cache is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                var snapshot = await cache.OpenSnapshotAsync(cancellationToken);
+                var holdsVersion = snapshot.AllDocuments()
+                    .Any(d => snapshot.Versions(d.Id).Any(v => v.Id == generation.VersionId));
+                if (!holdsVersion)
+                {
+                    continue;
+                }
+
+                if (await cache.StoreGeneratedPreviewAsync(generation.VersionId, generation.Source,
+                        generation.Content, generation.FileExtension, generation.ContentType, cancellationToken) is not null)
+                {
+                    stored++;
+                }
+            }
+            finally
+            {
+                cache.Dispose();
+            }
+        }
+
+        return stored;
+    }
+
     /// <summary>Registers an opened cache so the settings' Lock action can lock it.</summary>
     public static void Track(OfflineLazyCache cache)
     {

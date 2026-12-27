@@ -22,7 +22,7 @@ namespace Alcifra.ApiClient.Offline;
 /// (ADR 1230).
 /// </para>
 /// </remarks>
-public sealed class OfflineWorkingStore
+public sealed partial class OfflineWorkingStore
 {
     public const int FormatVersion = 1;
 

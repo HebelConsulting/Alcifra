@@ -9170,4 +9170,25 @@ It was submitted through {0}, as {1}.</value>
   <data name="OfflineRemove" xml:space="preserve">
     <value>Remove</value>
   </data>
+  <data name="AccountOfficePreview" xml:space="preserve">
+    <value>Office preview…</value>
+  </data>
+  <data name="OfficePreviewSuiteFound" xml:space="preserve">
+    <value>Office preview: using the installed office suite {0}.</value>
+  </data>
+  <data name="OfficePreviewSuiteNotFound" xml:space="preserve">
+    <value>Office preview: no installed office suite was found on this computer; previews come from the server.</value>
+  </data>
+  <data name="OfficePreviewUseInstalledSuite" xml:space="preserve">
+    <value>Preview office documents with the installed office suite</value>
+  </data>
+  <data name="OfficePreviewInstalledNote" xml:space="preserve">
+    <value>When an office suite is installed on this computer, office documents are previewed locally and the preview is labelled “Previewed by your office suite”. Sealed documents are never handed to it.</value>
+  </data>
+  <data name="PvPreviewedBySuite" xml:space="preserve">
+    <value>Previewed by your office suite</value>
+  </data>
+  <data name="PvQuickLook" xml:space="preserve">
+    <value>Quick look</value>
+  </data>
 </root>

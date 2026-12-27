@@ -337,10 +337,12 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Converted-preview badge -->
+                <!-- Attribution badge (ADR 1269 §1): names the renderer — the server's converted preview, the
+                     installed office suite or quick look — rather than a bare "Converted preview". -->
                 <Border IsVisible="{Binding PreviewConverted}" Background="#9e000000" CornerRadius="10"
-                        Padding="8,3" HorizontalAlignment="Right">
-                    <TextBlock Text="{loc:Tr RbConvertedPreview}" Foreground="White" FontSize="11" />
+                        Padding="8,3" HorizontalAlignment="Right"
+                        ToolTip.Tip="{loc:Tr ConvertedPreviewTooltip}">
+                    <TextBlock Text="{Binding PreviewAttributionText}" Foreground="White" FontSize="11" />
                 </Border>
             </StackPanel>
         </Grid>

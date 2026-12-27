@@ -16,6 +16,7 @@
     <Project Path="src/Alcifra.Infrastructure/Alcifra.Infrastructure.csproj" />
     <Project Path="src/Alcifra.Localization/Alcifra.Localization.csproj" />
     <Project Path="src/Alcifra.ModuleAbi/Alcifra.ModuleAbi.csproj" />
+    <Project Path="src/Alcifra.OfficePreview/Alcifra.OfficePreview.csproj" />
     <Project Path="src/Alcifra.Presentation/Alcifra.Presentation.csproj" />
     <Project Path="src/Alcifra.Pass/Alcifra.Pass.csproj" />
     <Project Path="src/Alcifra.PdfAnnotations/Alcifra.PdfAnnotations.csproj" />

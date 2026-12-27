@@ -44,6 +44,9 @@ public class SealedArchiveExportTests
         public Task<DocumentPreview?> GetPreviewUrlAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default, bool sourceMayHaveChanged = false) =>
             Task.FromResult<DocumentPreview?>(null);
 
+        public Task WarmPreviewAsync(string objectKey, string? fileName = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
         public Task<string> GetDisplayObjectKeyAsync(string objectKey, CancellationToken cancellationToken = default) => Task.FromResult(Rendition(objectKey));
 
         public Task<PreviewPages?> GetPreviewPagesAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default) =>

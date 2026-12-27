@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Published for the mobile app with the other client libraries (ADR 1269 §3): the shared in-memory quick-look
+       preview — office and OpenDocument files to a format-neutral page model that each client draws. Conditional
+       for the Docker restore layer, as in Presentation. -->
+  <Import Project="..\..\build\ClientPackages.props" Condition="Exists('..\..\build\ClientPackages.props')" />
+  <PropertyGroup>
+    <Description>Office and OpenDocument quick-look preview pages, in memory, for every $(ProductName) client (ADR 1269 §3).</Description>
+  </PropertyGroup>
+
+  <!-- TargetFramework is set explicitly (not just inherited from Directory.Build.props) because the Docker
+       restore layer copies only the .csproj files, not Directory.Build.props — every project does the same. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- The quick-look leaf (ADR 1269 §3): parses OOXML/ODF zip+XML and CSV with no dependencies (no native, no
+       OpenXml SDK, trimming/AOT-friendly) into pages of positioned primitives, keeping the pagination arithmetic
+       here so desktop and phone agree. Hosts draw the model (Avalonia/Skia on desktop, MAUI Graphics on the
+       phone). It knows no UI framework and nothing touches disk: input bytes go in, pages come out. -->
+
+</Project>

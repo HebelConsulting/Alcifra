@@ -4,6 +4,7 @@ using Alcifra.ApiClient;
 using Alcifra.ApiClient.Offline;
 using Alcifra.DesktopClient.Services;
 using Alcifra.Localization;
+using Alcifra.Presentation;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -21,7 +22,8 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         EnrolledKeysAnswer? Audience,
         Func<CancellationToken, Task<OfflineWorkingStore?>> TryOpenExistingAsync,
         Func<CancellationToken, Task<OfflineWorkingStore>> OpenOrCreateAsync,
-        Func<Task<(AlcifraApiClient Api, OfflineArchive Archive)>> ReadOnlyAsync);
+        Func<Task<(AlcifraApiClient Api, OfflineArchive Archive)>> ReadOnlyAsync,
+        OfflineLazyCache? LazyCache = null);
 
     private OfflineWorkspaceContext? _archiveOpened;
     private OfflineWorkingStore? _offlineStore;
@@ -78,7 +80,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
             opened.Audience,
             ct => ArchiveWorkingStores.TryOpenExistingAsync(opened, ct),
             ct => ArchiveWorkingStores.OpenOrCreateAsync(opened, ct),
-            () => Task.FromResult((AlcifraApiClient.FromArchive(new OfflineResponder(opened.Archive)), opened.Archive)));
+            () => Task.FromResult((AlcifraApiClient.FromArchive(new OfflineResponder(opened.Archive, previewPreference: OfflinePreviewPreference())), opened.Archive)));
         return InitializeOfflineWorkspaceAsync(workspace);
     }
 
@@ -104,8 +106,9 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
             async () =>
             {
                 var archive = await cache.OpenSnapshotAsync();
-                return (AlcifraApiClient.FromArchive(new OfflineResponder(archive)), archive);
-            });
+                return (AlcifraApiClient.FromArchive(new OfflineResponder(archive, previewPreference: OfflinePreviewPreference())), archive);
+            },
+            cache);
         return InitializeOfflineWorkspaceAsync(workspace);
     }
 
@@ -199,7 +202,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         _offlineSync = OfflineSyncSession.Open(store);
         var snapshot = await _offlineEditor.SnapshotAsync();
         var archive = await OfflineArchive.OpenAsync(snapshot);
-        var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive, editable: true));
+        var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive, editable: true, OfflinePreviewPreference()));
         await InitializeArchiveAsync(api, workspace.Name, archive, workspace.CallerEmail, workspace.Audience);
         IsOfflineEditing = true;
         Preview.OfflineEdits = this;
@@ -241,7 +244,7 @@ public sealed partial class MainWindowViewModel : IOfflinePreviewEdits
         var snapshot = await editor.SnapshotAsync();
         var archive = await OfflineArchive.OpenAsync(snapshot);
         Archive = archive;
-        var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive, editable: true));
+        var api = AlcifraApiClient.FromArchive(new OfflineResponder(archive, editable: true, OfflinePreviewPreference()));
         var folder = _currentFolderId;
         var selected = _selectedDocumentId;
         UseApi(api);

@@ -554,6 +554,40 @@ public sealed class OfflineCache
     }
 
     /// <summary>
+    /// Stores a preview generated on this device (installed suite or quick look) in the cache's layout (ADR 1270
+    /// §1/§2/§4): the server-current previews row and its blob, sealed on the device to the certificates the cache
+    /// is sealed to when the content is enveloped. The kept document's preview bytes grow by what was added, so the
+    /// size limit counts the generated preview. Returns null when the version is not kept in this cache.
+    /// </summary>
+    public Task<StoredGeneratedPreview?> StoreGeneratedPreviewAsync(
+        Guid versionId,
+        Alcifra.Presentation.OfficePreviewSource source,
+        byte[] content,
+        string fileExtension,
+        string? contentType = null,
+        CancellationToken cancellationToken = default) =>
+        WithKeyAsync(async () =>
+        {
+            var store = await OpenOrCreateStoreAsync(cancellationToken);
+            var stored = await store.StoreGeneratedPreviewAsync(
+                versionId, source, content, fileExtension, contentType, Certificates(), cancellationToken);
+            if (stored is not null)
+            {
+                var state = await ReadStateAsync(store, cancellationToken) ?? new CacheState();
+                if (state.Documents.TryGetValue(stored.DocumentId, out var kept))
+                {
+                    state.Documents[stored.DocumentId] = kept with
+                    {
+                        PreviewsBytes = Math.Max(0, kept.PreviewsBytes + stored.BytesAdded),
+                    };
+                    WriteState(store, state.ToBytes());
+                }
+            }
+
+            return stored;
+        }, cancellationToken);
+
+    /// <summary>
     /// The layout and its bookkeeping, open together for one round of changes (keeping, the journal, a refresh). Needs
     /// the cache key unless nothing was kept yet: callers are inside an unlock (<see cref="WithKeyAsync{T}"/>).
     /// </summary>

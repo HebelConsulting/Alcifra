@@ -24,11 +24,21 @@ namespace Alcifra.ApiClient.Offline;
 /// the links it advertises, not a copy of the server's routes, and a client never composes them.
 /// </para>
 /// </remarks>
-public sealed partial class OfflineResponder(OfflineArchive archive, bool editable = false) : HttpMessageHandler
+public sealed partial class OfflineResponder(OfflineArchive archive, bool editable = false, IReadOnlyList<OfficePreviewSource>? previewPreference = null) : HttpMessageHandler
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
+    // The phone's order (ADR 1269 §1, ADR 1270 §3): the server's rendition first, then the quick look. A desktop
+    // host passes its own order (installed suite → server → quick look) when it constructs the responder.
+    private static readonly IReadOnlyList<OfficePreviewSource> DefaultPreviewPreference =
+        [OfficePreviewSource.Server, OfficePreviewSource.QuickLook];
+
+    private readonly IReadOnlyList<OfficePreviewSource> _previewPreference = previewPreference ?? DefaultPreviewPreference;
+
     public OfflineArchive Archive => archive;
+
+    /// <summary>The order in which a version's preview rows are chosen when more than one source is present.</summary>
+    public IReadOnlyList<OfficePreviewSource> PreviewPreference => _previewPreference;
 
     // Built on the first search and kept for the session (OfflineTextIndex): the content half of the copy's search.
     private OfflineTextIndex? _textIndex;
@@ -115,7 +125,7 @@ public sealed partial class OfflineResponder(OfflineArchive archive, bool editab
                 ? Json(new { versions = archive.Versions(v).Select(Version), links = new[] { Link("self", $"/offline/documents/{v}/versions") } })
                 : NotFound(),
             ["offline", "documents", var id, "versions", var vid, "preview-pages"] =>
-                Guid.TryParse(vid, out var vp) && archive.Previews(vp) is { Count: > 0 } pages
+                Guid.TryParse(vid, out var vp) && archive.Previews(vp, _previewPreference) is { Count: > 0 } pages
                     ? Json(new
                     {
                         pages = pages.Select(p => new { url = $"/offline/blobs/{p.Sha256}{p.FileExtension}" }).ToArray(),
@@ -898,7 +908,9 @@ public sealed partial class OfflineResponder(OfflineArchive archive, bool editab
 
         // A CONVERTED kind previews (and is searchable) from its exported rendition, not its own bytes: the exporter
         // writes tree/previews.jsonl only where the displayed pages differ from the content (owner, 2026-12-03).
-        var previews = archive.Previews(v.Id);
+        // A locally generated preview (installed suite or quick look) is a row of its own, tagged with its source
+        // (ADR 1270 §3); the host's preference picks among coexisting rows.
+        var previews = archive.Previews(v.Id, _previewPreference);
         var links = new List<object>
         {
             Link("download", blob),
@@ -924,6 +936,8 @@ public sealed partial class OfflineResponder(OfflineArchive archive, bool editab
             fileExtension = v.FileExtension,
             objectKey = $"content{v.FileExtension}",
             previewConverted = previews.Count > 0,
+            // Which renderer drew the advertised preview (ADR 1270 §3); a version with no preview row carries none.
+            previewSource = previews.Count > 0 ? OfficePreviewSources.ToWire(previews[0].Source) : null,
             links = links.ToArray(),
         };
     }

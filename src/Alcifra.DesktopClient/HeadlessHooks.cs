@@ -420,6 +420,35 @@ internal static class HeadlessHooks
             return 0;
         }
 
+        // Headless test of the quick-look preview pipeline (ADR 1269 §3): the shared library's page model drawn by
+        // Skia to PNG — `--render-quicklook <in.docx|in.xlsx|in.pptx|in.odt|in.ods|in.odp|in.csv> <out.png>`.
+        var renderQuickIndex = Array.IndexOf(args, "--render-quicklook");
+        if (renderQuickIndex >= 0 && renderQuickIndex + 2 < args.Length)
+        {
+            AppBuilder.Configure<App>()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .UseSkia()
+                .SetupWithoutStarting();
+            var source = args[renderQuickIndex + 1];
+            var document = Alcifra.OfficePreview.QuickLookEngine.Render(File.ReadAllBytes(source), Path.GetExtension(source));
+            if (document is null)
+            {
+                Services.DesktopLog.Error("Quick look could not render {File}", source);
+                return 4;
+            }
+
+            var pages = Services.QuickLookRenderer.RenderPages(document);
+            var outArg = args[renderQuickIndex + 2];
+            for (var i = 0; i < pages.Count; i++)
+            {
+                var path = pages.Count == 1 ? outArg : Path.Combine(Path.GetDirectoryName(outArg) ?? ".", $"{Path.GetFileNameWithoutExtension(outArg)}-{i + 1}{Path.GetExtension(outArg)}");
+                pages[i].Save(path);
+                Services.DesktopLog.Info("quick-look page {Page}/{Pages} -> {Path} ({PixelSize})", i + 1, pages.Count, path, pages[i].PixelSize);
+            }
+
+            return 0;
+        }
+
         // Regression guard for the PDF preview background (ADR "Desktop PDF preview white background"):
         // `--pdf-opaque-test`. A PDF that draws no page background must still render as opaque white paper, not a
         // transparent page that shows the dark surface behind it (the "black bars on a datasheet" bug). Renders a

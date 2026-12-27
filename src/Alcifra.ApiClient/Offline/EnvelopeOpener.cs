@@ -229,6 +229,42 @@ public static partial class EnvelopeOpener
     }
 
     /// <summary>
+    /// Opens a BARE CMS envelope with a SOFTWARE key ONLY, without ever prompting for a card. Used where a write
+    /// should happen best-effort in the background (ADR 1270: adding a generated preview to an existing offline
+    /// cache) and a PIN dialog must not appear for a cache the user did not ask to open; null when no software key
+    /// opens it.
+    /// </summary>
+    public static byte[]? TryOpenRawSoftwareOnly(byte[] cms)
+    {
+        var recipients = EnvelopeRecipients.Of(cms);
+        var enrolled = SelfAddressed(recipients);
+        var candidates = EnvelopeRecipients.AddressedTo(recipients, Keys())
+            .Where(certificate => SealedContent.Admits(certificate, enrolled))
+            .ToList();
+        return SoftwareKeyEnvelope.TryOpenRaw(cms, candidates,
+            (certificate, e) => ApiClientSettings.Logger.LogDebug("Skipping certificate {Subject}: {Reason}", certificate.Subject, e.Message));
+    }
+
+    /// <summary>
+    /// The local reader certificates that match an envelope's recipient list (ADR 1270 §4): what a generated preview
+    /// is sealed to inside an offline cache — the same audience the cache key and the server sidecars are sealed to.
+    /// Clones are returned so the caller owns them.
+    /// </summary>
+    public static IReadOnlyList<X509Certificate2> ReaderCertificatesForRecipients(
+        IReadOnlyList<(string Issuer, string Serial)> recipients)
+    {
+        var enrolled = SelfAddressed(recipients);
+        var all = LocalReaderCertificates();
+        var matching = all.Where(certificate => SealedContent.Admits(certificate, enrolled)).ToList();
+        foreach (var certificate in all.Where(certificate => !matching.Contains(certificate)))
+        {
+            certificate.Dispose();
+        }
+
+        return matching;
+    }
+
+    /// <summary>
     /// The local reader certificates the archive cover names (by thumbprint): software keys, composite keys and cards
     /// last seen — the certificates a working store key may be sealed to. Clones are returned so the caller owns them.
     /// </summary>

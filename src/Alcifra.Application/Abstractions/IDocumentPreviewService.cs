@@ -20,6 +20,12 @@ public interface IDocumentPreviewService
     // document version), which is the overwhelming majority and must stay cached.
     Task<DocumentPreview?> GetPreviewUrlAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default, bool sourceMayHaveChanged = false);
 
+    // Renders and caches the preview rendition AHEAD of the first request (ADR 1269 §4, warm at ingest), through
+    // the same cached path GetPreviewUrlAsync uses on demand. A format that needs no rendition, a module's sealed
+    // content, and a conversion that fails all return without throwing and without writing anything — a failed
+    // conversion is not stored, so the preview stays on-demand and may succeed later.
+    Task WarmPreviewAsync(string objectKey, string? fileName = null, CancellationToken cancellationToken = default);
+
     // The object key whose bytes the client actually displays for this document — the cached preview rendition
     // when the format needs one (generated on demand, like GetPreviewUrlAsync), else the original key. Used by
     // the text-layout service so hit-overlay coordinates align with exactly what's shown. Throws if a required

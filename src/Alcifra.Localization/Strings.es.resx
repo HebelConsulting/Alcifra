@@ -9170,4 +9170,25 @@ Se envió a través de {0}, como {1}.</value>
   <data name="OfflineRemove" xml:space="preserve">
     <value>Quitar</value>
   </data>
+  <data name="AccountOfficePreview" xml:space="preserve">
+    <value>Vista previa de Office…</value>
+  </data>
+  <data name="OfficePreviewSuiteFound" xml:space="preserve">
+    <value>Vista previa de Office: se usa la suite de Office instalada {0}.</value>
+  </data>
+  <data name="OfficePreviewSuiteNotFound" xml:space="preserve">
+    <value>Vista previa de Office: no se encontró ninguna suite de Office instalada en este equipo; la vista previa procede del servidor.</value>
+  </data>
+  <data name="OfficePreviewUseInstalledSuite" xml:space="preserve">
+    <value>Previsualizar documentos de Office con la suite instalada</value>
+  </data>
+  <data name="OfficePreviewInstalledNote" xml:space="preserve">
+    <value>Si hay una suite de Office instalada en este equipo, los documentos de Office se previsualizan localmente y la vista previa se etiqueta como «Previsualizado con su suite de Office». Los documentos sellados nunca se le envían.</value>
+  </data>
+  <data name="PvPreviewedBySuite" xml:space="preserve">
+    <value>Previsualizado con su suite de Office</value>
+  </data>
+  <data name="PvQuickLook" xml:space="preserve">
+    <value>Vista rápida</value>
+  </data>
 </root>

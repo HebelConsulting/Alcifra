@@ -6,6 +6,7 @@ using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
 using NetVips;
 using Alcifra.Application.Abstractions;
+using Alcifra.Presentation;
 
 namespace Alcifra.Infrastructure.Storage;
 
@@ -35,11 +36,9 @@ public class RenditionService : IDocumentPreviewService
     private static readonly HashSet<string> ImageExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".tif", ".tiff" };
 
-    // Office / OpenDocument formats, converted to PDF (rendered by the browser's built-in PDF viewer). CSV
-    // rides this route too — LibreOffice opens it as a spreadsheet, so it previews as a table (ADR "CSV and
-    // Markdown preview").
-    private static readonly HashSet<string> OfficeExtensions =
-        new(StringComparer.OrdinalIgnoreCase) { ".odt", ".ods", ".docx", ".xlsx", ".pptx", ".csv" };
+    // Office / OpenDocument formats, converted to PDF (rendered by the browser's built-in PDF viewer). The set
+    // lives in OfficePreviewLadder (ADR 1269 §4) so the server widens with the clients — OOXML, ODF, CSV, the
+    // legacy binary formats and RTF the converter already opens.
 
     // Markdown, rendered to HTML then PDF so it previews formatted rather than as raw source (ADR "CSV and
     // Markdown preview").
@@ -169,6 +168,37 @@ public class RenditionService : IDocumentPreviewService
             // See ADR "Preview fallback when a rendition can't be produced".
             _logger.LogWarning(e, "Failed to produce preview rendition for {ObjectKey}; no preview will be offered.", objectKey);
             return null;
+        }
+    }
+
+    // Warm at ingest (ADR 1269 §4): generate and cache the rendition now, so the first open on web or phone is
+    // instant and conversion load is spread. Failure is logged and NOT stored — the preview stays on-demand and
+    // may succeed later.
+    public async Task WarmPreviewAsync(string objectKey, string? fileName = null, CancellationToken cancellationToken = default)
+    {
+        if (_declarations.IsUnrenderedContent(objectKey))
+        {
+            return;
+        }
+
+        var extension = ExtensionFor(objectKey, fileName);
+        var kind = KindFor(extension);
+        if (kind == RenditionKind.None)
+        {
+            return; // displayed as-is: nothing to warm
+        }
+
+        var renditionKey = RenditionKey(objectKey, kind);
+        try
+        {
+            if (!await _objectStorageClient.ExistsAsync(renditionKey, cancellationToken))
+            {
+                await GenerateRenditionAsync(objectKey, renditionKey, kind, extension, cancellationToken);
+            }
+        }
+        catch (Exception e) when (e is not EncryptedObjectWithoutEncryptionServiceException and not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Could not warm the preview rendition for {ObjectKey}; it stays on-demand and may be produced later.", objectKey);
         }
     }
 
@@ -435,7 +465,7 @@ public class RenditionService : IDocumentPreviewService
             return RenditionKind.ImageToPng;
         }
 
-        if (OfficeExtensions.Contains(extension))
+        if (OfficePreviewLadder.IsOffice(extension))
         {
             return RenditionKind.OfficeToPdf;
         }

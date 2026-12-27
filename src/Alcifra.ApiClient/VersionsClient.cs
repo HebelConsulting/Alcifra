@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Alcifra.Presentation;
 using Alcifra.Localization;
 
 namespace Alcifra.ApiClient;
@@ -74,7 +75,9 @@ public sealed class VersionsClient(ApiCore core)
         var converted = confirmed.TryGetProperty("previewConverted", out var pc) && pc.GetBoolean();
         var extension = confirmed.TryGetProperty("fileExtension", out var fe) ? fe.GetString() ?? "" : "";
         return new Preview(ApiCore.FindLink(confirmed, "preview"), converted, ApiCore.FindLink(confirmed, "download"), ApiCore.FindLink(confirmed, "text-layout"), ApiCore.FindLink(confirmed, "preview-pages"), extension, ApiCore.FindLink(confirmed, "annotations"), SizeBytes: confirmed.TryGetProperty("sizeBytes", out var sb) && sb.ValueKind == JsonValueKind.Number ? sb.GetInt64() : null,
-            AnnotatedPdfUrl: ApiCore.FindLink(confirmed, "annotated-pdf"), VersionsHref: versionsHref);
+            AnnotatedPdfUrl: ApiCore.FindLink(confirmed, "annotated-pdf"), VersionsHref: versionsHref,
+            VersionId: confirmed.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.String && idProp.TryGetGuid(out var versionId) ? versionId : null,
+            PreviewSource: OfficePreviewSources.TryParse(confirmed.TryGetProperty("previewSource", out var ps) && ps.ValueKind == JsonValueKind.String ? ps.GetString() : null) ?? OfficePreviewSource.None);
     }
 
     // Ordered per-page image URLs for a multi-page TIFF (ADR "Multi-page TIFF preview pages"); null (204) for

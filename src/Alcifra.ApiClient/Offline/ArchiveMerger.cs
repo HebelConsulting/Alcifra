@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Alcifra.Presentation;
 
 namespace Alcifra.ApiClient.Offline;
 
@@ -170,6 +171,14 @@ public sealed class ArchiveMerger
             _documents[id] = row;
         }
 
+        // ADR 1270 §6: a locally generated preview (installed suite / quick look) is keyed to its version and
+        // survives a refresh of an UNCHANGED version; a version whose content changed drops it. Capture the
+        // version content keys before the version rows are replaced below.
+        var previousSnapshotVersions = _rows["tree/versions.jsonl"]
+            .Where(v => snapshot.Contains(Guid(v, "documentId")))
+            .GroupBy(v => Guid(v, "id"))
+            .ToDictionary(g => g.Key, g => ContentKey(g.First()));
+
         foreach (var (path, key) in DocumentRows)
         {
             // Tag and capability rows follow every document the export carries — including the visible folder
@@ -179,12 +188,28 @@ public sealed class ArchiveMerger
             _rows[path].AddRange((await LinesAsync(export, path, cancellationToken)).Where(r => scope.Contains(Guid(r, key))));
         }
 
-        // Preview sidecars follow their versions (#2785, ADR 1205): drop previews whose version is gone from the copy
-        // and those of the snapshot's versions (which the export now answers anew), then take the export's rows.
+        // Preview sidecars follow their versions (#2785, ADR 1205, ADR 1270 §6): the server rows of the snapshot's
+        // versions are replaced by what the export answers anew; a local row is kept for an unchanged version and
+        // dropped when the content changed; a preview whose version is gone leaves with it.
         var allVersionIds = _rows["tree/versions.jsonl"].Select(v => Guid(v, "id")).ToHashSet();
         var snapshotVersionIds = _rows["tree/versions.jsonl"].Where(v => snapshot.Contains(Guid(v, "documentId")))
             .Select(v => Guid(v, "id")).ToHashSet();
-        _rows[PreviewsPath].RemoveAll(p => !allVersionIds.Contains(Guid(p, "versionId")) || snapshotVersionIds.Contains(Guid(p, "versionId")));
+        var currentContent = _rows["tree/versions.jsonl"]
+            .Where(v => snapshotVersionIds.Contains(Guid(v, "id")))
+            .GroupBy(v => Guid(v, "id"))
+            .ToDictionary(g => g.Key, g => ContentKey(g.First()));
+        var changedVersionIds = previousSnapshotVersions.Keys
+            .Where(id => allVersionIds.Contains(id)
+                && (!currentContent.TryGetValue(id, out var now)
+                    || !string.Equals(previousSnapshotVersions[id], now, StringComparison.Ordinal)))
+            .ToHashSet();
+        _rows[PreviewsPath].RemoveAll(p =>
+        {
+            var versionId = Guid(p, "versionId");
+            return !allVersionIds.Contains(versionId)
+                || changedVersionIds.Contains(versionId)
+                || (snapshotVersionIds.Contains(versionId) && !IsLocalPreview(p));
+        });
         _rows[PreviewsPath].AddRange((await LinesAsync(export, PreviewsPath, cancellationToken))
             .Where(p => snapshotVersionIds.Contains(Guid(p, "versionId"))));
 
@@ -327,6 +352,18 @@ public sealed class ArchiveMerger
         {
         }
     }
+
+    // A preview row written on this device, tagged with its renderer (ADR 1270 §3); an absent source is the server's.
+    private static bool IsLocalPreview(JsonObject row) =>
+        OfficePreviewSources.ParseOrServer(SourceOf(row)) is OfficePreviewSource.InstalledSuite or OfficePreviewSource.QuickLook;
+
+    private static string? SourceOf(JsonObject row) =>
+        row["source"] is JsonValue value && value.TryGetValue<string>(out var source) ? source : null;
+
+    // What makes two versions the same CONTENT for preview retention (ADR 1270 §6): the stored bytes' digest.
+    private static string? ContentKey(JsonObject version) =>
+        (version["sha256"] is JsonValue sha && sha.TryGetValue<string>(out var hash) && hash.Length > 0 ? hash : null)
+        ?? (version["blobRef"] is JsonValue blob && blob.TryGetValue<string>(out var reference) ? reference : null);
 
     /// <summary>Drops a document and what belongs to it (a newer version removed, evicted, no longer readable).</summary>
     public void Remove(Guid id)

@@ -1,4 +1,5 @@
 using System.Text;
+using Alcifra.OfficePreview;
 using Alcifra.TextLayout;
 
 namespace Alcifra.ApiClient.Offline;
@@ -77,8 +78,23 @@ public sealed class OfflineTextIndex(OfflineArchive archive)
             var texts = new List<string>();
             foreach (var page in previews)
             {
-                if (await BlobAsync(page.Sha256, cancellationToken) is { } bytes && IsPdf(bytes)
-                    && ReadText(bytes) is { Length: > 0 } pageText)
+                if (await BlobAsync(page.Sha256, cancellationToken) is not { } bytes)
+                {
+                    continue;
+                }
+
+                // A quick-look page model carries its text inside the JSON (ADR 1270 §2), so an offline word match
+                // finds it without parsing the original again.
+                if (page.FileExtension == QuickLookSerializer.FileExtension
+                    || string.Equals(page.ContentType, QuickLookSerializer.ContentType, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (QuickLookSerializer.FromJsonBytes(bytes) is { } model
+                        && QuickLookSerializer.Text(model) is { Length: > 0 } modelText)
+                    {
+                        texts.Add(modelText);
+                    }
+                }
+                else if (IsPdf(bytes) && ReadText(bytes) is { Length: > 0 } pageText)
                 {
                     texts.Add(pageText);
                 }

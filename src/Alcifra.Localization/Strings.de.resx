@@ -9170,4 +9170,25 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="OfflineRemove" xml:space="preserve">
     <value>Entfernen</value>
   </data>
+  <data name="AccountOfficePreview" xml:space="preserve">
+    <value>Office-Vorschau…</value>
+  </data>
+  <data name="OfficePreviewSuiteFound" xml:space="preserve">
+    <value>Office-Vorschau: die installierte Office-Suite {0} wird verwendet.</value>
+  </data>
+  <data name="OfficePreviewSuiteNotFound" xml:space="preserve">
+    <value>Office-Vorschau: auf diesem Computer wurde keine Office-Suite gefunden; die Vorschau kommt vom Server.</value>
+  </data>
+  <data name="OfficePreviewUseInstalledSuite" xml:space="preserve">
+    <value>Office-Dokumente mit der installierten Office-Suite voranzeigen</value>
+  </data>
+  <data name="OfficePreviewInstalledNote" xml:space="preserve">
+    <value>Ist auf diesem Computer eine Office-Suite installiert, werden Office-Dokumente lokal vorangezeigt und die Vorschau ist als «Mit Ihrer Office-Suite vorangezeigt» beschriftet. Versiegelte Dokumente werden nie an sie übergeben.</value>
+  </data>
+  <data name="PvPreviewedBySuite" xml:space="preserve">
+    <value>Mit Ihrer Office-Suite vorangezeigt</value>
+  </data>
+  <data name="PvQuickLook" xml:space="preserve">
+    <value>Schnellvorschau</value>
+  </data>
 </root>

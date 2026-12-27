@@ -90,6 +90,19 @@ public static class LazyCacheStores
     public static Task<OfflineLazyCache?> OpenExistingAsync(OfflineLazyCacheIdentity identity, CancellationToken cancellationToken = default) =>
         OpenExistingAsync(RootDirectory, identity, cancellationToken);
 
+    /// <summary>Opens an existing lazy cache with a software key only — never prompting for a card (ADR 1270 §1); null when it cannot open that way.</summary>
+    public static Task<OfflineLazyCache?> TryOpenExistingQuietAsync(OfflineLazyCacheIdentity identity, CancellationToken cancellationToken = default) =>
+        TryOpenExistingQuietAsync(RootDirectory, identity, cancellationToken);
+
+    /// <summary>Quietly opens an existing lazy cache beneath <paramref name="rootDirectory"/> (software key only).</summary>
+    public static Task<OfflineLazyCache?> TryOpenExistingQuietAsync(
+        string rootDirectory, OfflineLazyCacheIdentity identity, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rootDirectory);
+        ArgumentNullException.ThrowIfNull(identity);
+        return OfflineLazyCache.TryOpenExistingSoftwareAsync(rootDirectory, identity, cancellationToken);
+    }
+
     /// <summary>Opens an existing lazy cache beneath <paramref name="rootDirectory"/>.</summary>
     public static Task<OfflineLazyCache?> OpenExistingAsync(
         string rootDirectory, OfflineLazyCacheIdentity identity, CancellationToken cancellationToken = default)

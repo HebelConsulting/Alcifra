@@ -59,6 +59,7 @@
     <ProjectReference Include="..\..\src\Alcifra.BrowserHost\Alcifra.BrowserHost.csproj" />
     <ProjectReference Include="..\..\src\Alcifra.Pass\Alcifra.Pass.csproj" />
     <ProjectReference Include="..\..\src\Alcifra.Presentation\Alcifra.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\Alcifra.OfficePreview\Alcifra.OfficePreview.csproj" />
     <ProjectReference Include="..\..\src\Alcifra.ApiClient\Alcifra.ApiClient.csproj" />
     <ProjectReference Include="..\..\src\Alcifra.PdfAnnotations\Alcifra.PdfAnnotations.csproj" />
     <!-- Reading the annotated bytes back, with the same parser the server's text layout uses. -->

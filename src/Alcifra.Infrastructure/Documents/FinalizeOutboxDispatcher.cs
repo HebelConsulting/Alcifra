@@ -9,7 +9,8 @@ using Alcifra.Presentation;
 namespace Alcifra.Infrastructure.Documents;
 
 // Drains the FinalizeOutbox (ADR 1272), CLAIMING each row before it acts (ADR 0836): the chat entry a confirmed
-// version owes (ADR 0545) and the subscribers' notification (ADR "Folder / subtree subscriptions").
+// version owes (ADR 0545), the subscribers' notification (ADR "Folder / subtree subscriptions") and the warm
+// office-preview rendition (ADR 1269 §4, ADR 1274).
 //
 // The producer (DocumentFinalizer) writes the rows in the same save as the confirmation, so an obligation
 // cannot outlive a rolled-back finalize. This sweep spans every tenant — the table is not ITenantScoped — and
@@ -36,6 +37,7 @@ public sealed class FinalizeOutboxDispatcher
     private readonly CurrentTenantAccessor _tenantAccessor;
     private readonly INotificationService _notifications;
     private readonly ChatSystemEntryRecorder _chatEntries;
+    private readonly IDocumentPreviewService _previews;
     private readonly ILogger<FinalizeOutboxDispatcher> _logger;
 
     public FinalizeOutboxDispatcher(
@@ -43,12 +45,14 @@ public sealed class FinalizeOutboxDispatcher
         CurrentTenantAccessor tenantAccessor,
         INotificationService notifications,
         ChatSystemEntryRecorder chatEntries,
+        IDocumentPreviewService previews,
         ILogger<FinalizeOutboxDispatcher> logger)
     {
         _dbContext = dbContext;
         _tenantAccessor = tenantAccessor;
         _notifications = notifications;
         _chatEntries = chatEntries;
+        _previews = previews;
         _logger = logger;
     }
 
@@ -118,6 +122,7 @@ public sealed class FinalizeOutboxDispatcher
         {
             FinalizeOutboxKind.ChatEntry => DeliverChatEntryAsync(row, cancellationToken),
             FinalizeOutboxKind.SubscriberNotifications => DeliverSubscriberNotificationsAsync(row, cancellationToken),
+            FinalizeOutboxKind.OfficePreviewWarm => DeliverOfficePreviewWarmAsync(row, cancellationToken),
             _ => DropUnknownKindAsync(row, cancellationToken),
         };
 
@@ -183,6 +188,35 @@ public sealed class FinalizeOutboxDispatcher
         await _notifications.NotifyDocumentSubscribersAsync(
             row.DocumentId, NotificationType.SubscribedActivity, text, excludeUserIds: exclude, cancellationToken: cancellationToken);
 
+        await DeleteRowAsync(row.Id, cancellationToken);
+    }
+
+    private async Task DeliverOfficePreviewWarmAsync(FinalizeOutbox row, CancellationToken cancellationToken)
+    {
+        var version = await _dbContext.DocumentVersions.AsNoTracking()
+            .Where(v => v.Id == row.DocumentVersionId)
+            .Select(v => new { v.ObjectKey, v.Status })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (version is null || version.Status != DocumentVersionStatus.Confirmed)
+        {
+            _logger.LogDebug(
+                "Finalize outbox office-preview warm for version {VersionId}: the version is gone or unconfirmed; dropping the row.",
+                row.DocumentVersionId);
+            await DeleteRowAsync(row.Id, cancellationToken);
+            return;
+        }
+
+        // Read NOW, after the finalize transaction committed, so the object key and name are the post-
+        // classification ones (a segment re-homing, an email renamed to its subject).
+        var documentName = await _dbContext.Documents
+            .Where(d => d.Id == row.DocumentId)
+            .Select(d => d.Name)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        // The same cached path an on-demand preview uses (ADR 1269 §4). WarmPreviewAsync logs a conversion
+        // failure and stores nothing — a failed conversion is not cached, so the preview stays on-demand — and
+        // returns normally, which deletes the row.
+        await _previews.WarmPreviewAsync(version.ObjectKey, documentName, cancellationToken);
         await DeleteRowAsync(row.Id, cancellationToken);
     }
 

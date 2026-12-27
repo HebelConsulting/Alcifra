@@ -30,6 +30,9 @@ public partial class RepositoryExporterTests
         public Task<DocumentPreview?> GetPreviewUrlAsync(string objectKey, TimeSpan expiry, string? fileName = null, CancellationToken cancellationToken = default, bool sourceMayHaveChanged = false) =>
             throw new NotSupportedException();
 
+        public Task WarmPreviewAsync(string objectKey, string? fileName = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<string> GetDisplayObjectKeyAsync(string objectKey, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

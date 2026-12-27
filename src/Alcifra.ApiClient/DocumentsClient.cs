@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Alcifra.Presentation;
 using Alcifra.Localization;
 
 namespace Alcifra.ApiClient;
@@ -789,7 +790,9 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         var extension = confirmed.TryGetProperty("fileExtension", out var fe) ? fe.GetString() ?? "" : "";
         return new Preview(ApiCore.FindLink(confirmed, "preview"), converted, ApiCore.FindLink(confirmed, "download"), ApiCore.FindLink(confirmed, "text-layout"), ApiCore.FindLink(confirmed, "preview-pages"), extension, ApiCore.FindLink(confirmed, "annotations"), SizeBytes: confirmed.TryGetProperty("sizeBytes", out var sb) && sb.ValueKind == JsonValueKind.Number ? sb.GetInt64() : null,
             AnnotatedPdfUrl: ApiCore.FindLink(confirmed, "annotated-pdf"), VersionsHref: versionsHref,
-            DoorHref: ApiCore.FindLink(confirmed, "envelopeDoor"));
+            DoorHref: ApiCore.FindLink(confirmed, "envelopeDoor"),
+            VersionId: confirmed.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.String && idProp.TryGetGuid(out var versionId) ? versionId : null,
+            PreviewSource: OfficePreviewSources.TryParse(confirmed.TryGetProperty("previewSource", out var ps) && ps.ValueKind == JsonValueKind.String ? ps.GetString() : null) ?? OfficePreviewSource.None);
     }
 
     // Empties a repository's recycle bin — permanently purges every item in it (ADR "Manual hard-delete / purge").

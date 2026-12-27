@@ -9170,4 +9170,25 @@
   <data name="OfflineRemove" xml:space="preserve">
     <value>Rimuovi</value>
   </data>
+  <data name="AccountOfficePreview" xml:space="preserve">
+    <value>Anteprima Office…</value>
+  </data>
+  <data name="OfficePreviewSuiteFound" xml:space="preserve">
+    <value>Anteprima Office: viene utilizzata la suite Office installata {0}.</value>
+  </data>
+  <data name="OfficePreviewSuiteNotFound" xml:space="preserve">
+    <value>Anteprima Office: su questo computer non è stata trovata alcuna suite Office; l'anteprima proviene dal server.</value>
+  </data>
+  <data name="OfficePreviewUseInstalledSuite" xml:space="preserve">
+    <value>Mostra l'anteprima dei documenti Office con la suite installata</value>
+  </data>
+  <data name="OfficePreviewInstalledNote" xml:space="preserve">
+    <value>Se su questo computer è installata una suite Office, i documenti Office vengono visualizzati localmente e l'anteprima è contrassegnata come «Visualizzata dalla suite Office». I documenti sigillati non le vengono mai inviati.</value>
+  </data>
+  <data name="PvPreviewedBySuite" xml:space="preserve">
+    <value>Visualizzata dalla suite Office</value>
+  </data>
+  <data name="PvQuickLook" xml:space="preserve">
+    <value>Anteprima rapida</value>
+  </data>
 </root>

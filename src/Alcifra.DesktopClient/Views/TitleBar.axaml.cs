@@ -59,6 +59,15 @@ public partial class TitleBar : UserControl
         }
     });
 
+    // Office-preview settings (ADR 1269 §§1–2): whether previews use the office suite installed on this computer.
+    private void OnOfficePreview(object? sender, RoutedEventArgs e) => Services.Safe.Fire(async () =>
+    {
+        if (Window() is { } window)
+        {
+            await new OfficePreviewSettingsDialog().ShowDialog(window);
+        }
+    });
+
     private void OnNotificationPreferences(object? sender, RoutedEventArgs e) => Window()?.OnNotificationPreferences(sender, e);
 
     private void OnOpenManual(object? sender, RoutedEventArgs e) => Window()?.OnOpenManual(sender, e);

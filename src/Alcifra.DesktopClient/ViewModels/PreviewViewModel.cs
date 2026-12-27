@@ -40,7 +40,24 @@ public sealed partial class PreviewViewModel : ObservableObject
     [ObservableProperty][NotifyPropertyChangedFor(nameof(HasPreview))][NotifyPropertyChangedFor(nameof(HasWatermark))] private bool _hasPreviewPages;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(HasPreview))][NotifyPropertyChangedFor(nameof(HasWatermark))] private string? _previewText;
     [ObservableProperty] private string? _previewPlaceholder = "Select a document.";
-    [ObservableProperty] private bool _previewConverted;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewAttributionText))]
+    private bool _previewConverted;
+
+    // Which renderer drew the preview (ADR 1269 §1): the attribution badge names the source — the server's converted
+    // preview, the installed office suite, or quick look. All three are converted previews; the source is added state.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewAttributionText))]
+    private OfficePreviewSource _previewSource;
+
+    /// <summary>The attribution badge's text for the renderer that drew the preview (ADR 1269 §1).</summary>
+    public string PreviewAttributionText => PreviewSource switch
+    {
+        OfficePreviewSource.InstalledSuite => Strings.Get("PvPreviewedBySuite"),
+        OfficePreviewSource.QuickLook => Strings.Get("PvQuickLook"),
+        _ => Strings.Get("RbConvertedPreview"),
+    };
 
     /// <summary>
     /// A video or a sound on show, played from memory by the operating system's own player (#2036) where this build has
@@ -551,11 +568,24 @@ public sealed partial class PreviewViewModel : ObservableObject
     private async Task RenderContentAsync(AlcifraApiClient api, Preview preview)
     {
         PreviewConverted = preview.PreviewConverted;
+        // A cached preview in an offline copy names its renderer (ADR 1270 §3); a live server answer is the
+        // server's converted rendition when previewConverted says so.
+        PreviewSource = preview.PreviewSource != OfficePreviewSource.None
+            ? preview.PreviewSource
+            : preview.PreviewConverted ? OfficePreviewSource.Server : OfficePreviewSource.None;
 
         // Sticky notes are available only when the version resource offered an annotations link AND the view
         // supplied a dialog provider (so the Intray/Recycle-bin previews don't show note controls).
         _annotationsUrl = AnnotationDialog is not null ? preview.AnnotationsUrl : null;
         AddNoteMode = false;
+
+        // Office / OpenDocument documents follow the shared preview ladder (ADR 1269 §1): an installed office suite
+        // first on the desktop (never for sealed content), then the server rendition, then the quick-look library.
+        if (OfficePreviewLadder.IsOffice(preview.FileExtension))
+        {
+            await RenderOfficeAsync(api, preview);
+            return;
+        }
 
         if (preview.PreviewUrl is null)
         {
@@ -685,7 +715,10 @@ public sealed partial class PreviewViewModel : ObservableObject
 
         await LoadHitOverlayAsync(textLayoutUrl, pdfBytes);
 
-        AnnotationsAvailable = _annotationsUrl is not null && PreviewPages.Count > 0;
+        // ADR 1268: a preview rendered on this device (the installed suite, quick look) does not share the server
+        // rendition's page geometry, so existing marks are not placed over it; the server rendition still draws them.
+        AnnotationsAvailable = _annotationsUrl is not null && PreviewPages.Count > 0
+            && PreviewSource is not (OfficePreviewSource.InstalledSuite or OfficePreviewSource.QuickLook);
         if (AnnotationsAvailable)
         {
             await LoadAnnotationsAsync();

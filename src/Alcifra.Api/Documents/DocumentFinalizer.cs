@@ -7,6 +7,7 @@ using Alcifra.Domain.Masks;
 using Alcifra.Infrastructure.Documents;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.Infrastructure.Storage;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Documents;
 
@@ -300,11 +301,12 @@ public partial class DocumentFinalizer
         }
 
         // Non-security post-commit obligations travel through the outbox (ADR 1272): the chat entry that says a
-        // version was filed (ADR 0545) and the subscribers' notification (ADR "Folder / subtree subscriptions").
-        // They are written HERE, in the SAME save as the confirmation — so a rolled-back finalize leaves neither
-        // behind — and FinalizeOutboxWorker drains them after this transaction commits. The upload stops waiting
-        // for work it does not render, and the worker reads the document's post-classification name (the email
-        // subject) when it composes the notification.
+        // version was filed (ADR 0545), the subscribers' notification (ADR "Folder / subtree subscriptions") and,
+        // for an office document, warming its preview rendition (ADR 1269 §4, ADR 1274). They are written HERE, in
+        // the SAME save as the confirmation — so a rolled-back finalize leaves none behind — and
+        // FinalizeOutboxWorker drains them after this transaction commits. The upload stops waiting for work it
+        // does not render, and the worker reads the document's post-classification object key and name (a segment
+        // re-homing, the email subject) when it delivers the obligation.
         var enqueuedAt = DateTimeOffset.UtcNow;
         _dbContext.FinalizeOutbox.AddRange(
             new FinalizeOutbox
@@ -325,6 +327,24 @@ public partial class DocumentFinalizer
                 Kind = FinalizeOutboxKind.SubscriberNotifications,
                 EnqueuedAt = enqueuedAt,
             });
+        var previewExtension = Path.GetExtension(version.ObjectKey);
+        if (string.IsNullOrEmpty(previewExtension) && document is not null)
+        {
+            previewExtension = Path.GetExtension(document.Name);
+        }
+
+        if (OfficePreviewLadder.IsOffice(previewExtension))
+        {
+            _dbContext.FinalizeOutbox.Add(new FinalizeOutbox
+            {
+                Id = Guid.NewGuid(),
+                TenantId = version.TenantId,
+                DocumentId = version.DocumentId,
+                DocumentVersionId = version.Id,
+                Kind = FinalizeOutboxKind.OfficePreviewWarm,
+                EnqueuedAt = enqueuedAt,
+            });
+        }
 
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
         timings.Mark("confirm-save");

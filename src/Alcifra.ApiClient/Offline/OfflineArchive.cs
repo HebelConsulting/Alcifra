@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Alcifra.Presentation;
 
 namespace Alcifra.ApiClient.Offline;
 
@@ -34,10 +35,13 @@ public sealed class OfflineArchive
     public sealed record ArchivedMask(Guid? MaskId, Guid MaskVersionId, string Name, int? VersionNumber,
         IReadOnlyList<(Guid Id, string Name, string DataType)> Fields);
 
-    /// <summary>One exported preview page of a version (a converted kind's rendition; the exporter writes them only where
+    /// <summary>One preview page of a version (a converted kind's rendition; the exporter writes them only where
     /// the displayed pages differ from the content itself). <paramref name="ContentType"/> is the type the blob is
-    /// served as where the archive recorded one — a strict tenant's envelope — else null.</summary>
-    public sealed record ArchivedPreview(int Page, string Sha256, string FileExtension, string? ContentType = null);
+    /// served as where the archive recorded one — a strict tenant's envelope — else null.
+    /// <paramref name="Source"/> names the renderer (ADR 1269 §1, ADR 1270 §3): an exported server sidecar (the
+    /// default; a row written before the field existed), the installed office suite, or the quick-look library.</summary>
+    public sealed record ArchivedPreview(int Page, string Sha256, string FileExtension, string? ContentType = null,
+        OfficePreviewSource Source = OfficePreviewSource.Server);
 
     /// <summary>A notification a cache kept (exports carry none): what the notifications page lists offline. The system
     /// tokens and arguments of #2472 travel with it where the cache kept them, so an offline row resolves in the
@@ -73,7 +77,7 @@ public sealed class OfflineArchive
     private readonly ILookup<Guid, string> _tags;
     private readonly Dictionary<Guid, SyncCapability> _capabilities;
     private readonly IReadOnlyList<ArchivedNotification>? _notifications;
-    private readonly ILookup<Guid, ArchivedPreview> _previews;
+    private readonly Dictionary<Guid, List<ArchivedPreview>> _previews;
     private readonly Dictionary<string, int> _labelRanks = new(StringComparer.OrdinalIgnoreCase);
 
     private OfflineArchive(IArchiveStorage storage, IReadOnlyDictionary<string, byte[]?> files)
@@ -223,13 +227,23 @@ public sealed class OfflineArchive
             r.TryGetProperty("targetName", out var tn) && tn.ValueKind == JsonValueKind.String ? tn.GetString() : null,
             r.TryGetProperty("targetIsFolder", out var tf) && tf.ValueKind is JsonValueKind.True or JsonValueKind.False ? tf.GetBoolean() : null)).ToLookup(r => r.ParentFolderId);
 
-        _previews = Lines("tree/previews.jsonl")
-            .Select(p => (Version: p.GetProperty("versionId").GetGuid(), Page: new ArchivedPreview(
+        _previews = [];
+        foreach (var p in Lines("tree/previews.jsonl"))
+        {
+            var versionId = p.GetProperty("versionId").GetGuid();
+            var preview = new ArchivedPreview(
                 p.GetProperty("page").GetInt32(),
                 p.TryGetProperty("blobRef", out var pb) ? pb.GetString() ?? string.Empty : string.Empty,
                 p.TryGetProperty("fileExtension", out var pf) ? pf.GetString() ?? string.Empty : string.Empty,
-                p.TryGetProperty("contentType", out var pc) && pc.ValueKind == JsonValueKind.String ? pc.GetString() : null)))
-            .ToLookup(x => x.Version, x => x.Page);
+                p.TryGetProperty("contentType", out var pc) && pc.ValueKind == JsonValueKind.String ? pc.GetString() : null,
+                OfficePreviewSources.ParseOrServer(p.TryGetProperty("source", out var ps) && ps.ValueKind == JsonValueKind.String ? ps.GetString() : null));
+            if (!_previews.TryGetValue(versionId, out var rows))
+            {
+                _previews[versionId] = rows = [];
+            }
+
+            rows.Add(preview);
+        }
 
         _chat = Lines("tree/chat.jsonl").Select(m => new ArchivedMessage(
             m.GetProperty("id").GetGuid(),
@@ -322,15 +336,53 @@ public sealed class OfflineArchive
     /// <summary>Confirmed versions, newest first.</summary>
     public IReadOnlyList<ArchivedVersion> Versions(Guid id) => [.. _versions[id].OrderByDescending(v => v.Number)];
 
-    /// <summary>The version's exported preview pages, in page order; empty when the archive carries no rendition of it.</summary>
-    public IReadOnlyList<ArchivedPreview> Previews(Guid versionId) => [.. _previews[versionId].OrderBy(p => p.Page)];
+    /// <summary>Every preview page of the version, in page order; empty when the archive carries no rendition of it.</summary>
+    public IReadOnlyList<ArchivedPreview> Previews(Guid versionId) =>
+        _previews.TryGetValue(versionId, out var rows) ? [.. rows.OrderBy(p => p.Page)] : [];
+
+    /// <summary>
+    /// The version's preview pages of the FIRST source in <paramref name="preference"/> that has any (ADR 1270 §3:
+    /// the installed suite and the server sidecar coexist, and the host's ladder picks). Falls back to every row when
+    /// none of the preferred sources is present.
+    /// </summary>
+    public IReadOnlyList<ArchivedPreview> Previews(Guid versionId, IReadOnlyList<OfficePreviewSource> preference)
+    {
+        ArgumentNullException.ThrowIfNull(preference);
+        var all = Previews(versionId);
+        foreach (var source in preference)
+        {
+            var selected = all.Where(p => p.Source == source).ToList();
+            if (selected.Count > 0)
+            {
+                return selected;
+            }
+        }
+
+        return all;
+    }
+
+    /// <summary>
+    /// Remembers a preview generated on this device in the live model (ADR 1270): the cache write succeeded, so the
+    /// responder picks it up in this session too — no conversion or parse is repeated on the next select.
+    /// </summary>
+    public void RememberPreview(Guid versionId, ArchivedPreview preview)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        if (!_previews.TryGetValue(versionId, out var rows))
+        {
+            _previews[versionId] = rows = [];
+        }
+
+        rows.RemoveAll(p => p.Source == preview.Source);
+        rows.Add(preview);
+    }
 
     public bool IsFolder(Guid id) => !_versions[id].Any();
 
     /// <summary>The type a blob was served as, where the cache recorded one (a strict tenant's envelope); else null.</summary>
     public string? ContentTypeOf(string sha256) =>
         _versions.SelectMany(g => g).FirstOrDefault(v => string.Equals(v.Sha256, sha256, StringComparison.OrdinalIgnoreCase))?.ContentType
-        ?? _previews.SelectMany(g => g).FirstOrDefault(p => string.Equals(p.Sha256, sha256, StringComparison.OrdinalIgnoreCase))?.ContentType;
+        ?? _previews.Values.SelectMany(g => g).FirstOrDefault(p => string.Equals(p.Sha256, sha256, StringComparison.OrdinalIgnoreCase))?.ContentType;
 
     public IReadOnlyList<ArchivedField> Fields(Guid id) => _fields.GetValueOrDefault(id) ?? [];
 

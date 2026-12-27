@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Alcifra.Presentation;
 
 namespace Alcifra.ApiClient;
 
@@ -175,7 +176,13 @@ public sealed record Preview(string? PreviewUrl, bool PreviewConverted, string? 
     // THE SIGNED DOOR (#2710, slice 5): where a door-configured installation lets a client fetch this version's
     // envelope straight from the encryption service — minted at this address (POST), then presented there with no
     // token at all. Null on installations that mint no doors; the enveloped pair is then the way through.
-    string? DoorHref = null);
+    string? DoorHref = null,
+    // The version this preview was read for (the server's version resource carries its id): an offline cache keys
+    // a generated preview to its version (ADR 1270 §6). Null when the answer named no version.
+    Guid? VersionId = null,
+    // Which renderer drew a cached preview (ADR 1270 §3): None on a live server answer (PreviewConverted says the
+    // server converted it), the row's source on an offline answer.
+    OfficePreviewSource PreviewSource = OfficePreviewSource.None);
 // A user option for the reviewer picker.
 // RemoveHref is set only where the option came from a collection whose rows advertise a removal address —
 // a group's members; it is null for pickers such as reminder targets (issue #416).

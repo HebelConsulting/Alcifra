@@ -92,6 +92,69 @@ public sealed class OfflineLazyCache : IDisposable
     }
 
     /// <summary>
+    /// Opens the cache already kept for <paramref name="identity"/> with a SOFTWARE key only, never asking for a
+    /// card (null when no software key opens its key envelope or no cache exists): the quiet open used to add a
+    /// generated preview to a kept copy while the user is online (ADR 1270 §1), where a PIN prompt would be a
+    /// surprise. A card-sealed cache is skipped here and gets its preview when the copy is opened normally.
+    /// </summary>
+    public static async Task<OfflineLazyCache?> TryOpenExistingSoftwareAsync(
+        string rootDirectory,
+        OfflineLazyCacheIdentity identity,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rootDirectory);
+        ArgumentNullException.ThrowIfNull(identity);
+        try
+        {
+            return await TryOpenDirectoryAsync(
+                DirectoryFor(rootDirectory, identity),
+                (envelope, _) => Task.FromResult(
+                    EnvelopeOpener.TryOpenRawSoftwareOnly(envelope)
+                    ?? throw new EnvelopeNotOpenedException("No software key opens this cache.")),
+                cancellationToken);
+        }
+        catch (Exception e) when (e is EnvelopeNotOpenedException or EnvelopeStaysSealedException or OfflineLazyCacheException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Stores a preview generated on this device (installed suite or quick look) in the cache's active snapshot
+    /// (ADR 1270 §1/§4). In a plaintext-refusing cache the preview is sealed on the device to the certificates the
+    /// cache key is addressed to; when none matches locally nothing is written and null is returned.
+    /// </summary>
+    public async Task<StoredGeneratedPreview?> StoreGeneratedPreviewAsync(
+        Guid versionId,
+        Alcifra.Presentation.OfficePreviewSource source,
+        byte[] content,
+        string fileExtension,
+        string? contentType = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<X509Certificate2> certificates = [];
+        var keyPath = Path.Combine(Directory, KeyFile);
+        if (File.Exists(keyPath))
+        {
+            var recipients = EnvelopeRecipients.Of(await File.ReadAllBytesAsync(keyPath, cancellationToken));
+            certificates = EnvelopeOpener.ReaderCertificatesForRecipients(recipients);
+        }
+
+        try
+        {
+            return await Store.StoreGeneratedPreviewAsync(
+                versionId, source, content, fileExtension, contentType, certificates, cancellationToken);
+        }
+        finally
+        {
+            foreach (var certificate in certificates)
+            {
+                certificate.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
     /// Opens the cache stored in a known directory (its <c>cache.json</c> names its identity), or null when the
     /// directory holds no intact cache. Used by a host resuming a kept copy without deriving it from an identity.
     /// </summary>

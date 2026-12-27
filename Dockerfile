@@ -38,6 +38,7 @@ ARG VERSION=0.0.0-dev
 # during restore) so the restore layer is cached independently of source-code changes.
 COPY ["src/Alcifra.Localization/Alcifra.Localization.csproj", "src/Alcifra.Localization/"]
 COPY ["src/Alcifra.ModuleAbi/Alcifra.ModuleAbi.csproj", "src/Alcifra.ModuleAbi/"]
+COPY ["src/Alcifra.OfficePreview/Alcifra.OfficePreview.csproj", "src/Alcifra.OfficePreview/"]
 COPY ["src/Alcifra.Presentation/Alcifra.Presentation.csproj", "src/Alcifra.Presentation/"]
 COPY ["src/Alcifra.TextLayout/Alcifra.TextLayout.csproj", "src/Alcifra.TextLayout/"]
 COPY ["src/Alcifra.PdfAnnotations/Alcifra.PdfAnnotations.csproj", "src/Alcifra.PdfAnnotations/"]

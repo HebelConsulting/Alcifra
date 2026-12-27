@@ -69,6 +69,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
         // gates Versions…/Compare — plus the details are this window's to refresh; the pane does not know what is
         // selected (the standing principle "a mutation refreshes the row and its actions, not just the details").
         Preview = new PreviewViewModel(this, OnPreviewVersionFiledAsync);
+        // ADR 1270: a preview generated on this device joins the offline copy that holds the version.
+        Preview.GeneratedPreviewStore = StoreGeneratedPreviewAsync;
         Intray = new IntrayTabViewModel(this);
         RecycleBin = new RecycleBinTabViewModel(this);
         Search = new SearchTabViewModel(this);

@@ -135,6 +135,8 @@
     <ProjectReference Include="..\Alcifra.ExitCodes\Alcifra.ExitCodes.csproj" />
     <ProjectReference Include="..\Alcifra.HardwareKeys\Alcifra.HardwareKeys.csproj" />
     <ProjectReference Include="..\Alcifra.Localization\Alcifra.Localization.csproj" />
+    <!-- The shared in-memory quick-look preview (ADR 1269 §3): the last renderer of the office-preview ladder. -->
+    <ProjectReference Include="..\Alcifra.OfficePreview\Alcifra.OfficePreview.csproj" />
     <!-- The design tokens (ADR 0578): the shipped palette for the icon art, and the loader that
          applies a custom theme at startup. -->
     <ProjectReference Include="..\Alcifra.Presentation\Alcifra.Presentation.csproj" />
