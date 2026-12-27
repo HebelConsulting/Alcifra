@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MimeKit;
 using MimeKit.Cryptography;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.EndToEndTests;
 
@@ -30,7 +31,7 @@ public class StrictOfflineExportTests
 
     private sealed record Reader(HttpClient Api, Guid DocumentId, byte[] Pkcs12, string Email);
 
-    private async Task<Reader> ReaderWithADocumentAsync(string fileExtension = ".txt", byte[]? content = null)
+    private async Task<Reader> ReaderWithADocumentAsync(string fileExtension = ".pdf", byte[]? content = null)
     {
         var tenantId = await _factory.SeedTenantNamedAsync(E2EApiFactory.StrictTenantName);
         var email = $"offline-{Guid.NewGuid():N}@e2e.local";
@@ -45,8 +46,13 @@ public class StrictOfflineExportTests
             comment: $"{Marker} comment");
         await TestJson.Post(api, $"/api/documents/{documentId}/chat", new { body = $"{Marker} in the chat" });
         var version = (await TestJson.Get(api, $"/api/documents/{documentId}/versions")).GetProperty("versions")[0].GetProperty("id").GetGuid();
-        await TestJson.Post(api, $"/api/documents/{documentId}/versions/{version}/annotations",
-            new { pageIndex = 0, kind = 0, positionX = 0.1, positionY = 0.2, text = $"{Marker} pinned", color = "#FFEB3B" });
+        // Annotations apply only to PDF and image originals (ADR 1268): the converted kinds this helper is called
+        // with (JSON, for its preview sidecar) carry none.
+        if (NativeAnnotations.AppliesToExtension(fileExtension))
+        {
+            await TestJson.Post(api, $"/api/documents/{documentId}/versions/{version}/annotations",
+                new { pageIndex = 0, kind = 0, positionX = 0.1, positionY = 0.2, text = $"{Marker} pinned", color = "#FFEB3B" });
+        }
         return new Reader(api, documentId, pkcs12, email);
     }
 
@@ -62,7 +68,7 @@ public class StrictOfflineExportTests
         return (certificate.ExportCertificatePem(), certificate.Export(X509ContentType.Pkcs12));
     }
 
-    private static async Task UploadAsync(HttpClient api, Guid documentId, byte[] plaintext, string fileExtension = ".txt", string? comment = null)
+    private static async Task UploadAsync(HttpClient api, Guid documentId, byte[] plaintext, string fileExtension = ".pdf", string? comment = null)
     {
         var version = await TestJson.Post(api, $"/api/documents/{documentId}/versions", new { fileExtension });
         var body = plaintext;

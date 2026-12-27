@@ -64,7 +64,8 @@ public class SearchTests
         var (clientId, secret, _) = await _factory.SeedServiceAccountAsync(canManageRepositories: true);
         using var owner = _factory.CreateAuthedClient(await _factory.GetTokenAsync(clientId, secret));
 
-        var (_, docId) = await CreateRepoWithDocAsync(owner, "search-anno", "anno-doc", "nothing notable here");
+        // A PDF original: the note below needs a natively annotatable version (ADR 1268).
+        var (_, docId) = await CreateRepoWithDocAsync(owner, "search-anno", "anno-doc", "nothing notable here", ".pdf");
         var versionId = (await TestJson.Get(owner, $"/api/documents/{docId}/versions")).GetProperty("versions").EnumerateArray().First().GetProperty("id").GetGuid();
 
         // A note whose text carries the token → the document becomes findable by it (ADR 0526).
@@ -84,12 +85,12 @@ public class SearchTests
 
     // ---- helpers -------------------------------------------------------------------------------------------
 
-    private async Task<(Guid RepoId, Guid DocId)> CreateRepoWithDocAsync(HttpClient owner, string repoPrefix, string docName, string content)
+    private async Task<(Guid RepoId, Guid DocId)> CreateRepoWithDocAsync(HttpClient owner, string repoPrefix, string docName, string content, string fileExtension = ".txt")
     {
         var repoId = (await TestJson.Post(owner, "/api/repositories", new { name = $"{repoPrefix}-{Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         var docId = (await TestJson.Post(owner, $"/api/documents/{repoId}/children", new { name = docName })).GetProperty("id").GetGuid();
 
-        var created = await TestJson.Post(owner, $"/api/documents/{docId}/versions", new { fileExtension = ".txt" });
+        var created = await TestJson.Post(owner, $"/api/documents/{docId}/versions", new { fileExtension });
         var versionId = created.GetProperty("id").GetGuid();
         using (var storage = new HttpClient())
         {

@@ -266,6 +266,57 @@ public sealed class OfflineResponderTests
     }
 
     [Fact]
+    public async Task An_editable_copy_offers_annotations_only_on_native_originals()
+    {
+        // ADR 1268: annotations apply only to PDF and image originals. On a converted preview (.docx) an editable
+        // copy refuses new marks and lists its existing marks read-only, still deletable by the caller entitled to.
+        var pdfDoc = Guid.NewGuid();
+        var convertedDoc = Guid.NewGuid();
+        var pdfVersion = Guid.NewGuid();
+        var convertedVersion = Guid.NewGuid();
+        var pdfAnnotation = Guid.NewGuid();
+        var convertedAnnotation = Guid.NewGuid();
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Entry(string path, string text) { using var w = new StreamWriter(zip.CreateEntry(path).Open()); w.Write(text); }
+
+            Entry("manifest.json", JsonSerializer.Serialize(new { root = new { documentId = Root, name = "Archive" } }));
+            Entry("principals/principals.json", JsonSerializer.Serialize(new { users = Array.Empty<object>(), serviceAccounts = Array.Empty<object>(), groups = Array.Empty<object>() }));
+            Entry("tree/documents.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = Root, name = "Archive" }),
+                JsonSerializer.Serialize(new { id = pdfDoc, parentId = Root, name = "Spec.pdf" }),
+                JsonSerializer.Serialize(new { id = convertedDoc, parentId = Root, name = "Notes.docx" })));
+            Entry("tree/versions.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = pdfVersion, documentId = pdfDoc, versionNumber = 1, filedAt = DateTimeOffset.UtcNow, sha256 = new string('a', 64), blobRef = new string('a', 64), fileExtension = ".pdf" }),
+                JsonSerializer.Serialize(new { id = convertedVersion, documentId = convertedDoc, versionNumber = 1, filedAt = DateTimeOffset.UtcNow, sha256 = new string('b', 64), blobRef = new string('b', 64), fileExtension = ".docx" })));
+            Entry("tree/annotations.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = pdfAnnotation, documentId = pdfDoc, documentVersionId = pdfVersion, pageIndex = 0, kind = 0, positionX = 0.1, positionY = 0.2, text = "on pdf", color = "#FFEB3B", createdAt = DateTimeOffset.UtcNow }),
+                JsonSerializer.Serialize(new { id = convertedAnnotation, documentId = convertedDoc, documentVersionId = convertedVersion, pageIndex = 0, kind = 0, positionX = 0.1, positionY = 0.2, text = "on docx", color = "#FFEB3B", createdAt = DateTimeOffset.UtcNow })));
+            Entry("sync/capabilities.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { documentId = pdfDoc, canSee = true, canReadContent = true, canAnnotate = true, canEditContent = true }),
+                JsonSerializer.Serialize(new { documentId = convertedDoc, canSee = true, canReadContent = true, canAnnotate = true, canEditContent = true })));
+        }
+
+        using var client = new HttpClient(new OfflineResponder(await OfflineArchive.OpenAsync(new ZipArchiveStorage(buffer.ToArray())), editable: true))
+        {
+            BaseAddress = new Uri(OfflineAddress.Root),
+        };
+
+        var pdf = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{pdfDoc}/versions/{pdfVersion}/annotations");
+        Assert.True(pdf.GetProperty("canCreate").GetBoolean());
+        var pdfRow = Assert.Single(pdf.GetProperty("annotations").EnumerateArray());
+        Assert.True(pdfRow.GetProperty("canEdit").GetBoolean());
+        Assert.True(pdfRow.GetProperty("canDelete").GetBoolean());
+
+        var converted = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{convertedDoc}/versions/{convertedVersion}/annotations");
+        Assert.False(converted.GetProperty("canCreate").GetBoolean());
+        var convertedRow = Assert.Single(converted.GetProperty("annotations").EnumerateArray());
+        Assert.False(convertedRow.GetProperty("canEdit").GetBoolean());
+        Assert.True(convertedRow.GetProperty("canDelete").GetBoolean());
+    }
+
+    [Fact]
     public async Task Message_Object_documents_stay_out_of_offline_browse_search_and_child_counts()
     {
         var folder = Guid.NewGuid();

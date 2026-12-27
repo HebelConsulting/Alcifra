@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Alcifra.Presentation;
 
 namespace Alcifra.ApiClient.Offline;
 
@@ -14,6 +15,7 @@ public sealed partial class OfflineEditSession
         var journal = await _store.ReadJournalAsync(cancellationToken);
         var capability = await CapabilityAsync(documentId, journal, cancellationToken);
         Require(capability, c => c.CanAnnotate, "annotate");
+        await RequireNativeTargetAsync(versionId, cancellationToken);
         var annotationId = proposedId is { } given && given != Guid.Empty ? given : Guid.CreateVersion7();
         var existing = journal.LastOrDefault(e => e.Target.AnnotationId == annotationId
             && e.Operation is SyncOperationKind.AnnotationAdded or SyncOperationKind.AnnotationUpdated
@@ -65,6 +67,7 @@ public sealed partial class OfflineEditSession
 
         var capability = await CapabilityAsync(documentId, journal, cancellationToken);
         Require(capability, c => c.CanAnnotate, "edit annotations on");
+        await RequireNativeTargetAsync(versionId, cancellationToken);
         var baseFingerprint = await _baseState.AnnotationFingerprintAsync(annotationId, cancellationToken);
         if (baseFingerprint == OfflineSyncFingerprint.Absent)
         {
@@ -477,6 +480,41 @@ public sealed partial class OfflineEditSession
         if (await ParentOfAsync(snapshot, documentId, cancellationToken) is { } fromSnapshot)
         {
             return await CapabilityAsync(fromSnapshot, journal, cancellationToken);
+        }
+
+        return null;
+    }
+
+    // ADR 1268: annotations apply only where the overlay sits on the document's own pages (PDF and image originals);
+    // a converted preview's existing marks are read-only offline too. The version's extension lives in the working
+    // snapshot's versions table (base + pending journal).
+    private async Task RequireNativeTargetAsync(Guid versionId, CancellationToken cancellationToken)
+    {
+        var snapshot = await SnapshotAsync(cancellationToken);
+        if (await VersionExtensionAsync(snapshot, versionId, cancellationToken) is { } extension
+            && NativeAnnotations.AppliesToExtension(extension))
+        {
+            return;
+        }
+
+        throw new OfflineEditException("Annotations apply only to PDF and image originals, not to a converted preview.");
+    }
+
+    private static async Task<string?> VersionExtensionAsync(OfflineWorkingSnapshot snapshot, Guid versionId, CancellationToken cancellationToken)
+    {
+        if (await snapshot.ReadAsync("tree/versions.jsonl", cancellationToken) is not { } bytes)
+        {
+            return null;
+        }
+
+        foreach (var line in Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using var row = JsonDocument.Parse(line);
+            var r = row.RootElement;
+            if (r.TryGetProperty("id", out var id) && id.TryGetGuid(out var vid) && vid == versionId)
+            {
+                return r.TryGetProperty("fileExtension", out var ext) && ext.ValueKind == JsonValueKind.String ? ext.GetString() : null;
+            }
         }
 
         return null;

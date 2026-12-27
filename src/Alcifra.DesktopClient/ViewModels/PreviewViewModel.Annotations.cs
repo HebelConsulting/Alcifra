@@ -576,9 +576,12 @@ public sealed partial class PreviewViewModel
             {
                 var list = await Api.Annotations.GetAnnotationsAsync(_annotationsUrl);
                 _annotations = list.Items;
-                CanAddNote = list.CanCreate; // CanAnnotate (ADR "CanAnnotate right")
-                // The completion gate (#2453): offered where the caller may file a new version and a signature exists.
-                CanCompleteSignatures = list.CanEditContent && list.Items.Count > 0;   // any annotation may be baked (#2471)
+                CanAddNote = list.CanCreate; // CanAnnotate on a natively annotatable version (ADRs 0365, 1268)
+                // The completion gate (#2453): offered where the caller may file a new version and a mark exists —
+                // and only on a PDF original, the one format the bake writes (ADR 1106). A converted preview is never
+                // embeddable (ADR 1268), and its existing marks stay read-only.
+                CanCompleteSignatures = list.CanEditContent && list.Items.Count > 0
+                    && string.Equals(LastRendered?.FileExtension, ".pdf", StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception) { /* no notes / not readable */ }
         }

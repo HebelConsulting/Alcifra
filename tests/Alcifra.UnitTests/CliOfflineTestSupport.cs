@@ -217,9 +217,10 @@ public sealed class CliOfflineFixture : IDisposable
                 new { id = TargetDocId, parentId = FolderId, name = "Target document", versionCount = 1, createdAt = "2026-01-01T00:00:00Z" },
                 new { id = ReadOnlyDocId, parentId = FolderId, name = "Read only", versionCount = 1, createdAt = "2026-01-01T00:00:00Z" }));
             Put("tree/versions.jsonl", Lines(
-                new { id = VersionId, documentId = DocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = BaseSha, blobRef = BaseSha, fileExtension = ".txt" },
-                new { id = TargetVersionId, documentId = TargetDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = TargetSha, blobRef = TargetSha, fileExtension = ".txt" },
-                new { id = ReadOnlyVersionId, documentId = ReadOnlyDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = ReadOnlySha, blobRef = ReadOnlySha, fileExtension = ".txt" }));
+                // PDF originals: annotations apply only where they land on the document's own pages (ADR 1268).
+                new { id = VersionId, documentId = DocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = BaseSha, blobRef = BaseSha, fileExtension = ".pdf" },
+                new { id = TargetVersionId, documentId = TargetDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = TargetSha, blobRef = TargetSha, fileExtension = ".pdf" },
+                new { id = ReadOnlyVersionId, documentId = ReadOnlyDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = ReadOnlySha, blobRef = ReadOnlySha, fileExtension = ".pdf" }));
             Put("tree/index-data.jsonl", Lines(
                 new { documentId = DocId, fieldDefinitionId = FieldId, value = "A", ordinal = 0 }));
             Put("tree/document-tags.jsonl", Lines(

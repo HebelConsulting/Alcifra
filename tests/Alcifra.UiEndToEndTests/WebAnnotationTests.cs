@@ -4,9 +4,11 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Alcifra.UiEndToEndTests;
 
-// A UI flow (ADR "Document annotations"): on a page (PDF) preview, the user adds a sticky note by clicking the
-// Add-note button then a spot on the page, fills the dialog, and a coloured marker appears; clicking the marker
-// and choosing Delete removes it. Uses a .md (Gotenberg → PDF page preview), like WebPreviewFindTests.
+// A UI flow (ADR "Document annotations"): on a PDF original's page preview, the user adds a sticky note by
+// clicking the Add-note button then a spot on the page, fills the dialog, and a coloured marker appears; clicking
+// the marker and choosing Delete removes it. A real PDF (not a converted preview) because annotations apply only
+// where they can be applied natively (ADR 1268); a converted markdown preview is covered by
+// A_converted_preview_offers_no_annotation_tools.
 [Collection(UiCollection.Name)]
 [Trait("Area", "ui-2")]
 public class WebAnnotationTests
@@ -27,7 +29,8 @@ public class WebAnnotationTests
         {
             await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
         });
-        await chooser.SetFilesAsync(new FilePayload { Name = name + ".md", MimeType = "text/markdown", Buffer = Encoding.UTF8.GetBytes("# Notes page\n\nSome body text.\n") });
+        // A PDF original: annotations apply only where they land on the document's own pages (ADR 1268).
+        await chooser.SetFilesAsync(new FilePayload { Name = name + ".pdf", MimeType = "application/pdf", Buffer = TestPdf.OnePage() });
         await list.GetByText(name).First.ClickAsync();
 
         // Wait for the page (PDF) preview to render, then the note controls appear.
@@ -104,7 +107,7 @@ public class WebAnnotationTests
         {
             await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
         });
-        await chooser.SetFilesAsync(new FilePayload { Name = name + ".md", MimeType = "text/markdown", Buffer = Encoding.UTF8.GetBytes("# Multi page\n\nSome body text.\n") });
+        await chooser.SetFilesAsync(new FilePayload { Name = name + ".pdf", MimeType = "application/pdf", Buffer = TestPdf.OnePage() });
         await list.GetByText(name).First.ClickAsync();
 
         var addButton = page.Locator(".wb-pv-note-add");
@@ -149,7 +152,7 @@ public class WebAnnotationTests
         {
             await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
         });
-        await chooser.SetFilesAsync(new FilePayload { Name = name + ".md", MimeType = "text/markdown", Buffer = Encoding.UTF8.GetBytes("# Markup page\n\nSome body text.\n") });
+        await chooser.SetFilesAsync(new FilePayload { Name = name + ".pdf", MimeType = "application/pdf", Buffer = TestPdf.OnePage() });
         await list.GetByText(name).First.ClickAsync();
 
         // The Highlight tool appears once the page preview renders.
@@ -210,6 +213,31 @@ public class WebAnnotationTests
             await page.Mouse.UpAsync();
         }, r => r.Request.Method == "PUT" && r.Url.Contains("/annotations/") && r.Status == 200);
         await page.WaitForFunctionAsync("prev => { const s = document.querySelector('.wb-pv-hl'); return s && s.getBoundingClientRect().width > prev + 20; }", widthBefore);
+    }
+
+    [Fact]
+    public async Task A_converted_preview_offers_no_annotation_tools()
+    {
+        // ADR 1268: annotations apply only where they can be applied natively. A markdown document previews as a
+        // converted PDF: it keeps the reading controls (show/hide notes) but offers no note, shape or drawing tool.
+        var page = await Ui.LoginAsync(_app);
+        var name = "conv-" + Guid.NewGuid().ToString("N")[..8];
+        var list = page.Locator("[data-pane='list']");
+
+        await page.GetByText("Demo Repository").First.ClickAsync();
+        var chooser = await page.RunAndWaitForFileChooserAsync(async () =>
+        {
+            await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
+        });
+        await chooser.SetFilesAsync(new FilePayload { Name = name + ".md", MimeType = "text/markdown", Buffer = Encoding.UTF8.GetBytes("# Converted\n\nBody text.\n") });
+        await list.GetByText(name).First.ClickAsync();
+
+        await Expect(page.Locator(".wb-pv-page").First).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 30000 });
+        await Expect(page.Locator(".wb-pv-note-toggle").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".wb-pv-note-add")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".wb-pv-tool-highlight")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".wb-pv-tool-pen")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".wb-pv-tool-sign")).ToHaveCountAsync(0);
     }
 
     // The viewport-centre of an element, read via a polling WaitForFunction so it survives the Blazor re-render

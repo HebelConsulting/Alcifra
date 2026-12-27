@@ -266,7 +266,7 @@ public class DocumentAnnotationApiTests
         var admin = _factory.CreateAuthedClient(await _factory.GetTokenAsync(adminClientId, adminSecret));
         var repoId = (await PostJson(admin, "/api/repositories", new { name = $"Notes {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         var docId = (await PostJson(admin, $"/api/documents/{repoId}/children", new { name = "note-target" })).GetProperty("id").GetGuid();
-        var created = await PostJson(admin, $"/api/documents/{docId}/versions", new { fileExtension = ".txt" });
+        var created = await PostJson(admin, $"/api/documents/{docId}/versions", new { fileExtension = ".pdf" });
         var versionId = created.GetProperty("id").GetGuid();
         using (var storage = new HttpClient())
         {
@@ -298,21 +298,74 @@ public class DocumentAnnotationApiTests
 
     // ---- helpers -------------------------------------------------------------------------------------
 
+    [Fact]
+    public async Task Converted_previews_refuse_new_annotations_and_keep_existing_ones_read_only()
+    {
+        // ADR 1268: annotations apply only to PDF and image originals. A converted preview (.docx) answers
+        // canCreate false, refuses POST/PUT with 415 ANNOTATIONS_NOT_NATIVE, and a mark that predates the rule
+        // stays listed, read-only (canEdit false) and deletable by its author.
+        var (clientId, secret, _) = await _factory.SeedServiceAccountAsync(canManageRepositories: true);
+        var api = _factory.CreateAuthedClient(await _factory.GetTokenAsync(clientId, secret));
+        var (docId, versionId) = await SeedDocumentAsync(api, ".docx");
+        var url = $"/api/documents/{docId}/versions/{versionId}/annotations";
+
+        Assert.False((await GetJson(api, url)).GetProperty("canCreate").GetBoolean());
+
+        var refused = await api.PostAsJsonAsync(url, new { pageIndex = 0, positionX = 0.2, positionY = 0.2, text = "note", color = "#FFEB3B" });
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, refused.StatusCode);
+        Assert.Equal("ANNOTATIONS_NOT_NATIVE", JsonSerializer.Deserialize<JsonElement>(await refused.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
+
+        var serviceAccountId = (await GetJson(api, "/api/diagnostics/whoami")).GetProperty("serviceAccountId").GetGuid();
+        var annotationId = await _factory.SeedAnnotationAsync(versionId, serviceAccountId, "from before");
+        var list = await GetJson(api, url);
+        Assert.False(list.GetProperty("canCreate").GetBoolean());
+        var row = Assert.Single(list.GetProperty("annotations").EnumerateArray());
+        Assert.Equal(annotationId, row.GetProperty("id").GetGuid());
+        Assert.False(row.GetProperty("canEdit").GetBoolean());
+        Assert.True(row.GetProperty("canDelete").GetBoolean());
+        var etag = row.GetProperty("etag").GetString()!;
+
+        var edit = await PutWithIfMatch(api, $"{url}/{annotationId}", etag, new { pageIndex = 0, positionX = 0.3, positionY = 0.3, text = "changed", color = "#8BC34A" });
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, edit.StatusCode);
+        Assert.Equal("ANNOTATIONS_NOT_NATIVE", JsonSerializer.Deserialize<JsonElement>(await edit.Content.ReadAsStringAsync()).GetProperty("errorCode").GetString());
+
+        var delete = await DeleteWithIfMatch(api, $"{url}/{annotationId}", etag);
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+        Assert.Empty((await GetJson(api, url)).GetProperty("annotations").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task An_image_original_is_natively_annotatable()
+    {
+        // ADR 1268: image originals count as native alongside PDFs.
+        var api = await AuthedClientAsync();
+        var (docId, versionId) = await SeedDocumentAsync(api, ".png", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var url = $"/api/documents/{docId}/versions/{versionId}/annotations";
+
+        var created = await PostJson(api, url, new { pageIndex = 0, positionX = 0.2, positionY = 0.3, width = 0.2, height = 0.1, text = "check", color = "#FFEB3B" });
+        Assert.True((await GetJson(api, url)).GetProperty("canCreate").GetBoolean());
+        Assert.True(created.GetProperty("canEdit").GetBoolean());
+    }
+
     private async Task<HttpClient> AuthedClientAsync()
     {
         var (clientId, secret, _) = await _factory.SeedServiceAccountAsync(canManageRepositories: true);
         return _factory.CreateAuthedClient(await _factory.GetTokenAsync(clientId, secret));
     }
 
-    private static async Task<(Guid DocId, Guid VersionId)> SeedConfirmedDocumentAsync(HttpClient api)
+    // A PDF original: annotations apply only where they land on the document's own pages (ADR 1268).
+    private static Task<(Guid DocId, Guid VersionId)> SeedConfirmedDocumentAsync(HttpClient api) =>
+        SeedDocumentAsync(api, ".pdf");
+
+    private static async Task<(Guid DocId, Guid VersionId)> SeedDocumentAsync(HttpClient api, string fileExtension, byte[]? content = null)
     {
         var repoId = (await PostJson(api, "/api/repositories", new { name = $"Notes {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         var docId = (await PostJson(api, $"/api/documents/{repoId}/children", new { name = "note-target" })).GetProperty("id").GetGuid();
-        var created = await PostJson(api, $"/api/documents/{docId}/versions", new { fileExtension = ".txt" });
+        var created = await PostJson(api, $"/api/documents/{docId}/versions", new { fileExtension });
         var versionId = created.GetProperty("id").GetGuid();
 
         using var storage = new HttpClient();
-        (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes("body")))).EnsureSuccessStatusCode();
+        (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(content ?? Encoding.UTF8.GetBytes("body")))).EnsureSuccessStatusCode();
         await PutJson(api, $"/api/documents/{docId}/versions/{versionId}", new { allowDuplicate = true });
         return (docId, versionId);
     }

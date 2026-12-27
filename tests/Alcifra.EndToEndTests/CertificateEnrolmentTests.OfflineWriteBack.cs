@@ -582,7 +582,8 @@ public partial class CertificateEnrolmentTests
     {
         var docId = (await TestJson.Post(rig.Admin, $"/api/documents/{rig.RepoId}/children", new { name = $"{name} {Guid.NewGuid():N}" }))
             .GetProperty("id").GetGuid();
-        var created = await TestJson.Post(rig.Admin, $"/api/documents/{docId}/versions", new { fileExtension = ".txt" });
+        // A PDF original: the write-back tests annotate these documents, and annotations apply only where native (ADR 1268).
+        var created = await TestJson.Post(rig.Admin, $"/api/documents/{docId}/versions", new { fileExtension = ".pdf" });
         using (var storage = new HttpClient())
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(content)))).EnsureSuccessStatusCode();

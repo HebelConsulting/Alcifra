@@ -53,8 +53,9 @@ public partial class CertificateEnrolmentTests
 
                 var folder = (await editor.CreateFolderAsync(rig.RepoId, "New road folder")).Changed.Single();
                 var newFolderId = folder.Target.DocumentId!.Value;
-                var created = (await editor.CreateDocumentAsync(newFolderId, "Road note.txt",
-                    Encoding.UTF8.GetBytes("written on the road"), ".txt")).Changed.Single();
+                // A PDF original: the annotation below applies only where native (ADR 1268).
+                var created = (await editor.CreateDocumentAsync(newFolderId, "Road note.pdf",
+                    Encoding.UTF8.GetBytes("written on the road"), ".pdf")).Changed.Single();
                 var newDocId = created.Target.DocumentId!.Value;
                 var newVersionId = created.Target.VersionId!.Value;
                 await editor.AddAnnotationAsync(newDocId, newVersionId,

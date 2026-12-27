@@ -28,8 +28,8 @@ public class AuditCollaborationCoverageTests
         var repoId = (await PostJson(api, "/api/repositories", new { name = $"Collab {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         var docId = (await PostJson(api, $"/api/documents/{repoId}/children", new { name = "collab-target" })).GetProperty("id").GetGuid();
 
-        // Confirm a version so the document has a page to annotate.
-        var version = await PostJson(api, $"/api/documents/{docId}/versions", new { fileExtension = ".txt" });
+        // Confirm a PDF version so the document has pages of its own to annotate (ADR 1268).
+        var version = await PostJson(api, $"/api/documents/{docId}/versions", new { fileExtension = ".pdf" });
         var versionId = version.GetProperty("id").GetGuid();
         using (var storage = new HttpClient())
         {

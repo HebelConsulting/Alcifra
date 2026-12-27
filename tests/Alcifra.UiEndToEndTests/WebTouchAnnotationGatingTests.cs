@@ -35,7 +35,9 @@ public class WebTouchAnnotationGatingTests
         {
             await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
         });
-        await chooser.SetFilesAsync(new FilePayload { Name = name + ".md", MimeType = "text/markdown", Buffer = Encoding.UTF8.GetBytes("# Touch\n\nA page to preview.\n") });
+        // A PDF original, so the authoring tools are hidden by the TOUCH gate and not by a converted preview's
+        // lacking native pages (ADR 1268).
+        await chooser.SetFilesAsync(new FilePayload { Name = name + ".pdf", MimeType = "application/pdf", Buffer = TestPdf.OnePage() });
         await list.GetByText(name).First.ClickAsync();
 
         // The page preview renders and the note show/hide toggle (a viewing control) is available on touch.

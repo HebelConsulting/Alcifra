@@ -86,7 +86,8 @@ public class VersionRestoreTests
     // Creates + finalizes a confirmed version with the given text content; returns its id.
     private async Task<Guid> AddVersionAsync(HttpClient client, Guid docId, string content, string? documentDate = null)
     {
-        var body = documentDate is null ? (object)new { fileExtension = ".txt" } : new { fileExtension = ".txt", documentDate };
+        // A PDF original: the sticky note below needs a natively annotatable version (ADR 1268).
+        var body = documentDate is null ? (object)new { fileExtension = ".pdf" } : new { fileExtension = ".pdf", documentDate };
         var created = await TestJson.Post(client, $"/api/documents/{docId}/versions", body);
         using (var storage = new HttpClient())
         {

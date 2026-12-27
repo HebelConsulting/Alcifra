@@ -35,11 +35,12 @@ public class WebArrowGeometryTests
         {
             await page.Locator(".wb-ribbon [aria-label=\"Upload\"]").First.ClickAsync();
         });
+        // A PDF original: the arrow tool is offered only where annotations apply natively (ADR 1268).
         await chooser.SetFilesAsync(new FilePayload
         {
-            Name = name + ".md",
-            MimeType = "text/markdown",
-            Buffer = Encoding.UTF8.GetBytes("# Arrow page\n\nSome body text.\n"),
+            Name = name + ".pdf",
+            MimeType = "application/pdf",
+            Buffer = TestPdf.OnePage(),
         });
         await list.GetByText(name).First.ClickAsync();
 

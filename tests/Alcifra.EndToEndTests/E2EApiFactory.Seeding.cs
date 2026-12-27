@@ -22,6 +22,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Documents;
 using Alcifra.Domain.ServiceAccounts;
 using Alcifra.Domain.Tenants;
 using Alcifra.Domain.Users;
@@ -561,6 +562,37 @@ public sealed partial class E2EApiFactory
     {
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<Alcifra.Application.Abstractions.IRetentionService>().SweepAsync();
+    }
+
+    // Inserts one annotation row straight into the database, attributed to the given service account. A converted
+    // preview can no longer create one through the API (ADR 1268: annotations apply only where native), and the
+    // read-only treatment of a mark that predates the rule is exactly what a test needs to see.
+    public async Task<Guid> SeedAnnotationAsync(Guid versionId, Guid createdByServiceAccountId, string text)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
+        var version = await db.DocumentVersions.IgnoreQueryFilters(["TenantFilter"]).SingleAsync(v => v.Id == versionId);
+        var annotation = new DocumentAnnotation
+        {
+            Id = Guid.NewGuid(),
+            TenantId = version.TenantId,
+            DocumentId = version.DocumentId,
+            DocumentVersionId = version.Id,
+            PageIndex = 0,
+            Kind = AnnotationKind.Note,
+            PositionX = 0.2,
+            PositionY = 0.3,
+            Width = 0.2,
+            Height = 0.06,
+            Text = text,
+            Color = "#FFEB3B",
+            CreatedByServiceAccountId = createdByServiceAccountId,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.DocumentAnnotations.Add(annotation);
+        await db.SaveChangesAsync();
+        return annotation.Id;
     }
 
     public async Task<string> GetTokenAsync(string clientId, string secret)

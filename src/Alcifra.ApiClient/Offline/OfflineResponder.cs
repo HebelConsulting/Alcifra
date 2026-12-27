@@ -124,36 +124,8 @@ public sealed partial class OfflineResponder(OfflineArchive archive, bool editab
                     : new HttpResponseMessage(HttpStatusCode.NoContent),
             ["offline", "documents", var id, "versions", var vid, "annotations"] =>
                 Guid.TryParse(id, out var anDoc) && Guid.TryParse(vid, out var anVersion)
-                    && archive.Versions(anDoc).Any(v => v.Id == anVersion)
-                    ? Json(new
-                    {
-                        // The server's own list shape (DocumentAnnotationsController), with every write capability off:
-                        // a copy is read-only, so no self address rides on a row and no etag is offered to send back.
-                        annotations = archive.Annotations(anVersion).Select(a => new
-                        {
-                            id = a.Id,
-                            pageIndex = a.PageIndex,
-                            kind = a.Kind,
-                            positionX = a.PositionX,
-                            positionY = a.PositionY,
-                            width = a.Width,
-                            height = a.Height,
-                            points = a.Points,
-                            text = a.Text,
-                            color = a.Color,
-                            authorName = a.Author,
-                            createdAt = a.CreatedAt,
-                            etag = editable ? a.Id.ToString() : string.Empty,
-                            canEdit = editable && archive.Capability(anDoc)?.CanAnnotate == true,
-                            canDelete = editable && archive.Capability(anDoc)?.CanAnnotate == true,
-                            links = editable
-                                ? new[] { Link("self", $"/offline/documents/{anDoc}/versions/{anVersion}/annotations/{a.Id}") }
-                                : Array.Empty<object>(),
-                        }).ToArray(),
-                        canCreate = editable && archive.Capability(anDoc)?.CanAnnotate == true,
-                        canEditContent = editable && archive.Capability(anDoc)?.CanEditContent == true,
-                        links = new[] { Link("self", $"/offline/documents/{anDoc}/versions/{anVersion}/annotations") },
-                    })
+                    && archive.Versions(anDoc).FirstOrDefault(v => v.Id == anVersion) is { } annotationTarget
+                    ? AnnotationsJson(anDoc, anVersion, annotationTarget)
                     : NotFound(),
             ["offline", "documents", var id, "editor"] => Guid.TryParse(id, out var det) && archive.Document(det) is { } detailDoc
                 ? Json(DetailBaseline(detailDoc))

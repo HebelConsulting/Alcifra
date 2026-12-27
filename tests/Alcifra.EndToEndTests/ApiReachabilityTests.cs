@@ -76,12 +76,9 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["POST api/tenants/{tenantId:guid}/storage-migration"] = "advertised only while ObjectStorage:LegacyBucketPrefix is set (ADR 1000); this stack has none — TenantStorageMigrationRelTests asserts the absent rel, TenantBucketMigrationTests the migration",
         ["GET api/password-stores/{storeId:guid}/reseal"] = "advertised only while an entry is sealed to other certificates than its readers' (ADR 0964); the crawler has no key to seal one — PasswordStoreTests follows the rel",
         ["HEAD api/password-stores/{storeId:guid}/reseal"] = "advertised only while an entry is sealed to other certificates than its readers' (ADR 0964); the crawler has no key to seal one — PasswordStoreTests follows the rel",
-        ["GET api/documents/{documentId:guid}/versions/{versionId:guid}/annotated-pdf"] = "needs a PDF version; the seed files plain text — AnnotatedPdfExportApiTests follows the rel and downloads the annotated PDF (ADR 1106)",
-        ["HEAD api/documents/{documentId:guid}/versions/{versionId:guid}/annotated-pdf"] = "needs a PDF version; the seed files plain text — AnnotatedPdfExportApiTests follows the rel and downloads the annotated PDF (ADR 1106)",
         ["GET api/documents/{documentId:guid}/archive-entries"] = "needs a zip document; the seed files none",
         ["GET api/documents/{documentId:guid}/archive-entries/content"] = "needs a zip document; the seed files none",
         ["GET api/documents/{documentId:guid}/checkout/preview"] = "needs a checked-out document with a renderable working copy; the seed checks out plain text",
-        ["GET api/documents/{documentId:guid}/checkout/working-copy/pages"] = "needs a checked-out multi-page scan; the seed checks out plain text",
         ["GET api/documents/{documentId:guid}/contact-card/photo"] = "needs a contact with a photo",
         ["GET api/documents/{documentId:guid}/external-links/{linkId:guid}/url"] = "advertised only when the tenant shows link URLs, which the seed leaves off",
         ["GET api/documents/{documentId:guid}/report"] = "advertised on a report-mask document only while a module declaring that mask is active; no module is active in this tenant — ModuleReportTests follows the rel (ADR 1175)",
@@ -96,7 +93,6 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["HEAD api/documents/{documentId:guid}/archive-entries"] = "needs a zip document; the seed files none",
         ["HEAD api/documents/{documentId:guid}/archive-entries/content"] = "needs a zip document; the seed files none",
         ["HEAD api/documents/{documentId:guid}/checkout/preview"] = "needs a checked-out document with a renderable working copy; the seed checks out plain text",
-        ["HEAD api/documents/{documentId:guid}/checkout/working-copy/pages"] = "needs a checked-out multi-page scan; the seed checks out plain text",
         ["HEAD api/documents/{documentId:guid}/contact-card/photo"] = "needs a contact with a photo",
         ["HEAD api/documents/{documentId:guid}/external-links/{linkId:guid}/url"] = "advertised only when the tenant shows link URLs, which the seed leaves off",
         ["HEAD api/documents/{documentId:guid}/machine/{machineId}/proposals/{proposalName}"] = "needs an active module with a state machine; no module is active in this tenant",
@@ -116,7 +112,6 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         ["POST api/sensitivity-labels/{id:guid}/unretire"] = "needs a retired label or tag",
         ["POST api/tags/{id:guid}/unretire"] = "needs a retired label or tag",
         ["PUT api/documents/{documentId:guid}/checkout/working-copy/pages/order"] = "needs a checked-out multi-page scan; the seed checks out plain text",
-        ["PUT api/documents/{documentId:guid}/versions/{versionId:guid}/searchable"] = "needs a scan that can be made searchable",
         ["PUT api/intray/{name}/pages/order"] = "needs an ingested scan in the intray; the seed uploads plain text that is not ingested yet",
         ["GET api/offline-sync/batches/{batchId:guid}"] = "needs a created sync batch; the seed creates none — OfflineWriteBack tests follow the batch's self rel (ADR 1230)",
         ["HEAD api/offline-sync/batches/{batchId:guid}"] = "needs a created sync batch; the seed creates none — OfflineWriteBack tests follow the batch's self rel (ADR 1230)",
@@ -393,7 +388,8 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         // folder's reference rows, which the user's personal space below is referenced from the moment it is made.
         await factory.EnsureAdministrationFoldersAsync(tenantId, repo);
         var folder = (await TestJson.Post(owner, $"/api/documents/{repo}/children", new { name = "Folder" })).GetProperty("id").GetGuid();
-        var doc = await VersionedDocumentAsync(owner, folder, "Document");
+        // A PDF original: the crawl creates an annotation on it, which only a natively annotatable version takes (ADR 1268).
+        var doc = await VersionedDocumentAsync(owner, folder, "Document", ".pdf");
         // A posted chat message advertises its own `self` (edit) and `revisions` rels (#2952, ADR 1251): without one
         // the thread is empty and the crawl cannot reach either.
         await TestJson.Post(owner, $"/api/documents/{doc}/chat", new { body = "Reach comment" });
@@ -533,10 +529,10 @@ public class ApiReachabilityTests(E2EApiFactory factory)
             ["github:reach/repository"], [new Alcifra.ApiClient.CiCd.CiCdSecretValue("REACH_TOKEN", "x"u8.ToArray(), IsFile: false)], []));
     }
 
-    private static async Task<Guid> VersionedDocumentAsync(HttpClient owner, Guid parent, string name)
+    private static async Task<Guid> VersionedDocumentAsync(HttpClient owner, Guid parent, string name, string fileExtension = ".txt")
     {
         var doc = (await TestJson.Post(owner, $"/api/documents/{parent}/children", new { name })).GetProperty("id").GetGuid();
-        var version = await TestJson.Post(owner, $"/api/documents/{doc}/versions", new { fileExtension = ".txt" });
+        var version = await TestJson.Post(owner, $"/api/documents/{doc}/versions", new { fileExtension });
         using (var storage = new HttpClient())
         {
             (await storage.PutAsync(version.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes(name)))).EnsureSuccessStatusCode();

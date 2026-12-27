@@ -62,7 +62,8 @@ public partial class CertificateEnrolmentTests
                 new NewFolderPayload("Offline folder"), authoredAt: now));
             entries.Add(SyncJournal.Next(entries, Guid.NewGuid(), SyncOperationKind.NewDocument,
                 new SyncJournalTarget(DocumentId: proposedDoc, ParentId: proposedFolder, VersionId: proposedVersion), null,
-                new NewDocumentPayload("Offline doc", FileExtension: ".txt", Sha256: docSha, Comment: "initial",
+                // A PDF original: the annotation below applies only where native (ADR 1268).
+                new NewDocumentPayload("Offline doc", FileExtension: ".pdf", Sha256: docSha, Comment: "initial",
                     DocumentDate: new DateOnly(2026, 12, 1), DocumentTime: new TimeOnly(9, 15)),
                 dependencies: [1], authoredAt: now.AddSeconds(1)));
             entries.Add(SyncJournal.Next(entries, Guid.NewGuid(), SyncOperationKind.TagAdded,
@@ -96,7 +97,7 @@ public partial class CertificateEnrolmentTests
             var batch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), entries);
             var declarations = new[]
             {
-                new OfflineSyncBlobDeclaration(docSha, docBytes.Length, "text/plain"),
+                new OfflineSyncBlobDeclaration(docSha, docBytes.Length, "application/pdf"),
                 new OfflineSyncBlobDeclaration(emptyVersionSha, emptyVersionBytes.Length, "text/plain"),
                 new OfflineSyncBlobDeclaration(newVersionSha, newVersionBytes.Length, "text/plain"),
             };
@@ -351,10 +352,10 @@ public partial class CertificateEnrolmentTests
         return versions.Single(v => v.GetProperty("id").GetGuid() == versionId);
     }
 
-    private static async Task<JsonElement> AddVersionAsync(Rig rig, Guid documentId, string content)
+    private static async Task<JsonElement> AddVersionAsync(Rig rig, Guid documentId, string content, string fileExtension = ".txt")
     {
         var bytes = Encoding.UTF8.GetBytes(content);
-        var created = await TestJson.Post(rig.Admin, $"/api/documents/{documentId}/versions", new { fileExtension = ".txt" });
+        var created = await TestJson.Post(rig.Admin, $"/api/documents/{documentId}/versions", new { fileExtension });
         using (var storage = new HttpClient())
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();

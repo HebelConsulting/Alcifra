@@ -8,6 +8,7 @@ using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Documents.Operations;
 
@@ -47,11 +48,11 @@ public sealed partial class AnnotationOperation(
         AuditOfflineOrigin? origin, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var tenantId = await dbContext.DocumentVersions
+        var version = await dbContext.DocumentVersions
             .Where(v => v.Id == versionId && v.DocumentId == documentId)
-            .Select(v => (Guid?)v.TenantId)
+            .Select(v => new { v.TenantId, v.ObjectKey })
             .SingleOrDefaultAsync(cancellationToken);
-        if (tenantId is null)
+        if (version is null)
         {
             throw DocumentNotFoundException.NotFound();
         }
@@ -60,6 +61,14 @@ public sealed partial class AnnotationOperation(
         if (!rights.CanAnnotate)
         {
             throw new DocumentAccessDeniedException("annotate");
+        }
+
+        // Annotations apply only where they land on the document's own pages (ADR 1268): a converted preview's pages
+        // are one rendition, so the write is refused here — for the online endpoint and the offline write-back
+        // applier alike — not merely hidden by the clients.
+        if (!NativeAnnotations.AppliesToObjectKey(version.ObjectKey))
+        {
+            throw new AnnotationsNotNativeException();
         }
 
         var kind = (AnnotationKind)input.Kind;
@@ -84,7 +93,7 @@ public sealed partial class AnnotationOperation(
         var annotation = new DocumentAnnotation
         {
             Id = annotationId,
-            TenantId = tenantId.Value,
+            TenantId = version.TenantId,
             DocumentId = documentId,
             DocumentVersionId = versionId,
             PageIndex = input.PageIndex,
@@ -127,6 +136,16 @@ public sealed partial class AnnotationOperation(
         if (!rights.CanAnnotate)
         {
             throw new DocumentAccessDeniedException("edit annotations on");
+        }
+
+        // ADR 1268: an existing mark on a converted preview is read-only — listed and deletable, never editable.
+        var objectKey = await dbContext.DocumentVersions
+            .Where(v => v.Id == versionId && v.DocumentId == documentId)
+            .Select(v => v.ObjectKey)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (!NativeAnnotations.AppliesToObjectKey(objectKey))
+        {
+            throw new AnnotationsNotNativeException();
         }
 
         if (!IsAuthor(annotation))

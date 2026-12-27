@@ -48,7 +48,8 @@ public partial class CertificateEnrolmentTests
                 setMask.EnsureSuccessStatusCode();
             }
 
-            var candidateVersion = await AddVersionAsync(rig, candidateId, Encoding.UTF8.GetString(duplicateBytes));
+            // A PDF original: the merged annotation below applies only where native (ADR 1268).
+            var candidateVersion = await AddVersionAsync(rig, candidateId, Encoding.UTF8.GetString(duplicateBytes), ".pdf");
             var candidateVersionId = candidateVersion.GetProperty("id").GetGuid();
             await TestJson.Put(rig.Admin, $"/api/documents/{candidateId}/tags", new { tags = new[] { "existing-tag" } });
             using (var setField = await PutWithTagAsync(rig.Admin, $"/api/documents/{candidateId}/index-data",
@@ -66,7 +67,7 @@ public partial class CertificateEnrolmentTests
             var now = DateTimeOffset.UtcNow;
             var source = await store.AppendAsync(Guid.NewGuid(), SyncOperationKind.NewDocument,
                 new SyncJournalTarget(DocumentId: proposedDoc, ParentId: rig.RepoId, VersionId: proposedVersion), null,
-                new NewDocumentPayload("Local duplicate", MaskVersionId: maskVersionId, Sha256: duplicateSha, FileExtension: ".txt"),
+                new NewDocumentPayload("Local duplicate", MaskVersionId: maskVersionId, Sha256: duplicateSha, FileExtension: ".pdf"),
                 authoredAt: now);
             var tag = await store.AppendAsync(Guid.NewGuid(), SyncOperationKind.TagAdded,
                 new SyncJournalTarget(DocumentId: proposedDoc),
@@ -84,7 +85,7 @@ public partial class CertificateEnrolmentTests
 
             var firstEntries = await store.ReadJournalAsync();
             var firstBatch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), firstEntries);
-            var declaration = new[] { new OfflineSyncBlobDeclaration(duplicateSha, duplicateBytes.Length, "text/plain") };
+            var declaration = new[] { new OfflineSyncBlobDeclaration(duplicateSha, duplicateBytes.Length, "application/pdf") };
             var (state, _) = await sync.CreateOrResumeAsync(firstBatch, declaration);
             var uploaded = await sync.UploadMissingBlobsAsync(state,
                 (_, _) => Task.FromResult<Stream?>(new MemoryStream(duplicateBytes)));

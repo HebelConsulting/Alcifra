@@ -16,9 +16,12 @@ public sealed class OfflineEditSessionTests
     private static readonly Guid DocId = Guid.NewGuid();
     private static readonly Guid TargetDocId = Guid.NewGuid();
     private static readonly Guid ReadOnlyDocId = Guid.NewGuid();
+    private static readonly Guid ConvertedDocId = Guid.NewGuid();
     private static readonly Guid VersionId = Guid.NewGuid();
     private static readonly Guid TargetVersionId = Guid.NewGuid();
     private static readonly Guid ReadOnlyVersionId = Guid.NewGuid();
+    private static readonly Guid ConvertedVersionId = Guid.NewGuid();
+    private static readonly Guid ConvertedAnnotationId = Guid.NewGuid();
     private static readonly Guid MaskId = Guid.NewGuid();
     private static readonly Guid MaskVersionId = Guid.NewGuid();
     private static readonly Guid FieldId = Guid.NewGuid();
@@ -83,11 +86,15 @@ public sealed class OfflineEditSessionTests
                 new { id = FolderId, parentId = RootId, name = "Folder", createdAt = "2026-01-01T00:00:00Z" },
                 new { id = DocId, parentId = FolderId, name = "Document", maskVersionId = MaskVersionId, versionCount = 1, createdAt = "2026-01-01T00:00:00Z" },
                 new { id = TargetDocId, parentId = FolderId, name = "Target", versionCount = 1, createdAt = "2026-01-01T00:00:00Z" },
-                new { id = ReadOnlyDocId, parentId = FolderId, name = "Read only", versionCount = 1, createdAt = "2026-01-01T00:00:00Z" }));
+                new { id = ReadOnlyDocId, parentId = FolderId, name = "Read only", versionCount = 1, createdAt = "2026-01-01T00:00:00Z" },
+                new { id = ConvertedDocId, parentId = FolderId, name = "Converted", versionCount = 1, createdAt = "2026-01-01T00:00:00Z" }));
             Put("tree/versions.jsonl", Lines(
-                new { id = VersionId, documentId = DocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = Sha(baseContent), blobRef = Sha(baseContent), fileExtension = ".txt" },
-                new { id = TargetVersionId, documentId = TargetDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = Sha(targetContent), blobRef = Sha(targetContent), fileExtension = ".txt" },
-                new { id = ReadOnlyVersionId, documentId = ReadOnlyDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = Sha(readOnlyContent), blobRef = Sha(readOnlyContent), fileExtension = ".txt" }));
+                // PDF originals: annotations apply only where they land on the document's own pages (ADR 1268).
+                new { id = VersionId, documentId = DocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = Sha(baseContent), blobRef = Sha(baseContent), fileExtension = ".pdf" },
+                new { id = TargetVersionId, documentId = TargetDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = Sha(targetContent), blobRef = Sha(targetContent), fileExtension = ".pdf" },
+                new { id = ReadOnlyVersionId, documentId = ReadOnlyDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = Sha(readOnlyContent), blobRef = Sha(readOnlyContent), fileExtension = ".pdf" },
+                // A converted preview's pages are a rendition, not the document's own (ADR 1268).
+                new { id = ConvertedVersionId, documentId = ConvertedDocId, versionNumber = 1, filedAt = "2026-01-01T00:00:00Z", sha256 = Sha(readOnlyContent), blobRef = Sha(readOnlyContent), fileExtension = ".docx" }));
             Put("tree/index-data.jsonl", Lines(
                 new { documentId = DocId, fieldDefinitionId = FieldId, value = "A", ordinal = 0 }));
             Put("tree/document-tags.jsonl", Lines(
@@ -105,6 +112,19 @@ public sealed class OfflineEditSessionTests
                     text = "Base note",
                     color = "#FFEB3B",
                     createdAt = "2026-01-01T00:00:00Z",
+                },
+                new
+                {
+                    id = ConvertedAnnotationId,
+                    documentId = ConvertedDocId,
+                    documentVersionId = ConvertedVersionId,
+                    pageIndex = 0,
+                    kind = 0,
+                    positionX = 0.1,
+                    positionY = 0.2,
+                    text = "Converted note",
+                    color = "#FFEB3B",
+                    createdAt = "2026-01-01T00:00:00Z",
                 }));
             Put("tree/chat.jsonl", Lines(
                 new { id = MessageId, documentId = DocId, body = "Base message", createdAt = "2026-01-01T00:00:00Z" }));
@@ -115,13 +135,15 @@ public sealed class OfflineEditSessionTests
                 new { documentId = FolderId, etag = "\"folder\"", versions = Array.Empty<object>() },
                 new { documentId = DocId, etag = "\"doc\"", currentVersionId = VersionId, versions = new[] { new { id = VersionId, versionNumber = 1, sha256 = Sha(baseContent) } } },
                 new { documentId = TargetDocId, etag = "\"target\"", currentVersionId = TargetVersionId, versions = new[] { new { id = TargetVersionId, versionNumber = 1, sha256 = Sha(targetContent) } } },
-                new { documentId = ReadOnlyDocId, etag = "\"readonly\"", currentVersionId = ReadOnlyVersionId, versions = new[] { new { id = ReadOnlyVersionId, versionNumber = 1, sha256 = Sha(readOnlyContent) } } }));
+                new { documentId = ReadOnlyDocId, etag = "\"readonly\"", currentVersionId = ReadOnlyVersionId, versions = new[] { new { id = ReadOnlyVersionId, versionNumber = 1, sha256 = Sha(readOnlyContent) } } },
+                new { documentId = ConvertedDocId, etag = "\"converted\"", currentVersionId = ConvertedVersionId, versions = new[] { new { id = ConvertedVersionId, versionNumber = 1, sha256 = Sha(readOnlyContent) } } }));
             Put("sync/capabilities.jsonl", Lines(
                 new { documentId = RootId, canSee = true, canCreateSubItems = true, canEditIndexData = true, canAnnotate = true, canEditContent = true, canDelete = true, canMove = true },
                 new { documentId = FolderId, canSee = true, canCreateSubItems = true, canEditIndexData = true, canAnnotate = true },
                 new { documentId = DocId, canSee = true, canReadContent = true, canEditContent = true, canEditIndexData = true, canAnnotate = true, canDelete = true, canMove = true, canCreateSubItems = true },
                 new { documentId = TargetDocId, canSee = true },
-                new { documentId = ReadOnlyDocId, canSee = true, canReadContent = true, canEditContent = false, canEditIndexData = false, canAnnotate = false, canDelete = false, canMove = false }));
+                new { documentId = ReadOnlyDocId, canSee = true, canReadContent = true, canEditContent = false, canEditIndexData = false, canAnnotate = false, canDelete = false, canMove = false },
+                new { documentId = ConvertedDocId, canSee = true, canReadContent = true, canEditContent = true, canAnnotate = true, canDelete = true, canMove = false }));
             Put("sync/journal.jsonl", string.Empty);
             PutBytes($"blobs/{Sha(baseContent)}", baseContent);
             PutBytes($"blobs/{Sha(targetContent)}", targetContent);
@@ -151,8 +173,8 @@ public sealed class OfflineEditSessionTests
         {
             var folderOutcome = await session.CreateFolderAsync(RootId, "New folder");
             var newFolderId = folderOutcome.Changed.Single().Target.DocumentId!.Value;
-            var docOutcome = await session.CreateDocumentAsync(newFolderId, "New doc.txt",
-                Encoding.UTF8.GetBytes("hello offline"), ".txt", MaskVersionId);
+            var docOutcome = await session.CreateDocumentAsync(newFolderId, "New doc.pdf",
+                Encoding.UTF8.GetBytes("hello offline"), ".pdf", MaskVersionId);
             var newDocId = docOutcome.Changed.Single().Target.DocumentId!.Value;
             var newVersionId = docOutcome.Changed.Single().Target.VersionId!.Value;
             await session.SetIndexFieldAsync(newDocId, FieldId, ["N-1"]);
@@ -161,7 +183,7 @@ public sealed class OfflineEditSessionTests
             await session.AddChatMessageAsync(newDocId, "Hello chat");
             await session.AddReferenceAsync(FolderId, newDocId);
 
-            var versionOutcome = await session.CreateVersionAsync(DocId, Encoding.UTF8.GetBytes("second version"), ".txt", "offline v2");
+            var versionOutcome = await session.CreateVersionAsync(DocId, Encoding.UTF8.GetBytes("second version"), ".pdf", "offline v2");
             var proposedVersion = versionOutcome.Changed.Single().Target.VersionId!.Value;
             await session.SetIndexFieldAsync(DocId, FieldId, ["B"]);
             await session.SetTagsAsync(DocId, ["base-tag", "new-tag"]);
@@ -174,7 +196,7 @@ public sealed class OfflineEditSessionTests
             Assert.Equal(RootId, archive.Document(newFolderId)!.ParentId);
             var created = archive.Document(newDocId);
             Assert.NotNull(created);
-            Assert.Equal("New doc.txt", created!.Name);
+            Assert.Equal("New doc.pdf", created!.Name);
             var createdVersion = Assert.Single(archive.Versions(newDocId));
             Assert.Equal(newVersionId, createdVersion.Id);
             Assert.Equal("hello offline", Encoding.UTF8.GetString((await snapshot.ReadAsync($"blobs/{createdVersion.Sha256}"))!));
@@ -340,6 +362,31 @@ public sealed class OfflineEditSessionTests
             Assert.DoesNotContain(journal, e => e.Operation == SyncOperationKind.ChatMessageEdited && e.Target.ChatMessageId == localId);
             var addedEntry = journal.Single(e => e.Operation == SyncOperationKind.ChatMessageAdded && e.Target.ChatMessageId == localId);
             Assert.Equal("Local message edited", SyncJournal.PayloadOf<ChatMessagePayload>(addedEntry).Body);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Converted_previews_refuse_annotation_writes_and_keep_existing_marks_deletable()
+    {
+        // ADR 1268: annotations apply only to PDF and image originals. A converted preview's existing mark stays
+        // listed and deletable, but no mark can be added or edited — offline the same rule holds, so the journal
+        // never carries a write the server would refuse at sync.
+        var (store, session, directory) = await OpenAsync();
+        try
+        {
+            await Assert.ThrowsAsync<OfflineEditException>(() => session.AddAnnotationAsync(ConvertedDocId, ConvertedVersionId,
+                new AnnotationPayload(0, 0, 0.2, 0.2, 0.2, 0.1, null, "New", "#FFEB3B")));
+            await Assert.ThrowsAsync<OfflineEditException>(() => session.UpdateAnnotationAsync(ConvertedDocId, ConvertedVersionId, ConvertedAnnotationId,
+                new AnnotationPayload(0, 0, 0.3, 0.3, 0.2, 0.1, null, "Edited", "#FFEB3B")));
+            Assert.Empty(await store.ReadJournalAsync());
+
+            await session.DeleteAnnotationAsync(ConvertedDocId, ConvertedVersionId, ConvertedAnnotationId);
+            Assert.Contains(await store.ReadJournalAsync(),
+                e => e.Operation == SyncOperationKind.AnnotationDeleted && e.Target.AnnotationId == ConvertedAnnotationId);
         }
         finally
         {

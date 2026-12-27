@@ -12,6 +12,7 @@ using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Presentation;
 
 namespace Alcifra.Api.Controllers;
 
@@ -22,8 +23,11 @@ namespace Alcifra.Api.Controllers;
 ///
 /// Reading requires CanReadContent; creating (POST) + editing (PUT) require CanAnnotate (ADR "CanAnnotate
 /// right") — edit is additionally author-only; deleting (DELETE) is the author OR a CanEditContent holder /
-/// tenant admin. The list resource carries a CanCreate hint (= CanAnnotate) so a client can hide "Add note".
-/// PUT/DELETE carry If-Match (the note is IConcurrencyTracked). Authorization accepts a ServiceAccount or a User.
+/// tenant admin. Annotations are offered only where they can be applied natively (ADR 1268): PDF and image
+/// originals; a converted preview refuses creation and editing (415 ANNOTATIONS_NOT_NATIVE), its existing marks
+/// are read-only (canEdit false) and still deletable. The list resource carries a CanCreate hint (= CanAnnotate
+/// AND native) so a client can hide "Add note". PUT/DELETE carry If-Match (the note is IConcurrencyTracked).
+/// Authorization accepts a ServiceAccount or a User.
 /// </summary>
 [ApiController]
 [ApiVersion("1.0")]
@@ -101,7 +105,8 @@ public partial class DocumentAnnotationsController : ControllerBase
     {
         public List<AnnotationResource> Annotations { get; set; } = [];
 
-        // Whether this caller may create a note here (CanAnnotate) — lets the clients hide/disable "Add note".
+        // Whether this caller may create a note here (CanAnnotate AND the version is natively annotatable, ADR 1268)
+        // — lets the clients hide/disable "Add note".
         public bool CanCreate { get; set; }
 
         // Whether this caller may create a new version of the document (CanEditContent) — what the phone's "All
@@ -148,7 +153,8 @@ public partial class DocumentAnnotationsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(Guid documentId, Guid versionId, CancellationToken cancellationToken)
     {
-        if (!await VersionExistsAsync(documentId, versionId, cancellationToken))
+        var objectKey = await VersionObjectKeyAsync(documentId, versionId, cancellationToken);
+        if (objectKey is null)
         {
             return NotFound();
         }
@@ -158,6 +164,9 @@ public partial class DocumentAnnotationsController : ControllerBase
         {
             return Forbid();
         }
+
+        // ADR 1268: only a version whose own content is a PDF or an image original carries pages a mark can sit on.
+        var native = NativeAnnotations.AppliesToObjectKey(objectKey);
 
         // The owned TextStyle is projected COLUMN BY COLUMN, not as `a.TextStyle`: EF cannot materialize an owned
         // dependent into an arbitrary (non-entity) projection, and doing so throws at query time (ADR 0542). The
@@ -215,9 +224,9 @@ public partial class DocumentAnnotationsController : ControllerBase
                         },
                     r.CreatedByUserId, r.CreatedByServiceAccountId, r.CreatedAt, r.UpdatedAt, r.ConcurrencyToken,
                     r.AuthorName))
-                .Select(r => ToResource(documentId, versionId, r, rights.CanEditContent))
+                .Select(r => ToResource(documentId, versionId, r, rights.CanEditContent, native))
                 .ToList(),
-            CanCreate = rights.CanAnnotate,
+            CanCreate = rights.CanAnnotate && native,
             CanEditContent = rights.CanEditContent,
             Links = [new Link("self", $"/api/documents/{documentId}/versions/{versionId}/annotations", "GET")],
         });
@@ -242,7 +251,7 @@ public partial class DocumentAnnotationsController : ControllerBase
             new AnnotationCreateInput(request.PageIndex, request.Kind, request.PositionX, request.PositionY,
                 request.Width, request.Height, request.Points, request.Text, request.Color, ToStylePayload(request.TextStyle)),
             proposedId: null, origin: null, cancellationToken);
-        var resource = ToResource(documentId, versionId, ToRow(result.Annotation, result.AuthorName), canEditContent: result.Rights.CanEditContent);
+        var resource = ToResource(documentId, versionId, ToRow(result.Annotation, result.AuthorName), canEditContent: result.Rights.CanEditContent, native: true);
         SetETag(result.Annotation.ConcurrencyToken);
         return StatusCode(StatusCodes.Status201Created, resource);
     }
@@ -257,7 +266,7 @@ public partial class DocumentAnnotationsController : ControllerBase
                 request.Height, request.Points, request.Text, request.Color, ToStylePayload(request.TextStyle)),
             IfMatch(), origin: null, cancellationToken, requireIfMatch: true);
         SetETag(result.Annotation.ConcurrencyToken);
-        return Ok(ToResource(documentId, versionId, ToRow(result.Annotation, result.AuthorName), result.Rights.CanEditContent));
+        return Ok(ToResource(documentId, versionId, ToRow(result.Annotation, result.AuthorName), result.Rights.CanEditContent, native: true));
     }
 
     // Deleting a note is allowed for the author OR a CanEditContent holder (a tenant admin gets CanEditContent
@@ -282,7 +291,7 @@ public partial class DocumentAnnotationsController : ControllerBase
             ? token
             : null;
 
-    private AnnotationResource ToResource(Guid documentId, Guid versionId, AnnotationRow row, bool canEditContent)
+    private AnnotationResource ToResource(Guid documentId, Guid versionId, AnnotationRow row, bool canEditContent, bool native)
     {
         var isAuthor = _currentServiceAccountAccessor.ServiceAccountId is { } sid
             ? row.CreatedByServiceAccountId == sid
@@ -305,7 +314,8 @@ public partial class DocumentAnnotationsController : ControllerBase
             CreatedAt = row.CreatedAt,
             UpdatedAt = row.UpdatedAt,
             Etag = row.ConcurrencyToken.ToString(),
-            CanEdit = isAuthor,
+            // ADR 1268: an existing mark on a converted preview stays listed and deletable, never editable.
+            CanEdit = isAuthor && native,
             CanDelete = isAuthor || canEditContent,
             Links = [new Link("self", $"/api/documents/{documentId}/versions/{versionId}/annotations/{row.Id}", "PUT")],
         };
@@ -337,6 +347,12 @@ public partial class DocumentAnnotationsController : ControllerBase
 
     private async Task<bool> VersionExistsAsync(Guid documentId, Guid versionId, CancellationToken cancellationToken) =>
         await _dbContext.DocumentVersions.AnyAsync(v => v.Id == versionId && v.DocumentId == documentId, cancellationToken);
+
+    private Task<string?> VersionObjectKeyAsync(Guid documentId, Guid versionId, CancellationToken cancellationToken) =>
+        _dbContext.DocumentVersions
+            .Where(v => v.Id == versionId && v.DocumentId == documentId)
+            .Select(v => v.ObjectKey)
+            .FirstOrDefaultAsync(cancellationToken);
 
     private async Task<string?> ResolveAuthorNameAsync(Guid? userId, Guid? serviceAccountId, CancellationToken cancellationToken) =>
         userId is { } uid

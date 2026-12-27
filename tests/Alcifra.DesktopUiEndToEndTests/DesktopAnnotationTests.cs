@@ -23,7 +23,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"noted-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"noted-{suffix}.pdf", Pdf(), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"noted-{suffix}");
 
         var preview = await api.Documents.GetPreviewAsync(doc.Href("versions"));
@@ -70,7 +70,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"sized-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"sized-{suffix}.pdf", Pdf(), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"sized-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -102,7 +102,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"multi-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"multi-{suffix}.pdf", Pdf(), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"multi-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -153,7 +153,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"hl-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"hl-{suffix}.pdf", Pdf(), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"hl-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -195,7 +195,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"tool-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"tool-{suffix}.pdf", Pdf(), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"tool-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -220,7 +220,7 @@ public class DesktopAnnotationTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
         var repo = (await api.Documents.GetRepositoriesAsync())[0];
-        await api.Documents.UploadFileAsync(repo.Href("children"), $"markup-{suffix}.txt", Encoding.UTF8.GetBytes("some content"), allowDuplicate: true);
+        await api.Documents.UploadFileAsync(repo.Href("children"), $"markup-{suffix}.pdf", Pdf(), allowDuplicate: true);
         var doc = (await api.Documents.GetChildrenAsync(repo.Href("children"))).First(n => n.Name == $"markup-{suffix}");
         var url = (await api.Documents.GetPreviewAsync(doc.Href("versions"))).AnnotationsUrl!;
 
@@ -241,5 +241,13 @@ public class DesktopAnnotationTests
         await api.Annotations.DeleteAnnotationAsync(recoloured, recoloured.Etag);
         Assert.Empty((await api.Annotations.GetAnnotationsAsync(url)).Items);
         await api.Documents.DeleteAsync(doc.Href("self"));
+    }
+
+    // A one-page PDF original: annotations apply only where they land on the document's own pages (ADR 1268).
+    private static byte[] Pdf()
+    {
+        var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        builder.AddPage(200, 200);
+        return builder.Build();
     }
 }

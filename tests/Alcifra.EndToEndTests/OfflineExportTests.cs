@@ -41,7 +41,8 @@ public class OfflineExportTests
     private static async Task<Guid> DocumentWithContentAsync(HttpClient client, Guid parentId, string name)
     {
         var id = (await TestJson.Post(client, $"/api/documents/{parentId}/children", new { name })).GetProperty("id").GetGuid();
-        var created = await TestJson.Post(client, $"/api/documents/{id}/versions", new { fileExtension = ".txt" });
+        // A PDF original: the export carries the document's own annotation rows, which apply only where native (ADR 1268).
+        var created = await TestJson.Post(client, $"/api/documents/{id}/versions", new { fileExtension = ".pdf" });
         using (var storage = new HttpClient())
         {
             (await storage.PutAsync(created.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(Encoding.UTF8.GetBytes($"{name}-{Guid.NewGuid():N}")))).EnsureSuccessStatusCode();

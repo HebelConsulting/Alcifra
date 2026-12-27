@@ -33,7 +33,8 @@ public class RepositoryImportTests
         var repoId = (await TestJson.Post(owner, "/api/repositories", new { name = $"Src {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
         var folderId = (await TestJson.Post(owner, $"/api/documents/{repoId}/children", new { name = "Folder" })).GetProperty("id").GetGuid();
         var docId = (await TestJson.Post(owner, $"/api/documents/{folderId}/children", new { name = "Report" })).GetProperty("id").GetGuid();
-        var created = await TestJson.Post(owner, $"/api/documents/{docId}/versions", new { fileExtension = ".txt" });
+        // A PDF original: the annotation below travels with the archive, and annotations apply only where native (ADR 1268).
+        var created = await TestJson.Post(owner, $"/api/documents/{docId}/versions", new { fileExtension = ".pdf" });
         var payload = Encoding.UTF8.GetBytes($"import-content-{Guid.NewGuid():N}");
         using (var storage = new HttpClient())
         {

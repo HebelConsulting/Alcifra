@@ -30,8 +30,9 @@ public class WebPreviewToolbarOverflowTests
         var page = await Ui.LoginAsync(_app);
         var name = "ovf-" + Guid.NewGuid().ToString("N")[..8];
 
-        // A .md renders through Gotenberg as a PAGE preview, which is what puts the full toolbar on screen —
-        // find box, annotation tools, zoom group (the widest it ever gets), as WebAnnotationTests does.
+        // A PDF original is a PAGE preview that carries the annotation tools (ADR 1268: a converted preview does
+        // not), which is what puts the full toolbar on screen — find box, annotation tools, zoom group (the widest
+        // it ever gets), as WebAnnotationTests does.
         await page.GetByText("Demo Repository").First.ClickAsync();
         var chooser = await page.RunAndWaitForFileChooserAsync(async () =>
         {
@@ -39,9 +40,9 @@ public class WebPreviewToolbarOverflowTests
         });
         await chooser.SetFilesAsync(new FilePayload
         {
-            Name = name + ".md",
-            MimeType = "text/markdown",
-            Buffer = Encoding.UTF8.GetBytes("# Overflow\n\nBody text.\n"),
+            Name = name + ".pdf",
+            MimeType = "application/pdf",
+            Buffer = TestPdf.OnePage(),
         });
         await page.Locator("[data-pane='list']").GetByText(name).First.ClickAsync();
         await Expect(page.Locator(".wb-pv-note-add")).ToBeVisibleAsync(new() { Timeout = 30000 });
