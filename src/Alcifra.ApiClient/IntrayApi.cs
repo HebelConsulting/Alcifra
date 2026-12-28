@@ -48,32 +48,58 @@ public sealed class IntrayApi(ApiCore core)
         var intray = await core.RootHrefAsync("intray", cancellationToken);
         var url = user is { } viewUser ? $"{intray}?user={viewUser}" : includeGroups ? $"{intray}?includeGroups=true" : intray;
         var json = await core.Http.GetFromJsonAsync<JsonElement>(url, cancellationToken);
-        var items = new List<IntrayItemInfo>();
-        if (json.TryGetProperty("items", out var array))
-        {
-            foreach (var item in array.EnumerateArray())
-            {
-                // A rel the row does not carry is empty, never a throw: a strict tenant lists items with no `download`
-                // (#1376), and the throw read as "the server cannot be reached" on the phone (2026-10-19).
-                string Link(string rel) => item.TryGetProperty("links", out var links)
-                    && links.EnumerateArray().FirstOrDefault(l => l.GetProperty("rel").GetString() == rel) is { ValueKind: JsonValueKind.Object } link
-                    && link.TryGetProperty("href", out var href)
-                        ? href.GetString() ?? string.Empty
-                        : string.Empty;
-                Guid? Id(string prop) => item.TryGetProperty(prop, out var p) && p.ValueKind == JsonValueKind.String ? p.GetGuid() : null;
-                string? Str(string prop) => item.TryGetProperty(prop, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-                items.Add(new IntrayItemInfo(
-                    item.GetProperty("name").GetString() ?? "",
-                    item.TryGetProperty("size", out var s) ? s.GetInt64() : 0,
-                    Link("download"),
-                    item.TryGetProperty("hasMask", out var hm) && hm.GetBoolean(),
-                    Id("groupId"), Str("groupName"), Id("userId"), Str("userName"), Link("move"), ApiCore.ParseLinks(item),
-                    // Answered by the listing from a sidecar's existence, so it costs no extra request (#491).
-                    item.TryGetProperty("signed", out var sg) && sg.ValueKind == JsonValueKind.True));
-            }
-        }
+        var items = json.TryGetProperty("items", out var array) && array.ValueKind == JsonValueKind.Array
+            ? array.EnumerateArray().Select(ParseItem).ToList()
+            : new List<IntrayItemInfo>();
 
         return new IntrayListing(items, ApiCore.ParseLinks(json) ?? LinkMap.Empty);
+    }
+
+    /// <summary>
+    /// One intray item row (ADR 1280), parsed from the listing or from an object operation's answer — the
+    /// same shape both carry.
+    /// </summary>
+    internal static IntrayItemInfo ParseItem(JsonElement item)
+    {
+        // A rel the row does not carry is empty, never a throw: a strict tenant lists items with no `download`
+        // (#1376), and the throw read as "the server cannot be reached" on the phone (2026-10-19).
+        string Link(string rel) => item.TryGetProperty("links", out var links)
+            && links.EnumerateArray().FirstOrDefault(l => l.GetProperty("rel").GetString() == rel) is { ValueKind: JsonValueKind.Object } link
+            && link.TryGetProperty("href", out var href)
+                ? href.GetString() ?? string.Empty
+                : string.Empty;
+        Guid? Id(string prop) => item.TryGetProperty(prop, out var p) && p.ValueKind == JsonValueKind.String ? p.GetGuid() : null;
+        string? Str(string prop) => item.TryGetProperty(prop, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        return new IntrayItemInfo(
+            item.GetProperty("name").GetString() ?? "",
+            item.TryGetProperty("size", out var s) ? s.GetInt64() : 0,
+            Link("download"),
+            item.TryGetProperty("hasMask", out var hm) && hm.GetBoolean(),
+            Id("groupId"), Str("groupName"), Id("userId"), Str("userName"), Link("move"), ApiCore.ParseLinks(item),
+            // Answered by the listing from a sidecar's existence, so it costs no extra request (#491).
+            item.TryGetProperty("signed", out var sg) && sg.ValueKind == JsonValueKind.True);
+    }
+
+    private static async Task<IntrayItemInfo?> ReadRowAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("name", out _)
+                ? ParseItem(root)
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -204,11 +230,23 @@ public sealed class IntrayApi(ApiCore core)
     /// Straightens the item on demand, returning its new name — a TIFF comes back a PDF, because straightening
     /// re-renders the pages and the converter only emits PDF.
     /// </summary>
-    public async Task<string> DeskewAsync(string deskewHref, CancellationToken cancellationToken = default)
+    public async Task<string> DeskewAsync(string deskewHref, CancellationToken cancellationToken = default) =>
+        (await DeskewWithRowsAsync(deskewHref, cancellationToken)).Names.FirstOrDefault() ?? string.Empty;
+
+    /// <summary>The deskew answer with the affected listing row(s) (ADR 1280).</summary>
+    public async Task<IntrayPageResult> DeskewWithRowsAsync(string deskewHref, CancellationToken cancellationToken = default)
     {
         using var response = await core.Http.PostAsJsonAsync(deskewHref.TrimStart('/'), new { }, cancellationToken);
         await ApiCore.ThrowIfProblemAsync(response, Strings.Get("ApiErrGeneric"), cancellationToken);
-        return (await NamesAsync(response, cancellationToken)).FirstOrDefault() ?? string.Empty;
+        return await PageResultAsync(response, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<string>> NamesAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        return json.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Array
+            ? names.EnumerateArray().Select(n => n.GetString() ?? string.Empty).ToList()
+            : [];
     }
 
     /// <summary>Fetches an advertised href's bytes — the printable separator sheet and its sample batch.</summary>
@@ -227,11 +265,15 @@ public sealed class IntrayApi(ApiCore core)
     }
 
     /// <summary>Splits the item into one intray item per page and returns their names. The source is kept.</summary>
-    public async Task<IReadOnlyList<string>> SplitAsync(string splitHref, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> SplitAsync(string splitHref, CancellationToken cancellationToken = default) =>
+        (await SplitWithRowsAsync(splitHref, cancellationToken)).Names;
+
+    /// <summary>The split answer with one listing row per new item (ADR 1280). The source is unchanged.</summary>
+    public async Task<IntrayPageResult> SplitWithRowsAsync(string splitHref, CancellationToken cancellationToken = default)
     {
         using var response = await core.Http.PostAsJsonAsync(splitHref.TrimStart('/'), new { }, cancellationToken);
         await ApiCore.ThrowIfProblemAsync(response, Strings.Get("ApiErrGeneric"), cancellationToken);
-        return await NamesAsync(response, cancellationToken);
+        return await PageResultAsync(response, cancellationToken);
     }
 
     /// <summary>
@@ -252,19 +294,34 @@ public sealed class IntrayApi(ApiCore core)
         string joinHref,
         IReadOnlyList<string> names,
         string? name,
+        CancellationToken cancellationToken = default) =>
+        (await JoinWithRowsAsync(joinHref, names, name, cancellationToken)).Names.FirstOrDefault() ?? string.Empty;
+
+    /// <summary>The join answer with the new item's listing row (ADR 1280). The sources are unchanged.</summary>
+    public async Task<IntrayPageResult> JoinWithRowsAsync(
+        string joinHref,
+        IReadOnlyList<string> names,
+        string? name,
         CancellationToken cancellationToken = default)
     {
         using var response = await core.Http.PostAsJsonAsync(joinHref.TrimStart('/'), new { names, name }, cancellationToken);
         await ApiCore.ThrowIfProblemAsync(response, Strings.Get("ApiErrGeneric"), cancellationToken);
-        return (await NamesAsync(response, cancellationToken)).FirstOrDefault() ?? string.Empty;
+        return await PageResultAsync(response, cancellationToken);
     }
 
-    private static async Task<IReadOnlyList<string>> NamesAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <summary>The names a page operation produced and their listing rows (ADR 1280).</summary>
+    public sealed record IntrayPageResult(IReadOnlyList<string> Names, IReadOnlyList<IntrayItemInfo> Rows);
+
+    private static async Task<IntrayPageResult> PageResultAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        return json.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Array
-            ? names.EnumerateArray().Select(n => n.GetString() ?? string.Empty).ToList()
+        var names = json.TryGetProperty("names", out var nameArray) && nameArray.ValueKind == JsonValueKind.Array
+            ? nameArray.EnumerateArray().Select(n => n.GetString() ?? string.Empty).ToList()
             : [];
+        var rows = json.TryGetProperty("rows", out var rowArray) && rowArray.ValueKind == JsonValueKind.Array
+            ? rowArray.EnumerateArray().Select(ParseItem).ToList()
+            : new List<IntrayItemInfo>();
+        return new IntrayPageResult(names, rows);
     }
 
     // ---- Moved from the god client (#443, tranche 2) ------------------------------------------------
@@ -296,7 +353,7 @@ public sealed class IntrayApi(ApiCore core)
     //
     // PUT, not POST: ADR 0797 made this a replace of the item's `parent`, mirroring the document form. This
     // method hardcoded POST and answered 405 in the CLIENT the moment the route moved — #1192's point exactly.
-    public async Task MoveIntrayItemAsync(string moveUrl, Guid? targetGroupId, Guid? targetUserId, CancellationToken cancellationToken = default)
+    public async Task<IntrayItemInfo?> MoveIntrayItemAsync(string moveUrl, Guid? targetGroupId, Guid? targetUserId, CancellationToken cancellationToken = default)
     {
         using var response = await core.Http.PutAsJsonAsync(moveUrl, new { targetGroupId, targetUserId }, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -305,6 +362,7 @@ public sealed class IntrayApi(ApiCore core)
         }
 
         response.EnsureSuccessStatusCode();
+        return await ReadRowAsync(response, cancellationToken);
     }
 
     // The intray item's preview (renditions on the object key) — same Preview shape as a document's, so it feeds

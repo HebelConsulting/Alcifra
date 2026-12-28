@@ -120,7 +120,8 @@
                               @bind-RotateAutomatically="_rotateAutomatically"
                               @bind-CutAtPatchCodesAutomatically="_cutAtPatchCodesAutomatically"
                               StatusChanged="@(s => _intrayStatus = s)"
-                              OnChanged="@LoadIntrayAsync" />
+                              OnChanged="@LoadIntrayAsync"
+                              OnRowsChanged="@ApplyRowsChangedAsync" />
     </div>
     <div class="wb-search-status">@_intrayStatus</div>
     @if (CanManageIntrays)
@@ -509,13 +510,7 @@
             var response = await Http.GetFromJsonAsync<IntrayResponse>(url);
             _joinHref = Links.Href(response?.Links, "join");
             _patchCodeSheetHref = Links.Href(response?.Links, "patchCodeSheet");
-            _intrayItems = (response?.Items ?? []).Select(i => new IntrayItem(
-                i.Name, i.Size, i.HasMask,
-                Links.Href(i.Links, "download"), Links.Href(i.Links, "preview"),
-                Links.Href(i.Links, "file"), Links.Href(i.Links, "self"),
-                Links.Href(i.Links, "move"), Links.Href(i.Links, "mask"),
-                // A null `pages` means the server offered no page operations for this row's format (ADR 0554).
-                i.GroupId, i.GroupName, i.UserId, i.UserName, Links.Href(i.Links, "pages"), i.Signed)).ToList();
+            _intrayItems = (response?.Items ?? []).Select(FromDto).ToList();
             _intrayStatus = _intrayItems.Count == 0 ? "Your intray is empty. Upload files to file them into a repository." : $"{_intrayItems.Count} item(s).";
         }
         catch (Exception)
@@ -750,52 +745,6 @@
     private static bool IsScannableExtension(string name) =>
         System.IO.Path.GetExtension(name).ToLowerInvariant() is ".tif" or ".tiff" or ".pdf";
 
-    // Saves the staged Name/Document date/mask/index-data to the item's {name}.mask.json sidecar (ADR 0281).
-    private async Task SaveIntrayMaskAsync()
-    {
-        if (_selectedIntrayItem is not { } item)
-        {
-            return;
-        }
-
-        _intrayStgBusy = true;
-        try
-        {
-            var body = new
-            {
-                name = string.IsNullOrWhiteSpace(_intrayStgName) ? null : _intrayStgName.Trim(),
-                documentDate = _intrayStgDate?.ToString("yyyy-MM-dd"),
-                documentTime = string.IsNullOrWhiteSpace(_intrayStgTime) ? null : _intrayStgTime.Trim(),
-                maskId = _intrayStgMaskId,
-                fields = _intrayStgFields.Select(f => new { fieldDefinitionId = f.FieldDefinitionId, values = f.ToValues() }),
-                ocrLanguages = _intrayStgScannable && _intrayStgOcrCodes.Count > 0 ? _intrayStgOcrCodes : null,
-            };
-
-            if (NotOffered(item.MaskHref)) { return; }
-
-            var resp = await Http.PutAsJsonAsync(item.MaskHref, body);
-            if (resp.IsSuccessStatusCode)
-            {
-                Snackbar.Add(Strings.Get("StMaskSaved"), Severity.Success);
-                var name = item.Name;
-                await LoadIntrayAsync();                 // refresh the square-bracket indicator
-                var fresh = _intrayItems.FirstOrDefault(i => i.Name == name);
-                if (fresh is not null)
-                {
-                    await SelectIntrayItemAsync(fresh);
-                }
-            }
-            else
-            {
-                Snackbar.Add(Strings.Get("StErrMaskSave"), Severity.Error);
-            }
-        }
-        finally
-        {
-            _intrayStgBusy = false;
-        }
-    }
-
     private readonly HashSet<IntrayItem> _intrayChecked = [];
 
     // The row the next Shift-click ranges from. Set by every click that establishes a position — a plain
@@ -977,7 +926,6 @@
 
 
     private record IntrayResponse { public List<IntrayItemDto> Items { get; set; } = []; public List<LinkResponse> Links { get; set; } = []; }
-    private record IntrayItemDto { public string Name { get; set; } = string.Empty; public long Size { get; set; } public bool HasMask { get; set; } public bool Signed { get; set; } public Guid? GroupId { get; set; } public string? GroupName { get; set; } public Guid? UserId { get; set; } public string? UserName { get; set; } public List<LinkResponse> Links { get; set; } = []; }
     private record IntrayMaskDraft { public string? Name { get; set; } public string? DocumentDate { get; set; } public string? DocumentTime { get; set; } public Guid? MaskId { get; set; } public List<IntrayDraftField> Fields { get; set; } = []; public List<string>? OcrLanguages { get; set; } }
     private record IntrayPreviewResponse { public string? PreviewUrl { get; set; } public bool PreviewConverted { get; set; } public List<LinkResponse> Links { get; set; } = []; }
     private record IntrayDraftField { public Guid FieldDefinitionId { get; set; } public List<string> Values { get; set; } = []; }

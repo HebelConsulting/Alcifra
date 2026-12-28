@@ -1,3 +1,5 @@
+using Alcifra.Client.Hypermedia;
+
 namespace Alcifra.Client.Components.Tabs;
 
 /// <summary>
@@ -20,3 +22,32 @@ public record IntrayItem(string Name, long Size, bool HasMask, string? DownloadH
     // The `[GroupName]` / `[UserName]` source label shown before the name; null for own items.
     public string? SourceLabel => GroupName ?? UserName;
 }
+
+
+/// <summary>
+/// One intray item row as the API carries it (ADR 1280): the listing's item shape, and what an object
+/// operation returns. Shared because the tab and the page-operations component both read it.
+/// </summary>
+public sealed class IntrayItemDto
+{
+    public string Name { get; set; } = string.Empty;
+
+    public long Size { get; set; }
+
+    public bool HasMask { get; set; }
+
+    public bool Signed { get; set; }
+
+    public Guid? GroupId { get; set; }
+
+    public string? GroupName { get; set; }
+
+    public Guid? UserId { get; set; }
+
+    public string? UserName { get; set; }
+
+    public List<LinkResponse> Links { get; set; } = [];
+}
+
+/// <summary>What a page operation changed in the tab's list: the returned rows, and the source to replace.</summary>
+public sealed record IntrayRowsChanged(IReadOnlyList<IntrayItemDto> Rows, IntrayItem? Replaced = null);

@@ -124,6 +124,12 @@
     /// <summary>Raised when an operation changed what is in the intray, so the parent reloads its list.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
 
+    /// <summary>
+    /// Raised with the listing rows a page operation returned (ADR 1280), so the tab can update its list
+    /// instead of re-listing the whole intray.
+    /// </summary>
+    [Parameter] public EventCallback<IntrayRowsChanged> OnRowsChanged { get; set; }
+
     // Re-asked whenever the checked set changes — which is what makes the buttons describe the CURRENT
     // selection rather than the one whose answer happened to arrive last (ADR 0559).
     //
@@ -247,6 +253,7 @@
             await ThrowIfRefusedAsync(response);
             var written = await response.Content.ReadFromJsonAsync<IntrayPageItemsResponse>();
             await SetStatusAsync(string.Format(Strings.Get("StIntraySplit"), item.Name, written?.Names.Count ?? 0));
+            return await ApplyRowsAsync(written);
         });
     }
 
@@ -302,6 +309,7 @@
             var response = await Http.PutAsJsonAsync(sortHref, body);
             await ThrowIfRefusedAsync(response);
             await SetStatusAsync(string.Format(Strings.Get("StIntraySorted"), item.Name));
+            return false;
         });
     }
 
@@ -337,6 +345,7 @@
             await SetStatusAsync(string.Format(
                 Strings.Get(name.Length > 0 ? "StIntrayDeskewed" : "StIntrayDeskewNothing"),
                 name.Length > 0 ? name : item.Name));
+            return await ApplyRowsAsync(written, item);
         });
     }
 
@@ -370,6 +379,8 @@
             var written = await response.Content.ReadFromJsonAsync<IntrayPageItemsResponse>();
             await SetStatusAsync(string.Format(
                 Strings.Get("StIntrayCutAtPatchCodes"), item.Name, written?.Names.Count ?? 0));
+            // The batch is kept under a renamed item the rows do not name, so the tab re-lists after a cut.
+            return false;
         });
     }
 
@@ -443,18 +454,20 @@
             await ThrowIfRefusedAsync(response);
             var written = await response.Content.ReadFromJsonAsync<IntrayPageItemsResponse>();
             await SetStatusAsync(string.Format(Strings.Get("StIntrayJoined"), result.Names.Count, written?.Names.FirstOrDefault() ?? ""));
+            return await ApplyRowsAsync(written);
         });
     }
 
     // Every page operation ends the same way: the server's own words on refusal, and a reload either way — a
     // failed operation can still have followed one that succeeded, so the list must not be left describing a
     // state that no longer exists.
-    private async Task RunPageOperationAsync(Func<Task> action)
+    private async Task RunPageOperationAsync(Func<Task<bool>> action)
     {
+        var applied = false;
         await SetBusyAsync(true);
         try
         {
-            await action();
+            applied = await action();
         }
         catch (Exception e)
         {
@@ -465,7 +478,23 @@
             await SetBusyAsync(false);
         }
 
-        await OnChanged.InvokeAsync();
+        if (!applied)
+        {
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    // Hands the returned listing rows to the tab (ADR 1280); false when the server sent none, so the operation
+    // falls back to the listing refresh.
+    private async Task<bool> ApplyRowsAsync(IntrayPageItemsResponse? written, IntrayItem? replaced = null)
+    {
+        if (written?.Rows is not { Count: > 0 } rows || !OnRowsChanged.HasDelegate)
+        {
+            return false;
+        }
+
+        await OnRowsChanged.InvokeAsync(new IntrayRowsChanged(rows, replaced));
+        return true;
     }
 
     // The refusal's ERROR CODE, mapped to words this client owns — never the Problem Details `detail`, which is
@@ -493,7 +522,7 @@
 
     private record IntrayPagesResponse { public string? Format { get; set; } public int PageCount { get; set; } public List<LinkResponse> Links { get; set; } = []; }
 
-    private record IntrayPageItemsResponse { public List<string> Names { get; set; } = []; }
+    private record IntrayPageItemsResponse { public List<string> Names { get; set; } = []; public List<IntrayItemDto> Rows { get; set; } = []; }
 
     private record ProblemResponse { public string? ErrorCode { get; set; } }
 }

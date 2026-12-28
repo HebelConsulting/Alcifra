@@ -26,17 +26,23 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
     private Func<Task>? _refresh;
     private Action<string>? _setStatus;
     private Func<Guid?>? _me;
+    private Func<IntrayItemViewModel, IntrayApi.IntrayItemInfo, bool>? _onMoved;
+    private Func<IntrayItemViewModel?, IReadOnlyList<IntrayApi.IntrayItemInfo>, bool>? _onRows;
 
     public void Connect(
         Func<AlcifraApiClient?> api,
         Func<Task> refresh,
         Action<string> setStatus,
-        Func<Guid?> currentUserId)
+        Func<Guid?> currentUserId,
+        Func<IntrayItemViewModel, IntrayApi.IntrayItemInfo, bool>? onMoved = null,
+        Func<IntrayItemViewModel?, IReadOnlyList<IntrayApi.IntrayItemInfo>, bool>? onRows = null)
     {
         _api = api;
         _refresh = refresh;
         _setStatus = setStatus;
         _me = currentUserId;
+        _onMoved = onMoved;
+        _onRows = onRows;
     }
 
     /// <summary>
@@ -175,10 +181,11 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
             return;
         }
 
-        await RunAsync(async () =>
+        await RunWithRowAsync(async () =>
         {
-            await api.Intray.MoveIntrayItemAsync(item.MoveUrl, target.IsGroup ? target.Id : null, target.IsGroup ? null : target.Id);
+            var moved = await api.Intray.MoveIntrayItemAsync(item.MoveUrl, target.IsGroup ? target.Id : null, target.IsGroup ? null : target.Id);
             Status(string.Format(Strings.Get("StMoved"), item.Name));
+            return moved is not null && _onMoved?.Invoke(item, moved) == true;
         });
     }
 
@@ -190,10 +197,11 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
             return;
         }
 
-        await RunAsync(async () =>
+        await RunWithRowAsync(async () =>
         {
-            await api.Intray.MoveIntrayItemAsync(item.MoveUrl, null, me);
+            var moved = await api.Intray.MoveIntrayItemAsync(item.MoveUrl, null, me);
             Status(string.Format(Strings.Get("StMoved"), item.Name));
+            return moved is not null && _onMoved?.Invoke(item, moved) == true;
         });
     }
 
@@ -213,10 +221,11 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
             return;
         }
 
-        await RunAsync(async () =>
+        await RunWithRowAsync(async () =>
         {
-            var written = await api.Intray.SplitAsync(splitHref);
-            Status(string.Format(Strings.Get("StIntraySplit"), item.Name, written.Count));
+            var written = await api.Intray.SplitWithRowsAsync(splitHref);
+            Status(string.Format(Strings.Get("StIntraySplit"), item.Name, written.Names.Count));
+            return written.Rows.Count > 0 && _onRows?.Invoke(null, written.Rows) == true;
         });
     }
 
@@ -243,12 +252,14 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
             return;
         }
 
-        await RunAsync(async () =>
+        await RunWithRowAsync(async () =>
         {
-            var straightened = await api.Intray.DeskewAsync(deskewHref);
+            var written = await api.Intray.DeskewWithRowsAsync(deskewHref);
+            var straightened = written.Names.FirstOrDefault() ?? string.Empty;
             Status(string.Format(
                 Strings.Get(straightened.Length > 0 ? "StIntrayDeskewed" : "StIntrayDeskewNothing"),
                 straightened.Length > 0 ? straightened : item.Name));
+            return written.Rows.Count > 0 && _onRows?.Invoke(item, written.Rows) == true;
         });
     }
 
@@ -358,10 +369,11 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
             return;
         }
 
-        await RunAsync(async () =>
+        await RunWithRowAsync(async () =>
         {
-            var joined = await api.Intray.JoinAsync(joinHref, names, targetName);
-            Status(string.Format(Strings.Get("StIntrayJoined"), names.Count, joined));
+            var written = await api.Intray.JoinWithRowsAsync(joinHref, names, targetName);
+            Status(string.Format(Strings.Get("StIntrayJoined"), names.Count, written.Names.FirstOrDefault() ?? string.Empty));
+            return written.Rows.Count > 0 && _onRows?.Invoke(null, written.Rows) == true;
         });
     }
 
@@ -380,6 +392,26 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
         }
 
         await RefreshAsync();
+    }
+
+    // The row-returning actions end with a listing update applied locally (ADR 1280); when the server sent no
+    // row, or the list could not take it, fall back to the refresh.
+    private async Task RunWithRowAsync(Func<Task<bool>> action)
+    {
+        var applied = false;
+        try
+        {
+            applied = await action();
+        }
+        catch (ApiActionException e)
+        {
+            Status(e.Message);
+        }
+
+        if (!applied)
+        {
+            await RefreshAsync();
+        }
     }
 
     private async Task RefreshAsync()

@@ -70,7 +70,20 @@ public partial class IntrayTab
 
             Snackbar.Add(string.Format(Strings.Get("StMoved"), item.Name), Severity.Success);
             ClearIntraySelection(item);
-            await LoadIntrayAsync();
+            IntrayItemDto? moved = null;
+            try
+            {
+                moved = await response.Content.ReadFromJsonAsync<IntrayItemDto>();
+            }
+            catch (Exception)
+            {
+                // An older server answered 204; fall back to reading the listing.
+            }
+
+            if (moved is null || !ApplyMovedItem(item, moved))
+            {
+                await LoadIntrayAsync();
+            }
         }
         catch (Exception)
         {

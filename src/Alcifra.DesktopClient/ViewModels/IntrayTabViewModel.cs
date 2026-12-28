@@ -49,7 +49,7 @@ public sealed partial class IntrayTabViewModel : ObservableObject
     {
         _shell = shell;
         Preview = new PreviewViewModel(shell);
-        Actions.Connect(() => _api, RefreshAsync, _shell.Report, () => _shell.CurrentUserId);
+        Actions.Connect(() => _api, RefreshAsync, _shell.Report, () => _shell.CurrentUserId, ApplyMovedItem, ApplyPageRows);
     }
 
     /// <summary>Hands the tab the session's API client. Called at login, which is later than construction.</summary>
@@ -244,20 +244,7 @@ public sealed partial class IntrayTabViewModel : ObservableObject
             Actions.PatchCodeSheetHref = listing.Href("patchCodeSheet");
             foreach (var item in listing.Items)
             {
-                ServerItems.Add(new IntrayItemViewModel
-                {
-                    Name = item.Name,
-                    Size = item.Size,
-                    DownloadUrl = item.DownloadUrl,
-                    HasMask = item.HasMask,
-                    GroupId = item.GroupId,
-                    GroupName = item.GroupName,
-                    UserId = item.UserId,
-                    UserName = item.UserName,
-                    MoveUrl = item.MoveUrl,
-                    IsSigned = item.Signed,
-                    Item = item,
-                });
+                ServerItems.Add(ToViewModel(item));
             }
         }
         catch (Exception ex)
@@ -269,6 +256,82 @@ public sealed partial class IntrayTabViewModel : ObservableObject
 
         // A refresh rebuilds the list, so nothing is focused — clear the right panes.
         SelectedServerItem = null;
+    }
+
+    // One listing row as the list's view-model — shared by the listing and the rows an operation returns (ADR 1280).
+    private static IntrayItemViewModel ToViewModel(IntrayApi.IntrayItemInfo item) => new()
+    {
+        Name = item.Name,
+        Size = item.Size,
+        DownloadUrl = item.DownloadUrl,
+        HasMask = item.HasMask,
+        GroupId = item.GroupId,
+        GroupName = item.GroupName,
+        UserId = item.UserId,
+        UserName = item.UserName,
+        MoveUrl = item.MoveUrl,
+        IsSigned = item.Signed,
+        Item = item,
+    };
+
+    private bool IsVisibleInCurrentView(IntrayApi.IntrayItemInfo item) =>
+        ViewUserId is { } viewUser ? item.UserId == viewUser
+        : item.GroupId is not null ? IncludeGroups
+        : item.UserId is null;
+
+    // Applies a move's destination row (ADR 1280): the source leaves the list and the destination joins it when the
+    // current view shows that intray, without re-listing. Keeps the action's behaviour of clearing selection.
+    internal bool ApplyMovedItem(IntrayItemViewModel source, IntrayApi.IntrayItemInfo moved)
+    {
+        ServerItems.Remove(source);
+        if (SelectedServerItem == source)
+        {
+            SelectedServerItem = null;
+        }
+
+        if (IsVisibleInCurrentView(moved))
+        {
+            ServerItems.Insert(0, ToViewModel(moved));
+        }
+
+        Status = string.Format(Strings.Get("StItems"), ServerItems.Count);
+        return true;
+    }
+
+    // Applies the listing rows a page operation returned (ADR 1280): optionally replaces its source row, and
+    // inserts or replaces each returned row. False when the operation returned no rows, so the caller re-lists.
+    internal bool ApplyPageRows(IntrayItemViewModel? replaced, IReadOnlyList<IntrayApi.IntrayItemInfo> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return false;
+        }
+
+        if (replaced is not null)
+        {
+            ServerItems.Remove(replaced);
+            if (SelectedServerItem == replaced)
+            {
+                SelectedServerItem = null;
+            }
+        }
+
+        foreach (var row in rows.Where(IsVisibleInCurrentView))
+        {
+            var vm = ToViewModel(row);
+            var existing = ServerItems.FirstOrDefault(i => i.Name == row.Name && i.GroupId == row.GroupId && i.UserId == row.UserId);
+            if (existing is null)
+            {
+                ServerItems.Insert(0, vm);
+            }
+            else
+            {
+                ServerItems[ServerItems.IndexOf(existing)] = vm;
+            }
+        }
+
+        Status = string.Format(Strings.Get("StItems"), ServerItems.Count);
+        return true;
     }
 
     [ObservableProperty] private bool _includeGroups;
