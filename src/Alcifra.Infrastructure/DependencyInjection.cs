@@ -549,7 +549,10 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(120);
         }
 
-        services.AddHttpClient<IOfficeConverter, GotenbergOfficeConverter>(ConfigureGotenbergClient);
+        // Office conversion uses Gotenberg when configured; without it the shared quick-look library renders the
+        // OOXML/ODF/CSV families to PDF with the PdfAnnotations writer (ADR 1275).
+        services.AddHttpClient<GotenbergOfficeConverter>(ConfigureGotenbergClient);
+        services.AddScoped<IOfficeConverter, Storage.ConfiguredOfficeConverter>();
         services.AddHttpClient<IEmailConverter, EmailConverter>(ConfigureGotenbergClient);
         services.AddHttpClient<IMarkdownConverter, MarkdownConverter>(ConfigureGotenbergClient);
         services.AddHttpClient<IHtmlConverter, HtmlConverter>(ConfigureGotenbergClient);

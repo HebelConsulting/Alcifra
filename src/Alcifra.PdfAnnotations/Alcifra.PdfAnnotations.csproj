@@ -19,6 +19,8 @@
   <!-- A LEAF, like TextLayout: it owns the shape it takes (PdfMark) because it may not reference Alcifra.Application,
        and each caller maps its own rows to it. The writer is a dependency the Api and the clients share. -->
   <ItemGroup>
+    <!-- The shared quick-look page model the server renders to PDF when no Gotenberg is configured (ADR 1275). -->
+    <ProjectReference Include="..\Alcifra.OfficePreview\Alcifra.OfficePreview.csproj" />
     <!-- HELD at 6.2.4 (MIT): the last MIT release of the 6.x line. The next published 6.x — 6.5.0 — is
          AGPL-3.0-only (the open-core relicense) and refuses to run without a licence key, which this Apache-2.0
          project and its clients cannot ship; 7.0.0-preview-1 is MIT but a preview, and 7.0.0-preview-2 is AGPL.

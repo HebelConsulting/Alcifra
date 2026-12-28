@@ -14,6 +14,10 @@
          same contrast standard the clients and the landing page use, so a pack that would paint half a brand is
          left out at load rather than discovered on a stranger's page. -->
     <ProjectReference Include="..\Alcifra.Theming\Alcifra.Theming.csproj" />
+    <!-- Server-side preview without a Gotenberg (ADR 1275): the shared quick-look page model, drawn to PDF by
+         the one PDFsharp writer the Api and clients already embed. -->
+    <ProjectReference Include="..\Alcifra.OfficePreview\Alcifra.OfficePreview.csproj" />
+    <ProjectReference Include="..\Alcifra.PdfAnnotations\Alcifra.PdfAnnotations.csproj" />
   </ItemGroup>
 
   <ItemGroup>
