@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Alcifra.Api.Documents;
 using Alcifra.Api.Documents.Operations;
 using Alcifra.Api.Hypermedia;
 

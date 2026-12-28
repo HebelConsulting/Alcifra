@@ -158,6 +158,10 @@ public static class DependencyInjection
             sp.GetService<Caching.IMetadataStore>(),
             sp.GetRequiredService<Caching.TenantMetadataCache>(),
             sp.GetRequiredService<ILogger<Caching.MetadataCacheSubscriber>>()));
+        services.AddHostedService(sp => new Caching.MetadataCacheStatsReporter(
+            sp.GetRequiredService<Caching.TenantMetadataCache>(),
+            configuration,
+            sp.GetRequiredService<ILogger<Caching.MetadataCacheStatsReporter>>()));
 
         // Tranche 1's read-replica routing and read-after-write pins (ADR 1260). The in-memory pin store is the
         // single-instance/test default; the Api replaces it with the Valkey-backed one when Valkey is configured.

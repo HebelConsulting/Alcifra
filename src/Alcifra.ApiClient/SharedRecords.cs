@@ -66,6 +66,13 @@ public enum EncryptedFor
     NotYetYou,
 }
 
+/// <summary>
+/// The outcome of an upload: the created document's id and — when the server returned one — the finished listing
+/// row from the finalize response (2026-12-28 analysis: insert it locally instead of re-listing the folder).
+/// <see cref="Row"/> is null when an older server sent no row, or when a follow-up mask change made it stale.
+/// </summary>
+public sealed record UploadedDocument(Guid Id, Node? Row = null);
+
 public sealed record Node(Guid Id, string Name, bool HasChildren, bool HasVersions, bool HasSubfolders, bool HasReferences, bool OnLegalHold = false, bool CheckedOut = false, bool CheckedOutByMe = false, string CheckedOutByName = "",
     string DocumentType = "", DateOnly? DocumentDate = null, TimeOnly? DocumentTime = null, long? SizeBytes = null, IReadOnlyList<string>? Tags = null, string SensitivityLabelName = "", string? SensitivityLabelColor = null, int VersionCount = 0,
     // Who filed the current version, falling back to who created the document (#768) — the owner column.

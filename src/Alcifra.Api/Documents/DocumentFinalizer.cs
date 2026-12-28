@@ -346,6 +346,14 @@ public partial class DocumentFinalizer
             });
         }
 
+        var preResolvedMask = staged is null && document is not null
+            ? await ResolveGenericMaskBeforeConfirmAsync(version, document, timings, cancellationToken)
+            : null;
+        if (preResolvedMask is { } presetMask)
+        {
+            document!.MaskVersionId = presetMask;
+        }
+
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
         timings.Mark("confirm-save");
 
@@ -359,6 +367,10 @@ public partial class DocumentFinalizer
         if (staged is not null)
         {
             await ApplyStagedClassificationAsync(version, staged, cancellationToken);
+            timings.Mark("classification");
+        }
+        else if (preResolvedMask is not null)
+        {
             timings.Mark("classification");
         }
         else
@@ -587,6 +599,31 @@ public partial class DocumentFinalizer
         }
 
         return true;
+    }
+
+    // A file no content classifier claims (eMail, calendar/contact, invoice) gets its generic destination mask
+    // (a module's admitted item mask or Basic Entry) BEFORE the confirmation save, so the mask change and the
+    // confirmed version land in ONE SaveChanges — classify-save was the largest finalize stage (2026-12-28
+    // analysis). Content classifiers still run after the save and own their writes.
+    private async Task<Guid?> ResolveGenericMaskBeforeConfirmAsync(DocumentVersion version, Document document,
+        FinalizeStageTimings? timings, CancellationToken cancellationToken)
+    {
+        var extension = Path.GetExtension(version.ObjectKey).ToLowerInvariant();
+        if (EmailClassifier.Handles(extension) || CalendarContactClassifier.Handles(extension) || InvoiceClassifier.Handles(extension))
+        {
+            return null;
+        }
+        if (!await FolderMask.IsGenericMaskAsync(_dbContext, document.MaskVersionId, cancellationToken))
+        {
+            return null;
+        }
+        timings?.Mark("classify-mask");
+        var moduleMaskId = await ModuleItemMaskAsync(document, version.ObjectKey, cancellationToken);
+        timings?.Mark("classify-module");
+        var maskId = moduleMaskId ?? WellKnownMaskIds.BasicEntry;
+        var maskVersionId = await ResolveCurrentMaskVersionIdAsync(document.TenantId, maskId, cancellationToken);
+        timings?.Mark("classify-resolve");
+        return maskVersionId;
     }
 
     private async Task<bool> AutoClassifyAsync(DocumentVersion version, CancellationToken cancellationToken,

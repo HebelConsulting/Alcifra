@@ -41,9 +41,24 @@ public partial class Home
     public record UploadTarget(string DocumentId, string VersionId, string UploadUrl, string? Comment = null,
         string? FinalizeHref = null, Services.UploadEncryptionInfo? Encryption = null, string? EncryptionError = null);
 
+    private sealed class FinalizeUploadResponse
+    {
+        public DocumentSummary? Row { get; set; }
+    }
+
+    // The rows the finalize responses returned for the drop in flight, inserted locally on completion instead of
+    // re-listing the folder (2026-12-28 analysis). Any reference created, failure or row-less answer falls back to
+    // a full reload, so an older server or a partly failed drop still shows the truth.
+    private readonly List<DocumentSummary> _uploadedRows = [];
+    private int _finalizedUploads;
+    private bool _uploadNeedsRelist;
+
     [JSInvokable]
     public Task OnUploadsStartingAsync(int count)
     {
+        _uploadedRows.Clear();
+        _finalizedUploads = 0;
+        _uploadNeedsRelist = false;
         _uploading = true;
         StateHasChanged();
         return Task.CompletedTask;
@@ -96,6 +111,7 @@ public partial class Home
                 var refResp = await Http.PostAsJsonAsync(await Browse.FetchRelAsync(folderGuid, "references"), new { targetId = choice.TargetId });
                 if (refResp.IsSuccessStatusCode)
                 {
+                    _uploadNeedsRelist = true;
                     Snackbar.Add(string.Format(Strings.Get("StReferencedInstead"), fileName), Severity.Success);
                 }
                 else if (refResp.StatusCode == HttpStatusCode.Conflict)
@@ -184,15 +200,24 @@ public partial class Home
             // wrappedDek/kekGeneration: the client-side encryption's other half (ADR 0818/B2), present only
             // when the create response instructed the uploader to encrypt.
             var versionComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
-            (await Http.PutAsJsonAsync(finalizeHref, new { comment = versionComment, wrappedDek, kekGeneration, allowDuplicate })).EnsureSuccessStatusCode();
+            using var response = await Http.PutAsJsonAsync(finalizeHref, new { comment = versionComment, wrappedDek, kekGeneration, allowDuplicate });
+            response.EnsureSuccessStatusCode();
 
             // The server assigns the mask at finalize (eMail for .eml/.msg, else Basic Entry) — see ADR
-            // "Email auto-classification"; the client no longer classifies.
+            // "Email auto-classification"; the client no longer classifies. The finalize response carries the
+            // finished listing row, inserted once the drop completes (2026-12-28 analysis).
+            var finalized = await response.Content.ReadFromJsonAsync<FinalizeUploadResponse>();
+            if (finalized?.Row is { } row)
+            {
+                _uploadedRows.Add(row);
+            }
 
+            _finalizedUploads++;
             Snackbar.Add(string.Format(Strings.Get("StUploaded"), fileName), Severity.Success);
         }
         catch (Exception)
         {
+            _uploadNeedsRelist = true;
             Snackbar.Add(string.Format(Strings.Get("StUploadNotFinalized"), fileName), Severity.Error);
         }
     }
@@ -429,6 +454,7 @@ public partial class Home
     [JSInvokable]
     public Task ReportUploadFailureAsync(string fileName, string message)
     {
+        _uploadNeedsRelist = true;
         Snackbar.Add(string.Format(Strings.Get("StFileError"), fileName, message), Severity.Error);
         return Task.CompletedTask;
     }
@@ -440,6 +466,12 @@ public partial class Home
     public async Task OnUploadsCompleteAsync(string folderId)
     {
         _uploading = false;
+
+        var rows = _uploadedRows.ToList();
+        var completeRows = _finalizedUploads > 0 && rows.Count == _finalizedUploads && !_uploadNeedsRelist;
+        _uploadedRows.Clear();
+        _finalizedUploads = 0;
+        _uploadNeedsRelist = false;
 
         // Uploading creates a DOCUMENT, and the tree holds folders only. Re-read only what changed: the folder's
         // listing (or the target folder when the drop went elsewhere). ReloadTreeAsync here was pure latency —
@@ -454,7 +486,28 @@ public partial class Home
 
         if (_selectedFolder is { } folder)
         {
-            await ReloadFolderContentsAsync(folder);
+            // The finalize responses already carry each finished row (2026-12-28 analysis): insert them instead
+            // of re-listing the folder. Anything without a row falls back to the reload.
+            if (completeRows && rows.Count > 0)
+            {
+                foreach (var row in rows)
+                {
+                    var node = BrowseService.FromSummary(row, folder.RepositoryId);
+                    var index = _folderContents.FindIndex(n => n.Id == node.Id && !n.IsReference);
+                    if (index >= 0)
+                    {
+                        _folderContents[index] = node;
+                    }
+                    else
+                    {
+                        _folderContents.Add(node);
+                    }
+                }
+            }
+            else
+            {
+                await ReloadFolderContentsAsync(folder);
+            }
         }
 
         StateHasChanged();

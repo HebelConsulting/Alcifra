@@ -49,6 +49,13 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        // A drop onto the open folder itself can insert the finalized rows locally; a drop onto another folder's
+        // row/tree node still re-reads the open folder as before.
+        var targetsOpenFolder = targetFolderLinks is null
+            || (_currentFolderLinks?.Href("children") is { } openChildrenHref
+                && targetFolderLinks.Href("children") == openChildrenHref);
+        var uploadedRows = new List<Alcifra.ApiClient.Node>();
+        var reloadNeeded = false;
         var uploaded = 0;
         var failed = 0;
         foreach (var file in files)
@@ -93,6 +100,7 @@ public sealed partial class MainWindowViewModel
                         {
                             await _api.References.CreateReferenceAsync(folderLinks.Href("references")!, choice.TargetId);
                             uploaded++;
+                            reloadNeeded = true;
                             continue;
                         }
                         // "file" → fall through and upload a second copy, the user's explicit decision.
@@ -100,8 +108,16 @@ public sealed partial class MainWindowViewModel
                     }
                 }
 
-                await _api.Documents.UploadFileAsync(childrenHref, file.Name, bytes, allowDuplicate: allowDuplicate);
+                var result = await _api.Documents.UploadFileWithRowAsync(childrenHref, file.Name, bytes, allowDuplicate: allowDuplicate);
                 uploaded++;
+                if (result.Row is { } row)
+                {
+                    uploadedRows.Add(row);
+                }
+                else
+                {
+                    reloadNeeded = true;
+                }
             }
             catch (Alcifra.ApiClient.DocumentNameTakenException) when (NameConflictDialog is not null)
             {
@@ -116,22 +132,33 @@ public sealed partial class MainWindowViewModel
                 {
                     failed++;
                 }
+
+                reloadNeeded = true;
             }
             catch (Alcifra.ApiClient.ApiActionException e)
             {
                 ReportError(e.Message);
                 failed++;
+                reloadNeeded = true;
             }
             catch (Exception e)
             {
                 ReportError(string.Format(Strings.Get("StErrUpload2"), file.Name, e.Message));
                 failed++;
+                reloadNeeded = true;
             }
         }
 
         if (_currentFolderId is { } openFolderId)
         {
-            await LoadFolderContentsAsync(openFolderId);
+            if (targetsOpenFolder && !reloadNeeded && uploadedRows.Count > 0 && !ContentsFilterActive)
+            {
+                AddUploadedRowsToOpenFolder(uploadedRows);
+            }
+            else
+            {
+                await LoadFolderContentsAsync(openFolderId);
+            }
         }
 
         ReportError(string.Format(Strings.Get("StUploadedN"), uploaded) + (failed > 0 ? string.Format(Strings.Get("StFailedN"), failed) : "") + ".");
@@ -179,6 +206,9 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        var targetsOpenFolder = result.Mode != FilingMode.AsVersion && result.TargetId == _currentFolderId;
+        var uploadedRows = new List<Alcifra.ApiClient.Node>();
+        var reloadNeeded = result.Mode == FilingMode.AsVersion;
         var done = 0;
         var failed = 0;
         foreach (var file in files)
@@ -220,6 +250,7 @@ public sealed partial class MainWindowViewModel
                             await _api.References.CreateReferenceAsync(
                                 await TargetHrefAsync(result, "references"), choice.TargetId);
                             done++;
+                            reloadNeeded = true;
                             continue;
                         }
 
@@ -233,7 +264,15 @@ public sealed partial class MainWindowViewModel
                 }
                 else
                 {
-                    await _api.Documents.UploadFileAsync(await TargetHrefAsync(result, "children"), file.Name, bytes, result.Comment, allowDuplicate: allowDuplicate);
+                    var uploaded = await _api.Documents.UploadFileWithRowAsync(await TargetHrefAsync(result, "children"), file.Name, bytes, result.Comment, allowDuplicate: allowDuplicate);
+                    if (uploaded.Row is { } row)
+                    {
+                        uploadedRows.Add(row);
+                    }
+                    else
+                    {
+                        reloadNeeded = true;
+                    }
                 }
 
                 done++;
@@ -242,17 +281,23 @@ public sealed partial class MainWindowViewModel
             {
                 ReportError(e.Message);
                 failed++;
+                reloadNeeded = true;
             }
             catch (Exception e)
             {
                 ReportError(string.Format(Strings.Get("StErrFiling2"), file.Name, e.Message));
                 failed++;
+                reloadNeeded = true;
             }
         }
 
         // Reloading the folder rebuilds Items (clearing the selection), so capture the target first.
         var refreshDetailFor = result.Mode == FilingMode.AsVersion && SelectedItem?.Id == result.TargetId ? result.TargetId : (Guid?)null;
-        if (_currentFolderId is { } folderId)
+        if (targetsOpenFolder && !reloadNeeded && uploadedRows.Count > 0 && !ContentsFilterActive)
+        {
+            AddUploadedRowsToOpenFolder(uploadedRows);
+        }
+        else if (_currentFolderId is { } folderId)
         {
             await LoadFolderContentsAsync(folderId);
         }

@@ -69,6 +69,7 @@ public partial class DocumentVersionsController : ControllerBase
         Alcifra.Infrastructure.Storage.AtRestKeyService atRestKeys,
         Concurrency.DocumentVerbs documents,
         Documents.DocumentVersionResourceBuilder versionResources,
+        Documents.DocumentSummaryRowBuilder summaryRows,
         PasswordStores.PasswordEntryVersions sealedVersions,
         PasswordStores.PasswordSelfHostGuard selfHostGuard,
         IModuleMaskDeclarations maskDeclarations)
@@ -79,6 +80,7 @@ public partial class DocumentVersionsController : ControllerBase
         _dbContext = dbContext;
         _documents = documents;
         _versionResources = versionResources;
+        _summaryRows = summaryRows;
         _objectStorageClient = objectStorageClient;
         _atRestKeys = atRestKeys;
         _documentPreviewService = documentPreviewService;
@@ -116,6 +118,7 @@ public partial class DocumentVersionsController : ControllerBase
     private readonly DocumentFinalizer _finalizer;
     private readonly ChatSystemEntryRecorder _chatEntries;
     private readonly Documents.DocumentVersionResourceBuilder _versionResources;
+    private readonly Documents.DocumentSummaryRowBuilder _summaryRows;
     private readonly PasswordStores.PasswordEntryVersions _sealedVersions;
     private readonly PasswordStores.PasswordSelfHostGuard _selfHostGuard;
     private readonly IModuleMaskDeclarations _maskDeclarations;
@@ -820,7 +823,15 @@ public partial class DocumentVersionsController : ControllerBase
             _documents.EmitETag(Response, sealedFinalize.Document);
         }
 
-        return Ok(await _versionResources.BuildAsync(row, documentName, cancellationToken));
+        var versionResource = await _versionResources.BuildAsync(row, documentName, cancellationToken);
+        if (wasPending)
+        {
+            // The finished listing row lets the uploading client insert it locally instead of re-listing the
+            // folder (2026-12-28 analysis).
+            versionResource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        }
+
+        return Ok(versionResource);
     }
 
     // Makes an earlier version current (roll back) by setting the document's CurrentVersionId pointer to it —

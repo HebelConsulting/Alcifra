@@ -3,7 +3,7 @@
 # benchmark-sampler.test.sh — local rehearsal of scripts/benchmark-sampler.sh with a fake ssh (#2990).
 #
 # Runs the sampler with a stub `ssh` earlier on PATH (KIOSK_SSH=fake-kiosk) that answers like the kiosk's remote
-# script: it checks the multiplexing options, records one sample call per invocation, emits a valid 49-column row
+# script: it checks the multiplexing options, records one sample call per invocation, emits a valid 57-column row
 # and handles `-O exit`. Asserts deadline-based cadence, stable CSV header/columns, burst capture, prompt TERM
 # shutdown and master/temp cleanup. No Docker, no kiosk, no network.
 set -uo pipefail
@@ -11,7 +11,7 @@ set -uo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sampler="$repo_root/scripts/benchmark-sampler.sh"
 
-expected_header='timestamp,load1,load5,load15,procs_running,procs_blocked,cpu_user,cpu_nice,cpu_system,cpu_idle,cpu_iowait,cpu_irq,cpu_softirq,cpu_steal,cpu_total,psi_cpu_avg10,psi_io_avg10,psi_mem_avg10,mem_used_mb,mem_total_mb,swap_used_mb,disk_sectors_read,disk_sectors_written,pg_active,pg_active_waits,pg_wait,pg_locks_waiting,pg_connections,pg_max_connections,pg_xact_commit,pg_xact_rollback,pg_checkpoints_timed,pg_checkpoints_req,pg_wait_events,pg_top_queries,pg_locks,pg_blks_read,pg_blks_hit,pg_blk_read_ms,pg_blk_write_ms,pg_temp_bytes,pg_deadlocks,pg_ckpt_write_ms,pg_ckpt_sync_ms,pg_buffers_backend,pg_buffers_backend_fsync,containers,cpus,virt'
+expected_header='timestamp,load1,load5,load15,procs_running,procs_blocked,cpu_user,cpu_nice,cpu_system,cpu_idle,cpu_iowait,cpu_irq,cpu_softirq,cpu_steal,cpu_total,psi_cpu_avg10,psi_io_avg10,psi_mem_avg10,mem_used_mb,mem_total_mb,swap_used_mb,disk_sectors_read,disk_sectors_written,pg_active,pg_active_waits,pg_wait,pg_locks_waiting,pg_connections,pg_max_connections,pg_xact_commit,pg_xact_rollback,pg_checkpoints_timed,pg_checkpoints_req,pg_wait_events,pg_top_queries,pg_locks,pg_blks_read,pg_blks_hit,pg_blk_read_ms,pg_blk_write_ms,pg_temp_bytes,pg_deadlocks,pg_ckpt_write_ms,pg_ckpt_sync_ms,pg_buffers_backend,pg_buffers_backend_fsync,containers,cpus,virt,pgbouncer_cl_active,pgbouncer_cl_waiting,pgbouncer_sv_active,pgbouncer_sv_idle,pgbouncer_sv_used,pgbouncer_sv_tested,pgbouncer_sv_login,pgbouncer_maxwait_ms'
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/benchmark-sampler-test.XXXXXX")" || exit 2
 trap 'rm -rf "$work"' EXIT

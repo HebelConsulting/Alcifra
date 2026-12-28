@@ -177,6 +177,28 @@ public partial class MainWindowViewModel
         }
     }
 
+    // Inserts an uploaded document's finished row into the open folder without re-reading its listing (2026-12-28
+    // analysis: the finalize response carries the row). A row already in the list is replaced in place — a
+    // name-conflict upload filed as a new version of an existing document — and the folder's order is re-applied.
+    private void AddUploadedRowsToOpenFolder(IReadOnlyList<Node> rows)
+    {
+        foreach (var row in rows)
+        {
+            var existing = Items.FirstOrDefault(i => i.Id == row.Id && !i.IsReference);
+            if (existing is not null)
+            {
+                Items.Remove(existing);
+            }
+
+            Items.Add(ToNodeViewModel(row));
+        }
+
+        ApplyContentSort();
+        RebuildVisibleItems();
+        OnPropertyChanged(nameof(ContentsFilterActiveHint));
+        Status = string.Format(Strings.Get("StItems"), Items.Count);
+    }
+
     private static NodeViewModel ToNodeViewModel(Node child) => new()
     {
         Links = child.Links,

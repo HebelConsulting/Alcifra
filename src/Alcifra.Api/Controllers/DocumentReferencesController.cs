@@ -124,7 +124,7 @@ public class DocumentReferencesController : ControllerBase
 
         public string? Icon { get; set; }
 
-        /// <inheritdoc cref="DocumentChildrenController.DocumentSummaryResource.CreatedBy"/>
+        /// <inheritdoc cref="Alcifra.Api.Documents.DocumentSummaryResource.CreatedBy"/>
         public string CreatedBy { get; set; } = string.Empty;
     }
 

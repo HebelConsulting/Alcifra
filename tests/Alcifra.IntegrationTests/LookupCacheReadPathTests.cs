@@ -392,9 +392,10 @@ public class LookupCacheReadPathTests(ITestOutputHelper output)
             tenant, null!, links, machineStatuses, moduleActions, moduleReports, null!, audience, null!, null!);
         Attach(documents, urlFactory);
 
+        var summaryRows = new DocumentSummaryRowBuilder(
+            db, access, containment, tenant, user, [], davKinds, encryptedFor, NullLogger<DocumentSummaryRowBuilder>.Instance);
         var children = new DocumentChildrenController(
-            user, db, access, clearance, tenant, containment, null!, [], davKinds,
-            NullLogger<DocumentChildrenController>.Instance, encryptedFor);
+            db, access, clearance, tenant, containment, null!, summaryRows);
         Attach(children, urlFactory);
 
         var references = new DocumentReferencesController(

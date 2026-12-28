@@ -248,6 +248,10 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
         return references;
     }
 
+    /// <summary>A listing row as the list pane holds it — used for a row the finalize response returned, so it can
+    /// be inserted without re-listing the folder (2026-12-28 analysis).</summary>
+    public static BrowseNode FromSummary(DocumentSummary c, Guid repositoryId) => ToNode(c, repositoryId);
+
     private static BrowseNode ToNode(DocumentSummary c, Guid repositoryId) => new(
         c.Id, c.Name, c.HasChildren, c.HasVersions, c.HasSubfolders, c.HasReferences, RepositoryId: repositoryId,
         CanDelete: c.CanDelete, CanEditIndexData: c.CanEditIndexData, CanMove: c.CanMove, CanManagePermissions: c.CanManagePermissions, CanCreateChildren: c.CanCreateChildren,

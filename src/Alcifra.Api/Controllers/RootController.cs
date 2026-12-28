@@ -69,6 +69,7 @@ public class RootController : ControllerBase
         // The installation's platform-wide settings (ADR 1133, #2619): today the default phone push server, which a
         // tenant's own override supersedes. `alcifra` follows this rel; both clients stay tenant-scoped.
         new Link("platformSettings", "/api/platform-settings", "GET"),
+        new Link("metadataCache", "/api/diagnostics/metadata-cache", "GET"),
     ];
 
     public class RootResource : HypermediaResource

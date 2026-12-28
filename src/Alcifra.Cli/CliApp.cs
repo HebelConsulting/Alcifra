@@ -109,6 +109,12 @@ public static class CliApp
                 .WithExample("logs", "--level", "Warning", "--since", "2026-12-08T08:00:00Z");
             config.AddCommand<WhoAmICommand>("whoami")
                 .WithDescription("Name the installation and identity the current session acts as.");
+            config.AddBranch("diagnostics", diagnostics =>
+            {
+                diagnostics.SetDescription("Read an instance's operational counters (platform administrator).");
+                diagnostics.AddCommand<DiagnosticsMetadataCacheCommand>("metadata-cache")
+                    .WithDescription("Show the metadata cache's per-kind request, hit, miss, bypass and database-load counters (ADR 1278).");
+            });
             // What a sealed file is and who can open it (#2007): local, no session, no key.
             config.AddCommand<InspectCommand>("inspect")
                 .WithDescription("Show what a sealed file is (envelope, signature, archive) and whom it is sealed to, without decrypting it.");

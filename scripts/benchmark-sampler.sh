@@ -141,7 +141,7 @@ mkdir -p "$(dirname "$out")"
 # steal is host preemption and was missing before the 2026-12-20 morning analysis). `pg_wait` counts every session with
 # a wait event, idle ClientRead included; `pg_active_waits` counts active sessions waiting; `pg_locks` is the
 # top locktype/mode/status counts. All text cells are sanitized of commas/quotes/newlines, so every line is CSV.
-printf '%s\n' 'timestamp,load1,load5,load15,procs_running,procs_blocked,cpu_user,cpu_nice,cpu_system,cpu_idle,cpu_iowait,cpu_irq,cpu_softirq,cpu_steal,cpu_total,psi_cpu_avg10,psi_io_avg10,psi_mem_avg10,mem_used_mb,mem_total_mb,swap_used_mb,disk_sectors_read,disk_sectors_written,pg_active,pg_active_waits,pg_wait,pg_locks_waiting,pg_connections,pg_max_connections,pg_xact_commit,pg_xact_rollback,pg_checkpoints_timed,pg_checkpoints_req,pg_wait_events,pg_top_queries,pg_locks,pg_blks_read,pg_blks_hit,pg_blk_read_ms,pg_blk_write_ms,pg_temp_bytes,pg_deadlocks,pg_ckpt_write_ms,pg_ckpt_sync_ms,pg_buffers_backend,pg_buffers_backend_fsync,containers,cpus,virt' > "$out"
+printf '%s\n' 'timestamp,load1,load5,load15,procs_running,procs_blocked,cpu_user,cpu_nice,cpu_system,cpu_idle,cpu_iowait,cpu_irq,cpu_softirq,cpu_steal,cpu_total,psi_cpu_avg10,psi_io_avg10,psi_mem_avg10,mem_used_mb,mem_total_mb,swap_used_mb,disk_sectors_read,disk_sectors_written,pg_active,pg_active_waits,pg_wait,pg_locks_waiting,pg_connections,pg_max_connections,pg_xact_commit,pg_xact_rollback,pg_checkpoints_timed,pg_checkpoints_req,pg_wait_events,pg_top_queries,pg_locks,pg_blks_read,pg_blks_hit,pg_blk_read_ms,pg_blk_write_ms,pg_temp_bytes,pg_deadlocks,pg_ckpt_write_ms,pg_ckpt_sync_ms,pg_buffers_backend,pg_buffers_backend_fsync,containers,cpus,virt,pgbouncer_cl_active,pgbouncer_cl_waiting,pgbouncer_sv_active,pgbouncer_sv_idle,pgbouncer_sv_used,pgbouncer_sv_tested,pgbouncer_sv_login,pgbouncer_maxwait_ms' > "$out"
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/alcifra-sampler.XXXXXX")" || {
   echo "benchmark-sampler: cannot create a temp directory" >&2
@@ -196,7 +196,8 @@ disk=$(awk '$3 !~ /^(loop|ram|fd)/ {r+=$6; w+=$10} END{print r"/"w}' /proc/disks
 [ -n "$disk" ] || disk="na/na"
 # One psql/docker exec for every Postgres probe: the session startup dominated the old sample loop, so five
 # sequential execs stretched the cadence to ~9 s and missed short stall bursts.
-pgraw=$(docker exec -i alcifra-db-1 psql -X -U postgres -d alcifra -At -F'|' 2>/dev/null <<'SQL'
+pgraw=$(docker exec -i alcifra-db-1 sh 2>/dev/null <<'SH'
+psql -X -U postgres -d alcifra -At -F'|' 2>/dev/null <<'SQL'
 \echo @@META
 SELECT (SELECT count(*) FROM pg_stat_activity WHERE state='active'), (SELECT count(*) FROM pg_stat_activity WHERE state='active' AND wait_event IS NOT NULL), (SELECT count(*) FROM pg_stat_activity WHERE wait_event IS NOT NULL), (SELECT count(*) FROM pg_locks WHERE NOT granted), (SELECT count(*) FROM pg_stat_activity), current_setting('max_connections')::int, (SELECT coalesce(sum(xact_commit),0) FROM pg_stat_database), (SELECT coalesce(sum(xact_rollback),0) FROM pg_stat_database), (SELECT coalesce(sum(checkpoints_timed),0) FROM pg_stat_bgwriter), (SELECT coalesce(sum(checkpoints_req),0) FROM pg_stat_bgwriter);
 \echo @@WAITS
@@ -210,6 +211,9 @@ SELECT coalesce(blks_read,0), coalesce(blks_hit,0), coalesce(blk_read_time,0)::b
 \echo @@BG
 SELECT coalesce(checkpoint_write_time,0), coalesce(checkpoint_sync_time,0), coalesce(buffers_backend,0), coalesce(buffers_backend_fsync,0) FROM pg_stat_bgwriter;
 SQL
+printf '@@PGB\n'
+PGPASSWORD="$POSTGRES_PASSWORD" psql -X -h pgbouncer -p 6432 -U postgres -d pgbouncer -A -F'|' -P footer=off -c "SHOW POOLS;" 2>/dev/null
+SH
 )
 # One section of the marked psql output, whatever internal newlines the value carries.
 section() { printf '%s\n' "$pgraw" | awk -v marker="$1" '$0==marker{on=1; next} /^@@/{on=0} on'; }
@@ -221,6 +225,30 @@ pg_top=$(section @@TOP | head -1); [ -n "$pg_top" ] || pg_top=na
 pg_locks=$(section @@LOCKS | head -1); [ -n "$pg_locks" ] || pg_locks=na
 pg_db=$(section @@DB | head -1); [ -n "$pg_db" ] || pg_db='na|na|na|na|na|na'
 pg_bg=$(section @@BG | head -1); [ -n "$pg_bg" ] || pg_bg='na|na|na|na'
+# PgBouncer's SHOW POOLS (optional profile, ADR 1260): summed client/server counts across pools and the
+# longest current client wait as milliseconds. Columns are matched by header name; when the pooler is not
+# running or its columns are unexpected every field is `na` (row shape stays fixed).
+pgb_metrics=$(section @@PGB | awk -F'|' '
+  NR == 1 {
+    for (i = 1; i <= NF; i++) col[$i] = i;
+    named = ("cl_active" in col) && ("cl_waiting" in col) && ("sv_active" in col) && ("sv_idle" in col) && ("sv_used" in col) && ("sv_tested" in col) && ("sv_login" in col) && ("maxwait" in col) && ("maxwait_us" in col);
+    next
+  }
+  NF > 1 && named {
+    cl_active += $(col["cl_active"]); cl_waiting += $(col["cl_waiting"]);
+    sv_active += $(col["sv_active"]); sv_idle += $(col["sv_idle"]);
+    sv_used += $(col["sv_used"]); sv_tested += $(col["sv_tested"]); sv_login += $(col["sv_login"]);
+    mw = $(col["maxwait"]) * 1000 + int($(col["maxwait_us"]) / 1000);
+    if (mw > maxwait) maxwait = mw;
+    rows++;
+  }
+  END {
+    if (rows == 0) print "na|na|na|na|na|na|na|na";
+    else printf "%d|%d|%d|%d|%d|%d|%d|%d\n", cl_active, cl_waiting, sv_active, sv_idle, sv_used, sv_tested, sv_login, maxwait;
+  }' 2>/dev/null)
+if [ -z "$pgb_metrics" ] || [ "$(printf '%s' "$pgb_metrics" | awk -F'|' '{ print NF }')" != 8 ]; then
+  pgb_metrics='na|na|na|na|na|na|na|na'
+fi
 containers=$(docker stats --no-stream --format '{{.Name}}={{.CPUPerc}}/{{.MemUsage}}' 2>/dev/null | tr '\n' ';' | sed 's/ /_/g; s/;$//' | tr ',' ';')
 ts=$(date -u +%FT%TZ)
 # Sanitize text cells: no commas/quotes/newlines, so every field joins as a plain CSV cell.
@@ -236,7 +264,8 @@ row=("$ts" "$l1" "$l5" "$l15" "$pr" "$pb" "$(printf '%s' "$cpu" | tr '/' ',')" \
   "$pg_waits" "$pg_top" "$pg_locks" \
   "$(printf '%s' "$pg_db" | tr '|' ',')" \
   "$(printf '%s' "$pg_bg" | tr '|' ',')" \
-  "$containers" "$cpus" "$virt")
+  "$containers" "$cpus" "$virt" \
+  "$(printf '%s' "$pgb_metrics" | tr '|' ',')")
 (IFS=,; printf '%s\n' "${row[*]}")
 REMOTE
 

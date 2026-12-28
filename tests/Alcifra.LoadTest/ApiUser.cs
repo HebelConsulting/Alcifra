@@ -149,12 +149,12 @@ public sealed class ApiUser(
             {
                 // Uploads go to the dedicated load folder, never the repository root (#2815): opening the root
                 // measures a fixed folder instead of one the load itself grows page by page.
-                await documents.UploadFileAsync(uploadFolderHref, $"load-{Guid.NewGuid():N}.txt",
+                // The finalize response carries the finished listing row, so the client inserts it locally and
+                // does not re-list the folder (2026-12-28 analysis).
+                await documents.UploadFileWithRowAsync(uploadFolderHref, $"load-{Guid.NewGuid():N}.txt",
                     System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken,
                     trace: trace.Record);
                 trace.Mark("returned");
-                _ = await documents.GetFolderContentsAsync(uploadFolderHref, cancellationToken);
-                trace.Mark("relist");
             });
         }
 

@@ -32,7 +32,6 @@ namespace Alcifra.Api.Controllers;
 [Authorize]
 public partial class DocumentChildrenController : ControllerBase
 {
-    private readonly ICurrentUserAccessor _currentUserAccessor;
     private readonly AlcifraDbContext _dbContext;
     private readonly Documents.DocumentAccessService _access;
     private readonly Documents.IClearanceScopeResolver _clearanceScope;
@@ -44,35 +43,18 @@ public partial class DocumentChildrenController : ControllerBase
 
     private readonly DocumentChildCreationOperation _childCreation;
 
-    // The loaded modules and a logger, for the name vocabularies a module's masks may declare (ABI 0.21).
-    // Both are optional in effect: with no module loaded the lookup is empty and every entry keeps a plain
-    // name box.
-    private readonly IReadOnlyList<Infrastructure.Modules.ModuleLoader.LoadedModule> _modules;
-    private readonly ILogger<DocumentChildrenController> _logger;
-
-    // Module-declared DAV kinds (#1242) — see the create affordance below.
-    private readonly IDavCollectionKindRegistry _davKinds;
-
-    private readonly Audience.EncryptedForCaller _encryptedFor;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     public DocumentChildrenController(
-        ICurrentUserAccessor currentUserAccessor,
         AlcifraDbContext dbContext,
         Documents.DocumentAccessService access,
         Documents.IClearanceScopeResolver clearanceScope,
         ICurrentTenantAccessor currentTenantAccessor,
         IMaskContainmentProvider containment,
         DocumentChildCreationOperation childCreation,
-        IReadOnlyList<Infrastructure.Modules.ModuleLoader.LoadedModule> modules,
-        IDavCollectionKindRegistry davKinds,
-        ILogger<DocumentChildrenController> logger,
-        Audience.EncryptedForCaller encryptedFor)
+        DocumentSummaryRowBuilder summaryRows)
     {
-        _encryptedFor = encryptedFor;
-        _modules = modules;
-        _logger = logger;
-        _davKinds = davKinds;
-        _currentUserAccessor = currentUserAccessor;
+        _summaryRows = summaryRows;
         _dbContext = dbContext;
         _access = access;
         _clearanceScope = clearanceScope;
@@ -81,163 +63,6 @@ public partial class DocumentChildrenController : ControllerBase
         _childCreation = childCreation;
     }
 
-    public class DocumentSummaryResource : HypermediaResource, Hypermedia.ICarriesRowCapabilities
-    {
-        /// <summary>May the caller DELETE this row? (#858)</summary>
-        /// <remarks>
-        /// A flag, not a rel: <c>DELETE</c> is at this item's own address, so a <c>delete</c> rel beside
-        /// <c>self</c> would be the same URL under a second name (ADR 0719). Absence means the same as a
-        /// missing rel — not available to you, here, now (ADR 0543) — so a client disables Delete rather than
-        /// offering it and handling a 403.
-        /// </remarks>
-        public bool CanDelete { get; set; }
-
-        /// <summary>May the caller rename this row, or change its index data or contents order? (#858)</summary>
-        /// <remarks>Named for the RIGHT the <c>PUT</c> enforces, so the gate and the refusal cannot drift.</remarks>
-        public bool CanEditIndexData { get; set; }
-
-        /// <summary>May this item be moved? (#858)</summary>
-        /// <remarks>
-        /// Says the ITEM may be moved, never that a given move will succeed: a move also needs
-        /// <c>CanCreateSubItems</c> on the TARGET, which no row can answer before a target is chosen — the
-        /// picker owns that half (ADR 0689).
-        /// </remarks>
-        public bool CanMove { get; set; }
-
-        /// <summary>May the caller manage this row's permissions? (#858)</summary>
-        public bool CanManagePermissions { get; set; }
-
-        /// <summary>May the caller file a NEW VERSION of this row — the content right the versions POST enforces?</summary>
-        /// <remarks>Named for the RIGHT, like <see cref="CanEditIndexData"/>; mobile #346's document picker gates on it.</remarks>
-        public bool CanEditContent { get; set; }
-
-        /// <summary>May the caller create a plain child inside this row? (#854)</summary>
-        /// <remarks>Policy AND right — see <c>ICarriesRowCapabilities.CanCreateChildren</c>.</remarks>
-        public bool CanCreateChildren { get; set; }
-
-        /// <summary>
-        /// For encrypted content only (ADR 0983): <c>you</c>, <c>not-you</c> ("not encrypted for you") or
-        /// <c>not-yet-you</c> ("not yet encrypted for you"); null on every other row. See <c>EncryptedForCaller</c>.
-        /// </summary>
-        public string? EncryptedForCaller { get; set; }
-
-        /// <summary>A password entry that carries a verification code, by its index (ADR 1013); false on every other row.</summary>
-        public bool HasCode { get; set; }
-
-        /// <summary>A password entry that holds a passkey, by its index (ADR 1033); false on every other row.</summary>
-        public bool HasPasskey { get; set; }
-
-
-        public Guid Id { get; set; }
-
-        public string Name { get; set; } = string.Empty;
-
-        /// <summary>
-        /// The stable personal kind of a provisioned personal-space item (ADR 1266, #2012): <c>my-documents</c>,
-        /// <c>my-calendar</c>, <c>my-addressbook</c>, <c>my-mailbox</c>, <c>notebook</c> or <c>my-passwords</c>;
-        /// null for anything else, which keeps its stored name.
-        /// </summary>
-        public string? PersonalKind { get; set; }
-
-        // Presentation metadata (ADR "Blazor repository/document browsing", "Workbench pane content fixes"):
-        // HasVersions picks the icon (folder when false, downloadable document when true — a folder is a
-        // Document with zero versions); HasChildren = anything filed here at all — a child document, a subfolder,
-        // OR a reference filed into it (issue #376; it counted only child Documents before, so a folder holding
-        // only shortcuts reported false); HasSubfolders = a child that is itself a folder, or a shortcut to one,
-        // which is what governs the folder tree's expand caret (the tree shows folders and folder shortcuts).
-        // Computed, never stored.
-        public bool HasChildren { get; set; }
-
-        public bool HasVersions { get; set; }
-
-        // A folder by its MASK, not by "has no file" (#1708): a file-less record is a document. Clients open,
-        // select and draw a row by this; HasVersions only says whether content exists.
-        public bool IsFolder { get; set; }
-
-        public bool HasSubfolders { get; set; }
-
-        // True when at least one DocumentReference targets this item — drives the "References …" affordance.
-        // See ADR "References-of-an-item list". Computed in SQL, never stored.
-        public bool HasReferences { get; set; }
-
-        // True when this item is DIRECTLY in an active legal hold (ADR "Legal hold & retention enforcement") —
-        // drives the lock indicator. A cheap subquery; a descendant frozen only via an ancestor hold won't set
-        // this on its own row (but its mutations are still refused). Computed in SQL, never stored.
-        public bool OnLegalHold { get; set; }
-
-        // Check-out state (ADR "Document check-out / check-in") — CheckedOut drives the lock glyph, CheckedOutByMe
-        // distinguishes the caller's own lock. Computed, never stored.
-        public bool CheckedOut { get; set; }
-
-        public bool CheckedOutByMe { get; set; }
-
-        // The display name of the lock holder (ADR "Check-out working-copy stash") — the clients prefix a
-        // checked-out row with "[name] ". Empty when not checked out.
-        public string CheckedOutByName { get; set; } = string.Empty;
-
-        // The latest confirmed version's file extension (e.g. ".zip") — Document.Name is a bare stem (ADR 0277),
-        // so the client reads the type from here (e.g. to browse a zip). Empty for folders / version-less docs.
-        public string FileExtension { get; set; } = string.Empty;
-
-        // List-row columns (ADR "List-row columns and sorting") — the document type (the assigned mask's name;
-        // "" for a folder / unclassified), the latest confirmed version's document date + byte size, and the
-        // tags. All derived/projected, never new stored columns.
-        public string DocumentType { get; set; } = string.Empty;
-
-        public DateOnly? DocumentDate { get; set; }
-
-        public TimeOnly? DocumentTime { get; set; }
-
-        public long? SizeBytes { get; set; }
-
-        public List<string> Tags { get; set; } = [];
-
-        // Who filed the current version, falling back to who created the document (#768). A NAME, not an id:
-        // the column is read by a person, and a listing that returned an id would make every client fetch the
-        // user per row — one request per row, which is what ADR 0557 exists to prevent.
-        public string CreatedBy { get; set; } = string.Empty;
-
-        /// <summary>
-        /// The kinds of child this folder will accept, each with the address that creates one (#673).
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Inline rather than behind a rel, because a context menu opens on a right-click and a round trip
-        /// there is a visible pause on the one interaction that must feel instant. It is a value that already
-        /// travels with the listing, which is exactly where ADR 0557 says to take it from.
-        /// </para>
-        /// <para>
-        /// Empty for anything that is not a folder, and for a folder that accepts nothing — and that emptiness
-        /// is meaningful in the same way a missing rel is (ADR 0543): the client shows no "New …" entries
-        /// rather than offering ones the server would refuse.
-        /// </para>
-        /// </remarks>
-        public List<CreatableChild> Admits { get; set; } = [];
-
-        /// <summary>What to DRAW for this row — a token from the mask, or null for the shape default.</summary>
-        /// <remarks>
-        /// A token rather than an icon name, because the two clients draw from different icon sets. Null and
-        /// unrecognised both mean "use the folder/document glyph you always used", so a row is never worse off
-        /// than before this existed.
-        /// </remarks>
-        public string? Icon { get; set; }
-
-        // The data-classification sensitivity label (ADR "Configurable sensitivity labels + upload defaults") —
-        // the list-row badge: the label id (null = None, no badge), its name + colour. Derived, never stored here.
-        public Guid? SensitivityLabelId { get; set; }
-
-        public string SensitivityLabelName { get; set; } = string.Empty;
-
-        public string? SensitivityLabelColor { get; set; }
-
-        // Count of confirmed versions — gates the desktop "Compare versions" action (needs >= 2 to have anything
-        // to diff), ADR "Compare-versions gating + default". Projected (one COUNT subquery), never stored.
-        public int VersionCount { get; set; }
-
-        // The latest confirmed version's CreatedAt (its filing timestamp) — the sort key for the "Created" folder
-        // contents-sort order (ADR "Per-folder contents sort order"). Null for a folder / version-less doc.
-        public DateTimeOffset? VersionCreatedAt { get; set; }
-    }
 
     /// <summary>The listed folder itself — its sort order, what the `create-child` rel needs to decide, and the
     /// facts the permission lookups share.</summary>
@@ -572,98 +397,7 @@ public partial class DocumentChildrenController : ControllerBase
             links.Add(new Link("next", Href(nextCursor), "GET"));
         }
 
-        // Once for the page, beside the rules, for the same reason they are: a per-row resolution would mean
-        // an activation query per listed folder (ADR 0557 — one read, many follows).
-        var nameVocabularies = await Documents.ModuleVocabularies.NamesForTenantAsync(
-            _modules, _dbContext, _logger, DateTimeOffset.UtcNow, cancellationToken);
-
-        var children = page.Select(d => new DocumentSummaryResource
-        {
-            Id = d.Id,
-            Name = d.Name,
-            PersonalKind = d.PersonalKind,
-            HasChildren = d.HasChildren,
-            HasVersions = d.HasVersions,
-            IsFolder = rules.IsFolderRow(d.MaskId, d.HasVersions),
-            HasSubfolders = d.HasSubfolders,
-            HasReferences = d.HasReferences,
-            OnLegalHold = d.OnLegalHold,
-            CheckedOut = d.CheckedOutByUserId != null,
-            CheckedOutByMe = d.CheckedOutByUserId == _currentUserAccessor.UserId,
-            CheckedOutByName = d.CheckedOutByName ?? "",
-            FileExtension = Path.GetExtension(d.LatestObjectKey ?? ""),
-            DocumentType = d.DocumentType ?? "",
-            DocumentDate = d.DocumentDate,
-            DocumentTime = d.DocumentTime,
-            SizeBytes = d.SizeBytes,
-            Tags = d.Tags,
-            CreatedBy = d.CreatedByName ?? "",
-            // isPersonalRoot is false by construction: a personal space is a ROOT document, so it is never
-            // itself a listed child. Its own resource answers this separately.
-            Admits = CreatableChildren.For(rules, d.Id, d.MaskId, isPersonalRoot: false, nameVocabularies),
-            // From the rules object already loaded for this page — the mask facts are all in one place, so
-            // the icon costs no query.
-            Icon = rules.IconOf(d.MaskId),
-            SensitivityLabelId = d.SensitivityLabelId,
-            SensitivityLabelName = d.SensitivityLabelName ?? "",
-            SensitivityLabelColor = d.SensitivityLabelColor,
-            VersionCount = d.VersionCount,
-            VersionCreatedAt = d.VersionCreatedAt,
-            // A listed item advertises its own UNCONDITIONAL sub-resources, not just self+chat (issue #416).
-            //
-            // Without these a client holding a listing has an id and no addresses, so every sub-resource call
-            // it makes has to be composed from a template — which is most of what the ADR 0543 ledger is still
-            // counting. Fetching `self` first instead would cost a round trip per row, and paying two calls to
-            // follow one rel is the usual reason a codebase abandons hypermedia and goes back to string paths.
-            //
-            // Rels that depend on the CALLER'S RIGHTS or the item's STATE are deliberately absent —
-            // checkout/checkin, external-links, acl-inheritance. Each is a question the full document
-            // resource computes once, so those affordances still require the resource itself, and their
-            // absence here must NOT be read as "not available" (ADR 0543's rule applies to a resource, not
-            // to a summary).
-            //
-            // That used to be argued as "a listing is the wrong place to answer 'may I?'", and the premise
-            // has since changed rather than the conclusion: the objection was COST — a rights resolution
-            // per row — and GetCallerRightsForManyAsync now answers a whole page in about the queries one
-            // document took. So the three rights a destructive menu needs ARE answered here, as the
-            // CanDelete/CanEditIndexData/CanMove flags above (#858). What stays out is the rest, which no
-            // menu gates on, and the distinction to hold is between a flag (a yes/no this listing can
-            // afford) and a rel (an ADDRESS, which a row should not multiply).
-            //
-            // A MASK-DERIVED rel is not one of those, and the distinction matters (#564). Whether a folder
-            // holds sections and notes is a property of its mask, not of who is asking — and the query is
-            // already joining MaskVersions to produce DocumentType, so it costs nothing to answer here.
-            // The alternative was for a client to fetch each row's resource when its context menu opens,
-            // which is exactly the per-rel round trip ADR 0557 exists to prevent.
-            Links = RowLinks(d),
-        }).ToList();
-
-        // The per-row rights, in ONE batch for the page (#858) — this is what lets a client gate Delete/Rename/
-        // Move honestly instead of offering them to anyone who can see a row and answering with a 403.
-        //
-        // The mask half of CanCreateChildren is read from `page`, where the mask is in scope — the row DTO does
-        // not carry it, and adding it purely to answer this would put a column on the wire for the client to
-        // re-derive a rule the server already knows (#854). parentIsPersonalRoot is false by construction: a
-        // personal space is a ROOT document, so it is never itself a listed child.
-        var maskOf = page.ToDictionary(d => d.Id, d => d.MaskId);
-
-        // Stamped from the SAME rights batch the visibility filter read (ADR 0765) — a second resolution
-        // would repeat the page's whole rights walk for an answer already in hand. The mask also says what a
-        // folder the core holds may offer at all (ADR 1066).
-        Hypermedia.RowCapabilities.Stamp(children, r => r.Id,
-            r => ChildCreationPolicy.AdmitsPlainChild(maskOf[r.Id], parentIsPersonalRoot: false), rightsByRow, r => maskOf[r.Id]);
-        var encryptedFor = await _encryptedFor.ForRowsAsync(page.Select(d => (d.Id, d.MaskId)), cancellationToken);
-        children.ForEach(c => c.EncryptedForCaller = encryptedFor.GetValueOrDefault(c.Id));
-
-        // A password entry met as a document says whether it has a verification code (ADR 1013) or a passkey (ADR 1033): the web never opens
-        // one, so this marker is all it can show. One query, and only when the page holds an entry.
-        var entries = page.Where(d => d.MaskId == WellKnownMaskIds.PasswordEntry).Select(d => d.Id).ToList();
-        var codes = await PasswordStores.PasswordIndexValues.LoadAsync(_dbContext, entries, cancellationToken);
-        children.ForEach(c =>
-        {
-            c.HasCode = codes.GetValueOrDefault(c.Id)?.HasCode ?? false;
-            c.HasPasskey = codes.GetValueOrDefault(c.Id)?.HasPasskey ?? false;
-        });
+        var children = await _summaryRows.BuildAsync(page, rightsByRow, rules, cancellationToken);
 
         // The FOLDER's own rights, which the per-row batch above does not cover — it answers the children, and
         // this answers their parent. One document's worth of work on a read that already does several queries,
@@ -717,61 +451,6 @@ public partial class DocumentChildrenController : ControllerBase
         };
         var descending = string.Equals(order?.Trim(), "desc", StringComparison.OrdinalIgnoreCase);
         return (parsed, descending, explicitSort);
-    }
-
-    /// <summary>The addresses a listed row carries — see the call site for which rels belong here and why.</summary>
-    // No longer static: the create affordances now ask the KIND REGISTRY, which a module contributes to, rather
-    // than a core-only static table (#1242). Its only caller is an instance action, so nothing else moves.
-    private List<Link> RowLinks(DocumentSummaryRow d)
-    {
-        var links = new List<Link>
-        {
-            new("self", $"/api/documents/{d.Id}", "GET"),
-            new("chat", $"/api/documents/{d.Id}/chat", "GET"),
-            new("versions", $"/api/documents/{d.Id}/versions", "GET"),
-            new("children", $"/api/documents/{d.Id}/children", "GET"),
-            new("mask", $"/api/documents/{d.Id}/mask", "GET"),
-            new("index-data", $"/api/documents/{d.Id}/index-data", "GET"),
-            new("references", $"/api/documents/{d.Id}/references", "GET"),
-            new("referencing-folders", $"/api/documents/{d.Id}/referencing-folders", "GET"),
-        };
-
-        // A notebook and a section hold the same two things, so they advertise the same two creates. Everything
-        // else advertises neither, and that absence is what tells a client to leave both off its menu.
-        if (WellKnownMaskIds.TypedFolderRules.FirstOrDefault(r => r.FolderMaskId == d.MaskId) is { } rule
-            && rule.Admits.Any(a => a.MaskId == WellKnownMaskIds.Note))
-        {
-            links.Add(new Link("sections", $"/api/documents/{d.Id}/sections", "POST"));
-            links.Add(new Link("notes", $"/api/documents/{d.Id}/notes", "POST"));
-        }
-
-        // …and the same for the other two typed families (#631). Keyed on the ADMITTED item mask rather than on
-        // the folder's, so the rule reads the same way for all three and a new family is a row in the table
-        // rather than another branch here.
-        if (ChildCreationPolicy.AdmitsTypedItem(d.MaskId, WellKnownMaskIds.Contact))
-        {
-            links.Add(new Link("contacts", $"/api/documents/{d.Id}/contacts", "POST"));
-        }
-
-        // The CREATE question — emitted with POST — so read-only module kinds are excluded and module kinds
-        // are seen at all. Off the registry, not a containment predicate over a core-only table (#1242).
-        if (_davKinds.AdmitsCalendarEntryCreation(d.MaskId))
-        {
-            links.Add(new Link("appointments", $"/api/documents/{d.Id}/appointments", "POST"));
-        }
-
-        // "New subfolder", gated the same way (#634) — and it must be on the ROW, because that is where both
-        // clients' tree nodes get their links (ADR 0555/0557). A rel added only to the single-document GET
-        // would leave the menu entry hidden everywhere, since nothing re-fetches a node to populate a menu.
-        //
-        // parentIsPersonalRoot is false by construction here: a personal space is a ROOT document, so it is
-        // never itself a listed child. Its own resource advertises this rel — or withholds it — separately.
-        //
-        // Unlike the single-document GET this does not check CanCreateSubItems, because a per-row rights
-        // resolution is a query per row on the hottest path there is. The mask half of the rule is what this
-        // change is for; a caller without the right still meets a 403, exactly as before.
-
-        return links;
     }
 
     // Batched tag lookup for a page of documents (ADR "List-row columns and sorting") — one query, grouped by

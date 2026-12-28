@@ -567,7 +567,14 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     /// <param name="maskId">The mask the new document is given once filed (a picker filing a thumbnail, #2214), through its
     /// own <c>mask</c> rel: a create names only a folder's mask, and finalize classifies an item first. Null keeps finalize's
     /// classification, as before.</param>
-    public async Task<Guid> UploadFileAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null)
+    public async Task<Guid> UploadFileAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null) =>
+        (await UploadFileWithRowAsync(childrenHref, fileName, bytes, comment, cancellationToken, maskId, requireDuplicateConfirmation, allowDuplicate, trace)).Id;
+
+    /// <summary>
+    /// Uploads a file and returns the finished listing row the finalize response carries, where the server sent
+    /// one, so the caller can insert or replace it in its folder instead of re-listing the folder.
+    /// </summary>
+    public async Task<UploadedDocument> UploadFileWithRowAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null)
     {
         var phase = Stopwatch.StartNew();
         void Mark(string name) { if (trace is null) return; trace(name, phase.Elapsed); phase.Restart(); }
@@ -618,6 +625,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
             ApiCore.RequireRel(version, "self", "The pending version"),
             new { wrappedDek = encrypted?.WrappedDek, kekGeneration = encrypted?.KekGeneration, requireDuplicateConfirmation, allowDuplicate }, cancellationToken);
         finalizeResponse.EnsureSuccessStatusCode();
+        var row = await ReadFinalizedRowAsync(finalizeResponse, cancellationToken);
         Mark("finalize");
 
         // The server assigns the mask at finalize (eMail for .eml/.msg, else Basic Entry) — ADR "Email
@@ -628,10 +636,18 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
             var filed = await _core.Http.GetFromJsonAsync<JsonElement>(ApiCore.RequireRel(created, "self", "The created document"), cancellationToken);
             using var maskResponse = await _core.Http.PutAsJsonAsync(ApiCore.RequireRel(filed, "mask", "The filed document"), new { maskId = assigned }, cancellationToken);
             await ApiCore.ThrowIfProblemAsync(maskResponse, "The file was filed, but its kind could not be set.", cancellationToken);
+            row = null; // the follow-up mask change dates the finalized row
             Mark("mask");
         }
 
-        return documentId;
+        return new UploadedDocument(documentId, row);
+    }
+
+    // The finished listing row a finalize response carries (null from a server that does not send one).
+    private static async Task<Node?> ReadFinalizedRowAsync(HttpResponseMessage finalizeResponse, CancellationToken cancellationToken)
+    {
+        var body = await finalizeResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        return body.TryGetProperty("row", out var row) && row.ValueKind == JsonValueKind.Object ? ParseNode(row) : null;
     }
 
     /// <summary>
@@ -812,7 +828,12 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
 
     // Uploads bytes as a NEW version of an existing document (the check-in upload) — POST /versions → PUT bytes
     // → finalize. Distinct from UploadFileAsync, which creates a new document.
-    public async Task UploadNewVersionAsync(string versionsHref, byte[] bytes, string fileExtension, string? comment = null, CancellationToken cancellationToken = default, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null)
+    public async Task UploadNewVersionAsync(string versionsHref, byte[] bytes, string fileExtension, string? comment = null, CancellationToken cancellationToken = default, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null) =>
+        _ = await UploadNewVersionWithRowAsync(versionsHref, bytes, fileExtension, comment, cancellationToken, requireDuplicateConfirmation, allowDuplicate);
+
+    // Uploads a new version and answers the finished listing row the finalize response carries (null when the
+    // server sent none), so the caller can refresh the row it already shows without re-listing the folder.
+    public async Task<Node?> UploadNewVersionWithRowAsync(string versionsHref, byte[] bytes, string fileExtension, string? comment = null, CancellationToken cancellationToken = default, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null)
     {
         // The check-in comment is the new version's "why this revision" note (ADR 0528) — set on the version
         // itself, not posted to the chat feed as it used to be.
@@ -838,6 +859,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
             ApiCore.RequireRel(version, "self", "The pending version"),
             new { wrappedDek = encrypted?.WrappedDek, kekGeneration = encrypted?.KekGeneration, requireDuplicateConfirmation, allowDuplicate }, cancellationToken);
         finalizeResponse.EnsureSuccessStatusCode();
+        return await ReadFinalizedRowAsync(finalizeResponse, cancellationToken);
     }
 
     // The candidate reviewers for submitting a document into the workflow (ADR "Workflow assignable-reviewers

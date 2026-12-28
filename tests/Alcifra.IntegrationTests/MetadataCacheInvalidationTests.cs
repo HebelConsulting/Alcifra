@@ -196,6 +196,9 @@ public class MetadataCacheInvalidationTests
             CancellationToken cancellationToken = default)
             where T : class => load(cancellationToken);
 
+        public MetadataCacheSnapshot GetSnapshot() =>
+            new(DateTimeOffset.UtcNow, []);
+
         public Task InvalidateAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken cancellationToken = default)
         {
             Invalidations.Add([.. tenantIds]);

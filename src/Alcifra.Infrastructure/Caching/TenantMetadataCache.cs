@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Alcifra.Application.Abstractions;
@@ -38,6 +39,7 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
     private readonly TimeProvider _clock;
     private readonly Lock _gate = new();
     private readonly Dictionary<L1Key, L1Entry> _l1 = [];
+    private readonly ConcurrentDictionary<string, KindCounters> _counters = new(StringComparer.Ordinal);
 
     public TenantMetadataCache(
         IMetadataStore? store,
@@ -58,9 +60,13 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
         where T : class
     {
         ArgumentNullException.ThrowIfNull(load);
+        var counters = CountersFor(kind);
+        Interlocked.Increment(ref counters.Requests);
 
         if (_store is null || !_store.IsAvailable)
         {
+            Interlocked.Increment(ref counters.Bypasses);
+            Interlocked.Increment(ref counters.DatabaseLoads);
             return await load(cancellationToken);
         }
 
@@ -77,11 +83,14 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
         {
             _logger.LogDebug(e,
                 "Metadata cache version unavailable for tenant {TenantId}; loading from the database.", tenantId);
+            Interlocked.Increment(ref counters.Bypasses);
+            Interlocked.Increment(ref counters.DatabaseLoads);
             return await load(cancellationToken);
         }
 
         if (TryGetL1<T>(tenantId, version, kind, key, out var cached))
         {
+            Interlocked.Increment(ref counters.L1Hits);
             return cached;
         }
 
@@ -99,6 +108,8 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
         {
             _logger.LogDebug(e,
                 "Metadata cache read failed for tenant {TenantId} ({Kind}); loading from the database.", tenantId, kind);
+            Interlocked.Increment(ref counters.Bypasses);
+            Interlocked.Increment(ref counters.DatabaseLoads);
             return await load(cancellationToken);
         }
 
@@ -109,6 +120,7 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
                 if (JsonSerializer.Deserialize<T>(fromStore) is { } deserialized)
                 {
                     StoreL1(tenantId, version, kind, key, deserialized);
+                    Interlocked.Increment(ref counters.L2Hits);
                     return deserialized;
                 }
             }
@@ -121,6 +133,8 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
             }
         }
 
+        Interlocked.Increment(ref counters.L2Misses);
+        Interlocked.Increment(ref counters.DatabaseLoads);
         var value = await load(cancellationToken);
         if (value is null)
         {
@@ -159,6 +173,24 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
 
         return value;
     }
+
+    public MetadataCacheSnapshot GetSnapshot()
+    {
+        var kinds = _counters
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new MetadataCacheKindStats(
+                pair.Key,
+                Interlocked.Read(ref pair.Value.Requests),
+                Interlocked.Read(ref pair.Value.L1Hits),
+                Interlocked.Read(ref pair.Value.L2Hits),
+                Interlocked.Read(ref pair.Value.L2Misses),
+                Interlocked.Read(ref pair.Value.Bypasses),
+                Interlocked.Read(ref pair.Value.DatabaseLoads)))
+            .ToList();
+        return new MetadataCacheSnapshot(_clock.GetUtcNow(), kinds);
+    }
+
+    private KindCounters CountersFor(string kind) => _counters.GetOrAdd(kind, static _ => new KindCounters());
 
     public async Task InvalidateAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken cancellationToken = default)
     {
@@ -277,4 +309,14 @@ public sealed class TenantMetadataCache : ITenantMetadataCache
         Guid TenantId, string Epoch, long Version, string Kind, string Key, Type ValueType);
 
     private sealed record L1Entry(object Value, DateTimeOffset ExpiresAt);
+
+    private sealed class KindCounters
+    {
+        public long Requests;
+        public long L1Hits;
+        public long L2Hits;
+        public long L2Misses;
+        public long Bypasses;
+        public long DatabaseLoads;
+    }
 }

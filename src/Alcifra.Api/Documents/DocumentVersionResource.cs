@@ -6,6 +6,13 @@ namespace Alcifra.Api.Documents;
 // rule): the controller keeps the HTTP edge, this file keeps the shape both clients read.
 public class DocumentVersionResource : HypermediaResource
 {
+    /// <summary>
+    /// The document's finished folder-listing row, carried by the finalize response (PUT of a pending version) so
+    /// a client can insert the new row without re-listing the folder (2026-12-28 analysis). Null on every read.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DocumentSummaryResource? Row { get; set; }
+
     public Guid Id { get; set; }
 
     public int? VersionNumber { get; set; }
