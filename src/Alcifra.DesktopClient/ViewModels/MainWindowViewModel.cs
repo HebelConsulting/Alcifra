@@ -744,10 +744,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IShellContex
 
             // The `folders` rel the button is gated on, not `children` (#634): same address, different method,
             // and following the one that enabled the affordance keeps gate and action from drifting.
-            await _api.Documents.CreateFolderAsync(folderLinks.Href("children")!, name);
-            Status = string.Format(Strings.Get("StCreatedFolder"), name);
-            await ShowNewChildInTreeAsync(folderId); // refresh the parent's children in the tree, keep it expanded
-            await LoadFolderContentsAsync(folderId);
+            await CreateChildAsync(folderId, api => api.Documents.CreateFolderAsync(folderLinks.Href("children")!, name),
+                "StCreatedFolder", "StErrCreateFolder", name);
         }
         catch (Alcifra.ApiClient.ApiActionException e)
         {

@@ -74,7 +74,13 @@ public sealed partial class MainWindowViewModel
     public Task CreateStructuredChildAsync(
         Guid parentId, string createHref, object payload, string okKey, string errKey, string name, string inFolder) =>
         CreateChildAsync(
-            parentId, api => api.StructuredEditors.CreateAsync(createHref, payload), okKey, errKey, name, inFolder);
+            parentId,
+            async api =>
+            {
+                await api.StructuredEditors.CreateAsync(createHref, payload);
+                return null;
+            },
+            okKey, errKey, name, inFolder);
 
     /// <summary>
     /// The name suggestions for what has been typed, from an address the server advertised (ABI 0.21).
@@ -138,7 +144,7 @@ public sealed partial class MainWindowViewModel
     // rides in as a lambda at each call site, where a reader wants both the difference and the delegation on
     // one line.
     private async Task CreateChildAsync(
-        Guid parentId, Func<AlcifraApiClient, Task> create, string okKey, string errKey, string name,
+        Guid parentId, Func<AlcifraApiClient, Task<Alcifra.ApiClient.Node?>> create, string okKey, string errKey, string name,
         string? inFolder = null)
     {
         if (_api is null)
@@ -148,17 +154,29 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            await create(_api);
-            // Two-argument where the caller named a folder, one where it did not — the message templates differ
-            // in arity, and string.Format throws on a template whose placeholders outnumber its arguments.
-            Status = inFolder is null
-                ? string.Format(Strings.Get(okKey), name)
-                : string.Format(Strings.Get(okKey), name, inFolder);
+            var created = await create(_api);
             await ShowNewChildInTreeAsync(parentId);
             if (_currentFolderId == parentId)
             {
-                await LoadFolderContentsAsync(parentId);
+                // The create response IS the listing row (ADR 1280): insert it rather than re-listing the
+                // folder. A filtered or paged view may not want the row where the server sort would put it,
+                // so that case keeps the reload.
+                if (created is not null && !ContentsFilterActive)
+                {
+                    AddUploadedRowsToOpenFolder([created]);
+                }
+                else
+                {
+                    await LoadFolderContentsAsync(parentId);
+                }
             }
+
+            // Two-argument where the caller named a folder, one where it did not — the message templates differ
+            // in arity, and string.Format throws on a template whose placeholders outnumber its arguments.
+            // After adding the row, because that helper sets the item-count status.
+            Status = inFolder is null
+                ? string.Format(Strings.Get(okKey), name)
+                : string.Format(Strings.Get(okKey), name, inFolder);
         }
         catch (Alcifra.ApiClient.ApiActionException e) { Status = e.Message; }
         catch (Exception e) { Status = string.Format(Strings.Get(errKey), e.Message); }

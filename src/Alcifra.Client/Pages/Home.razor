@@ -544,7 +544,7 @@
                                     @foreach (var admitted in tn.Admits)
                                     {
                                         <MudMenuItem Icon="@(MaskIcon.Filled(admitted.Icon) ?? (admitted.Folder ? Icons.Material.Filled.Folder : Icons.Material.Filled.Description))"
-                                                     OnClick="() => RunAndRefreshAsync(Actions.CreateAdmittedAsync(tn, admitted))">@admitted.Name</MudMenuItem>
+                                                     OnClick="() => RunCreateAsync(Actions.CreateAdmittedAsync(tn, admitted), tn.Id)">@admitted.Name</MudMenuItem>
                                     }
                                 </MudMenu>
                             }
@@ -1534,43 +1534,6 @@
         {
             await _module.InvokeVoidAsync("openFilePicker", _selfRef, folder.Id.ToString());
         }
-    }
-
-    // Takes the node it acts on — the tree menu passes the ROW right-clicked, the ribbon the selection (ADR
-    // 0559); reading _selectedFolder from the menu filed into whatever was last selected.
-    //
-    // Two separate questions since #854, and they used to be one: MAY a child be created here (the
-    // CanCreateChildren capability) and WHERE does the create go (a POST to the `children` address). The rel
-    // that answered both was `create-child`, pointing at the same URL as `children` — one address under two
-    // names, which is what ADR 0719 removes.
-    private async Task NewFolderAsync(BrowseNode? node)
-    {
-        if (node is not { CanCreateChildren: true } folder
-            || BrowseService.HrefOf(folder, "children") is not { } createHref)
-        {
-            return;
-        }
-
-        var name = await JS.InvokeAsync<string?>("prompt", "New folder name:");
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return;
-        }
-
-        var response = await Http.PostAsJsonAsync(createHref, new { name });
-        if (response.StatusCode == HttpStatusCode.Conflict)
-        {
-            Snackbar.Add(string.Format(Strings.Get("StNameTaken"), name), Severity.Warning);
-            return;
-        }
-        if (!response.IsSuccessStatusCode)
-        {
-            Snackbar.Add(Strings.Get("StErrFolderCreate"), Severity.Error);
-            return;
-        }
-
-        Snackbar.Add(string.Format(Strings.Get("StCreatedFolder"), name), Severity.Success);
-        await RefreshAsync();
     }
 
     private async Task DownloadAsync()

@@ -344,14 +344,14 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     // maskId is the entry's own value going back unread (ADR 0543) — it is the only thing a tenant-authored
     // mask has, since slugs exist for the handful of kinds that shipped with one. Null keeps the old body
     // exactly, so the self-tests and every other caller that just wants a plain folder are unchanged.
-    public Task CreateFolderAsync(string childrenHref, string name, Guid? maskId = null, CancellationToken cancellationToken = default) =>
+    public Task<Node?> CreateFolderAsync(string childrenHref, string name, Guid? maskId = null, CancellationToken cancellationToken = default) =>
         PostCreateAsync(childrenHref, maskId is { } id ? new { name, maskId = id } : (object)new { name }, name, "folder", cancellationToken);
 
     /// <summary>
     /// Creates a child WITH its index data in the one request (#1634, #2217): what the New dialog sends for a mask with
     /// required fields, since such a child can only be created with its values. The shape is the index-data PUT's.
     /// </summary>
-    public Task CreateFolderAsync(
+    public Task<Node?> CreateFolderAsync(
         string childrenHref, string name, Guid maskId, IEnumerable<(Guid FieldDefinitionId, IReadOnlyList<string> Values)> fields,
         CancellationToken cancellationToken = default) =>
         PostCreateAsync(
@@ -362,14 +362,14 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     // A section, and a note, inside a notebook (#564). Each is its own sub-resource rather than a folderMask on
     // POST children, and the caller reaches it by following a rel the server advertised — so which folders can
     // hold which stays a server rule, never a mask name the client had to know.
-    public Task CreateSectionAsync(string sectionsHref, string name, CancellationToken cancellationToken = default) =>
+    public Task<Node?> CreateSectionAsync(string sectionsHref, string name, CancellationToken cancellationToken = default) =>
         PostCreateAsync(sectionsHref, new { name }, name, "section", cancellationToken);
 
-    public Task CreateNoteAsync(string notesHref, string title, string body, CancellationToken cancellationToken = default) =>
+    public Task<Node?> CreateNoteAsync(string notesHref, string title, string body, CancellationToken cancellationToken = default) =>
         PostCreateAsync(notesHref, new { title, body }, title, "note", cancellationToken);
 
     // One body for all three: they differ only in the address, the payload and the noun in the refusal.
-    private async Task PostCreateAsync(
+    private async Task<Node?> PostCreateAsync(
         string href, object payload, string name, string what, CancellationToken cancellationToken)
     {
         using var response = await _core.Http.PostAsJsonAsync(href, payload, cancellationToken);
@@ -385,6 +385,10 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
 
         // Any other refusal by its code, in the reader's words (a required field left empty names the field, #2217).
         await ApiCore.ThrowIfProblemAsync(response, $"Could not create the {what}.", cancellationToken);
+
+        // The create response IS the listing row (ADR 1280): callers can insert it without re-listing.
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        return body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out _) ? ParseNode(body) : null;
     }
 
     public async Task CreateRepositoryAsync(string name, CancellationToken cancellationToken = default)

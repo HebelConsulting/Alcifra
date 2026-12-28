@@ -275,6 +275,9 @@
     private bool FilterActive =>
         _filterName.Length > 0 || _filterType.Length > 0 || _filterTags.Length > 0 || _filterOwner.Length > 0;
 
+    /// <summary>True while a column filter narrows the list — the shell checks this before inserting a returned row.</summary>
+    public bool HasFilter => FilterActive;
+
     /// <summary>Drops the header override AND the column filters — both are ephemeral per-folder view state,
     /// and a filter that silently survives into the next folder reads as missing rows, not as a filter.</summary>
     public void ResetHeaderSort()
