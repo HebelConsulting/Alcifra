@@ -29,6 +29,8 @@ public static class DocumentPipelineRegistration
         services.AddScoped<DocumentSummaryRowBuilder>();
         // The typed-entry row a contact or appointment collection lists (ADR 1280).
         services.AddScoped<TypedEntryRowBuilder>();
+        // The intray listing row shared by the listing and the intray object operations (ADR 1280).
+        services.AddScoped<Alcifra.Api.Intray.IntrayItemRowBuilder>();
         return services;
     }
 }

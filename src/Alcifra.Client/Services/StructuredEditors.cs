@@ -144,7 +144,17 @@ public sealed class StructuredEditors
 
     /// <summary>Replaces the stored item with <paramref name="text"/> — this does NOT merge (#648).</summary>
     /// <returns>Null on success; otherwise the server's own message, which names what to fix.</returns>
+    public sealed record RawSaveOutcome(string? Problem, JsonElement? Row = null);
+
     public async Task<string?> SaveRawAsync(
+        IReadOnlyDictionary<string, string> structuredLinks,
+        string text,
+        string etag,
+        CancellationToken cancellationToken = default) =>
+        (await SaveRawWithRowAsync(structuredLinks, text, etag, cancellationToken)).Problem;
+
+    /// <summary>The raw save, carrying the item's LISTING row on success where the server sent one (ADR 1280).</summary>
+    public async Task<RawSaveOutcome> SaveRawWithRowAsync(
         IReadOnlyDictionary<string, string> structuredLinks,
         string text,
         string etag,
@@ -152,7 +162,7 @@ public sealed class StructuredEditors
     {
         if (!structuredLinks.TryGetValue("source", out var href))
         {
-            return "This item does not offer a raw source.";
+            return new RawSaveOutcome("This item does not offer a raw source.");
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Put, href) { Content = JsonContent.Create(new { text }) };
@@ -161,7 +171,7 @@ public sealed class StructuredEditors
         using var response = await _http.SendAsync(request, cancellationToken);
         if (response.IsSuccessStatusCode)
         {
-            return null;
+            return new RawSaveOutcome(null, await RowAsync(response, cancellationToken));
         }
 
         // The refusal is surfaced by its CODE, mapped to the user's language here — never the server's
@@ -171,7 +181,7 @@ public sealed class StructuredEditors
         var code = problem.TryGetProperty("errorCode", out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
-        return Alcifra.Localization.ApiErrorText.For(code);
+        return new RawSaveOutcome(Alcifra.Localization.ApiErrorText.For(code));
     }
 
     private static string Text(JsonElement body, string name) =>
@@ -201,7 +211,7 @@ public sealed class StructuredEditors
     /// caller could say only "the action was rejected by the server" — useless for a refusal whose whole point
     /// is the values it computed, like a booking that runs past the hours the room is offered for.
     /// </remarks>
-    public sealed record CreateOutcome(Guid? Id, string? Problem)
+    public sealed record CreateOutcome(Guid? Id, string? Problem, JsonElement? Row = null)
     {
         public bool Created => Id is not null;
     }
@@ -217,7 +227,9 @@ public sealed class StructuredEditors
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         return new CreateOutcome(
             body.TryGetProperty("id", out var id) && id.TryGetGuid(out var guid) ? guid : null,
-            null);
+            null,
+            // The create response is the listing row (ADR 1280), kept so a caller can insert it directly.
+            body.ValueKind == JsonValueKind.Object ? body : null);
     }
 
     /// <summary>The user-facing sentence for a refusal — read ONCE, because the body is a stream.</summary>
@@ -271,9 +283,38 @@ public sealed class StructuredEditors
         request.Headers.TryAddWithoutValidation("If-Match", etag);
 
         using var response = await _http.SendAsync(request, cancellationToken);
-        return response.IsSuccessStatusCode
-            ? new CreateOutcome(Guid.Empty, null)
-            : new CreateOutcome(null, await ProblemTextAsync(response, cancellationToken));
+        if (!response.IsSuccessStatusCode)
+        {
+            return new CreateOutcome(null, await ProblemTextAsync(response, cancellationToken));
+        }
+
+        var row = await RowAsync(response, cancellationToken);
+        return new CreateOutcome(
+            row is { } resource && resource.TryGetProperty("id", out var id) && id.TryGetGuid(out var guid) ? guid : Guid.Empty,
+            null,
+            row);
+    }
+
+    // The response body as a JSON row, or null when it was empty or not an object (an older server answered 204).
+    private static async Task<JsonElement?> RowAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                ? document.RootElement.Clone()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static string? HrefOf(JsonElement resource, string rel) =>

@@ -8673,7 +8673,7 @@ It was submitted through {0}, as {1}.</value>
     <value>Enrolled for offline signing.</value>
   </data>
   <data name="CardConcernSigning" xml:space="preserve">
-    <value>This certificate cannot sign offline write-back batches: it needs DigitalSignature, no encryption usage, and RSA 2048+ or ECDSA P-256/P-384.</value>
+    <value>This certificate cannot sign offline write-back batches: it needs DigitalSignature, no encryption usage, no authentication extended key usage, and RSA 2048+ or ECDSA P-256/P-384.</value>
   </data>
   <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
     <value>The certificate purpose must be reader or offlineSigning.</value>

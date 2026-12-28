@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Infrastructure.Acl;
 using Alcifra.Infrastructure.Intray;
@@ -34,6 +35,43 @@ public sealed class IntrayScopeResolver(
     /// or an administered user's intray is somebody else's.
     /// </summary>
     public sealed record IntrayScope(Guid TenantId, Guid UserId, string Prefix);
+
+    /// <summary>
+    /// Who an intray item belongs to, as a listing row labels it: the group for a group intray, the user for an
+    /// administered user's intray, both null for the caller's own (ADR 0532).
+    /// </summary>
+    public sealed record IntraySource(Guid? GroupId, string? GroupName, Guid? UserId, string? UserName)
+    {
+        public static IntraySource Own { get; } = new(null, null, null, null);
+    }
+
+    /// <summary>
+    /// The source labels for an item addressed by <paramref name="group"/> / <paramref name="user"/> — resolved
+    /// after <see cref="ResolveAsync"/> has authorized the scope, so the row an object operation returns carries
+    /// the same group/user labels its listing row carries.
+    /// </summary>
+    public async Task<IntraySource> SourceOfAsync(Guid? group, Guid? user, CancellationToken cancellationToken)
+    {
+        if (group is { } groupId)
+        {
+            var name = await dbContext.Groups
+                .Where(g => g.Id == groupId)
+                .Select(g => g.Name)
+                .SingleOrDefaultAsync(cancellationToken);
+            return new IntraySource(groupId, name, null, null);
+        }
+
+        if (user is { } userId && userId != Caller()?.UserId)
+        {
+            var name = await dbContext.Users
+                .Where(u => u.Id == userId)
+                .Select(u => u.DisplayName)
+                .SingleOrDefaultAsync(cancellationToken);
+            return new IntraySource(null, null, userId, name);
+        }
+
+        return IntraySource.Own;
+    }
 
     public (Guid TenantId, Guid UserId)? Caller() =>
         currentTenantAccessor.TenantId is { } tenantId && currentUserAccessor.UserId is { } userId

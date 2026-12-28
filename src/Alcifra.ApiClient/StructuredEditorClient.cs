@@ -195,6 +195,16 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
         LinkMap structuredLinks,
         string text,
         string etag,
+        CancellationToken cancellationToken = default) =>
+        _ = await SaveRawWithRowAsync(structuredLinks, text, etag, cancellationToken);
+
+    /// <summary>
+    /// The raw save, returning the item's LISTING row where the server sent one (ADR 1280).
+    /// </summary>
+    public async Task<DavEntry?> SaveRawWithRowAsync(
+        LinkMap structuredLinks,
+        string text,
+        string etag,
         CancellationToken cancellationToken = default)
     {
         if (structuredLinks?.Href("source") is not { } href)
@@ -213,6 +223,8 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
             // tells the user which line to fix rather than that "saving failed".
             await ApiCore.ThrowIfProblemAsync(response, "The raw item could not be saved.", cancellationToken);
         }
+
+        return await ReadEntryAsync(response, cancellationToken);
     }
 
     /// <summary>
@@ -226,6 +238,14 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
     /// second one failed.
     /// </remarks>
     public async Task<Guid?> CreateAsync(
+        string createHref, object payload, CancellationToken cancellationToken = default) =>
+        (await CreateWithRowAsync(createHref, payload, cancellationToken))?.Id;
+
+    /// <summary>
+    /// The same create, returning the created entry's LISTING row (ADR 1280) so a caller can insert it into its
+    /// list instead of re-reading the collection. Null only when the server returned no parseable entry.
+    /// </summary>
+    public async Task<DavEntry?> CreateWithRowAsync(
         string createHref, object payload, CancellationToken cancellationToken = default)
     {
         using var response = await core.Http.PostAsync(createHref, JsonContent.Create(payload), cancellationToken);
@@ -236,13 +256,21 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
         }
 
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        return body.TryGetProperty("id", out var id) && id.TryGetGuid(out var guid) ? guid : null;
+        return body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out _)
+            ? DavCollectionsClient.ParseEntry(body)
+            : null;
     }
 
     /// <summary>
     /// Saves <paramref name="payload"/> back to the address the read came from, under its ETag.
     /// </summary>
-    public async Task SaveAsync(string href, object payload, string etag, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(string href, object payload, string etag, CancellationToken cancellationToken = default) =>
+        _ = await SaveWithRowAsync(href, payload, etag, cancellationToken);
+
+    /// <summary>
+    /// The same save, returning the item's LISTING row where the server sent one (ADR 1280).
+    /// </summary>
+    public async Task<DavEntry?> SaveWithRowAsync(string href, object payload, string etag, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Put, href) { Content = JsonContent.Create(payload) };
         request.Headers.TryAddWithoutValidation("If-Match", etag);
@@ -253,6 +281,30 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
             // Surfaces the RFC 7807 detail when there is one — a 412 here means somebody else saved first, and
             // "the entry changed while you were editing" is the only useful thing to tell the user.
             await ApiCore.ThrowIfProblemAsync(response, "The entry could not be saved.", cancellationToken);
+        }
+
+        return await ReadEntryAsync(response, cancellationToken);
+    }
+
+    private static async Task<DavEntry?> ReadEntryAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out _)
+                ? DavCollectionsClient.ParseEntry(root)
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 }

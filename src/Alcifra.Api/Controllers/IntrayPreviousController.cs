@@ -2,6 +2,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Alcifra.Api.Hypermedia;
+using Alcifra.Api.Intray;
 using Alcifra.Application.Abstractions;
 
 namespace Alcifra.Api.Controllers;
@@ -36,7 +37,8 @@ public class IntrayPreviousController(
     IObjectStorageClient storage,
     ICurrentUserAccessor currentUser,
     ICurrentTenantAccessor currentTenant,
-    IAuditRecorder audit) : ControllerBase
+    IAuditRecorder audit,
+    IntrayItemRowBuilder itemRows) : ControllerBase
 {
     public class PreservedItemResource : HypermediaResource
     {
@@ -116,7 +118,8 @@ public class IntrayPreviousController(
             return NotFound();
         }
 
-        var target = ObjectKeyPrefixes.UserInbox(tenantId, userId) + name;
+        var inboxPrefix = ObjectKeyPrefixes.UserInbox(tenantId, userId);
+        var target = inboxPrefix + name;
 
         // Set the CURRENT bytes aside first, so this is reversible — and only when there is something to lose,
         // the same rule the net itself applies (an empty file is not worth a copy, and keeping one would mean
@@ -136,7 +139,9 @@ public class IntrayPreviousController(
             AuditActions.IntrayItemRestored, "IntrayItem", userId, name,
             "Restored the bytes a previous overwrite set aside", cancellationToken: cancellationToken);
 
-        return NoContent();
+        // The restored item's listing row, in the caller's own intray (ADR 1280).
+        var row = await itemRows.BuildRowAsync(inboxPrefix, name, IntrayScopeResolver.IntraySource.Own, cancellationToken);
+        return row is null ? NotFound() : Ok(row);
     }
 
     private (Guid TenantId, Guid UserId)? Scope() =>

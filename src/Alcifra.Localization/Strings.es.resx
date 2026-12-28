@@ -8673,7 +8673,7 @@ Se envió a través de {0}, como {1}.</value>
     <value>Registrado para firma sin conexión.</value>
   </data>
   <data name="CardConcernSigning" xml:space="preserve">
-    <value>Este certificado no puede firmar lotes de sincronización sin conexión: necesita DigitalSignature, sin uso de cifrado y RSA 2048+ o ECDSA P-256/P-384.</value>
+    <value>Este certificado no puede firmar lotes de sincronización sin conexión: necesita DigitalSignature, sin uso de cifrado, sin uso extendido de clave para autenticación y RSA 2048+ o ECDSA P-256/P-384.</value>
   </data>
   <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
     <value>El propósito del certificado debe ser reader u offlineSigning.</value>

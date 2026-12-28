@@ -112,6 +112,19 @@ public class EnrolmentPolicyTests
     }
 
     [Fact]
+    public void An_authentication_only_certificate_like_a_PIV_9a_key_is_refused_for_offline_signing()
+    {
+        // PIV slot 9A is authentication; a certificate made for it usually carries clientAuth (and no signing
+        // EKU), which is not a signing purpose — issuing the signing certificate in 9C is what makes it usable.
+        var result = EnrolmentPolicy.Check(
+            Rsa("CN=Auth", X509KeyUsageFlags.DigitalSignature, ["1.3.6.1.5.5.7.3.2"]),
+            Alcifra.Domain.Certificates.CertificatePurpose.OfflineSigning);
+
+        Assert.False(result.Ok);
+        Assert.Contains("does not include a signing purpose", result.Refusal);
+    }
+
+    [Fact]
     public void An_offline_signing_certificate_with_a_signing_EKU_is_accepted()
     {
         var result = EnrolmentPolicy.Check(

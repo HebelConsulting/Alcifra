@@ -67,25 +67,37 @@ public sealed class CertificateImportCommand(ILogger<CertificateImportCommand> l
         var revoked = await RevokeAsync(api, hypermedia, certificates, manifest, settings.DryRun, cancellationToken);
 
         logger.LogInformation(
-            "enrolled {Enrolled}, unchanged {Unchanged}, refused {Refused} · revoked {Revoked}, already revoked {AlreadyRevoked}, not found {NotFound}",
-            enrolled.Enrolled, enrolled.Unchanged, enrolled.Refused, revoked.Revoked, revoked.Unchanged, revoked.NotFound);
+            "enrolled {Enrolled}, unchanged {Unchanged}, refused {Refused}, skipped {Skipped} · revoked {Revoked}, already revoked {AlreadyRevoked}, not found {NotFound}",
+            enrolled.Enrolled, enrolled.Unchanged, enrolled.Refused, enrolled.Skipped, revoked.Revoked, revoked.Unchanged, revoked.NotFound);
 
         // A NON-ZERO EXIT when anything was refused, because this runs in scripts: an import that enrolled
         // nine of ten and exited 0 is an import whose failure nobody sees. "Unchanged" is not a failure.
         return enrolled.Refused + revoked.NotFound > 0 ? 1 : 0;
     }
 
-    private async Task<(int Enrolled, int Unchanged, int Refused)> EnrolAsync(
+    private async Task<(int Enrolled, int Unchanged, int Refused, int Skipped)> EnrolAsync(
         AlcifraApi api,
         string certificates,
         CertificateManifest manifest,
         bool dryRun,
         CancellationToken cancellationToken)
     {
-        var (enrolled, unchanged, refused) = (0, 0, 0);
+        var (enrolled, unchanged, refused, skipped) = (0, 0, 0, 0);
 
         foreach (var issued in manifest.Issued)
         {
+            if (!IsReaderPurpose(issued.Purpose))
+            {
+                // A row the CA issued for another purpose (an offline-signing key) is not a reader certificate;
+                // enrolling it here would bind the wrong purpose and be refused by the server anyway.
+                logger.LogInformation(
+                    "  skipped {Holder}: {Purpose} certificate — this import enrols reader certificates only; "
+                    + "enrol it with `alcifra certificates enrol --purpose offline-signing` instead",
+                    issued.Holder, issued.Purpose);
+                skipped++;
+                continue;
+            }
+
             if (dryRun)
             {
                 logger.LogInformation("  would enrol {Holder}: {Label}", issued.Holder, issued.Label.Length > 0 ? issued.Label : "(no label)");
@@ -120,8 +132,12 @@ public sealed class CertificateImportCommand(ILogger<CertificateImportCommand> l
             }
         }
 
-        return (enrolled, unchanged, refused);
+        return (enrolled, unchanged, refused, skipped);
     }
+
+    private static bool IsReaderPurpose(string? purpose) =>
+        string.IsNullOrWhiteSpace(purpose)
+        || string.Equals(purpose.Trim(), "reader", StringComparison.OrdinalIgnoreCase);
 
     private async Task<(int Revoked, int Unchanged, int NotFound)> RevokeAsync(
         AlcifraApi api,

@@ -44,6 +44,13 @@ public sealed class CertificateManifest
         public string Serial { get; set; } = string.Empty;
 
         /// <summary>
+        /// What the certificate is for: omitted or <c>reader</c> for a reader certificate, <c>offline-signing</c>
+        /// for a device-bound signing certificate. The bulk import enrols reader rows only and skips any other
+        /// purpose rather than mis-enrolling a signing key as a reader.
+        /// </summary>
+        public string? Purpose { get; set; }
+
+        /// <summary>
         /// The key's attestation (ADR 0963), in the enrolment request's own shape: required unless the tenant allows
         /// certificates without attestation. Re-importing a row that gained one attests the existing enrolment.
         /// </summary>

@@ -1,6 +1,10 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Alcifra.Domain.Masks;
+using UglyToad.PdfPig.Writer;
 
 namespace Alcifra.EndToEndTests;
 
@@ -94,6 +98,139 @@ public class PostPutRowReturnParityTests
         var listedAppointment = (await TestJson.Get(user, $"/api/documents/{spaces["My Calendar"]}/appointments"))
             .GetProperty("appointments").EnumerateArray().Single(a => a.GetProperty("id").GetGuid() == appointmentId);
         AssertSameRow(listedAppointment, appointment);
+    }
+
+
+    [Fact]
+    public async Task Intray_object_operations_return_the_listed_rows()
+    {
+        var (_, _, tenantId) = await _factory.SeedServiceAccountAsync(canManageRepositories: false);
+        var email = $"intray-rows-{Guid.NewGuid():N}@e2e.local";
+        var userId = await _factory.SeedUserAsync(tenantId, email, "u-1234", "IntrayRowsUser", canManageRepositories: true);
+        var groupId = await _factory.SeedGroupWithMemberAsync(tenantId, $"Rows Team {Guid.NewGuid():N}", userId);
+        using var api = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, "u-1234"));
+
+        async Task<string> StageAsync(byte[] bytes, string extension = ".txt")
+        {
+            var name = $"rows-{Guid.NewGuid():N}{extension}";
+            var upload = await TestJson.Post(api, "/api/intray", new { fileName = name });
+            using var storage = new HttpClient();
+            (await storage.PutAsync(upload.GetProperty("uploadUrl").GetString()!, new ByteArrayContent(bytes))).EnsureSuccessStatusCode();
+            return name;
+        }
+
+        async Task<JsonElement> ListedAsync(string name, string query)
+        {
+            var items = (await TestJson.Get(api, $"/api/intray{query}")).GetProperty("items").EnumerateArray().ToList();
+            return items.Single(i => i.GetProperty("name").GetString() == name);
+        }
+
+        // SetMask: the returned item row is the listing's row, before and after clearing the staged mask.
+        var masked = await StageAsync(Encoding.UTF8.GetBytes("mask me"));
+        var withMask = await TestJson.Put(api, $"/api/intray/{masked}/mask", new { name = "Staged" });
+        AssertSameIntrayRow(await ListedAsync(masked, ""), withMask);
+        Assert.True(withMask.GetProperty("hasMask").GetBoolean());
+        var cleared = await TestJson.Put(api, $"/api/intray/{masked}/mask", new { });
+        AssertSameIntrayRow(await ListedAsync(masked, ""), cleared);
+        Assert.False(cleared.GetProperty("hasMask").GetBoolean());
+
+        // Move: the answer is the destination row (group intray, then back into the caller's own).
+        var moved = await StageAsync(Encoding.UTF8.GetBytes("move me"));
+        var inGroup = await TestJson.Put(api, $"/api/intray/{moved}/parent", new { targetGroupId = groupId });
+        AssertSameIntrayRow(await ListedAsync(moved, "?includeGroups=true"), inGroup);
+        Assert.Equal(groupId, inGroup.GetProperty("groupId").GetGuid());
+        var backHome = await TestJson.Put(api, $"/api/intray/{moved}/parent?group={groupId}", new { targetUserId = userId });
+        AssertSameIntrayRow(await ListedAsync(moved, ""), backHome);
+        Assert.Equal(JsonValueKind.Null, backHome.GetProperty("groupId").ValueKind);
+
+        // Page operations answer names plus the listing rows of exactly those names.
+        var pdf = await StageAsync(Pdf(300, 400), ".pdf");
+        var split = await TestJson.Post(api, $"/api/intray/{pdf}/pages/split", new { });
+        var splitNames = split.GetProperty("names").EnumerateArray().Select(n => n.GetString()!).ToList();
+        var splitRows = split.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(2, splitNames.Count);
+        Assert.Equal(splitNames.Count, splitRows.Count);
+        for (var i = 0; i < splitNames.Count; i++)
+        {
+            AssertSameIntrayRow(await ListedAsync(splitNames[i], ""), splitRows[i]);
+        }
+
+        var joinedName = $"joined-{Guid.NewGuid():N}.pdf";
+        var joined = await TestJson.Post(api, "/api/intray/from-items", new { names = new[] { splitNames[1], splitNames[0] }, name = joinedName });
+        Assert.Equal(joinedName, joined.GetProperty("names").EnumerateArray().Single().GetString());
+        AssertSameIntrayRow(await ListedAsync(joinedName, ""), joined.GetProperty("rows").EnumerateArray().Single());
+
+        var deskewed = await TestJson.Post(api, $"/api/intray/{pdf}/deskew", new { });
+        AssertSameIntrayRow(await ListedAsync(deskewed.GetProperty("names").EnumerateArray().Single().GetString()!, ""),
+            deskewed.GetProperty("rows").EnumerateArray().Single());
+
+        var cut = await TestJson.Post(api, $"/api/intray/{pdf}/patch-codes", new { });
+        AssertSameIntrayRow(await ListedAsync(cut.GetProperty("names").EnumerateArray().Single().GetString()!, ""),
+            cut.GetProperty("rows").EnumerateArray().Single());
+
+        var processed = await TestJson.Post(api, $"/api/intray/{pdf}/processed", new { });
+        var processedNames = processed.GetProperty("names").EnumerateArray().Select(n => n.GetString()!).ToList();
+        var processedRows = processed.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(processedNames.Count, processedRows.Count);
+        for (var i = 0; i < processedNames.Count; i++)
+        {
+            AssertSameIntrayRow(await ListedAsync(processedNames[i], ""), processedRows[i]);
+        }
+
+        // Previous restore: an overwritten intray item's bytes come back, and the answer is its own-intray row.
+        var restoreName = $"restore-{Guid.NewGuid():N}.txt";
+        var davPassword = (await TestJson.Post(api, "/api/me/devices", E2EDevices.Any())).GetProperty("password").GetString()!;
+        using var dav = _factory.CreateClient();
+        async Task DavPutAsync(string content)
+        {
+            using var put = new HttpRequestMessage(HttpMethod.Put, $"/webdav/IntrayRowsUser/Intray/{restoreName}")
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes(content)),
+                Headers = { Authorization = new AuthenticationHeaderValue("Basic",
+                    Convert.ToBase64String(Encoding.UTF8.GetBytes($"{email}:{davPassword}"))) },
+            };
+            (await dav.SendAsync(put)).EnsureSuccessStatusCode();
+        }
+
+        await DavPutAsync("first bytes");
+        await DavPutAsync("second bytes");
+        var restored = await TestJson.Post(api, $"/api/intray/previous/{restoreName}/restore", new { });
+        AssertSameIntrayRow(await ListedAsync(restoreName, ""), restored);
+    }
+
+    private static byte[] Pdf(params int[] pageWidths)
+    {
+        var builder = new PdfDocumentBuilder();
+        foreach (var width in pageWidths)
+        {
+            builder.AddPage(width, 800);
+        }
+
+        return builder.Build();
+    }
+
+    // The presigned download href carries a signature and expiry that differ per call; everything else in the row
+    // must be byte-for-byte what the listing returns.
+    private static void AssertSameIntrayRow(JsonElement expected, JsonElement actual)
+    {
+        static string Shape(JsonElement row)
+        {
+            var clone = JsonNode.Parse(row.GetRawText())!.AsObject();
+            if (clone["links"] is JsonArray links)
+            {
+                foreach (var link in links.OfType<JsonObject>())
+                {
+                    if (link["rel"]?.GetValue<string>() == "download")
+                    {
+                        link["href"] = "presigned";
+                    }
+                }
+            }
+
+            return clone.ToJsonString();
+        }
+
+        Assert.Equal(Shape(expected), Shape(actual));
     }
 
     private static async Task<JsonElement> ListedChildAsync(HttpClient api, Guid parentId, Guid childId) =>

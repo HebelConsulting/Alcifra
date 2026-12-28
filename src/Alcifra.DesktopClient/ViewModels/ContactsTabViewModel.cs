@@ -199,15 +199,36 @@ public sealed partial class ContactsTabViewModel : ObservableObject
 
         try
         {
-            var createdId = await _api.StructuredEditors.CreateAsync(target.CreateHref, form.ToPayload());
-            await ReloadContactsAsync();
+            var created = await _api.StructuredEditors.CreateWithRowAsync(target.CreateHref, form.ToPayload());
+            var collection = Collections.FirstOrDefault(c => c.Collection.Id == target.CollectionId);
+            if (created is not null && collection is not null)
+            {
+                // The create response IS the listing row (ADR 1280): insert it in the list's own name order
+                // instead of re-reading every checked addressbook.
+                var row = RowOf(created, collection);
+                var index = 0;
+                while (index < Contacts.Count
+                    && StringComparer.CurrentCultureIgnoreCase.Compare(Contacts[index].FullName, row.FullName) <= 0)
+                {
+                    index++;
+                }
 
-            // Select what was just made — by the id the server returned, never by the name the form composed:
-            // the server decides the filed name (it disambiguates a sibling clash), so matching on our own guess
-            // at it silently selects nothing on exactly the second "Ada Lovelace". A create that leaves the list
-            // looking unchanged reads as one that did not happen, and the row is what every later action is
-            // addressed from (ADR 0559).
-            Selected = Contacts.FirstOrDefault(c => c.Id == createdId) ?? Selected;
+                Contacts.Insert(index, row);
+                Selected = row;
+                OnPropertyChanged(nameof(VisibleContacts));
+                OnPropertyChanged(nameof(EmptyMessage));
+                _ = LoadPhotosAsync([row]);
+            }
+            else
+            {
+                await ReloadContactsAsync();
+
+                // Select what was just made — by the id the server returned, never by the name the form composed:
+                // the server decides the filed name (it disambiguates a sibling clash), so matching on our own guess
+                // at it silently selects nothing on exactly the second "Ada Lovelace".
+                Selected = Contacts.FirstOrDefault(c => c.Id == created?.Id) ?? Selected;
+            }
+
             Report(string.Format(Strings.Get("StContactCreated"), Selected?.FullName ?? string.Empty, target.DisplayName));
         }
         catch (Exception e)
@@ -305,8 +326,13 @@ public sealed partial class ContactsTabViewModel : ObservableObject
 
         try
         {
-            await _api.StructuredEditors.SaveAsync(loaded.Href, edited.ToPayload(), loaded.ETag);
+            var saved = await _api.StructuredEditors.SaveWithRowAsync(loaded.Href, edited.ToPayload(), loaded.ETag);
             Report(string.Format(Strings.Get("StContactSaved"), edited.StoredFormattedName ?? edited.FamilyName));
+            if (saved is not null && ReplaceContact(saved))
+            {
+                return;
+            }
+
             await ReloadContactsAsync();
         }
         catch (Exception e)
@@ -325,8 +351,13 @@ public sealed partial class ContactsTabViewModel : ObservableObject
     {
         try
         {
-            await _api!.StructuredEditors.SaveRawAsync(loaded.Links, edited.RawText, edited.RawETag);
+            var saved = await _api!.StructuredEditors.SaveRawWithRowAsync(loaded.Links, edited.RawText, edited.RawETag);
             Report(Strings.Get("StRawSaved"));
+            if (saved is not null && ReplaceContact(saved))
+            {
+                return;
+            }
+
             await ReloadContactsAsync();
         }
         catch (Exception e)
@@ -383,6 +414,67 @@ public sealed partial class ContactsTabViewModel : ObservableObject
         }
     }
 
+    // Replaces the saved contact's row with the row the save answered with (ADR 1280), keeping its place in
+    // name order and its collection's colour. False when the row is not in the list, so the caller re-lists.
+    private bool ReplaceContact(DavEntry saved)
+    {
+        var index = Contacts.ToList().FindIndex(c => c.Id == saved.Id);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        var existing = Contacts[index];
+        var wasSelected = Selected?.Id == existing.Id;
+        var updated = new ContactRowViewModel
+        {
+            Id = existing.Id,
+            CollectionColor = existing.CollectionColor,
+            CollectionName = existing.CollectionName,
+            CollectionId = existing.CollectionId,
+            CollectionKind = existing.CollectionKind,
+            FullName = saved.FullName is { Length: > 0 } full ? full : saved.Name,
+            Organization = saved.Organization ?? string.Empty,
+            Email = saved.Email ?? string.Empty,
+            Phone = saved.Phone ?? string.Empty,
+            Links = saved.Links,
+        };
+
+        Contacts.RemoveAt(index);
+        var insert = 0;
+        while (insert < Contacts.Count
+            && StringComparer.CurrentCultureIgnoreCase.Compare(Contacts[insert].FullName, updated.FullName) <= 0)
+        {
+            insert++;
+        }
+
+        Contacts.Insert(insert, updated);
+        if (wasSelected)
+        {
+            Selected = updated;
+        }
+
+        OnPropertyChanged(nameof(VisibleContacts));
+        OnPropertyChanged(nameof(EmptyMessage));
+        _ = LoadPhotosAsync([updated]);
+        return true;
+    }
+
+    // One listed row, from the entry the collection listing or the create response returned (ADR 1280).
+    private static ContactRowViewModel RowOf(DavEntry entry, ContactCollectionViewModel collection) => new()
+    {
+        Id = entry.Id,
+        CollectionColor = collection.Color ?? "#8a8a8a",
+        CollectionName = collection.DisplayName,
+        CollectionId = collection.Collection.Id,
+        CollectionKind = collection.Collection.CollectionKind,
+        FullName = entry.FullName is { Length: > 0 } full ? full : entry.Name,
+        Organization = entry.Organization ?? string.Empty,
+        Email = entry.Email ?? string.Empty,
+        Phone = entry.Phone ?? string.Empty,
+        Links = entry.Links,
+    };
+
     /// <summary>The contacts of every checked addressbook, merged and sorted by name.</summary>
     public async Task ReloadContactsAsync()
     {
@@ -416,19 +508,7 @@ public sealed partial class ContactsTabViewModel : ObservableObject
 
             foreach (var entry in entries)
             {
-                rows.Add(new ContactRowViewModel
-                {
-                    Id = entry.Id,
-                    CollectionColor = collection.Color ?? "#8a8a8a",
-                    CollectionName = collection.DisplayName,
-                    CollectionId = collection.Collection.Id,
-                    CollectionKind = collection.Collection.CollectionKind,
-                    FullName = entry.FullName is { Length: > 0 } full ? full : entry.Name,
-                    Organization = entry.Organization ?? string.Empty,
-                    Email = entry.Email ?? string.Empty,
-                    Phone = entry.Phone ?? string.Empty,
-                    Links = entry.Links,
-                });
+                rows.Add(RowOf(entry, collection));
             }
         }
 

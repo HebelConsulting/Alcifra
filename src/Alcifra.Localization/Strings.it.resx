@@ -8673,7 +8673,7 @@
     <value>Registrato per la firma offline.</value>
   </data>
   <data name="CardConcernSigning" xml:space="preserve">
-    <value>Questo certificato non può firmare batch di sincronizzazione offline: serve DigitalSignature, nessun uso di cifratura e RSA 2048+ oppure ECDSA P-256/P-384.</value>
+    <value>Questo certificato non può firmare batch di sincronizzazione offline: serve DigitalSignature, nessun uso di cifratura, nessun uso esteso della chiave per l'autenticazione e RSA 2048+ oppure ECDSA P-256/P-384.</value>
   </data>
   <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
     <value>Lo scopo del certificato deve essere reader o offlineSigning.</value>

@@ -1027,6 +1027,41 @@ Ordnerinhalten, die Dokumente mit Details, Vorschauen und Kommentaren, die Konta
 und – wo der Messenger angeboten wird – die Unterhaltungen der letzten 90 Tage, für die Sie die Schlüssel besitzen,
 mit den Anhängen, die die Kopie mitführt.
 
+== Einen Offline-Signierschlüssel vorbereiten <offline-signing-key>
+
+Zum Zurücksignieren offline bearbeiteter Änderungen braucht es einen *eigenen Signierschlüssel* auf einer Karte —
+ein Leserschlüssel signiert nie — und das Offline-Signierzertifikat ist an genau ein Gerät gebunden. Auf einem
+YubiKey liegt er in *Slot 9C (Digital Signature)*: Slot 9A dient der PIV-Authentisierung und Slot 9D der
+Schlüsselverwaltung (Entschlüsselung); keiner der beiden ist ein Signierslot. Das Zertifikat darf nur
+`DigitalSignature` nennen — kein `keyEncipherment` oder `keyAgreement` —, keine erweiterte Schlüsselverwendung
+oder eine Signier-Verwendung tragen (eine reine Authentisierungs- oder Verschlüsselungs-Verwendung wird
+abgelehnt) und einen signierfähigen Schlüssel halten (ECDSA P-256/P-384 oder RSA mit mindestens 2048 Bit). Ein
+auf der Karte erzeugter Schlüssel trägt seine Attestierung; vertraut Ihre Installation ihr nicht, lässt ein
+Administrator Zertifikate ohne Attestierung zu oder legt die Ausstellerwurzel fest.
+
+Wo Sie eine Zertifizierungsstelle mit `caconsole` betreiben, bereitet ein Befehl den Schlüssel auf der Karte vor,
+stellt das Signierzertifikat aus, importiert es und schreibt die Attestierungsdateien des Slots:
+
+```sh
+caconsole yubikey provision --purpose offline-signing --holder anna@example.test \
+    --token-label ca-token --pin "$CA_PIN" --ca-label ca-root --ca-cert ca.crt \
+    --label "YubiKey 5C" --out-dir offline-signing
+```
+
+Tragen Sie das Zertifikat als *Offline-Signaturschlüssel* ein, gebunden an dieses Gerät. Im Desktop öffnen Sie
+*Meine Schlüssel…* und *Zertifikat hinterlegen…*, wählen die Zeile *Offline-Signaturschlüssel* des Tokens und
+drücken *Hinterlegen*; ein Administrator kann jederzeit eines eintragen, und damit Personen ihre eigenen
+eintragen dürfen, muss die Mandanteneinstellung *Eigenes Offline-Signaturzertifikat selbst registrieren lassen*
+eingeschaltet sein (`alcifra certificates settings set --offline-signing-self-service on`). Auf der
+Kommandozeile gibt `alcifra offline sync` den genauen Befehl `alcifra certificates enrol … --purpose
+offline-signing --device-id … --device-name …` für dieses Gerät aus, wenn kein nutzbares Signierzertifikat
+eingetragen ist; mit Attestierung ergänzen Sie `--attestation <slot>.pem --attestation-intermediate f9.pem
+--slot 9c`. Pro Gerät darf nur ein Offline-Signierzertifikat aktiv sein: widerrufen Sie das alte, bevor Sie ein
+neues eintragen. Das PKCS\#11-Modul der Karte muss dort eingerichtet sein, wo Sie synchronisieren (*Module…*
+im Eintragsdialog oder die konfigurierten Module der CLI), und die Karte muss beim Synchronisieren eingesteckt
+sein; jede signierte Charge fragt nach der PIN (und nach einer Berührung, wo die Touch-Richtlinie des Schlüssels
+sie verlangt).
+
 == Eine Kopie durchsuchen
 
 Der Export trägt den Text jedes Dokuments mit, also arbeitet die Suche#idx("Suche, offline") wie online: zuerst

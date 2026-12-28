@@ -1,3 +1,4 @@
+@using System.Text.Json
 @using Alcifra.Client.Services
 @inject DavCollections DavCollections
 @inject BrowseService Browse
@@ -234,6 +235,83 @@
         StateHasChanged();
     }
 
+    // One row, from the JSON the listing or a create/save response returned (ADR 1280). Null when the JSON
+    // carries no id, so the caller falls back to re-listing.
+    private static ContactRow? ContactRowOf(
+        JsonElement row, Guid parentId, string collectionKind, string? color, string label)
+    {
+        if (!row.TryGetProperty("id", out var idProperty) || !idProperty.TryGetGuid(out var id))
+        {
+            return null;
+        }
+
+        string? Text(string name) =>
+            row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+        var links = row.TryGetProperty("links", out var linkArray) && linkArray.ValueKind == JsonValueKind.Array
+            ? linkArray
+            : default;
+        string? Href(string rel) => links.ValueKind == JsonValueKind.Array
+            ? links.EnumerateArray().FirstOrDefault(l => l.TryGetProperty("rel", out var r) && r.GetString() == rel) is { ValueKind: JsonValueKind.Object } link
+                ? link.GetProperty("href").GetString()
+                : null
+            : null;
+
+        return new ContactRow(
+            parentId,
+            collectionKind,
+            id,
+            color ?? "#8a8a8a",
+            label,
+            Text("fullName") is { Length: > 0 } full ? full : Text("name") ?? string.Empty,
+            Text("organization") ?? string.Empty,
+            Text("email") ?? string.Empty,
+            Text("phone") ?? string.Empty,
+            Href("self"),
+            Href("photo"));
+    }
+
+    // The create response is the listing row (ADR 1280): insert it in the list's own order instead of
+    // re-reading every checked addressbook.
+    private bool InsertCreatedContact(JsonElement row, DavCollection collection)
+    {
+        if (ContactRowOf(row, collection.Id, collection.CollectionKind, collection.Color, collection.Label) is not { } inserted)
+        {
+            return false;
+        }
+
+        _contacts = [.. _contacts.Append(inserted).OrderBy(r => r.FullName, StringComparer.CurrentCultureIgnoreCase)];
+        _selected = inserted;
+        StateHasChanged();
+        return true;
+    }
+
+    // Replace the saved contact's row with the row the save answered with (ADR 1280), keeping its collection
+    // labels and the list's name order.
+    private bool ApplySavedContact(JsonElement row, ContactRow existing)
+    {
+        if (ContactRowOf(row, existing.ParentId, existing.CollectionKind, existing.CollectionColor, existing.CollectionName) is not { } updated)
+        {
+            return false;
+        }
+
+        var index = _contacts.FindIndex(c => c.Id == existing.Id);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        var wasSelected = _selected?.Id == existing.Id;
+        _contacts = [.. _contacts.Where(c => c.Id != existing.Id).Append(updated).OrderBy(r => r.FullName, StringComparer.CurrentCultureIgnoreCase)];
+        if (wasSelected)
+        {
+            _selected = updated;
+        }
+
+        StateHasChanged();
+        return true;
+    }
+
     /// <summary>
     /// New contact (#631): the SAME dialog as Edit, opened empty, with the document created FROM the filled-in
     /// form. Nothing exists until Save, so a cancelled dialog leaves nothing behind — and no DAV client syncing
@@ -270,14 +348,19 @@
             return;
         }
 
-        var createdId = outcome.Id;
+        var collection = _collections.FirstOrDefault(c => c.Id == target.CollectionId);
+        if (outcome.Row is { } created && collection is not null && InsertCreatedContact(created, collection))
+        {
+            Snackbar.Add(string.Format(Strings.Get("StContactCreated"), _selected?.FullName ?? string.Empty, target.DisplayName), Severity.Success);
+            return;
+        }
 
         await ReloadContactsAsync();
 
         // Selected by the id the server returned, never by the name the form composed: the server decides the
         // filed name (it disambiguates a sibling clash), so matching on our guess selects nothing on exactly
         // the second "Ada Lovelace".
-        _selected = _contacts.FirstOrDefault(c => c.Id == createdId) ?? _selected;
+        _selected = _contacts.FirstOrDefault(c => c.Id == outcome.Id) ?? _selected;
         Snackbar.Add(string.Format(Strings.Get("StContactCreated"), _selected?.FullName ?? string.Empty, target.DisplayName), Severity.Success);
     }
 
@@ -332,7 +415,8 @@
         // saved, which is why the form went read-only the moment the raw text changed.
         if (saved.Form.Raw.IsDirty)
         {
-            if (await StructuredEditors.SaveRawAsync(loaded.Links, saved.Form.Raw.Text, saved.Form.Raw.ETag) is { } problem)
+            var rawOutcome = await StructuredEditors.SaveRawWithRowAsync(loaded.Links, saved.Form.Raw.Text, saved.Form.Raw.ETag);
+            if (rawOutcome.Problem is { } problem)
             {
                 // Verbatim: the refusals name the line to fix, which "saving failed" would throw away.
                 Snackbar.Add(problem, Severity.Error);
@@ -340,11 +424,16 @@
             }
 
             Snackbar.Add(Strings.Get("StRawSaved"), Severity.Success);
-            await ReloadContactsAsync();
+            if (rawOutcome.Row is not { } rawRow || !ApplySavedContact(rawRow, row))
+            {
+                await ReloadContactsAsync();
+            }
+
             return;
         }
 
-        if (await StructuredEditors.SaveAsync(loaded.Href, saved.Form.ToPayload(), loaded.ETag))
+        var outcome = await StructuredEditors.SaveWithProblemAsync(loaded.Href, saved.Form.ToPayload(), loaded.ETag);
+        if (outcome.Problem is null)
         {
             Snackbar.Add(string.Format(Strings.Get("StContactSaved"), row.FullName), Severity.Success);
 
@@ -353,9 +442,12 @@
             if (saved.Target is { } target && target.CollectionId != row.ParentId)
             {
                 await Actions.MoveToAsync(self, target.CollectionId, row.FullName);
+                await ReloadContactsAsync();
             }
-
-            await ReloadContactsAsync();
+            else if (outcome.Row is not { } savedRow || !ApplySavedContact(savedRow, row))
+            {
+                await ReloadContactsAsync();
+            }
         }
         else
         {

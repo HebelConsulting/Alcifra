@@ -1016,6 +1016,38 @@ its folder contents, the documents with their details, previews and comments, th
 password stores, and — where the Messenger is offered — the conversations of the last 90 days you hold the keys for,
 with the attachments the copy carries.
 
+== Preparing an offline-signing key <offline-signing-key>
+
+Signing offline changes back needs a *separate signing key* on a card — a reader key never signs — and the
+offline-signing certificate is bound to one device. On a YubiKey it lives in *slot 9C (Digital Signature)*:
+slot 9A is PIV Authentication and slot 9D is Key Management (decryption), and neither is a signing slot. The
+certificate must declare `DigitalSignature` only — no `keyEncipherment` or `keyAgreement` — carry no extended
+key usage or a signing one (an authentication-only or encryption-only usage is refused), and hold a
+signing-capable key (ECDSA P-256/P-384, or RSA of 2048 bits or more). A key generated on the card carries its
+attestation; where your installation does not trust it, an administrator admits certificates without
+attestation or pins the issuer root.
+
+Where you run a certificate authority with `caconsole`, one command prepares the key on the card, issues the
+signing certificate, imports it and writes the slot's attestation files:
+
+```sh
+caconsole yubikey provision --purpose offline-signing --holder anna@example.test \
+    --token-label ca-token --pin "$CA_PIN" --ca-label ca-root --ca-cert ca.crt \
+    --label "YubiKey 5C" --out-dir offline-signing
+```
+
+Enrol the certificate as an *Offline-signing key*, bound to this device. In the desktop, open *My keys…* and
+*Enrol a certificate…*, choose the token's *Offline-signing key* row and press *Enrol*; an administrator can
+always enrol one, and letting people enrol their own needs the tenant setting *Let people enrol an
+offline-signing certificate* switched on (`alcifra certificates settings set --offline-signing-self-service
+on`). From the command line, `alcifra offline sync` prints the exact `alcifra certificates enrol … --purpose
+offline-signing --device-id … --device-name …` command for this device when no usable signing certificate is
+enrolled; with attestation add `--attestation <slot>.pem --attestation-intermediate f9.pem --slot 9c`. Only one
+offline-signing certificate may be active per device: revoke the old one before enrolling a replacement. The
+card's PKCS\#11 module must be configured where you sync (*Modules…* in the enrolment dialog, or the CLI's
+configured modules), and the card must be present when syncing; every signed batch asks for its PIN (and a
+touch, where the key's touch policy requires one).
+
 == Searching a copy
 
 The export carries each document's text, so Search#idx("search, offline") works as it does online: names and index

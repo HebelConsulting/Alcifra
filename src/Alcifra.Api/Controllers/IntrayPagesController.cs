@@ -34,7 +34,8 @@ public class IntrayPagesController(
     IntrayScopeResolver scopes,
     IObjectStorageClient objectStorageClient,
     IntrayPageService pageService,
-    IntrayIngestPipeline pipeline) : ControllerBase
+    IntrayIngestPipeline pipeline,
+    IntrayItemRowBuilder itemRows) : ControllerBase
 {
     /// <summary>
     /// What the item's pages are, and which page operations it can actually take.
@@ -134,11 +135,7 @@ public class IntrayPagesController(
 
         var written = await pageService.SplitAsync(scope.Prefix, name, cancellationToken);
 
-        return Ok(new IntrayPageItemsResource
-        {
-            Names = written.ToList(),
-            Links = [new Link("self", "/api/intray", "GET")],
-        });
+        return Ok(await PageItemsAsync(scope, written.ToList(), group, user, cancellationToken));
     }
 
     /// <summary>
@@ -214,11 +211,7 @@ public class IntrayPagesController(
 
         var joined = await pageService.JoinAsync(scope.Prefix, names, request.Name, cancellationToken);
 
-        return Ok(new IntrayPageItemsResource
-        {
-            Names = [joined],
-            Links = [new Link("self", "/api/intray", "GET")],
-        });
+        return Ok(await PageItemsAsync(scope, [joined], group, user, cancellationToken));
     }
 
     /// <summary>
@@ -249,11 +242,7 @@ public class IntrayPagesController(
 
         var straightened = await pageService.DeskewAsync(scope.Prefix, name, cancellationToken);
 
-        return Ok(new IntrayPageItemsResource
-        {
-            Names = [straightened ?? name],
-            Links = [new Link("self", "/api/intray", "GET")],
-        });
+        return Ok(await PageItemsAsync(scope, [straightened ?? name], group, user, cancellationToken));
     }
 
     /// <summary>The printable Patch 3 separator sheet — the piece of paper the whole feature is about (#492).</summary>
@@ -346,13 +335,9 @@ public class IntrayPagesController(
 
         var parts = await pageService.CutAtPatchCodesAsync(scope.Prefix, name, cancellationToken);
 
-        return Ok(new IntrayPageItemsResource
-        {
-            // Null is "detection could not run" — no sidecar, or it failed. The item is untouched, and saying so
-            // by naming it back is what stops a client redrawing a list that did not change.
-            Names = parts is null ? [name] : [.. parts],
-            Links = [new Link("self", "/api/intray", "GET")],
-        });
+        // Null is "detection could not run" — no sidecar, or it failed. The item is untouched, and saying so
+        // by naming it back is what stops a client redrawing a list that did not change.
+        return Ok(await PageItemsAsync(scope, parts is null ? [name] : [.. parts], group, user, cancellationToken));
     }
 
     /// <summary>
@@ -391,13 +376,27 @@ public class IntrayPagesController(
 
         var processed = await pipeline.RunAsync(scope.TenantId, scope.UserId, scope.Prefix, name, cancellationToken);
 
-        return Ok(new IntrayPageItemsResource
+        // Usually the one item, under its own name or a new one when a processor changed the format; several
+        // when a processor cut it up (#492); the name it came in under when nothing ran.
+        return Ok(await PageItemsAsync(scope, processed.Count > 0 ? [.. processed] : [name], group, user, cancellationToken));
+    }
+
+    // The answer names the items that now exist AND their listing rows (ADR 1280): the names keep the shape
+    // existing clients read, the rows let a client place them without re-listing the intray.
+    private async Task<IntrayPageItemsResource> PageItemsAsync(
+        IntrayScopeResolver.IntrayScope scope,
+        List<string> names,
+        Guid? group,
+        Guid? user,
+        CancellationToken cancellationToken)
+    {
+        var source = await scopes.SourceOfAsync(group, user, cancellationToken);
+        return new IntrayPageItemsResource
         {
-            // Usually the one item, under its own name or a new one when a processor changed the format; several
-            // when a processor cut it up (#492); the name it came in under when nothing ran.
-            Names = processed.Count > 0 ? [.. processed] : [name],
+            Names = names,
+            Rows = await itemRows.BuildRowsAsync(scope.Prefix, source, names, cancellationToken),
             Links = [new Link("self", "/api/intray", "GET")],
-        });
+        };
     }
 
     // The `?group=`/`?user=` source query, so a link keeps acting on the prefix it was read from; own-intray
@@ -424,6 +423,9 @@ public class IntrayPagesController(
     public class IntrayPageItemsResource : HypermediaResource
     {
         public List<string> Names { get; set; } = [];
+
+        /// <summary>The listing rows of <see cref="Names"/>, built by the intray listing's own builder.</summary>
+        public List<IntrayItemResource> Rows { get; set; } = [];
     }
 
     public class IntrayPageOrderRequest

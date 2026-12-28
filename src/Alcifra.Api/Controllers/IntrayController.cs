@@ -58,7 +58,7 @@ public class IntrayController : ControllerBase
     private readonly DocumentFinalizer _finalizer;
     private readonly Concurrency.DocumentVerbs _documents;
     private readonly IntrayScopeResolver _scopes;
-    private readonly Infrastructure.Storage.OmittableLinks _omittable;
+    private readonly IntrayItemRowBuilder _itemRows;
 
     // Encrypted content is copied out only by its audience (ADR 0983): a copy would leave the sealed segment.
     private readonly Audience.ContentAudience _audience;
@@ -79,13 +79,13 @@ public class IntrayController : ControllerBase
         IAuditRecorder audit,
         IUserSystemRightsResolver userSystemRights,
         IntrayScopeResolver scopes,
-        Infrastructure.Storage.OmittableLinks omittable,
+        IntrayItemRowBuilder itemRows,
         Audience.ContentAudience audience,
         Documents.DocumentSummaryRowBuilder summaryRows)
     {
         _summaryRows = summaryRows;
         _audience = audience;
-        _omittable = omittable;
+        _itemRows = itemRows;
         _dbContext = dbContext;
         _objectStorageClient = objectStorageClient;
         _documentPreviewService = documentPreviewService;
@@ -133,8 +133,6 @@ public class IntrayController : ControllerBase
         return path + SourceQuery(group, user);
     }
 
-    private static bool IsMaskSidecar(string name) => IntrayScopeResolver.IsMaskSidecar(name);
-
     private static string SidecarName(string name) => name + MaskSidecarSuffix;
 
     // The collection's own actions, advertised where the collection is read (ADR 0557). `from-document` is how a
@@ -157,15 +155,6 @@ public class IntrayController : ControllerBase
         new Link("patchCodeSample", "/api/intray/patch-code-sample", "GET"),
         new Link("patchCodeSampleScan", "/api/intray/patch-code-sample-scan", "GET"),
     ];
-
-    // Preview renditions + the text-layout sidecar are cached next to the item (`<stem>.preview.*`,
-    // `<stem>.textlayout.json` — ADR "Server-side preview renditions"/"Search hit overlay"). They must never
-    // appear as intray items, and are swept when the item leaves the intray (ADR "Avoid inbox preview litter").
-    private static bool IsDerivedArtifact(string name) =>
-        name.Contains(".preview.", StringComparison.OrdinalIgnoreCase)
-        || name.EndsWith(".textlayout.json", StringComparison.OrdinalIgnoreCase)
-        || name.EndsWith(Alcifra.Infrastructure.Intray.IntrayIngestPipeline.MarkerSuffix, StringComparison.OrdinalIgnoreCase)
-        || name.EndsWith(Alcifra.Infrastructure.Intray.IntrayIngestPipeline.SignedSuffix, StringComparison.OrdinalIgnoreCase);
 
     // The caller's intray. By default shows only the caller's OWN items (ADR 0532's "show own only" filter, on by
     // default). `?includeGroups=true` also aggregates the intray of every group the caller is an effective member of
@@ -193,12 +182,15 @@ public class IntrayController : ControllerBase
                 return NotFound();
             }
 
-            var userItems = await ListPrefixItemsAsync(Prefix(tenantId, targetUserId), group: null, groupName: null, user: targetUserId, userName: targetName, cancellationToken);
+            var userItems = await _itemRows.BuildListAsync(
+                Prefix(tenantId, targetUserId),
+                new IntrayScopeResolver.IntraySource(null, null, targetUserId, targetName),
+                cancellationToken);
             return Ok(new IntrayResource { Items = userItems, Links = IntrayCollectionLinks() });
         }
 
         // The caller's own intray, plus — opt-in via the filter — their group intrays (alphabetical, stable order).
-        var items = await ListPrefixItemsAsync(Prefix(tenantId, callerId), group: null, groupName: null, user: null, userName: null, cancellationToken);
+        var items = await _itemRows.BuildListAsync(Prefix(tenantId, callerId), IntrayScopeResolver.IntraySource.Own, cancellationToken);
 
         if (includeGroups)
         {
@@ -211,74 +203,15 @@ public class IntrayController : ControllerBase
                     .ToListAsync(cancellationToken);
                 foreach (var g in groups.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase))
                 {
-                    items.AddRange(await ListPrefixItemsAsync(GroupPrefix(tenantId, g.Id), g.Id, g.Name, user: null, userName: null, cancellationToken));
+                    items.AddRange(await _itemRows.BuildListAsync(
+                        GroupPrefix(tenantId, g.Id),
+                        new IntrayScopeResolver.IntraySource(g.Id, g.Name, null, null),
+                        cancellationToken));
                 }
             }
         }
 
         return Ok(new IntrayResource { Items = items, Links = IntrayCollectionLinks() });
-    }
-
-    // Lists the (non-sidecar, non-derived) items under one intray prefix — the caller's own (both null), a group's
-    // (group + name), or another user's (user + name, admin-only). Each item carries its source so the client
-    // labels + addresses it correctly, and a `move` link for the Send-to / Move-to-my-intray actions (ADR 0532).
-    private async Task<List<IntrayItemResource>> ListPrefixItemsAsync(string prefix, Guid? group, string? groupName, Guid? user, string? userName, CancellationToken cancellationToken)
-    {
-        var objects = await _objectStorageClient.ListObjectsAsync(prefix, cancellationToken);
-
-        // Names present in the prefix (used to answer "does this item have a mask sidecar?").
-        var names = objects
-            .Select(o => o.Key[prefix.Length..])
-            .Where(n => !string.IsNullOrEmpty(n))
-            .ToHashSet(StringComparer.Ordinal);
-
-        var items = new List<IntrayItemResource>();
-        foreach (var storageObject in objects.OrderByDescending(o => o.LastModified))
-        {
-            var name = storageObject.Key[prefix.Length..];
-            if (string.IsNullOrEmpty(name) || IsMaskSidecar(name) || IsDerivedArtifact(name))
-            {
-                continue; // the prefix placeholder, a hidden mask sidecar, or a cached preview/text-layout artifact
-            }
-
-            // Dropped, not failed, when the item is encrypted and no service can unwrap it (ADR 0953): one such
-            // item must not take the whole intray listing with it.
-            var download = await _omittable.OrOmittedAsync(
-                _objectStorageClient.GetPresignedDownloadUrlAsync(storageObject.Key, PresignedUrlExpiry, name, cancellationToken: cancellationToken),
-                "download");
-
-            items.Add(new IntrayItemResource
-            {
-                Name = name,
-                GroupId = group,
-                GroupName = groupName,
-                UserId = user,
-                UserName = userName,
-                Size = storageObject.Size,
-                LastModified = storageObject.LastModified,
-                HasMask = names.Contains(SidecarName(name)),
-                Signed = names.Contains(name + Alcifra.Infrastructure.Intray.IntrayIngestPipeline.SignedSuffix),
-                Links =
-                [
-                    // Absent on a strict tenant (#1376) — the item still lists, with no plaintext door.
-                    .. download is null ? Array.Empty<Link>() : [new Link("download", download.ToString(), "GET")],
-                    new Link("preview", ItemHref(name, "preview", group, user), "GET"),
-                    new Link("mask", ItemHref(name, "mask", group, user), "GET"),
-                    new Link("file", ItemHref(name, "file", group, user), "POST"),
-                    new Link("move", ItemHref(name, "parent", group, user), "PUT"),
-                    new Link("self", ItemHref(name, "", group, user), "DELETE"),
-                    // Page operations (ADR 0575) — advertised from the NAME, which is all a listing can afford
-                    // to know: reading every item's bytes to count pages would make opening the intray cost one
-                    // download per row. Whether split/sort can actually succeed is then the pages resource's
-                    // own answer.
-                    .. PageComposer.FormatOf(name) != PageComposer.PageFormat.None
-                        ? new[] { new Link("pages", ItemHref(name, "pages", group, user), "GET") }
-                        : [],
-                ],
-            });
-        }
-
-        return items;
     }
 
     // The groups the caller is an effective member of (ADR 0532) — the upload-target choices for a group intray
@@ -523,22 +456,26 @@ public class IntrayController : ControllerBase
             {
                 await _objectStorageClient.DeleteObjectAsync(sidecarKey, cancellationToken);
             }
-
-            return NoContent();
+        }
+        else
+        {
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new IntrayMaskResource
+            {
+                Name = request.Name,
+                DocumentDate = request.DocumentDate,
+                DocumentTime = request.DocumentTime,
+                MaskId = request.MaskId,
+                Fields = request.Fields,
+                OcrLanguages = request.OcrLanguages,
+            });
+            using var stream = new MemoryStream(payload);
+            await _objectStorageClient.PutObjectAsync(sidecarKey, stream, "application/json", cancellationToken);
         }
 
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new IntrayMaskResource
-        {
-            Name = request.Name,
-            DocumentDate = request.DocumentDate,
-            DocumentTime = request.DocumentTime,
-            MaskId = request.MaskId,
-            Fields = request.Fields,
-            OcrLanguages = request.OcrLanguages,
-        });
-        using var stream = new MemoryStream(payload);
-        await _objectStorageClient.PutObjectAsync(sidecarKey, stream, "application/json", cancellationToken);
-        return NoContent();
+        // The item's listing row, so a client can replace its row with what the item now is (ADR 1280).
+        var row = await _itemRows.BuildRowAsync(
+            scope.Prefix, name, await _scopes.SourceOfAsync(group, user, cancellationToken), cancellationToken);
+        return row is null ? NotFound() : Ok(row);
     }
 
     private async Task<IntrayMaskResource?> ReadMaskSidecarAsync(string prefix, string name, CancellationToken cancellationToken)
@@ -842,29 +779,44 @@ public class IntrayController : ControllerBase
         }
 
         string targetPrefix;
+        IntrayScopeResolver.IntraySource targetSource;
         if (request.TargetGroupId is { } targetGroupId)
         {
-            if (!await _dbContext.Groups.AnyAsync(g => g.Id == targetGroupId, cancellationToken))
+            var targetGroup = await _dbContext.Groups
+                .Where(g => g.Id == targetGroupId)
+                .Select(g => new { g.Id, g.Name })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (targetGroup is null)
             {
                 return NotFound();
             }
 
             targetPrefix = GroupPrefix(tenantId, targetGroupId);
+            targetSource = new IntrayScopeResolver.IntraySource(targetGroup.Id, targetGroup.Name, null, null);
         }
         else
         {
             var targetUserId = request.TargetUserId!.Value;
-            if (!await _dbContext.Users.AnyAsync(u => u.Id == targetUserId && u.IsActive, cancellationToken))
+            var targetUser = await _dbContext.Users
+                .Where(u => u.Id == targetUserId && u.IsActive)
+                .Select(u => new { u.Id, u.DisplayName })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (targetUser is null)
             {
                 return NotFound();
             }
 
             targetPrefix = Prefix(tenantId, targetUserId);
+            targetSource = targetUser.Id == scope.UserId
+                ? IntrayScopeResolver.IntraySource.Own
+                : new IntrayScopeResolver.IntraySource(null, null, targetUser.Id, targetUser.DisplayName);
         }
 
         if (targetPrefix == sourcePrefix)
         {
-            return NoContent(); // already there — a no-op
+            // already there — a no-op, still answering with the item's row
+            var unchanged = await _itemRows.BuildRowAsync(sourcePrefix, name, targetSource, cancellationToken);
+            return unchanged is null ? NotFound() : Ok(unchanged);
         }
 
         // Relocate the object + its staged-mask sidecar, then sweep the source (its sidecar + cached preview
@@ -889,7 +841,10 @@ public class IntrayController : ControllerBase
 
         await _objectStorageClient.DeleteObjectAsync(sourceKey, cancellationToken);
         await PurgeItemArtifactsAsync(sourcePrefix, name, cancellationToken);
-        return NoContent();
+
+        // The destination row (ADR 1280): the client removes the source row it already holds and places this one.
+        var moved = await _itemRows.BuildRowAsync(targetPrefix, name, targetSource, cancellationToken);
+        return moved is null ? NotFound() : Ok(moved);
     }
 
     // Sweeps an item's derived objects when it leaves the intray: its `{name}.mask.json` staging sidecar, every

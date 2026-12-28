@@ -66,6 +66,14 @@ public class PostPutRowReturnTests
         "GroupsController.Rename",
         "GroupsController.SetRights",
         "IntrayController.File",
+        "IntrayController.Move",
+        "IntrayController.SetMask",
+        "IntrayPagesController.CutAtPatchCodes",
+        "IntrayPagesController.Deskew",
+        "IntrayPagesController.Join",
+        "IntrayPagesController.Processed",
+        "IntrayPagesController.Split",
+        "IntrayPreviousController.Restore",
         "LegalHoldsController.AddItem",
         "LegalHoldsController.Create",
         "LegalHoldsController.Release",
@@ -318,19 +326,9 @@ public class PostPutRowReturnTests
         ],
     };
 
-    // Temporary debt for the intray object operations (#3085 Slice C): lower priority, row conversion
-    // deferred. This list may only shrink.
-    private static readonly Dictionary<string, string> Deferred = new()
-    {
-        ["IntrayController.Move"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-        ["IntrayController.SetMask"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-        ["IntrayPagesController.CutAtPatchCodes"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-        ["IntrayPagesController.Deskew"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-        ["IntrayPagesController.Join"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-        ["IntrayPagesController.Processed"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-        ["IntrayPagesController.Split"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-        ["IntrayPreviousController.Restore"] = "Intray object operations (#3085 Slice C) — convert to return the destination IntrayItemResource row.",
-    };
+    // Temporary debt for the intray object operations (#3085 Slice C): lowered priority, row conversion
+    // deferred at adoption. This list may only shrink — it is empty now that Slice C converted all eight.
+    private static readonly Dictionary<string, string> Deferred = new();
 
     [Fact]
     public void Every_post_and_put_is_either_row_returning_or_a_named_exception()
@@ -363,9 +361,7 @@ public class PostPutRowReturnTests
     [Fact]
     public void Deferred_row_returns_only_shrink()
     {
-        Assert.True(Deferred.Count <= 8,
-            $"Deferred has {Deferred.Count} entries (at most 8): a deferred entry may only be removed by returning its row. "
-            + "A new POST/PUT returns its listing row or joins a named exception category.");
+        Assert.Empty(Deferred);
     }
 
     // Every exception category is one of ADR 1280's named categories — a new umbrella needs its own decision.

@@ -8673,7 +8673,7 @@ Sie wurde über {0} als {1} übermittelt.</value>
     <value>Für Offline-Signaturen registriert.</value>
   </data>
   <data name="CardConcernSigning" xml:space="preserve">
-    <value>Dieses Zertifikat kann keine Offline-Rück-Synchronisierungen signieren: Es braucht DigitalSignature, keine Verschlüsselungsnutzung und RSA 2048+ oder ECDSA P-256/P-384.</value>
+    <value>Dieses Zertifikat kann keine Offline-Rück-Synchronisierungen signieren: Es braucht DigitalSignature, keine Verschlüsselungsnutzung, keine erweiterte Schlüsselverwendung für Authentifizierung und RSA 2048+ oder ECDSA P-256/P-384.</value>
   </data>
   <data name="ApiErrCertificatePurposeUnknown" xml:space="preserve">
     <value>Der Zertifikatszweck muss reader oder offlineSigning sein.</value>

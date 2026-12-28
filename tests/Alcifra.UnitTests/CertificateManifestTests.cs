@@ -57,6 +57,25 @@ public sealed class CertificateManifestTests : IDisposable
     }
 
     [Fact]
+    public void A_row_may_carry_its_purpose()
+    {
+        Write("""
+            {
+              "issued": [
+                { "holder": "anna@acme.test", "certificatePem": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+                  "purpose": "offline-signing" },
+                { "holder": "tom@acme.test", "certificatePem": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----" }
+              ]
+            }
+            """);
+
+        var manifest = CertificateManifest.Read(_path);
+
+        Assert.Equal("offline-signing", manifest.Issued[0].Purpose);
+        Assert.Null(manifest.Issued[1].Purpose);
+    }
+
+    [Fact]
     public void The_manifest_caconsole_writes_is_read()
     {
         Write("""

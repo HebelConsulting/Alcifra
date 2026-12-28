@@ -133,23 +133,32 @@ public sealed class DavCollectionsClient
             return [];
         }
 
-        string? Text(JsonElement e, string name) =>
+        return array.EnumerateArray().Select(ParseEntry).ToList();
+    }
+
+    /// <summary>
+    /// One entry row, as the collection listing and a create response both carry it (ADR 1280): the same
+    /// shape, so a client that creates a contact or appointment can place the returned row without re-listing.
+    /// </summary>
+    internal static DavEntry ParseEntry(JsonElement e)
+    {
+        string? Text(string name) =>
             e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-        return array.EnumerateArray().Select(e => new DavEntry(
+        return new DavEntry(
             e.GetProperty("id").GetGuid(),
-            Text(e, "name") ?? string.Empty,
-            Text(e, "start"),
-            Text(e, "end"),
-            Text(e, "location"),
+            Text("name") ?? string.Empty,
+            Text("start"),
+            Text("end"),
+            Text("location"),
             e.TryGetProperty("allDay", out var ad) && ad.GetBoolean(),
-            Text(e, "fullName"),
-            Text(e, "email"),
-            Text(e, "phone"),
-            Text(e, "organization"),
+            Text("fullName"),
+            Text("email"),
+            Text("phone"),
+            Text("organization"),
             ApiCore.ParseLinks(e) ?? LinkMap.Empty,
-            Text(e, "repeats"),
-            Text(e, "recurrenceId"))).ToList();
+            Text("repeats"),
+            Text("recurrenceId"));
     }
 
     /// <summary>Sets the caller's personal colour for a collection; null resets it to the collection's own.</summary>

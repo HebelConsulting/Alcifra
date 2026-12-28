@@ -50,6 +50,22 @@ public class CardOfflineSigningTests
     }
 
     [Fact]
+    public void An_authentication_only_certificate_like_a_PIV_9a_key_is_not_a_signing_key()
+    {
+        // Slot 9A is PIV Authentication; its certificate carries clientAuth, not a signing purpose.
+        using var auth = NewCertificate(
+            X509KeyUsageFlags.DigitalSignature, extendedKeyUsages: ["1.3.6.1.5.5.7.3.2"]);
+
+        Assert.Equal(CardCertificateUse.None, CardCertificateUses.UseOf(auth));
+
+        var found = new CardCertificates.Found("Token", "0001", "9a", auth);
+        var row = SelfEnrolmentDialog.BuildRow(found, [found], [], DateTimeOffset.UtcNow);
+        Assert.Equal(CardCertificateUse.None, row.Use);
+        Assert.False(row.HasPurpose);
+        Assert.True(row.HasConcern, "a 9A certificate must be explained, not silently refused");
+    }
+
+    [Fact]
     public void A_certificate_with_no_key_usage_and_a_signing_only_certificate_are_classified()
     {
         using var unrestricted = NewCertificate(null);
