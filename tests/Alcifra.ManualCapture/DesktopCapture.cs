@@ -23,6 +23,7 @@ public static class DesktopCapture
             }
 
             string[] pdfArg = screen.Pdf is { } rel ? ["--pdf", Path.Combine(repoRoot, rel)] : [];
+            string[] quickLookArg = screen.QuickLook is { } quickLook ? ["--quicklook", Path.Combine(repoRoot, quickLook)] : [];
             var appArgs = screen.Window switch
             {
                 DesktopWindow.Logon => new[] { "--logon-screenshot", outPath },
@@ -36,7 +37,7 @@ public static class DesktopCapture
                 DesktopWindow.SealDialog => ["--seal-screenshot", outPath],
                 DesktopWindow.CardPin => ["--card-screenshot", outPath, "--pin", "--rows"],
                 DesktopWindow.DeviceDialog => ["--device-screenshot", outPath, "--files-locked"],
-                _ => ["--screenshot", outPath, "--demo", .. screen.Flags, .. pdfArg],
+                _ => ["--screenshot", outPath, "--demo", .. screen.Flags, .. pdfArg, .. quickLookArg],
             };
 
             log.LogInformation("[desktop] {Screen} → {File}", screen.Name, Path.GetFileName(outPath));

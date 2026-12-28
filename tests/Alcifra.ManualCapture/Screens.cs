@@ -16,7 +16,8 @@ public sealed record DesktopScreen(
     Capture Capture = Capture.Fixture,
     string? WhyFixture = null,
     CaptureAccount Account = CaptureAccount.Demo,
-    CaptureReaderKey ReaderKey = CaptureReaderKey.Default);
+    CaptureReaderKey ReaderKey = CaptureReaderKey.Default,
+    string? QuickLook = null);
 
 /// <summary>Which account a LIVE desktop screen signs in as (#2590): the demo admin, or the strict capture tenant's.</summary>
 public enum CaptureAccount
@@ -81,6 +82,10 @@ public static class Screens
     [
         new("logon", [], DesktopWindow.Logon, WhyFixture: "Pre-authentication by definition — there is no session to drive it from."),
         new("workbench", [], Pdf: "src/Alcifra.Api/DemoData/manual/alpenglas-invoice.pdf", Capture: Capture.Live),
+        // The office preview figure (ADR 1269): the desktop's preview ladder on an office spreadsheet, drawn by quick
+        // look because the capture harness points the server's Gotenberg URL at nothing and a CI runner has no office
+        // suite. LIVE: the document, its details and the badge come from the server's ladder, not a fixture.
+        new("office-preview", [], QuickLook: "src/Alcifra.Api/DemoData/manual/bergkraft-forecast.xlsx", Capture: Capture.Live),
         new("search", ["--search"], WhyFixture: "Needs a query whose hits are stable; live search ordering is the next slice."),
         new("search-hit-overlay", ["--hitoverlay", "--fullscreen"], WhyFixture: "Needs OCR word boxes for a specific page — the heaviest live surface, deliberately last."),
         new("intray", ["--intray"], WhyFixture: "Needs scanned pages staged in the intray, which the seed does not file."),

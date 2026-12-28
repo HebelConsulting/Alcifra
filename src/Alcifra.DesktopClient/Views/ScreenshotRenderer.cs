@@ -193,6 +193,9 @@ internal static class ScreenshotRenderer
             "strict-passwords" => (viewModel.PopulateStrictPasswordsFromLiveAppAsync(accessToken),
                 () => viewModel.LiveShotStrictPasswordsArrived,
                 $"the strict tenant's password entry '{MainWindowViewModel.LiveShotStrictPasswordEntry}' opened with the capture key"),
+            "office-preview" => (viewModel.PopulateOfficePreviewFromLiveAppAsync(accessToken),
+                () => viewModel.LiveShotOfficePreviewArrived,
+                $"the office document '{MainWindowViewModel.LiveShotOfficePreviewDocument}' previewed by quick look"),
             _ => throw new ArgumentException(
                 $"No live capture is defined for the screen '{screen}'. A screen classified Capture.Live in "
                 + "Screens.cs needs its navigate/ready pair here — the classification and this switch move "
@@ -370,7 +373,7 @@ internal static class ScreenshotRenderer
         Dispatcher.UIThread.RunJobs();
     }
 
-    internal static void Render(string path, bool demo, string? pdfPath = null)
+    internal static void Render(string path, bool demo, string? pdfPath = null, string? quickLookPath = null)
     {
         AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -509,6 +512,18 @@ internal static class ScreenshotRenderer
                     new NoteBox(Guid.NewGuid(), 1, 0.575, 0.49, 0.345, 0.03, "#FFD54A", CanEdit: true),
                 ]);
             }
+        }
+
+        // `--quicklook <file>`: the office-preview fixture twin (ADR 1269 §3). The shared library builds the page
+        // model, the desktop renderer draws it, and the attribution badge names quick look — the same state the
+        // live `office-preview` screen shows where no office suite is installed and the server has no rendition.
+        if (quickLookPath is not null)
+        {
+            var document = Alcifra.OfficePreview.QuickLookEngine.Render(File.ReadAllBytes(quickLookPath), Path.GetExtension(quickLookPath))
+                ?? throw new InvalidOperationException($"Quick look could not render '{quickLookPath}' for the screenshot.");
+            viewModel.SetPreviewPagesForScreenshot(Services.QuickLookRenderer.RenderPages(document));
+            viewModel.Preview.PreviewConverted = true;
+            viewModel.Preview.PreviewSource = Alcifra.Presentation.OfficePreviewSource.QuickLook;
         }
 
         // `--enveloped` again AFTER the pdf pages: SetPreviewPagesForScreenshot resets the preview state, so the

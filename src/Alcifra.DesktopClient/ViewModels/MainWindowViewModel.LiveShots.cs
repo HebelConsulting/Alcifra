@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Alcifra.ApiClient;
 using Alcifra.DesktopClient.Services;
+using Alcifra.Presentation;
 
 namespace Alcifra.DesktopClient.ViewModels;
 
@@ -142,6 +143,61 @@ public partial class MainWindowViewModel
         DetailTitle == LiveShotDocument      // the detail pane is describing the right document…
         && Preview.HasPreviewPages            // …its preview has rasterised, rather than still saying "Loading…"
         && Comments.Count > 0;                // …and the thread has arrived (ADR 0545 files one for the filing)
+
+    // ---- The office preview figure (ADR 1269) --------------------------------------------------------
+
+    /// <summary>The folders from the repository root down to the seeded office spreadsheet, as the seeder files it.</summary>
+    internal static readonly string[] LiveShotOfficePath = ["Contracts", "Bergkraft Energie"];
+
+    /// <summary>The office document the figure selects — the Manual tenant's showcase spreadsheet.</summary>
+    internal const string LiveShotOfficePreviewDocument = "Energy cost forecast 2026";
+
+    /// <summary>
+    /// Signs in and selects the seeded office document so its preview goes through the ladder (ADR 1269 §1).
+    /// </summary>
+    /// <remarks>
+    /// The capture harness points the server's Gotenberg URL at nothing and no office suite is installed on a CI
+    /// runner, so the ladder falls to the quick-look library: this figure is the proof that an office document
+    /// previews in the desktop client with the server's converter unused.
+    /// </remarks>
+    internal async Task PopulateOfficePreviewFromLiveAppAsync(string accessToken)
+    {
+        await SignInForLiveShotAsync(accessToken);
+        await LoadRootAsync();
+
+        var repository = Tree.FirstOrDefault(n => n.Name == LiveShotRepository)
+            ?? throw new InvalidOperationException(
+                $"The live app has no '{LiveShotRepository}' at the tree root, so the office preview figure cannot "
+                + "be captured from it: the seed names its repositories in DemoDataSeeder.");
+
+#pragma warning disable MVVMTK0034
+        _selectedTreeNode = repository;
+#pragma warning restore MVVMTK0034
+        SetBreadcrumbFromTreeNode(repository);
+        await LoadFolderContentsAsync(repository.Id, repository.Links);
+
+        foreach (var folderName in LiveShotOfficePath)
+        {
+            var folder = Items.FirstOrDefault(n => n.IsFolder && !n.IsReference && n.Name == folderName)
+                ?? throw new InvalidOperationException(
+                    $"The live app has no folder '{folderName}' where the office preview figure expects it (walking "
+                    + $"{string.Join(" / ", LiveShotOfficePath)} under '{LiveShotRepository}'). Listed here: "
+                    + $"{string.Join(", ", Items.Where(i => i.IsFolder).Select(i => i.Name))}.");
+
+            await OpenFolderAsync(folder.Href("self"));
+        }
+
+        SelectedItem = Items.FirstOrDefault(n => n.Name == LiveShotOfficePreviewDocument && !n.IsFolder)
+            ?? throw new InvalidOperationException(
+                $"'{LiveShotOfficePreviewDocument}' is not in '{string.Join(" / ", LiveShotOfficePath)}' in the live "
+                + "app: KristallSamples files the Manual tenant's showcase spreadsheet there.");
+    }
+
+    /// <summary>Whether the office preview has arrived, drawn by quick look rather than the server or a suite.</summary>
+    internal bool LiveShotOfficePreviewArrived =>
+        DetailTitle == LiveShotOfficePreviewDocument
+        && Preview.HasPreviewPages
+        && Preview.PreviewSource == OfficePreviewSource.QuickLook;
 
     // ---- The sealed document's two dialogs (#2314) ----------------------------------------------------
     //

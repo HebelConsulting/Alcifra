@@ -38,19 +38,27 @@ public static class MobileExtraCaptureServer
             await File.WriteAllTextAsync(recoveryPath, certificate.ExportCertificatePem());
         }
 
+        var extraEnvironment = new Dictionary<string, string>
+        {
+            ["Demo__Administrator__Email"] = Email,
+            ["Demo__Administrator__DisplayName"] = DisplayName,
+            ["Demo__RepositoryName"] = RepositoryName,
+            ["Demo__RecoveryCertificatePath"] = recoveryPath,
+            // The same fixed instant on the phone and tablet runs, so the archive shows one dataset.
+            ["Demo__Clock"] = "2026-12-18T09:41:00Z",
+        };
+        // The office-preview figures (core ADR 1269, mobile ADR 0079) show the phone's own quick look: a Gotenberg
+        // URL nothing listens on makes the server's conversion fail, so the ladder falls to the in-app renderer.
+        if (Environment.GetEnvironmentVariable("MANUAL_CAPTURE_GOTENBERG_URL") is { Length: > 0 } unavailableGotenberg)
+        {
+            extraEnvironment["Gotenberg__Url"] = unavailableGotenberg;
+        }
+
         await using var app = new SelfHostedApp
         {
             Logger = log,
             StoragePublicHost = "localhost",
-            ExtraEnvironment = new Dictionary<string, string>
-            {
-                ["Demo__Administrator__Email"] = Email,
-                ["Demo__Administrator__DisplayName"] = DisplayName,
-                ["Demo__RepositoryName"] = RepositoryName,
-                ["Demo__RecoveryCertificatePath"] = recoveryPath,
-                // The same fixed instant on the phone and tablet runs, so the archive shows one dataset.
-                ["Demo__Clock"] = "2026-12-18T09:41:00Z",
-            },
+            ExtraEnvironment = extraEnvironment,
         };
         await app.StartAsync();
         log.LogInformation("[mobile-extra] app ready at {BaseUrl}", app.BaseUrl);

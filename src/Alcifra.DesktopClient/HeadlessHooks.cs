@@ -384,7 +384,11 @@ internal static class HeadlessHooks
         {
             var pdfIndex = Array.IndexOf(args, "--pdf");
             var pdfPath = pdfIndex >= 0 && pdfIndex + 1 < args.Length ? args[pdfIndex + 1] : null;
-            Views.ScreenshotRenderer.Render(args[screenshotIndex + 1], demo: args.Contains("--demo"), pdfPath);
+            // `--quicklook <file>` puts a quick-look page (ADR 1269 §3) in the preview pane with its attribution
+            // badge — the fixture twin of the live `office-preview` screen, with no PDF and no Docker.
+            var quickLookIndex = Array.IndexOf(args, "--quicklook");
+            var quickLookPath = quickLookIndex >= 0 && quickLookIndex + 1 < args.Length ? args[quickLookIndex + 1] : null;
+            Views.ScreenshotRenderer.Render(args[screenshotIndex + 1], demo: args.Contains("--demo"), pdfPath, quickLookPath);
             return 0;
         }
 

@@ -121,6 +121,17 @@ In the desktop client you can also *open* the document in its native
 application#idx("Open a document") — from the row's context menu, the ribbon, a double-click, or the keyboard
 shortcut *⌘O* (*Ctrl+O* on Windows and Linux). The same shortcut opens the selected item on the *Intray* tab.]
 
+#feature(id: "office-preview", title: "Office documents", figure: "desktop-office-preview")[An *office document* — a
+text document, spreadsheet or presentation in the OOXML or OpenDocument format, or a CSV file — previews as well,
+and a badge in the preview's corner names the renderer that drew it: *Converted preview* when the server rendered
+the pages, *Previewed by your office suite* when the desktop client used the office suite installed on this
+computer, and *Quick look* when the client drew the pages itself — offline, for a local file, or where the server
+has no preview. Quick look is a faithful sketch, not a print-perfect copy; the server's converted preview stays
+the exact view where it applies.]
+
+#shot("screenshots/desktop-office-preview.png",
+  [An office spreadsheet previewed by quick look in the desktop client, the badge naming the renderer.])
+
 The preview's toolbar carries the *zoom*#idx("Zoom") controls. A document opens fitted to the width of the pane;
 #emph[fit page] shrinks it until the whole page is visible at once — useful when the pane is wider than it is
 tall, where fitting the width pushes the bottom of the page out of sight. Zooming out after that walks back down

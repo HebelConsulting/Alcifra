@@ -45,8 +45,14 @@ public static class LiveDesktopCapture
             PlatformAdminClientSecret = StrictCaptureFixture.PlatformAdminClientSecret,
             TestModuleVerifyKeyPem = vendorKey.ExportSubjectPublicKeyInfoPem(),
             // The sealed-audience figures (#2314) enrol invented, unattested certificates; the demo tenant admits
-            // them only when this is set, which no other deployment of the seed does.
-            ExtraEnvironment = new Dictionary<string, string> { ["Demo__Certificates__UnattestedAllowed"] = "true" },
+            // them only when this is set, which no other deployment of the seed does. The office-preview figure
+            // (ADR 1269) needs the server's converter unavailable so the desktop ladder falls to quick look: a URL
+            // nothing listens on fails the conversion without touching a single other live screen.
+            ExtraEnvironment = new Dictionary<string, string>
+            {
+                ["Demo__Certificates__UnattestedAllowed"] = "true",
+                ["Gotenberg__Url"] = "http://127.0.0.1:1",
+            },
         };
         await app.StartAsync();
         log.LogInformation("[desktop-live] app ready at {BaseUrl}", app.BaseUrl);

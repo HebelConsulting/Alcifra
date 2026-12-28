@@ -189,12 +189,15 @@ public sealed partial class PreviewViewModel
         return shown;
     }
 
-    private async Task<bool> ShowQuickLookDocumentAsync(Alcifra.OfficePreview.QuickLookDocument document, bool enveloped)
+    private Task<bool> ShowQuickLookDocumentAsync(Alcifra.OfficePreview.QuickLookDocument document, bool enveloped)
     {
-        var pages = await Task.Run(() => QuickLookRenderer.RenderPages(document));
+        // ON THE UI THREAD, not in Task.Run: the renderer builds Avalonia brushes, pens and a RenderTargetBitmap,
+        // which enforce UI-thread affinity — off a worker every live open failed with "Call from invalid thread"
+        // (the PDF path off-loads only its Bitmap construction). The parse and the serialisation stay on workers.
+        var pages = QuickLookRenderer.RenderPages(document);
         if (pages.Count == 0)
         {
-            return false;
+            return Task.FromResult(false);
         }
 
         PreviewConverted = true;
@@ -230,7 +233,7 @@ public sealed partial class PreviewViewModel
             ApplyFindToPages();
         }
 
-        return true;
+        return Task.FromResult(true);
     }
 
     private async Task NotifyGeneratedPreviewAsync(Preview preview, OfficePreviewSource source, byte[] content,

@@ -123,6 +123,17 @@ Im Desktop-Client können Sie das Dokument ausserdem in seiner nativen
 Anwendung *öffnen*#idx("Dokument öffnen") — über das Kontextmenü der Zeile, das Menüband, einen Doppelklick oder das Tastenkürzel
 *⌘O* (*Ctrl+O* unter Windows und Linux). Dasselbe Kürzel öffnet im Register *Eingangskorb* den ausgewählten Eintrag.]
 
+#feature(id: "office-preview", title: "Office-Dokumente", figure: "desktop-office-preview")[Auch ein *Office-Dokument* —
+ein Textdokument, eine Tabelle oder eine Präsentation im OOXML- oder OpenDocument-Format oder eine CSV-Datei — wird in
+der Vorschau dargestellt, und ein Abzeichen in ihrer Ecke nennt die Darstellung: *Generierte Vorschau*, wenn der Server
+die Seiten erzeugt hat, *Mit Ihrer Office-Suite vorangezeigt*, wenn der Desktop-Client die auf diesem Computer
+installierte Office-Suite verwendet hat, und *Schnellvorschau*, wenn der Client die Seiten selbst gezeichnet hat —
+offline, für eine lokale Datei oder wenn der Server keine Vorschau hat. Die Schnellvorschau ist eine getreue Skizze,
+keine druckgenaue Kopie; die generierte Vorschau des Servers bleibt die exakte Ansicht, wo sie greift.]
+
+#shot("screenshots/de/desktop-office-preview.png",
+  [Eine Office-Tabelle in der Schnellvorschau des Desktop-Clients, das Abzeichen nennt die Darstellung.])
+
 Die Werkzeugleiste der Vorschau enthält die Bedienelemente zum *Zoomen*#idx("Zoom"). Ein Dokument öffnet sich auf die Breite des Bereichs eingepasst;
 #emph[Ganze Seite einpassen] verkleinert es, bis die ganze Seite auf einmal sichtbar ist — nützlich, wenn der Bereich breiter als
 hoch ist und das Einpassen auf die Breite das untere Ende der Seite aus dem Blickfeld schiebt. Zoomen Sie danach heraus,
