@@ -21,6 +21,10 @@ permissions:
 
 jobs:
   drift:
+    # The canonical private repository only (ADR 1018: gate on REPO_ROLE, never the repository name): the
+    # public mirror copies this workflow, but it cannot read the private sibling repositories and has no
+    # SEED_DRIFT_TOKEN, so there the job would always fail (2026-12-28).
+    if: ${{ vars.REPO_ROLE == 'private' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
