@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Pre-pull the five third-party images the end-to-end fixtures start, BEFORE the heavy tier runs its suites.
+# Pre-pull the third-party images the end-to-end fixtures (and Testcontainers' own resource reaper) start,
+# BEFORE the heavy tier runs its suites.
 #
 # WHY THIS EXISTS (2026-11-25). A pool VM is a fresh clone of the template, and the template is sealed WITHOUT
 # test images (`docker image prune -af`, RunnerPool's template README) — so every heavy job pulls the fleet through
@@ -13,9 +14,11 @@
 # name, before any test runs.
 #
 # THE LIST mirrors the containers the fixtures start — tests/Alcifra.SelfHosting/SelfHostedApp.cs and
-# tests/Alcifra.EndToEndTests/E2EApiFactory.cs, both reading images.env through ImagePins. A sixth image added
-# there is still pulled by Testcontainers on demand; add it here only to keep its failure legible. The versions
-# are NEVER written here: they come from images.env, the one file a bump edits.
+# tests/Alcifra.EndToEndTests/E2EApiFactory.cs, both reading images.env through ImagePins — plus Testcontainers'
+# own Ryuk container, which it starts on demand before the fixtures and whose absence failed a UI leg at
+# fixture init with `No such image: testcontainers/ryuk:0.9.0` (2026-12-28). An image added there is still
+# pulled by Testcontainers on demand; add it here to keep its failure legible. The versions are NEVER written
+# here: they come from images.env, the one file a bump edits.
 #
 #   scripts/prepull-test-images.sh
 set -euo pipefail
@@ -33,6 +36,8 @@ images=(
   "apache/tika:${TIKA_TAG}"
   "gotenberg/gotenberg:${GOTENBERG_TAG}"
   "chrislusf/seaweedfs@${SEAWEEDFS_DIGEST}"
+  "valkey/valkey:${VALKEY_TAG}"
+  "testcontainers/ryuk:${RYUK_TAG}"
 )
 
 for image in "${images[@]}"; do
