@@ -1,3 +1,4 @@
+@using System.Text.Json
 @using Alcifra.Client.Services
 @inject DavCollections DavCollections
 @inject BrowseService Browse
@@ -538,14 +539,83 @@
                 continue;   // ...and round again, with the form as the user left it
             }
 
-            await ReloadAppointmentsAsync();
+            var collection = _collections.FirstOrDefault(c => c.Id == target.CollectionId && _checked.Contains(c.Id));
+            if (outcome.Row is { } rowJson && collection is not null
+                && AppointmentRowFrom(rowJson, collection) is { } inserted && FitsLoadedWindow(inserted))
+            {
+                // The create response IS the listing row (ADR 1280): place it in the loaded month's order
+                // instead of re-reading every checked calendar.
+                _appointments = [.. _appointments.Append(inserted)
+                    .OrderBy(r => r.Start is null)
+                    .ThenBy(r => r.Start)
+                    .ThenBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)];
+                _selected = inserted;
+                StateHasChanged();
+            }
+            else
+            {
+                await ReloadAppointmentsAsync();
 
-            // By the id the server returned, not by the summary the form holds: the server decides the filed
-            // name, and a second "Quarterly review" would otherwise select the first one or nothing at all.
-            _selected = _appointments.FirstOrDefault(a => a.Id == outcome.Id) ?? _selected;
+                // By the id the server returned, not by the summary the form holds: the server decides the filed
+                // name, and a second "Quarterly review" would otherwise select the first one or nothing at all.
+                _selected = _appointments.FirstOrDefault(a => a.Id == outcome.Id) ?? _selected;
+            }
+
             Snackbar.Add(string.Format(Strings.Get("StApptCreated"), saved.Form.Summary, target.DisplayName), Severity.Success);
             return;
         }
+    }
+
+    // A repeating entry is expanded per day by the listing, so one returned row cannot stand for it; an entry
+    // outside the loaded month range is not shown by this listing at all. Both go through the reload.
+    private bool FitsLoadedWindow(AppointmentRow row) =>
+        !row.Recurring
+        && row.Day is { } day
+        && day >= _month.AddDays(-7)
+        && day <= _month.AddMonths(1).AddDays(7);
+
+    // One appointment row, from the JSON the create response returned (ADR 1280). Null when it carries no id.
+    private static AppointmentRow? AppointmentRowFrom(JsonElement row, DavCollection collection)
+    {
+        if (!row.TryGetProperty("id", out var idProperty) || !idProperty.TryGetGuid(out var id))
+        {
+            return null;
+        }
+
+        string? Text(string name) =>
+            row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+        var links = row.TryGetProperty("links", out var linkArray) && linkArray.ValueKind == JsonValueKind.Array
+            ? linkArray
+            : default;
+        string? Href(string rel) => links.ValueKind == JsonValueKind.Array
+            ? links.EnumerateArray().FirstOrDefault(l => l.TryGetProperty("rel", out var r) && r.GetString() == rel) is { ValueKind: JsonValueKind.Object } link
+                ? link.GetProperty("href").GetString()
+                : null
+            : null;
+
+        var allDay = row.TryGetProperty("allDay", out var ad) && ad.ValueKind == JsonValueKind.True;
+        var startText = Text("start");
+        var endText = Text("end");
+        var startsAt = allDay ? (DateTimeOffset?)null : ParseInstant(startText);
+        var endsAt = allDay ? (DateTimeOffset?)null : ParseInstant(endText);
+        DateOnly? DayOf(string? text, DateTimeOffset? instant) =>
+            allDay && DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+                ? day
+                : instant is { } at ? DateOnly.FromDateTime(at.LocalDateTime) : null;
+
+        return new AppointmentRow(
+            collection.Id,
+            collection.CollectionKind,
+            Text("recurrenceId"),
+            id, collection.Color ?? "#8a8a8a", collection.Label, Text("name") ?? string.Empty,
+            startsAt, endsAt, Text("location") ?? string.Empty, Href("self"),
+            DayOf(startText, startsAt), allDay, DayOf(endText, endsAt), Text("repeats"), Href("appointment"));
+
+        static DateTimeOffset? ParseInstant(string? text) =>
+            DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)
+                ? at
+                : null;
     }
 
     /// <summary>Opens the structured editor for the selected appointment, addressed from the ROW (ADR 0559).</summary>

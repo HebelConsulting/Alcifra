@@ -451,34 +451,6 @@ public sealed partial class CalendarTabViewModel : ObservableObject
             .Select(c => new CreateTarget(c.DisplayName, c.Collection.HrefOrNull("appointments") ?? string.Empty, c.Collection.Id, c.Collection.CollectionKind)),
     ];
 
-    /// <summary>Creates an appointment from a filled-in form, then shows it selected in the list.</summary>
-    /// <returns>True when it was created; false when the server refused and the form should reopen (#1135).</returns>
-    public async Task<bool> CreateAppointmentAsync(CreateTarget target, AppointmentEditViewModel form)
-    {
-        if (_api is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            var createdId = await _api.StructuredEditors.CreateAsync(target.CreateHref, form.ToPayload());
-            await ReloadAppointmentsAsync();
-
-            // By the id the server returned, not by the summary the form holds — the server decides the filed
-            // name, and a second "Quarterly review" would otherwise select the first one or nothing at all.
-            Selected = Appointments.FirstOrDefault(a => a.Id == createdId) ?? Selected;
-            Report(string.Format(Strings.Get("StApptCreated"), form.Summary, target.DisplayName));
-            return true;
-        }
-        catch (Exception e)
-        {
-            // The message already carries the server's own sentence, including the values it computed.
-            Report(string.Format(Strings.Get("StErrCreateAppt"), e.Message));
-            return false;
-        }
-    }
-
     /// <summary>What the list actually shows: the filter applied over the merged appointments.</summary>
     public IEnumerable<AppointmentRowViewModel> VisibleAppointments
     {
@@ -848,24 +820,7 @@ public sealed partial class CalendarTabViewModel : ObservableObject
 
             foreach (var entry in entries)
             {
-                rows.Add(new AppointmentRowViewModel
-                {
-                    Id = entry.Id,
-                    CollectionColor = collection.Color ?? "#8a8a8a",
-                    CollectionName = collection.DisplayName,
-                    CollectionId = collection.Collection.Id,
-                    CollectionKind = collection.Collection.CollectionKind,
-                    RecurrenceId = entry.RecurrenceId,
-                    Title = entry.Name,
-                    Start = entry.StartsAt,
-                    End = entry.EndsAt,
-                    Location = entry.Location ?? string.Empty,
-                    AllDay = entry.AllDay,
-                    IndexedDay = entry.Day,
-                    IndexedEndDay = entry.EndDay,
-                    Repeats = entry.Repeats,
-                    Links = entry.Links,
-                });
+                rows.Add(RowOf(entry, collection));
             }
         }
 
