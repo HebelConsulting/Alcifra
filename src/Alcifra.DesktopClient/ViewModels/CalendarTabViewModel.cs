@@ -711,9 +711,12 @@ public sealed partial class CalendarTabViewModel : ObservableObject
         {
             try
             {
-                await _api.StructuredEditors.SaveRawAsync(loaded.Links, edited.RawText, edited.RawETag);
+                var saved = await _api.StructuredEditors.SaveRawWithRowAsync(loaded.Links, edited.RawText, edited.RawETag);
                 Report(Strings.Get("StRawSaved"));
-                await ReloadAppointmentsAsync();
+                if (saved is null || !TryApplySaved([saved]))
+                {
+                    await ReloadAppointmentsAsync();
+                }
             }
             catch (Exception e)
             {
@@ -725,9 +728,12 @@ public sealed partial class CalendarTabViewModel : ObservableObject
 
         try
         {
-            await _api.StructuredEditors.SaveAsync(loaded.Href, edited.ToPayload(), loaded.ETag);
+            var saved = await _api.StructuredEditors.SaveWithRowsAsync(loaded.Href, edited.ToPayload(), loaded.ETag);
             Report(string.Format(Strings.Get("StApptSaved"), edited.Summary));
-            await ReloadAppointmentsAsync();
+            if (!TryApplySaved(saved))
+            {
+                await ReloadAppointmentsAsync();
+            }
         }
         catch (Exception e)
         {

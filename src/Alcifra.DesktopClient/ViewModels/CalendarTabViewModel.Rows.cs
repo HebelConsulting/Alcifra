@@ -50,6 +50,53 @@ public sealed partial class CalendarTabViewModel
         && day >= Month.AddDays(-7)
         && day <= Month.AddMonths(1).AddDays(7);
 
+    // Applies saved listing row(s) from a simple non-recurring edit that still lies in the loaded month range
+    // (ADR 1280). Recurring/series/scoped edits, out-of-window moves and missing rows fall back to the reload.
+    private bool TryApplySaved(IReadOnlyList<DavEntry> rows)
+    {
+        if (rows.Count != 1)
+        {
+            return false;
+        }
+
+        var entry = rows[0];
+        if (entry.Recurring || entry.RecurrenceId is not null || !FitsLoadedWindow(entry))
+        {
+            return false;
+        }
+
+        var existing = Appointments.FirstOrDefault(a => a.Id == entry.Id);
+        if (existing is null || existing.Recurring || existing.IsOccurrenceOfSeries)
+        {
+            return false;
+        }
+
+        var collection = Collections.FirstOrDefault(c => c.Collection.Id == existing.CollectionId);
+        if (collection is null)
+        {
+            return false;
+        }
+
+        var updated = RowOf(entry, collection);
+        var wasSelected = Selected?.Id == existing.Id;
+        Appointments.Remove(existing);
+        var index = 0;
+        while (index < Appointments.Count && CompareAppointment(Appointments[index], updated) <= 0)
+        {
+            index++;
+        }
+
+        Appointments.Insert(index, updated);
+        if (wasSelected)
+        {
+            Selected = updated;
+        }
+
+        Refresh();
+        OnPropertyChanged(nameof(EmptyMessage));
+        return true;
+    }
+
     /// <summary>Creates an appointment from a filled-in form, then shows it selected in the list.</summary>
     /// <returns>True when it was created; false when the server refused and the form should reopen (#1135).</returns>
     public async Task<bool> CreateAppointmentAsync(CreateTarget target, AppointmentEditViewModel form)

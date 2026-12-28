@@ -211,9 +211,13 @@ public sealed class StructuredEditors
     /// caller could say only "the action was rejected by the server" — useless for a refusal whose whole point
     /// is the values it computed, like a booking that runs past the hours the room is offered for.
     /// </remarks>
-    public sealed record CreateOutcome(Guid? Id, string? Problem, JsonElement? Row = null)
+    public sealed record CreateOutcome(
+        Guid? Id, string? Problem, JsonElement? Row = null, IReadOnlyList<JsonElement>? Rows = null)
     {
         public bool Created => Id is not null;
+
+        /// <summary>Every affected listing row the response carried; a single-row answer is a list of one.</summary>
+        public IReadOnlyList<JsonElement> ResultRows => Rows ?? (Row is { } row ? [row] : []);
     }
 
     public async Task<CreateOutcome> CreateAsync(string createHref, object payload, CancellationToken cancellationToken = default)
@@ -288,11 +292,41 @@ public sealed class StructuredEditors
             return new CreateOutcome(null, await ProblemTextAsync(response, cancellationToken));
         }
 
-        var row = await RowAsync(response, cancellationToken);
+        var rows = await RowsAsync(response, cancellationToken);
+        var first = rows.FirstOrDefault();
         return new CreateOutcome(
-            row is { } resource && resource.TryGetProperty("id", out var id) && id.TryGetGuid(out var guid) ? guid : Guid.Empty,
+            first.ValueKind == JsonValueKind.Object && first.TryGetProperty("id", out var id) && id.TryGetGuid(out var guid) ? guid : Guid.Empty,
             null,
-            row);
+            rows.Count > 0 ? first : null,
+            rows);
+    }
+
+    // Every listing row in a response body: `rows` for a scoped appointment edit, or a single object row.
+    private static async Task<IReadOnlyList<JsonElement>> RowsAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return [];
+            }
+
+            return root.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array
+                ? rows.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Object).Select(r => r.Clone()).ToList()
+                : [root.Clone()];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     // The response body as a JSON row, or null when it was empty or not an object (an older server answered 204).

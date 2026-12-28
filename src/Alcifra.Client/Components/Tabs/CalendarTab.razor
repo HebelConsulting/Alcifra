@@ -566,6 +566,40 @@
         }
     }
 
+    // Applies saved listing row(s) from a simple non-recurring edit that still lies in the loaded month range
+    // (ADR 1280). Recurring/series/scoped edits, out-of-window moves and missing rows fall back to the reload.
+    private bool TryApplySavedAppointments(IReadOnlyList<JsonElement> rows, AppointmentRow existing)
+    {
+        if (rows.Count != 1 || existing.Recurring || existing.RecurrenceId is not null)
+        {
+            return false;
+        }
+
+        var collection = _collections.FirstOrDefault(c => c.Id == existing.ParentId);
+        if (collection is null || AppointmentRowFrom(rows[0], collection) is not { } row)
+        {
+            return false;
+        }
+
+        if (row.Recurring || row.RecurrenceId is not null || !FitsLoadedWindow(row))
+        {
+            return false;
+        }
+
+        var wasSelected = _selected?.Id == existing.Id;
+        _appointments = [.. _appointments.Where(a => a.Id != existing.Id).Append(row)
+            .OrderBy(r => r.Start is null)
+            .ThenBy(r => r.Start)
+            .ThenBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)];
+        if (wasSelected)
+        {
+            _selected = row;
+        }
+
+        StateHasChanged();
+        return true;
+    }
+
     // A repeating entry is expanded per day by the listing, so one returned row cannot stand for it; an entry
     // outside the loaded month range is not shown by this listing at all. Both go through the reload.
     private bool FitsLoadedWindow(AppointmentRow row) =>
@@ -676,14 +710,19 @@
         // A dirty raw box wins and REPLACES the entry — see the contacts twin.
         if (saved.Form.Raw.IsDirty)
         {
-            if (await StructuredEditors.SaveRawAsync(loaded.Links, saved.Form.Raw.Text, saved.Form.Raw.ETag) is { } problem)
+            var rawOutcome = await StructuredEditors.SaveRawWithRowAsync(loaded.Links, saved.Form.Raw.Text, saved.Form.Raw.ETag);
+            if (rawOutcome.Problem is { } problem)
             {
                 Snackbar.Add(problem, Severity.Error);
                 return;
             }
 
             Snackbar.Add(Strings.Get("StRawSaved"), Severity.Success);
-            await ReloadAppointmentsAsync();
+            if (rawOutcome.Row is not { } rawRow || !TryApplySavedAppointments([rawRow], row))
+            {
+                await ReloadAppointmentsAsync();
+            }
+
             return;
         }
 
@@ -698,9 +737,12 @@
             if (saved.Target is { } target && target.CollectionId != row.ParentId)
             {
                 await Actions.MoveToAsync(self, target.CollectionId, row.Title);
+                await ReloadAppointmentsAsync();
             }
-
-            await ReloadAppointmentsAsync();
+            else if (saveOutcome.ResultRows is not { Count: > 0 } rows || !TryApplySavedAppointments(rows, row))
+            {
+                await ReloadAppointmentsAsync();
+            }
         }
         else
         {

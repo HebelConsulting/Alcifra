@@ -224,7 +224,7 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
             await ApiCore.ThrowIfProblemAsync(response, "The raw item could not be saved.", cancellationToken);
         }
 
-        return await ReadEntryAsync(response, cancellationToken);
+        return (await ReadEntriesAsync(response, cancellationToken)).FirstOrDefault();
     }
 
     /// <summary>
@@ -270,7 +270,14 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
     /// <summary>
     /// The same save, returning the item's LISTING row where the server sent one (ADR 1280).
     /// </summary>
-    public async Task<DavEntry?> SaveWithRowAsync(string href, object payload, string etag, CancellationToken cancellationToken = default)
+    public async Task<DavEntry?> SaveWithRowAsync(string href, object payload, string etag, CancellationToken cancellationToken = default) =>
+        (await SaveWithRowsAsync(href, payload, etag, cancellationToken)).FirstOrDefault();
+
+    /// <summary>
+    /// The same save, returning every affected LISTING row — an appointment's scoped edit answers `rows` for
+    /// the amended series and the new entry (ADR 1280).
+    /// </summary>
+    public async Task<IReadOnlyList<DavEntry>> SaveWithRowsAsync(string href, object payload, string etag, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Put, href) { Content = JsonContent.Create(payload) };
         request.Headers.TryAddWithoutValidation("If-Match", etag);
@@ -283,28 +290,39 @@ public sealed class StructuredEditorClient(ApiCore core, DocumentsClient documen
             await ApiCore.ThrowIfProblemAsync(response, "The entry could not be saved.", cancellationToken);
         }
 
-        return await ReadEntryAsync(response, cancellationToken);
+        return await ReadEntriesAsync(response, cancellationToken);
     }
 
-    private static async Task<DavEntry?> ReadEntryAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<DavEntry>> ReadEntriesAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(text))
         {
-            return null;
+            return [];
         }
 
         try
         {
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
-            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out _)
-                ? DavCollectionsClient.ParseEntry(root)
-                : null;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return [];
+            }
+
+            if (root.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array)
+            {
+                return rows.EnumerateArray()
+                    .Where(r => r.ValueKind == JsonValueKind.Object && r.TryGetProperty("id", out _))
+                    .Select(DavCollectionsClient.ParseEntry)
+                    .ToList();
+            }
+
+            return root.TryGetProperty("id", out _) ? [DavCollectionsClient.ParseEntry(root)] : [];
         }
         catch (JsonException)
         {
-            return null;
+            return [];
         }
     }
 }
