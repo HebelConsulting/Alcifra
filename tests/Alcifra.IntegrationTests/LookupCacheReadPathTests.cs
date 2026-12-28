@@ -387,13 +387,13 @@ public class LookupCacheReadPathTests(ITestOutputHelper output)
             db, tenant, user, serviceAccount, platformAdmin, new ClearanceResolver(db));
         var urlFactory = new FixedUrlHelperFactory(new FixedUrlHelper());
 
-        var documents = new DocumentsController(
-            db, access, user, NoOpDocumentIndexQueue.Instance, NoOpAuditRecorder.Instance, legalHold, systemRights,
-            tenant, null!, links, machineStatuses, moduleActions, moduleReports, null!, audience, null!, null!);
-        Attach(documents, urlFactory);
-
         var summaryRows = new DocumentSummaryRowBuilder(
             db, access, containment, tenant, user, [], davKinds, encryptedFor, NullLogger<DocumentSummaryRowBuilder>.Instance);
+        var documents = new DocumentsController(
+            db, access, user, NoOpDocumentIndexQueue.Instance, NoOpAuditRecorder.Instance, legalHold, systemRights,
+            tenant, null!, links, machineStatuses, moduleActions, moduleReports, null!, audience, null!, null!, summaryRows);
+        Attach(documents, urlFactory);
+
         var children = new DocumentChildrenController(
             db, access, clearance, tenant, containment, null!, summaryRows);
         Attach(children, urlFactory);

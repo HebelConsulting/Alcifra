@@ -101,7 +101,12 @@ public class AppointmentEditScopeTests
             scope = "this",
             recurrenceId = wednesdayId,
         });
-        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var changed = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        var changedRows = changed.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(2, changedRows.Count);
+        Assert.Contains(changedRows, row => row.GetProperty("id").GetGuid() == seriesId);
+        Assert.Contains(changedRows, row => row.GetProperty("id").GetGuid() != seriesId && row.GetProperty("name").GetString() == "Stand-up (late)");
 
         var week = await WeekAsync(api, calendarId);
 
@@ -140,7 +145,12 @@ public class AppointmentEditScopeTests
             scope = "following",
             recurrenceId = wednesdayId,
         });
-        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var changed = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        var changedRows = changed.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(2, changedRows.Count);
+        Assert.Contains(changedRows, row => row.GetProperty("id").GetGuid() == seriesId);
+        Assert.Contains(changedRows, row => row.GetProperty("id").GetGuid() != seriesId && row.GetProperty("name").GetString() == "Stand-up (new time)");
 
         var week = await WeekAsync(api, calendarId);
 
@@ -172,7 +182,10 @@ public class AppointmentEditScopeTests
             end = Monday(10),
             recurrenceRule = Weekdays,
         });
-        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var updated = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(seriesId, updated.GetProperty("id").GetGuid());
+        Assert.Equal("Stand-up (renamed)", updated.GetProperty("name").GetString());
 
         var week = await WeekAsync(api, calendarId);
 

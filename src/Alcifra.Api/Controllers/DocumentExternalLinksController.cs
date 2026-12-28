@@ -442,7 +442,39 @@ public class DocumentExternalLinksController : ControllerBase
             $"External link {link.Id} extended to {link.ExpiresAt:u}, {cap}", cancellationToken: cancellationToken);
 
         SetETag(link.ConcurrencyToken);
-        return NoContent();
+        // The updated listing row (ADR 1280, issue #3085).
+        return Ok(await RowAsync(link, documentId, now, cancellationToken));
+    }
+
+    // The link's listing row — the same shape List returns — for a mutation's answer (ADR 1280).
+    private async Task<ExternalLinkResource> RowAsync(
+        ExternalLink link, Guid documentId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var showsUrl = (await CurrentTenantAsync(cancellationToken)).ShowExternalLinkUrl;
+        var createdByName = await _dbContext.Users
+            .Where(u => u.Id == link.CreatedByUserId)
+            .Select(u => u.DisplayName)
+            .FirstOrDefaultAsync(cancellationToken);
+        return new ExternalLinkResource
+        {
+            Id = link.Id,
+            DocumentId = link.DocumentId,
+            ExpiresAt = link.ExpiresAt,
+            MaxAccesses = link.MaxAccesses,
+            AccessCount = link.AccessCount,
+            CreatedByName = createdByName ?? "Unknown",
+            CreatedAt = link.CreatedAt,
+            CanExtend = link.ExpiresAt <= now.AddDays(ExtendableWithinDays),
+            Etag = link.ConcurrencyToken.ToString(),
+            Links =
+            [
+                new Link("revoke", $"/api/documents/{documentId}/external-links/{link.Id}", "DELETE"),
+                new Link("availability", $"/api/documents/{documentId}/external-links/{link.Id}/availability", "PUT"),
+                .. showsUrl
+                    ? new[] { new Link("reveal-url", $"/api/documents/{documentId}/external-links/{link.Id}/url", "GET") }
+                    : [],
+            ],
+        };
     }
 
     // Revocation STAMPS the row rather than deleting it: the record of what was shared, and when, is exactly what

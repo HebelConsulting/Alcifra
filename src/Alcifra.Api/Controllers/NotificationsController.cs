@@ -214,7 +214,13 @@ public class NotificationsController : ControllerBase
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        return NoContent();
+        // The updated notification row, including unread count semantics for the single row (ADR 1280, issue #3085).
+        var parents = notification.DocumentId is { } documentId
+            ? await _dbContext.Documents
+                .Where(d => d.Id == documentId)
+                .ToDictionaryAsync(d => d.Id, d => d.ParentId, cancellationToken)
+            : new Dictionary<Guid, Guid?>();
+        return Ok(BuildResource(notification, parents));
     }
 
     // Marks all of the caller's unread notifications read.

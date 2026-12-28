@@ -2,6 +2,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Alcifra.Api.Documents;
 using Alcifra.Api.Errors.Exceptions.Tags;
 using Alcifra.Api.Hypermedia;
 using Alcifra.Application.Abstractions;
@@ -26,13 +27,16 @@ public class DocumentTagsController : ControllerBase
     private readonly Documents.DocumentAccessService _access;
     private readonly Documents.Operations.DocumentTagsOperation _tagsOperation;
     private readonly Concurrency.DocumentVerbs _documents;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     public DocumentTagsController(
         AlcifraDbContext dbContext,
         Documents.DocumentAccessService access,
         Documents.Operations.DocumentTagsOperation tagsOperation,
-        Concurrency.DocumentVerbs documents)
+        Concurrency.DocumentVerbs documents,
+        DocumentSummaryRowBuilder summaryRows)
     {
+        _summaryRows = summaryRows;
         _dbContext = dbContext;
         _access = access;
         _tagsOperation = tagsOperation;
@@ -42,6 +46,10 @@ public class DocumentTagsController : ControllerBase
     public class TagsResource : HypermediaResource
     {
         public List<string> Tags { get; set; } = [];
+
+        /// <summary>The affected folder-listing row after a tag-set replacement (ADR 1280, issue #3085).</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public DocumentSummaryResource? Row { get; set; }
     }
 
     public class SetTagsRequest
@@ -84,7 +92,9 @@ public class DocumentTagsController : ControllerBase
     {
         var result = await _tagsOperation.SetAsync(documentId, request.Tags,
             _documents.IfMatch(Request), origin: null, cancellationToken);
-        return Ok(BuildResource(documentId, result.Tags));
+        var resource = BuildResource(documentId, result.Tags);
+        resource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        return Ok(resource);
     }
 
     private async Task<List<string>> LoadTagsAsync(Guid documentId, CancellationToken cancellationToken) =>

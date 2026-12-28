@@ -184,7 +184,7 @@ public class TenantsController : ControllerBase
                 Id = provisioned.RepositoryId,
                 Name = provisioned.RepositoryName,
             },
-            Links = [new Link("self", $"/api/tenants/{provisioned.TenantId}", "GET")],
+            Links = TenantLinks(provisioned.TenantId),
         };
 
         // The actor is a PlatformAdministrator with no current tenant; the event belongs to the
@@ -426,30 +426,32 @@ public class TenantsController : ControllerBase
         return await _dbContext.Tenants.AnyAsync(t => t.Id == tenantId, cancellationToken) ? NoContent() : NotFound();
     }
 
-    private TenantResource BuildResource(Tenant tenant)
+    private TenantResource BuildResource(Tenant tenant) => new()
     {
-        var links = new List<Link> { new("self", $"/api/tenants/{tenant.Id}", "GET") };
+        Id = tenant.Id,
+        Name = tenant.Name,
+        Links = TenantLinks(tenant.Id),
+    };
+
+    // The standard tenant row's links, shared by the listing, GET and create (ADR 1280, issue #3085).
+    private List<Link> TenantLinks(Guid tenantId)
+    {
+        var links = new List<Link> { new("self", $"/api/tenants/{tenantId}", "GET") };
 
         // Only while a migration is configured (ADR 1000): a missing rel tells the CLI there is nothing to move.
         if (_bucketMigration.IsConfigured)
         {
-            links.Add(new Link("storage-migration", $"/api/tenants/{tenant.Id}/storage-migration", "POST"));
+            links.Add(new Link("storage-migration", $"/api/tenants/{tenantId}/storage-migration", "POST"));
         }
 
         // Always advertised, read-only: the storage check (#2304) answers which segmented masks' content sits outside
         // its segment, and an empty answer is a clean bill of health, not an absent door.
-        links.Add(new Link("storage-out-of-segment", $"/api/tenants/{tenant.Id}/storage-out-of-segment", "GET"));
+        links.Add(new Link("storage-out-of-segment", $"/api/tenants/{tenantId}/storage-out-of-segment", "GET"));
 
         // The tenant's runtime brand (ADR 1103): assigning it is a platform administrator's act, so the rel rides on
         // this collection rather than on the tenant-administrator settings — `alcifra tenant brand` follows it, and
         // never composes the address (ADR 0543/0871).
-        links.Add(new Link("brand", $"/api/tenants/{tenant.Id}/brand", "GET"));
-
-        return new TenantResource
-        {
-            Id = tenant.Id,
-            Name = tenant.Name,
-            Links = links,
-        };
+        links.Add(new Link("brand", $"/api/tenants/{tenantId}/brand", "GET"));
+        return links;
     }
 }

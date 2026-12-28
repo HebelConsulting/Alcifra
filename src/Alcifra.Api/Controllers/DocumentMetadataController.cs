@@ -41,6 +41,7 @@ public class DocumentMetadataController : ControllerBase
     private readonly Documents.OcrLanguageWriter _ocrLanguages;
     private readonly Concurrency.DocumentVerbs _documents;
     private readonly Documents.MaskChangeRehousing _rehousing;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     public DocumentMetadataController(
         IWormLockService wormLock,
@@ -54,8 +55,10 @@ public class DocumentMetadataController : ControllerBase
         Documents.Operations.IndexDataOperation indexDataOperation,
         Documents.OcrLanguageWriter ocrLanguages,
         Concurrency.DocumentVerbs documents,
-        Documents.MaskChangeRehousing rehousing)
+        Documents.MaskChangeRehousing rehousing,
+        DocumentSummaryRowBuilder summaryRows)
     {
+        _summaryRows = summaryRows;
         _wormLock = wormLock;
         _dbContext = dbContext;
         _access = access;
@@ -83,6 +86,10 @@ public class DocumentMetadataController : ControllerBase
 
         /// <summary>What this document's mask picker offers (#2169, ADR 1049).</summary>
         public List<Documents.MaskChoiceResource> Choices { get; set; } = [];
+
+        /// <summary>The affected folder-listing row after a mask assignment (ADR 1280, issue #3085).</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Documents.DocumentSummaryResource? Row { get; set; }
     }
 
     public class SetMaskRequest
@@ -192,7 +199,9 @@ public class DocumentMetadataController : ControllerBase
         await _wormLock.ReconcileAsync(documentId, cancellationToken); // the mask's retention may now apply
         await _audit.RecordAsync(AuditActions.DocumentMaskAssigned, "Document", documentId, document.Name, $"Mask set to '{mask.Name}'", cancellationToken: cancellationToken);
 
-        return Ok(await BuildMaskResourceAsync(documentId, mask.VersionId, cancellationToken));
+        var resource = await BuildMaskResourceAsync(documentId, mask.VersionId, cancellationToken);
+        resource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        return Ok(resource);
     }
 
     public class SetContentsSortOrderRequest
@@ -253,6 +262,10 @@ public class DocumentMetadataController : ControllerBase
     {
         public Guid? SensitivityLabelId { get; set; }
         public string SensitivityLabelName { get; set; } = string.Empty;
+
+        /// <summary>The affected folder-listing row after a sensitivity change (ADR 1280, issue #3085).</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Documents.DocumentSummaryResource? Row { get; set; }
     }
 
     // Sets the document's data-classification / sensitivity label (ADR "Configurable sensitivity labels + upload
@@ -295,7 +308,13 @@ public class DocumentMetadataController : ControllerBase
         await _queue.EnqueueAsync(documentId, cancellationToken);
         await _audit.RecordAsync(AuditActions.DocumentSensitivityChanged, "Document", documentId, document.Name, $"Sensitivity set to {labelName ?? "None"}", cancellationToken: cancellationToken);
 
-        return Ok(new SensitivityResource { SensitivityLabelId = request.LabelId, SensitivityLabelName = labelName ?? "", Links = [new Link("self", $"/api/documents/{documentId}/sensitivity", "GET")] });
+        return Ok(new SensitivityResource
+        {
+            SensitivityLabelId = request.LabelId,
+            SensitivityLabelName = labelName ?? string.Empty,
+            Links = [new Link("self", $"/api/documents/{documentId}/sensitivity", "GET")],
+            Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken),
+        });
     }
 
 

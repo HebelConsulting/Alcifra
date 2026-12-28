@@ -325,8 +325,9 @@ public class GroupsController : ControllerBase
         }
 
         var group = await _dbContext.Groups.Where(g => g.Id == groupId).Select(g => new { g.TenantId }).SingleOrDefaultAsync(cancellationToken);
+        var member = await _dbContext.Users.Where(u => u.Id == userId).Select(u => new { u.Email, u.DisplayName }).SingleOrDefaultAsync(cancellationToken);
 
-        if (group is null || !await _dbContext.Users.AnyAsync(u => u.Id == userId, cancellationToken))
+        if (group is null || member is null)
         {
             return NotFound();
         }
@@ -337,10 +338,21 @@ public class GroupsController : ControllerBase
         {
             _dbContext.GroupMemberships.Add(new GroupMembership { TenantId = group.TenantId, GroupId = groupId, UserId = userId });
             await _dbContext.SaveChangesAsync(cancellationToken);
-            await _audit.RecordAsync(AuditActions.GroupMemberAdded, "Group", groupId, await GroupNameAsync(groupId, cancellationToken), $"member: {await UserNameAsync(userId, cancellationToken)}", cancellationToken: cancellationToken);
+            await _audit.RecordAsync(AuditActions.GroupMemberAdded, "Group", groupId, await GroupNameAsync(groupId, cancellationToken), $"member: {member.DisplayName}", cancellationToken: cancellationToken);
         }
 
-        return NoContent();
+        // The member listing row (ADR 1280, issue #3085): same shape ListMembers returns.
+        return Ok(new MemberResource
+        {
+            Id = userId,
+            Email = member.Email,
+            DisplayName = member.DisplayName,
+            Links =
+            [
+                new Link("self", $"/api/users/{userId}", "GET"),
+                new Link("remove", $"/api/groups/{groupId}/members/{userId}", "DELETE"),
+            ],
+        });
     }
 
     public class AddMemberRequest

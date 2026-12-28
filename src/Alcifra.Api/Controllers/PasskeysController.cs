@@ -186,7 +186,7 @@ public class PasskeysController : ControllerBase
             throw new PasskeyVerificationFailedException(e.Message);
         }
 
-        _dbContext.WebAuthnCredentials.Add(new WebAuthnCredential
+        var created = new WebAuthnCredential
         {
             Id = Guid.NewGuid(),
             TenantId = _currentTenantAccessor.TenantId!.Value,
@@ -198,11 +198,19 @@ public class PasskeysController : ControllerBase
             Transports = credential.Transports is { Length: > 0 } t ? string.Join(',', t) : null,
             Name = request.Name.Trim(),
             CreatedAt = DateTimeOffset.UtcNow,
-        });
+        };
+        _dbContext.WebAuthnCredentials.Add(created);
         await _dbContext.SaveChangesAsync(cancellationToken);
-        await _audit.RecordAsync(AuditActions.PasskeyRegistered, "User", userId, request.Name.Trim(), cancellationToken: cancellationToken);
+        await _audit.RecordAsync(AuditActions.PasskeyRegistered, "User", userId, created.Name, cancellationToken: cancellationToken);
 
-        return Ok(new { name = request.Name.Trim() });
+        // The passkey listing row (ADR 1280, issue #3085), same shape List returns.
+        return Ok(new PasskeyResource
+        {
+            Id = created.Id,
+            Name = created.Name,
+            CreatedAt = created.CreatedAt,
+            Links = [new Link("self", $"/api/users/me/passkeys/{created.Id}", "DELETE")],
+        });
     }
 
     public class PasskeyListResource : HypermediaResource

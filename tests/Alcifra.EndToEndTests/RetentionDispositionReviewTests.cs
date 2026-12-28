@@ -41,11 +41,17 @@ public class RetentionDispositionReviewTests
 
         // Extend → the schedule shows the override + no longer overdue, and disposing it is now refused.
         var until = DateOnly.FromDateTime(DateTime.UtcNow).AddYears(3).ToString("yyyy-MM-dd");
-        Assert.Equal(HttpStatusCode.NoContent, (await records.PostAsJsonAsync($"/api/retention/{toExtend}/extend", new { until })).StatusCode);
+        using var extended = await records.PostAsJsonAsync($"/api/retention/{toExtend}/extend", new { until });
+        Assert.Equal(HttpStatusCode.OK, extended.StatusCode);
+        var returned = JsonSerializer.Deserialize<JsonElement>(await extended.Content.ReadAsStringAsync());
+        Assert.Equal(toExtend, returned.GetProperty("documentId").GetGuid());
+        Assert.Equal(until, returned.GetProperty("retentionOverrideUntil").GetString());
+        Assert.False(returned.GetProperty("overdue").GetBoolean());
         var row = (await TestJson.Get(records, "/api/retention/schedule")).GetProperty("items").EnumerateArray()
             .Single(i => i.GetProperty("documentId").GetGuid() == toExtend);
         Assert.Equal(until, row.GetProperty("retentionOverrideUntil").GetString());
         Assert.False(row.GetProperty("overdue").GetBoolean());
+        Assert.Equal(row.GetRawText(), returned.GetRawText());
         var reDispose = await records.PostAsync($"/api/retention/{toExtend}/dispose", null);
         Assert.Equal(HttpStatusCode.BadRequest, reDispose.StatusCode);
         Assert.Equal("DOCUMENT_NOT_ELIGIBLE_FOR_DISPOSITION", await ErrorCodeAsync(reDispose));

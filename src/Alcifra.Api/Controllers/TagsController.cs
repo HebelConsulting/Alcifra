@@ -133,7 +133,7 @@ public partial class TagsController : ControllerBase
         var tag = new TagDefinition { Id = Guid.NewGuid(), TenantId = tenantId, Name = name, Color = request.Color, CreatedAt = DateTimeOffset.UtcNow };
         _dbContext.TagDefinitions.Add(tag);
         await _dbContext.SaveChangesAsync(cancellationToken);
-        return Ok(new TagResource { Id = tag.Id, Name = tag.Name, Color = tag.Color });
+        return Ok(Row(tag));
     }
 
     // Rename (cascades the DocumentTag strings + reindex) and/or recolour a catalog tag.
@@ -195,7 +195,7 @@ public partial class TagsController : ControllerBase
             cancellationToken: cancellationToken);
 
         _tags.EmitETag(Response, tag);
-        return Ok(new TagResource { Id = tag.Id, Name = tag.Name, Color = tag.Color, Etag = tag.ConcurrencyToken });
+        return Ok(Row(tag));
     }
 
     // Retire (soft — DELETE) / un-retire a catalog tag. Existing usages on documents are grandfathered.
@@ -203,7 +203,7 @@ public partial class TagsController : ControllerBase
     public Task<IActionResult> Retire(Guid id, CancellationToken cancellationToken) => SetRetiredAsync(id, DateTimeOffset.UtcNow, cancellationToken);
 
     [HttpPost("{id:guid}/unretire")]
-    public Task<IActionResult> Unretire(Guid id, CancellationToken cancellationToken) => SetRetiredAsync(id, null, cancellationToken);
+    public Task<IActionResult> Unretire(Guid id, CancellationToken cancellationToken) => SetRetiredAsync(id, null, cancellationToken, returnRow: true);
 
     // Fold this catalog tag into another: re-tag every document that has it, then remove this definition.
     [HttpPost("{id:guid}/merge")]
@@ -251,7 +251,7 @@ public partial class TagsController : ControllerBase
         return NoContent();
     }
 
-    private async Task<IActionResult> SetRetiredAsync(Guid id, DateTimeOffset? retiredAt, CancellationToken cancellationToken)
+    private async Task<IActionResult> SetRetiredAsync(Guid id, DateTimeOffset? retiredAt, CancellationToken cancellationToken, bool returnRow = false)
     {
         if (!await IsTenantAdminAsync(cancellationToken))
         {
@@ -266,8 +266,23 @@ public partial class TagsController : ControllerBase
 
         tag.RetiredAt = retiredAt;
         await _dbContext.SaveChangesAsync(cancellationToken);
-        return NoContent();
+        return returnRow ? Ok(Row(tag)) : NoContent();
     }
+
+    // The catalog row List returns, so create/update/unretire answer with the same shape (ADR 1280, issue #3085).
+    private static TagResource Row(TagDefinition tag) => new()
+    {
+        Id = tag.Id,
+        Name = tag.Name,
+        Color = tag.Color,
+        Etag = tag.ConcurrencyToken,
+        Links =
+        [
+            new Link("self", $"/api/tags/{tag.Id}", "PUT"),
+            new Link("retire", $"/api/tags/{tag.Id}", "DELETE"),
+            new Link("merge", $"/api/tags/{tag.Id}/merge", "POST"),
+        ],
+    };
 
     /// <summary>
     /// Re-points every <c>DocumentTag</c> row with <paramref name="oldName"/> to <paramref name="newName"/>,

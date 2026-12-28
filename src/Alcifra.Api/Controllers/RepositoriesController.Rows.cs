@@ -1,4 +1,12 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Alcifra.Api.Documents;
 using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Acl;
+using Alcifra.Domain.Documents;
+using Alcifra.Domain.Masks;
+using Alcifra.Infrastructure.Masks;
+using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Controllers;
 
@@ -79,4 +87,87 @@ public partial class RepositoriesController
     {
         public List<RepositoryResource> Repositories { get; set; } = [];
     }
+
+    // The full listing row (ADR 1280, issue #3085): one builder shared by the repository listing and by the
+    // create/import answers, so both say the same thing about a repository.
+    private RepositoryResource BuildRepositoryRow(
+        RepositoryRow candidate, EffectiveRights rights, MaskContainmentRules rules,
+        IReadOnlyDictionary<Guid, ModuleVocabularies.Vocabulary>? nameVocabularies)
+    {
+        var rowLinks = new List<Link>
+        {
+            new("self", Url.Action(nameof(Get), new { repositoryId = candidate.Id })!, "GET"),
+            new("document", $"/api/documents/{candidate.Id}", "GET"),
+            new("children", $"/api/documents/{candidate.Id}/children", "GET"),
+            new("references", $"/api/documents/{candidate.Id}/references", "GET"),
+            new("recycle-bin", $"/api/repositories/{candidate.Id}/recycle-bin", "GET"),
+            new("index-data", $"/api/documents/{candidate.Id}/index-data", "GET"),
+            new("mask", $"/api/documents/{candidate.Id}/mask", "GET"),
+        };
+        var offered = Hypermedia.RowCapabilities.OfferedOn(candidate.MaskId, rights);
+        return new RepositoryResource
+        {
+            Id = candidate.Id,
+            Name = candidate.Name,
+            CanDelete = offered.CanDelete,
+            CanEditIndexData = offered.CanEditIndexData,
+            CanMove = offered.CanMove,
+            CanManagePermissions = offered.CanManagePermissions,
+            CanCreateChildren = ChildCreationPolicy.AdmitsPlainChild(candidate.MaskId, parentIsPersonalRoot: false)
+                && rights.CanCreateSubItems,
+            HasChildren = candidate.HasChildren,
+            HasVersions = candidate.HasVersions,
+            HasSubfolders = candidate.HasSubfolders,
+            Links = rowLinks,
+            Admits = Documents.CreatableChildren.For(rules, candidate.Id, candidate.MaskId, isPersonalRoot: false, nameVocabularies),
+            Icon = rules.IconOf(candidate.MaskId),
+        };
+    }
+
+    private async Task<RepositoryResource?> BuildRepositoryRowAsync(Guid repositoryId, CancellationToken cancellationToken)
+    {
+        if (_currentTenantAccessor.TenantId is not { } tenantId)
+        {
+            return null;
+        }
+
+        var candidate = await _dbContext.Documents
+            .Where(d => d.Id == repositoryId && d.ParentId == null && d.PersonalOfUserId == null)
+            .Select(d => new RepositoryRow(
+                d.Id,
+                d.Name,
+                d.CreatedAt,
+                _dbContext.Documents.Any(c => c.ParentId == d.Id)
+                    || _dbContext.DocumentReferences.Any(x => x.ParentFolderId == d.Id),
+                _dbContext.DocumentVersions.Any(v => v.DocumentId == d.Id),
+                _dbContext.Documents.Any(c => c.ParentId == d.Id && !_dbContext.DocumentVersions.Any(v => v.DocumentId == c.Id))
+                    || _dbContext.DocumentReferences.Any(x => x.ParentFolderId == d.Id && !_dbContext.DocumentVersions.Any(v => v.DocumentId == x.TargetDocumentId)),
+                _dbContext.MaskVersions.Where(mv => mv.Id == d.MaskVersionId).Select(mv => (Guid?)mv.MaskId).FirstOrDefault()))
+            .SingleOrDefaultAsync(cancellationToken);
+        if (candidate is null)
+        {
+            return null;
+        }
+
+        var rightsByRow = await _access.GetCallerRightsForManyAsync([repositoryId], cancellationToken);
+        if (!rightsByRow.TryGetValue(repositoryId, out var rights) || !rights.CanSee)
+        {
+            return null;
+        }
+
+        var rules = await _containment.ForAsync(_dbContext, tenantId, cancellationToken);
+        var vocabularies = await Documents.ModuleVocabularies.NamesForTenantAsync(
+            _modules, _dbContext, _logger, DateTimeOffset.UtcNow, cancellationToken);
+        return BuildRepositoryRow(candidate, rights, rules, vocabularies);
+    }
+
+    private async Task<object> DocumentRowOrStubAsync(Guid documentId, string name, CancellationToken cancellationToken) =>
+        await _summaryRows.BuildSingleAsync(documentId, cancellationToken) is { } row
+            ? row
+            : new DocumentSummaryResource
+            {
+                Id = documentId,
+                Name = name,
+                Links = [new Link("self", $"/api/documents/{documentId}", "GET")],
+            };
 }

@@ -126,6 +126,34 @@ public sealed class CertificateEnrolment(
             ? await ListTenantAsync(cancellationToken)
             : await ListAsync(holder: null, cancellationToken);
 
+    /// <summary>One certificate's listed row for a caller who may have just revoked it (ADR 1280).</summary>
+    public async Task<Listed?> FindVisibleAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        if ((await ListVisibleAsync(cancellationToken)).FirstOrDefault(r => r.DocumentId == documentId) is { } visible)
+        {
+            return visible;
+        }
+
+        // A user administrator may revoke a key outside their own visible set; resolve its holder and ask the
+        // listing that admits a holder filter.
+        var holderUserId = await dbContext.EnrolledCertificates.AsNoTracking()
+            .Where(c => c.DocumentId == documentId)
+            .Select(c => (Guid?)c.UserId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (holderUserId is not { } holderId)
+        {
+            return null;
+        }
+
+        var email = await dbContext.Users.AsNoTracking()
+            .Where(u => u.Id == holderId)
+            .Select(u => u.Email)
+            .SingleOrDefaultAsync(cancellationToken);
+        return email is null
+            ? null
+            : (await ListAsync(email, cancellationToken)).FirstOrDefault(r => r.DocumentId == documentId);
+    }
+
     private async Task<IReadOnlyList<Listed>> ListedAsync(IQueryable<Domain.Certificates.EnrolledCertificate> query, CancellationToken cancellationToken)
     {
         var rows = await query.ToListAsync(cancellationToken);

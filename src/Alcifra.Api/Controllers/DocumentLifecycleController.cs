@@ -41,6 +41,7 @@ public class DocumentLifecycleController : ControllerBase
     private readonly IWormLockService _wormLock;
     private readonly Documents.MailboxAddressClaims _mailboxAddressClaims;
     private readonly DocumentDeleteOperation _deleteOperation;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     // A check-out hands its holder the content (the check-out list, the WebDAV Check-out folder), so encrypted content
     // is checked out only by its audience (ADR 0983).
@@ -59,8 +60,10 @@ public class DocumentLifecycleController : ControllerBase
         Documents.MailboxAddressClaims mailboxAddressClaims,
         Concurrency.DocumentVerbs documents,
         Audience.ContentAudience audience,
-        DocumentDeleteOperation deleteOperation)
+        DocumentDeleteOperation deleteOperation,
+        DocumentSummaryRowBuilder summaryRows)
     {
+        _summaryRows = summaryRows;
         _audience = audience;
         _objectStorage = objectStorage;
         _userSystemRights = userSystemRights;
@@ -124,7 +127,7 @@ public class DocumentLifecycleController : ControllerBase
         }
 
         SetETag(document.ConcurrencyToken);
-        return Ok(new DocumentsController.DocumentResource { Id = documentId, Name = document.Name });
+        return Ok(await ListingRowOrStubAsync(documentId, document.Name, cancellationToken));
     }
 
     // Check-in / unlock / discard / override (release the lock) — ADR "Document check-out / check-in". The
@@ -253,13 +256,20 @@ public class DocumentLifecycleController : ControllerBase
             await _audit.RecordAsync(AuditActions.DocumentRestored, "Document", documentId, document.Name, cancellationToken: cancellationToken);
         }
 
-        return Ok(new DocumentsController.DocumentResource
-        {
-            Id = documentId,
-            Name = document.Name,
-            Links = [new Link("self", Url.Action(nameof(DocumentsController.Get), "Documents", new { documentId })!, "GET")],
-        });
+        return Ok(await ListingRowOrStubAsync(documentId, document.Name, cancellationToken));
     }
+
+    // The affected listing row (ADR 1280, issue #3085) — the full row the folder listing returns, with the
+    // old DocumentResource stub as fallback.
+    private async Task<object> ListingRowOrStubAsync(Guid documentId, string name, CancellationToken cancellationToken) =>
+        await _summaryRows.BuildSingleAsync(documentId, cancellationToken) is { } row
+            ? row
+            : new DocumentsController.DocumentResource
+            {
+                Id = documentId,
+                Name = name,
+                Links = [new Link("self", Url.Action(nameof(DocumentsController.Get), "Documents", new { documentId })!, "GET")],
+            };
 
     // Permanently removes a recycle-bin document + its soft-deleted subtree (blobs + rows + search index),
     // irreversibly. Tenant-admin-only; refused for an active (not-recycled) document or one under legal hold.

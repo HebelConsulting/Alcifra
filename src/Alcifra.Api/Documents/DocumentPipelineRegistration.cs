@@ -27,6 +27,8 @@ public static class DocumentPipelineRegistration
         services.AddScoped<TypedItemWriter>();
         // The listing-row projection shared by the children listing and the finalize response (ADR 1276).
         services.AddScoped<DocumentSummaryRowBuilder>();
+        // The typed-entry row a contact or appointment collection lists (ADR 1280).
+        services.AddScoped<TypedEntryRowBuilder>();
         return services;
     }
 }

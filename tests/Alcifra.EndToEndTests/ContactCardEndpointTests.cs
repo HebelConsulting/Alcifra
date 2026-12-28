@@ -160,7 +160,7 @@ public class ContactCardEndpointTests
             }),
         };
         put.Headers.TryAddWithoutValidation("If-Match", etag);
-        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(put)).StatusCode);
 
         // Read the STORED CARD back over CardDAV — the bytes another client would sync, not our own projection
         // of them. This is the assertion that a purely in-memory test cannot make.
@@ -214,7 +214,7 @@ public class ContactCardEndpointTests
             }),
         };
         put.Headers.TryAddWithoutValidation("If-Match", get.Headers.ETag!.Tag);
-        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(put)).StatusCode);
 
         var uidAfter = UidOf(await RawCardAsync(dav, auth, itemHref));
         Assert.Equal(uidBefore, uidAfter);
@@ -237,7 +237,7 @@ public class ContactCardEndpointTests
             Content = JsonContent.Create(new { formattedName = "Anna Meyer", givenName = "Anna", familyName = "Meyer", note = "Edited." }),
         };
         put.Headers.TryAddWithoutValidation("If-Match", get.Headers.ETag!.Tag);
-        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(put)).StatusCode);
 
         var after = (await TestJson.Get(api, $"/api/documents/{documentId}/versions")).GetProperty("versions").GetArrayLength();
         Assert.Equal(before + 1, after);

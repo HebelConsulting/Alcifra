@@ -318,7 +318,7 @@ public partial class CertificateEnrolmentTests
                 .Single(k => k.GetProperty("documentId").GetGuid() == documentId);
             using (var revoked = await rig.Member.PostAsJsonAsync(Links(listed)["revoke"], new { reason = "replaced" }))
             {
-                Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
             }
 
             await ExpectRefusalAsync(

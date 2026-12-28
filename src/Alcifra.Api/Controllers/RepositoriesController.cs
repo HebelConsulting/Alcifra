@@ -42,6 +42,7 @@ public partial class RepositoriesController : ControllerBase
     // For the name vocabularies a module's masks may declare (ABI 0.21) — empty with no module loaded.
     private readonly IReadOnlyList<Alcifra.Infrastructure.Modules.ModuleLoader.LoadedModule> _modules;
     private readonly ILogger<RepositoriesController> _logger;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     public RepositoriesController(
         AlcifraDbContext dbContext,
@@ -57,8 +58,10 @@ public partial class RepositoriesController : ControllerBase
         Alcifra.Infrastructure.Masks.IMaskContainmentProvider containment,
         Documents.DocumentAccessService access,
         IReadOnlyList<Alcifra.Infrastructure.Modules.ModuleLoader.LoadedModule> modules,
-        ILogger<RepositoriesController> logger)
+        ILogger<RepositoriesController> logger,
+        DocumentSummaryRowBuilder summaryRows)
     {
+        _summaryRows = summaryRows;
         _modules = modules;
         _logger = logger;
         _dbContext = dbContext;
@@ -192,51 +195,7 @@ public partial class RepositoriesController : ControllerBase
                 // mean "not available". The three rights a destructive menu needs ARE answered, as the
                 // CanDelete/CanEditIndexData/CanMove flags — a flag is a yes/no this listing can now afford,
                 // where a rel is an address a row should not multiply (#858).
-                var rowLinks = new List<Link>
-                {
-                        new Link("self", Url.Action(nameof(Get), new { repositoryId = candidate.Id })!, "GET"),
-                        // The SAME object seen as a document (ADR 0200 — a repository IS a document with no
-                        // parent). `self` here is the repository view, which answers different questions and
-                        // carries different rels; anything that needs the document view — its grants, its
-                        // sensitivity, its check-out state — must follow this instead. Without it a client
-                        // holding a repository row has no address for the document at all, and the manage-access
-                        // dialog read the repository resource, found no `acl-entries`, and told the user it had
-                        // no permission (issue #416).
-                        new Link("document", $"/api/documents/{candidate.Id}", "GET"),
-                        new Link("children", $"/api/documents/{candidate.Id}/children", "GET"),
-                        // Opening a repository lists its children AND the shortcuts filed in it, exactly as
-                        // opening any other folder does — so the row must carry both, or a client following
-                        // rels has to fall back to fetching the resource on the one node it starts from.
-                        new Link("references", $"/api/documents/{candidate.Id}/references", "GET"),
-                        new Link("recycle-bin", $"/api/repositories/{candidate.Id}/recycle-bin", "GET"),
-                        new Link("index-data", $"/api/documents/{candidate.Id}/index-data", "GET"),
-                        new Link("mask", $"/api/documents/{candidate.Id}/mask", "GET"),
-                };
-
-                // As a row may offer them: a folder the core holds is never deleted, renamed or moved (ADR 1066).
-                var rights = Hypermedia.RowCapabilities.OfferedOn(candidate.MaskId, candidateRights[candidate.Id]);
-
-                visible.Add(new RepositoryResource
-                {
-                    Id = candidate.Id,
-                    Name = candidate.Name,
-                    CanDelete = rights.CanDelete,
-                    CanEditIndexData = rights.CanEditIndexData,
-                    CanMove = rights.CanMove,
-                    CanManagePermissions = rights.CanManagePermissions,
-                    // Replaces the `create-child` rel this row used to add beside `children` — one address
-                    // under two names, with the method already saying which action it is (#854, ADR 0719).
-                    // The rel answered the mask half only; the flag answers both, and the rights are already
-                    // in hand here.
-                    CanCreateChildren = ChildCreationPolicy.AdmitsPlainChild(candidate.MaskId, parentIsPersonalRoot: false)
-                        && rights.CanCreateSubItems,
-                    HasChildren = candidate.HasChildren,
-                    HasVersions = candidate.HasVersions,
-                    HasSubfolders = candidate.HasSubfolders,
-                    Links = rowLinks,
-                    Admits = Documents.CreatableChildren.For(rules, candidate.Id, candidate.MaskId, isPersonalRoot: false, nameVocabularies),
-                    Icon = rules.IconOf(candidate.MaskId),
-                });
+                visible.Add(BuildRepositoryRow(candidate, candidateRights[candidate.Id], rules, nameVocabularies));
             }
 
             lastExaminedCreatedAt = candidate.CreatedAt;
@@ -386,8 +345,9 @@ public partial class RepositoriesController : ControllerBase
             Name = document.Name,
             Links = [new Link("self", Url.Action(nameof(Get), new { repositoryId = document.Id })!, "GET")],
         };
+        object payload = await BuildRepositoryRowAsync(document.Id, cancellationToken) is { } row ? row : resource;
 
-        return CreatedAtAction(nameof(Get), new { repositoryId = document.Id }, resource);
+        return CreatedAtAction(nameof(Get), new { repositoryId = document.Id }, payload);
     }
 
     [HttpGet("{repositoryId:guid}")]
@@ -680,12 +640,7 @@ public partial class RepositoriesController : ControllerBase
             id = Documents.CallerDocumentIds.For(parent.TenantId, slug);
             if (await _dbContext.Documents.Where(d => d.Id == id).Select(d => d.Name).SingleOrDefaultAsync(cancellationToken) is { } existingName)
             {
-                return Ok(new DocumentSummaryResource
-                {
-                    Id = id,
-                    Name = existingName,
-                    Links = [new Link("self", $"/api/documents/{id}", "GET")],
-                });
+                return Ok(await DocumentRowOrStubAsync(id, existingName, cancellationToken));
             }
         }
 
@@ -716,14 +671,8 @@ public partial class RepositoriesController : ControllerBase
         await _queue.EnqueueAsync(document.Id, cancellationToken);
         await _audit.RecordAsync(AuditActions.DocumentCreated, "Document", document.Id, document.Name, cancellationToken: cancellationToken);
 
-        var resource = new DocumentSummaryResource
-        {
-            Id = document.Id,
-            Name = document.Name,
-            Links = [new Link("self", $"/api/documents/{document.Id}", "GET")],
-        };
-
-        return CreatedAtAction(nameof(DocumentsController.Get), "Documents", new { documentId = document.Id }, resource);
+        return CreatedAtAction(nameof(DocumentsController.Get), "Documents", new { documentId = document.Id },
+            await DocumentRowOrStubAsync(document.Id, document.Name, cancellationToken));
     }
 
     public class RecycleBinItemResource : HypermediaResource
@@ -901,6 +850,8 @@ public partial class RepositoriesController : ControllerBase
             comments = result.Comments,
             skipped = result.Skipped,
             links = new[] { new Link("self", $"/api/repositories/{result.RootDocumentId}", "GET") },
+            // The created repository's full listing row alongside the import counts (ADR 1280, issue #3085).
+            row = await BuildRepositoryRowAsync(result.RootDocumentId, cancellationToken),
         });
     }
 

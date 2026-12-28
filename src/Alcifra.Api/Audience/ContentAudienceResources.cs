@@ -43,6 +43,11 @@ public class ContentAudienceResource : HypermediaResource
 
     /// <summary>Readers not declared yet, offered to a caller who may change the audience; empty for anyone else.</summary>
     public List<ContentAudienceCandidate> Candidates { get; set; } = [];
+
+    /// <summary>The declaring document's folder-listing row after a <c>PUT</c> (ADR 1280, issue #3085):
+    /// <c>encryptedForCaller</c> can change with the audience. Omitted on <c>GET</c>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Documents.DocumentSummaryResource? Row { get; set; }
 }
 
 /// <summary>One declared row: a user or a group.</summary>

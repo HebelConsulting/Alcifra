@@ -41,6 +41,7 @@ public class DocumentsController : ControllerBase
     private readonly Documents.DocumentAccessService _access;
     private readonly ICurrentUserAccessor _currentUserAccessor;
     private readonly IDocumentIndexQueue _queue;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     public DocumentsController(
         AlcifraDbContext dbContext,
@@ -59,8 +60,10 @@ public class DocumentsController : ControllerBase
         Concurrency.DocumentVerbs documents,
         Audience.ContentAudience audience,
         Documents.Operations.DocumentRenameOperation renameOperation,
-        Documents.Operations.DocumentMoveOperation moveOperation)
+        Documents.Operations.DocumentMoveOperation moveOperation,
+        DocumentSummaryRowBuilder summaryRows)
     {
+        _summaryRows = summaryRows;
         _renameOperation = renameOperation;
         _moveOperation = moveOperation;
         _moduleReports = moduleReports;
@@ -597,12 +600,7 @@ public class DocumentsController : ControllerBase
         var result = await _renameOperation.RenameAsync(documentId, request.Name, _documents.IfMatch(Request),
             origin: null, cancellationToken, requireIfMatch: true);
         SetETag(result.Etag);
-        return Ok(new DocumentResource
-        {
-            Id = result.DocumentId,
-            Name = result.Name,
-            Links = [new Link("self", Url.Action(nameof(Get), new { documentId })!, "GET")],
-        });
+        return Ok(await ListingRowOrStubAsync(result.DocumentId, result.Name, cancellationToken));
     }
 
     public class MoveRequest
@@ -621,12 +619,7 @@ public class DocumentsController : ControllerBase
         var result = await _moveOperation.MoveAsync(documentId, request.ParentId, _documents.IfMatch(Request),
             origin: null, cancellationToken, requireIfMatch: true);
         SetETag(result.Etag);
-        return Ok(new DocumentResource
-        {
-            Id = result.DocumentId,
-            Name = result.Name,
-            Links = [new Link("self", Url.Action(nameof(Get), new { documentId })!, "GET")],
-        });
+        return Ok(await ListingRowOrStubAsync(result.DocumentId, result.Name, cancellationToken));
     }
 
     public class SetPrimaryLocationRequest
@@ -750,13 +743,21 @@ public class DocumentsController : ControllerBase
             await _audit.RecordAsync(AuditActions.ReferenceRemoved, "Document", documentId, document.Name, "Redundant reference removed at new primary location", cancellationToken: cancellationToken);
         }
 
-        return Ok(new DocumentResource
-        {
-            Id = documentId,
-            Name = document.Name,
-            Links = [new Link("self", Url.Action(nameof(Get), new { documentId })!, "GET")],
-        });
+        return Ok(await ListingRowOrStubAsync(documentId, document.Name, cancellationToken));
     }
+
+    // The affected listing row for a compound document edit (ADR 1280, issue #3085): the same full row the
+    // folder listing returns. The old DocumentResource stub (id, name, self) is the fallback when the row
+    // cannot be built.
+    private async Task<object> ListingRowOrStubAsync(Guid documentId, string name, CancellationToken cancellationToken) =>
+        await _summaryRows.BuildSingleAsync(documentId, cancellationToken) is { } row
+            ? row
+            : new DocumentResource
+            {
+                Id = documentId,
+                Name = name,
+                Links = [new Link("self", Url.Action(nameof(Get), new { documentId })!, "GET")],
+            };
 
     // Note: the mask / index-data / versions / comments reads serve soft-deleted (recycle-bin) documents (ADR
     // "Recycle bin tab") so the recycle-bin detail pane can inspect a deleted item; GET /documents/{id} itself

@@ -283,6 +283,14 @@ public class MasksController : ControllerBase
         public Guid? DefaultSensitivityLabelId { get; set; }
 
         public List<FieldDefinitionResource> Fields { get; set; } = [];
+
+        // The list-row fields (MaskSummaryResource) travel on the create response too (ADR 1280, issue #3085),
+        // so a newly created mask can be inserted into the catalog without re-listing.
+        public bool IsFolderMask { get; set; }
+
+        public List<string> FileExtensions { get; set; } = [];
+
+        public bool IsFreelyAssignable { get; set; }
     }
 
     [HttpPost]
@@ -324,6 +332,10 @@ public class MasksController : ControllerBase
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         var resource = BuildResource(mask.Id, maskVersion.Name, maskVersion.VersionNumber, maskVersion.ReviewSlaDays, maskVersion.RetentionYears, maskVersion.DefaultSensitivityLabelId, fieldDefinitions);
+        resource.IsFolderMask = false;
+        resource.FileExtensions = [];
+        resource.IsFreelyAssignable = Documents.MaskChoiceList.IsFreelyAssignable(mask.Id, isFolderMask: false, claimedByExtension: false);
+        resource.Links = [new Link("self", $"/api/masks/{mask.Id}", "GET")];
 
         return CreatedAtAction(nameof(Get), new { maskId = mask.Id }, resource);
     }

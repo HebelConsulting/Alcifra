@@ -154,6 +154,10 @@ public class AclEntriesController : ControllerBase
     public class InheritanceResource : HypermediaResource
     {
         public bool BreaksInheritance { get; set; }
+
+        /// <summary>The ACL rows now set directly on this document (ADR 1280, issue #3085): breaking copies the
+        /// governing scope's grants down, restoring discards them — the listing's row shape either way.</summary>
+        public List<AclEntryResource> Entries { get; set; } = [];
     }
 
     // The resolved "who can actually access this" view (ADR 0488): the effective grants (from the governing
@@ -518,7 +522,11 @@ public class AclEntriesController : ControllerBase
 
         if (document.BreaksInheritance == request.BreaksInheritance)
         {
-            return Ok(new InheritanceResource { BreaksInheritance = document.BreaksInheritance });
+            return Ok(new InheritanceResource
+            {
+                BreaksInheritance = document.BreaksInheritance,
+                Entries = await OwnEntriesAsync(documentId, cancellationToken),
+            });
         }
 
         if (request.BreaksInheritance)
@@ -574,8 +582,20 @@ public class AclEntriesController : ControllerBase
             request.BreaksInheritance ? AuditActions.AclInheritanceBroken : AuditActions.AclInheritanceRestored,
             "Document", documentId, document.Name, cancellationToken: cancellationToken);
 
-        return Ok(new InheritanceResource { BreaksInheritance = document.BreaksInheritance });
+        return Ok(new InheritanceResource
+        {
+            BreaksInheritance = document.BreaksInheritance,
+            Entries = await OwnEntriesAsync(documentId, cancellationToken),
+        });
     }
+
+    private async Task<List<AclEntryResource>> OwnEntriesAsync(Guid documentId, CancellationToken cancellationToken) =>
+        (await _dbContext.AclEntries
+            .Where(a => a.DocumentId == documentId)
+            .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
+            .ToListAsync(cancellationToken))
+        .Select(BuildResource)
+        .ToList();
 
     // The resolved "who can actually access this" view (ADR 0488): the effective grants (from the governing
     // scope) resolved to people — each granted group expanded to the users it confers access on, plus tenant

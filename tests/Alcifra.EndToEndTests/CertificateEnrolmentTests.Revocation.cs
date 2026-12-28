@@ -31,7 +31,7 @@ public partial class CertificateEnrolmentTests
             var revoke = Links(mine)["revoke"];
             using (var response = await rig.Member.PostAsJsonAsync(revoke, new { reason = "lost" }))
             {
-                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             }
 
             var after = (await TestJson.Get(rig.Member, root["certificates"])).EnumerateArray().Single();
@@ -102,7 +102,7 @@ public partial class CertificateEnrolmentTests
     private static async Task RevokeAsync(HttpClient holder, JsonElement key)
     {
         using var response = await holder.PostAsJsonAsync(Links(key)["revoke"], new { reason = "replaced" });
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public partial class CertificateEnrolmentTests
 
             using (var revoked = await rig.Admin.PostAsJsonAsync(Links(memberKey)["revoke"], new { reason = "other", text = "Card swapped at the front desk" }))
             {
-                Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
             }
 
             var seen = (await TestJson.Get(rig.Member, root["certificates"])).EnumerateArray().Single();
@@ -179,7 +179,7 @@ public partial class CertificateEnrolmentTests
 
             using (var response = await rig.Member.PostAsJsonAsync(Links(key)["revoke"], new { reason = "replaced" }))
             {
-                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             }
 
             using var scope = _factory.Services.CreateScope();

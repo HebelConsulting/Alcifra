@@ -278,7 +278,11 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
     public async Task<IActionResult> Revoke(Guid documentId, [FromBody] RevocationRequest request, CancellationToken cancellationToken)
     {
         await revocation.RevokeAsync(documentId, request.Reason, request.Text, cancellationToken);
-        return NoContent();
+        // The revoked certificate's listing row (ADR 1280, issue #3085), same shape the listing returns.
+        var row = await enrolment.FindVisibleAsync(documentId, cancellationToken);
+        return row is null
+            ? NoContent()
+            : Ok(Resource(row, await revocation.WhoseKeysMayBeRevokedAsync(cancellationToken)));
     }
 
     private static EnrolledResource Resource(CertificateEnrolment.Listed row, Func<Guid, bool> mayRevoke) => new()

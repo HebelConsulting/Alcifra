@@ -115,55 +115,17 @@ public class RetentionController : ControllerBase
             .ToListAsync(cancellationToken);
 
         var truncated = candidates.Count > MaxItems;
+        var requiresReview = await RequiresReviewAsync(cancellationToken);
         var items = new List<RetentionItemResource>();
         foreach (var candidate in candidates.Take(MaxItems))
         {
-            var currentVersion = await CurrentVersion.ResolveAsync(_dbContext.DocumentVersions, candidate.Id, candidate.CurrentVersionId, cancellationToken);
-            var anchor = currentVersion?.DocumentDate ?? DateOnly.FromDateTime(candidate.CreatedAt.UtcDateTime);
-
-            items.Add(new RetentionItemResource
-            {
-                DocumentId = candidate.Id,
-                DocumentName = candidate.Name,
-                RetentionYears = candidate.RetentionYears,
-                DispositionDate = Documents.RetentionSchedule.DispositionDateOf(anchor, candidate.RetentionYears).ToString("yyyy-MM-dd"),
-                // The SAME call the dispose endpoint's eligibility check makes (#871) — not a second computation
-                // that happens to agree, because the `dispose` rel below promises the endpoint will accept.
-                Overdue = Documents.RetentionSchedule.IsDue(anchor, candidate.RetentionYears, candidate.RetentionOverrideUntil, today),
-                SuspendedByHold = await _legalHold.IsFrozenAsync(candidate.Id, cancellationToken),
-                RetentionOverrideUntil = candidate.RetentionOverrideUntil?.ToString("yyyy-MM-dd"),
-            });
+            items.Add(await BuildItemAsync(
+                candidate.Id, candidate.Name, candidate.RetentionYears, candidate.CreatedAt,
+                candidate.RetentionOverrideUntil, candidate.CurrentVersionId, today, requiresReview, cancellationToken));
         }
 
         // Soonest disposition first.
         items.Sort((a, b) => string.CompareOrdinal(a.DispositionDate, b.DispositionDate));
-
-        var requiresReview = _currentTenantAccessor.TenantId is { } tenantId
-            && await _dbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.RequireDispositionReview).FirstOrDefaultAsync(cancellationToken);
-
-        // `dispose` is offered exactly where the endpoint will accept it, which takes THREE conditions and used
-        // to take one (#871). The tenant-wide review policy was the only one applied, so the rel appeared on
-        // rows that are not yet due and on rows frozen by a legal hold — and a client that trusted it, as ADR
-        // 0543 says a client should, was told an action would work that the endpoint refuses.
-        //
-        // The per-row halves mirror `IsEligibleForDispositionAsync` and the legal-hold check in Dispose, via the
-        // shared rule rather than a second computation (RetentionSchedule) — the rel is a PROMISE, and a promise
-        // backed by a copy is only as good as the copies agreeing.
-        //
-        // `extend` stays unconditional: extending is what a not-yet-due or held document is FOR, and it is the
-        // one action review-before-disposition never blocks.
-        foreach (var item in items)
-        {
-            var mayDispose = !requiresReview && item.Overdue && !item.SuspendedByHold;
-
-            item.Links = mayDispose
-                ?
-                [
-                    new Link("dispose", $"/api/retention/{item.DocumentId}/dispose", "POST"),
-                    new Link("extend", $"/api/retention/{item.DocumentId}/extend", "POST"),
-                ]
-                : [new Link("extend", $"/api/retention/{item.DocumentId}/extend", "POST")];
-        }
 
         return Ok(new RetentionScheduleResource
         {
@@ -172,6 +134,45 @@ public class RetentionController : ControllerBase
             RequiresReview = requiresReview,
             Links = [new Link("self", "/api/retention/schedule", "GET")],
         });
+    }
+
+    // The row is built once for the schedule and for an extension's answer (ADR 1280, issue #3085).
+    private async Task<bool> RequiresReviewAsync(CancellationToken cancellationToken) =>
+        _currentTenantAccessor.TenantId is { } tenantId
+        && await _dbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.RequireDispositionReview).FirstOrDefaultAsync(cancellationToken);
+
+    private async Task<RetentionItemResource> BuildItemAsync(
+        Guid documentId, string documentName, int retentionYears, DateTimeOffset createdAt,
+        DateOnly? retentionOverrideUntil, Guid? currentVersionId, DateOnly today, bool requiresReview,
+        CancellationToken cancellationToken)
+    {
+        var currentVersion = await CurrentVersion.ResolveAsync(_dbContext.DocumentVersions, documentId, currentVersionId, cancellationToken);
+        var anchor = currentVersion?.DocumentDate ?? DateOnly.FromDateTime(createdAt.UtcDateTime);
+        var item = new RetentionItemResource
+        {
+            DocumentId = documentId,
+            DocumentName = documentName,
+            RetentionYears = retentionYears,
+            DispositionDate = Documents.RetentionSchedule.DispositionDateOf(anchor, retentionYears).ToString("yyyy-MM-dd"),
+            // The SAME call the dispose endpoint's eligibility check makes (#871) — not a second computation
+            // that happens to agree, because the `dispose` rel below promises the endpoint will accept.
+            Overdue = Documents.RetentionSchedule.IsDue(anchor, retentionYears, retentionOverrideUntil, today),
+            SuspendedByHold = await _legalHold.IsFrozenAsync(documentId, cancellationToken),
+            RetentionOverrideUntil = retentionOverrideUntil?.ToString("yyyy-MM-dd"),
+        };
+
+        // `dispose` is offered exactly where the endpoint will accept it, which takes THREE conditions and used
+        // to take one (#871). `extend` stays unconditional: extending is what a not-yet-due or held document is
+        // FOR, and it is the one action review-before-disposition never blocks.
+        var mayDispose = !requiresReview && item.Overdue && !item.SuspendedByHold;
+        item.Links = mayDispose
+            ?
+            [
+                new Link("dispose", $"/api/retention/{item.DocumentId}/dispose", "POST"),
+                new Link("extend", $"/api/retention/{item.DocumentId}/extend", "POST"),
+            ]
+            : [new Link("extend", $"/api/retention/{item.DocumentId}/extend", "POST")];
+        return item;
     }
 
     [HttpHead("schedule")]
@@ -252,7 +253,19 @@ public class RetentionController : ControllerBase
         await _documents.MutateAsync(Request, document, apply: () => Task.CompletedTask, cancellationToken: cancellationToken);
 
         await _audit.RecordAsync(AuditActions.DocumentRetentionExtended, "Document", documentId, document.Name, $"Retained until {until:yyyy-MM-dd}", cancellationToken: cancellationToken);
-        return NoContent();
+        // The updated retention-schedule row (ADR 1280, issue #3085), same shape the schedule returns.
+        var retentionYears = await _dbContext.Documents
+            .Where(d => d.Id == documentId)
+            .Join(_dbContext.MaskVersions, d => d.MaskVersionId, mv => mv.Id, (_, mv) => mv.RetentionYears)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (retentionYears is not { } years)
+        {
+            return NoContent();
+        }
+
+        return Ok(await BuildItemAsync(
+            documentId, document.Name, years, document.CreatedAt, until, document.CurrentVersionId,
+            today, await RequiresReviewAsync(cancellationToken), cancellationToken));
     }
 
     // Eligible = a leaf document whose assigned mask carries a retention period, past its (override-adjusted)

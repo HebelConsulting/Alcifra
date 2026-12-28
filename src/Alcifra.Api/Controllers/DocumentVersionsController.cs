@@ -892,7 +892,10 @@ public partial class DocumentVersionsController : ControllerBase
 
         var name = await LoadDocumentNameAsync(documentId, cancellationToken);
         var row = new VersionRow(source.Id, documentId, source.Status, source.VersionNumber, source.ObjectKey, source.Sha256Hash, source.CreatedAt, source.DocumentDate, source.DocumentTime, source.CreatedByUserId, source.CreatedByServiceAccountId, source.OcrLanguages, source.Comment, source.SystemComment, source.OcrVerdict, source.IsSigned, SizeBytes: source.SizeBytes);
-        return Ok(await _versionResources.BuildAsync(row, name, cancellationToken));
+        var resource = await _versionResources.BuildAsync(row, name, cancellationToken);
+        // Restoring pins a different current version, so the listing row's current-version columns change (ADR 1280).
+        resource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        return Ok(resource);
     }
 
     // Refuses an operation while the document has an approval workflow in progress — a version In Review or

@@ -267,8 +267,12 @@ public class CheckoutTests
         (await holder.PutAsync($"/api/documents/{docId}/checkout", null)).EnsureSuccessStatusCode();
         var before = CheckedOutAt(await TestJson.Get(holder, "/api/checkouts"), docId);
 
-        // The holder extends → 204, and the idle timer (CheckedOutAt) moved forward — the lock is retained.
-        Assert.Equal(HttpStatusCode.NoContent, (await holder.PostAsync($"/api/documents/{docId}/checkout/extend", null)).StatusCode);
+        // The holder extends → 200 with the refreshed check-out row, and the idle timer (CheckedOutAt) moved forward — the lock is retained.
+        var extend = await holder.PostAsync($"/api/documents/{docId}/checkout/extend", null);
+        Assert.Equal(HttpStatusCode.OK, extend.StatusCode);
+        var extendRow = JsonSerializer.Deserialize<JsonElement>(await extend.Content.ReadAsStringAsync());
+        Assert.Equal(docId, extendRow.GetProperty("id").GetGuid());
+        Assert.True(extendRow.GetProperty("checkedOutAt").GetDateTimeOffset() > before);
         var afterList = await TestJson.Get(holder, "/api/checkouts");
         Assert.True(CheckedOutAt(afterList, docId) > before, "extend should reset CheckedOutAt to now");
         Assert.Contains(afterList.GetProperty("items").EnumerateArray(), i => i.GetProperty("id").GetGuid() == docId); // still locked
@@ -277,12 +281,12 @@ public class CheckoutTests
         var (_, bystander) = await SeedAdminAsync(tenantId);
         Assert.Equal(HttpStatusCode.Forbidden, (await bystander.PostAsync($"/api/documents/{docId}/checkout/extend", null)).StatusCode);
 
-        // A CanOverrideCheckout admin can extend it (204).
+        // A CanOverrideCheckout admin can extend it (200 with the refreshed row).
         var overriderEmail = $"cx-ov-{Guid.NewGuid():N}@e2e.local";
         await _factory.SeedUserAsync(tenantId, overriderEmail, "over-1234", "Overrider");
         await _factory.GrantCanOverrideCheckoutAsync(overriderEmail);
         using var overrider = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(overriderEmail, "over-1234"));
-        Assert.Equal(HttpStatusCode.NoContent, (await overrider.PostAsync($"/api/documents/{docId}/checkout/extend", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await overrider.PostAsync($"/api/documents/{docId}/checkout/extend", null)).StatusCode);
 
         // Once released, extending a not-checked-out document is 409 CHECKOUT_NOT_HELD.
         (await holder.DeleteAsync($"/api/documents/{docId}/checkout")).EnsureSuccessStatusCode();

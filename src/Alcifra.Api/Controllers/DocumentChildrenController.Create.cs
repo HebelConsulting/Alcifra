@@ -36,16 +36,20 @@ public partial class DocumentChildrenController
             request.FolderMask,
             Fields: request.Fields,
             IdSlug: request.IdSlug), origin: null, cancellationToken);
-        var resource = new DocumentSummaryResource
-        {
-            Id = result.DocumentId,
-            Name = result.Name,
-            Links =
-            [
-                new Link("self", $"/api/documents/{result.DocumentId}", "GET"),
-                new Link("versions", $"/api/documents/{result.DocumentId}/versions", "GET"),
-            ],
-        };
+        // The full listing row (ADR 1280, issue #3085): the same projection the folder listing uses, so a
+        // client can insert the created document without re-listing. A folder created here has its row ready;
+        // a file's row is refreshed again at finalize (which returns its own finished row, ADR 1276).
+        var resource = await _summaryRows.BuildSingleAsync(result.DocumentId, cancellationToken)
+            ?? new DocumentSummaryResource
+            {
+                Id = result.DocumentId,
+                Name = result.Name,
+                Links =
+                [
+                    new Link("self", $"/api/documents/{result.DocumentId}", "GET"),
+                    new Link("versions", $"/api/documents/{result.DocumentId}/versions", "GET"),
+                ],
+            };
         return result.Existing
             ? Ok(resource)
             : CreatedAtAction(nameof(DocumentsController.Get), "Documents", new { documentId = result.DocumentId }, resource);

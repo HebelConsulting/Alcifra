@@ -32,14 +32,17 @@ public class NotebookController : ControllerBase
     private readonly DocumentAccessService _access;
     private readonly NoteComposer _notes;
     private readonly IAuditRecorder _audit;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     public NotebookController(
-        AlcifraDbContext dbContext, DocumentAccessService access, NoteComposer notes, IAuditRecorder audit)
+        AlcifraDbContext dbContext, DocumentAccessService access, NoteComposer notes, IAuditRecorder audit,
+        DocumentSummaryRowBuilder summaryRows)
     {
         _dbContext = dbContext;
         _access = access;
         _notes = notes;
         _audit = audit;
+        _summaryRows = summaryRows;
     }
 
     public class CreateSectionRequest
@@ -110,18 +113,23 @@ public class NotebookController : ControllerBase
         }
 
         await _audit.RecordAsync(AuditActions.DocumentCreated, "Document", section.Id, section.Name, cancellationToken: cancellationToken);
-        return Created($"/api/documents/{section.Id}", new CreatedResource
-        {
-            Id = section.Id,
-            Links =
-            [
-                new Link("self", $"/api/documents/{section.Id}", "GET"),
-                new Link("children", $"/api/documents/{section.Id}/children", "GET"),
-                // A section holds the same two things a notebook does, so it advertises them too.
-                new Link("sections", $"/api/documents/{section.Id}/sections", "POST"),
-                new Link("notes", $"/api/documents/{section.Id}/notes", "POST"),
-            ],
-        });
+        // The full child listing row (ADR 1280, issue #3085): the caller can insert it without re-listing.
+        var sectionRow = await _summaryRows.BuildSingleAsync(section.Id, cancellationToken);
+        object sectionPayload = sectionRow is not null
+            ? sectionRow
+            : new CreatedResource
+            {
+                Id = section.Id,
+                Links =
+                [
+                    new Link("self", $"/api/documents/{section.Id}", "GET"),
+                    new Link("children", $"/api/documents/{section.Id}/children", "GET"),
+                    // A section holds the same two things a notebook does, so it advertises them too.
+                    new Link("sections", $"/api/documents/{section.Id}/sections", "POST"),
+                    new Link("notes", $"/api/documents/{section.Id}/notes", "POST"),
+                ],
+            };
+        return Created($"/api/documents/{section.Id}", sectionPayload);
     }
 
     /// <summary>A note, stored as the .eml a notes client expects — see <see cref="NoteComposer"/>.</summary>
@@ -156,11 +164,15 @@ public class NotebookController : ControllerBase
             folder, folder.TenantId, userId, request.Title.Trim(), request.Body ?? string.Empty, cancellationToken);
 
         await _audit.RecordAsync(AuditActions.DocumentCreated, "Document", note.Id, note.Name, cancellationToken: cancellationToken);
-        return Created($"/api/documents/{note.Id}", new CreatedResource
-        {
-            Id = note.Id,
-            Links = [new Link("self", $"/api/documents/{note.Id}", "GET")],
-        });
+        var noteRow = await _summaryRows.BuildSingleAsync(note.Id, cancellationToken);
+        object notePayload = noteRow is not null
+            ? noteRow
+            : new CreatedResource
+            {
+                Id = note.Id,
+                Links = [new Link("self", $"/api/documents/{note.Id}", "GET")],
+            };
+        return Created($"/api/documents/{note.Id}", notePayload);
     }
 
     /// <summary>The folder, when it is one a notebook family admits children into; else null.</summary>

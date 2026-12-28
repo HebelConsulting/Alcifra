@@ -76,7 +76,10 @@ public partial class DocumentVersionsController
         var documentName = await LoadDocumentNameAsync(documentId, cancellationToken);
         var stamp = version.DocumentTime is { } t ? $"{date:yyyy-MM-dd} {t:HH:mm} UTC" : $"{date:yyyy-MM-dd}";
         await _audit.RecordAsync(AuditActions.DocumentDateChanged, "Document", documentId, documentName, $"Document date set to {stamp} (version {version.VersionNumber})", cancellationToken: cancellationToken);
-        return Ok(await _versionResources.BuildAsync(row, documentName, cancellationToken));
+        var resource = await _versionResources.BuildAsync(row, documentName, cancellationToken);
+        // The listing row carries the date/time columns (ADR 1280, issue #3085).
+        resource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        return Ok(resource);
     }
 
     public class SetDocumentDateRequest

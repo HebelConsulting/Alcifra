@@ -35,7 +35,8 @@ public class ContentAudienceController(
     ICurrentUserAccessor currentUser,
     ICurrentServiceAccountAccessor currentServiceAccount,
     ICurrentTenantAccessor currentTenant,
-    ILogger<ContentAudienceController> logger) : ControllerBase
+    ILogger<ContentAudienceController> logger,
+    DocumentSummaryRowBuilder summaryRows) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(Guid documentId, CancellationToken cancellationToken)
@@ -137,7 +138,9 @@ public class ContentAudienceController(
         audience.Forget(root);
         var updated = root with { ConcurrencyToken = document.ConcurrencyToken };
         Response.Headers.ETag = Tag(updated.ConcurrencyToken);
-        return Ok(await BuildAsync(updated, cancellationToken));
+        var resource = await BuildAsync(updated, cancellationToken);
+        resource.Row = await summaryRows.BuildSingleAsync(root.DocumentId, cancellationToken);
+        return Ok(resource);
     }
 
     /// <summary>

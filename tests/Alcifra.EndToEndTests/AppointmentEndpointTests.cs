@@ -181,7 +181,7 @@ public class AppointmentEndpointTests
             }),
         };
         put.Headers.TryAddWithoutValidation("If-Match", get.Headers.ETag!.Tag);
-        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(put)).StatusCode);
 
         // Read the STORED ENTRY back over CalDAV — the bytes another client would sync, not our own projection.
         var raw = Unfold(await RawEntryAsync(dav, auth, itemHref));
@@ -233,7 +233,7 @@ public class AppointmentEndpointTests
             }),
         };
         put.Headers.TryAddWithoutValidation("If-Match", get.Headers.ETag!.Tag);
-        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(put)).StatusCode);
 
         Assert.Equal(uidBefore, UidOf(await RawEntryAsync(dav, auth, itemHref)));
     }
@@ -259,7 +259,7 @@ public class AppointmentEndpointTests
             }),
         };
         put.Headers.TryAddWithoutValidation("If-Match", get.Headers.ETag!.Tag);
-        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(put)).StatusCode);
 
         var after = (await TestJson.Get(api, $"/api/documents/{documentId}/versions")).GetProperty("versions").GetArrayLength();
         Assert.Equal(before + 1, after);

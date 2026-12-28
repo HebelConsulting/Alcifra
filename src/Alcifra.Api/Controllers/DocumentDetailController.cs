@@ -44,7 +44,8 @@ public class DocumentDetailController(
     ISearchablePdfQueue searchablePdfQueue,
     IWormLockService wormLock,
     IAuditRecorder audit,
-    MaskChangeRehousing rehousing) : ControllerBase
+    MaskChangeRehousing rehousing,
+    DocumentSummaryRowBuilder summaryRows) : ControllerBase
 {
     public class DetailFieldGroup
     {
@@ -117,6 +118,10 @@ public class DocumentDetailController(
 
         /// <summary>The tag to send back as <c>If-Match</c>. This read is the one a save is measured against.</summary>
         public string Etag { get; set; } = string.Empty;
+
+        /// <summary>The affected folder-listing row returned by the combined save (ADR 1280, issue #3085).</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public DocumentSummaryResource? Row { get; set; }
     }
 
     [HttpGet]
@@ -181,7 +186,9 @@ public class DocumentDetailController(
             // whose only content is a new token — a no-op save must not invalidate everybody else's ETag.
             documents.EmitETag(Response, stored.Document);
 
-            return Ok(Resource(stored));
+            var unchanged = Resource(stored);
+            unchanged.Row = await summaryRows.BuildSingleAsync(documentId, cancellationToken);
+            return Ok(unchanged);
         }
 
         try
@@ -203,7 +210,9 @@ public class DocumentDetailController(
 
         documents.EmitETag(Response, stored.Document);
 
-        return Ok(Resource(await detail.ReadAsync(documentId, cancellationToken) ?? stored));
+        var updated = Resource(await detail.ReadAsync(documentId, cancellationToken) ?? stored);
+        updated.Row = await summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        return Ok(updated);
     }
 
     /// <summary>

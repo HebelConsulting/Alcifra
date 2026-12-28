@@ -43,6 +43,7 @@ public class CheckoutsController : ControllerBase
     private readonly Infrastructure.Storage.OmittableLinks _omittable;
     private readonly Audience.ContentAudience _audience;
     private readonly Checkouts.CheckoutStash _stash;
+    private readonly DocumentSummaryRowBuilder _summaryRows;
 
     public CheckoutsController(
         AlcifraDbContext dbContext,
@@ -59,8 +60,10 @@ public class CheckoutsController : ControllerBase
         Concurrency.DocumentVerbs documents,
         Infrastructure.Storage.OmittableLinks omittable,
         Audience.ContentAudience audience,
-        Checkouts.CheckoutStash stash)
+        Checkouts.CheckoutStash stash,
+        DocumentSummaryRowBuilder summaryRows)
     {
+        _summaryRows = summaryRows;
         _audience = audience;
         _omittable = omittable;
         _stash = stash;
@@ -258,7 +261,7 @@ public class CheckoutsController : ControllerBase
         return NoContent();
     }
 
-    private async Task<List<CheckoutResource>> BuildAsync(CancellationToken cancellationToken)
+    private async Task<List<CheckoutResource>> BuildAsync(CancellationToken cancellationToken, Guid? onlyDocumentId = null)
     {
         if (_currentUserAccessor.UserId is not { } userId)
         {
@@ -269,10 +272,12 @@ public class CheckoutsController : ControllerBase
         // every row in a listing of the caller's own check-outs.
         var refusesPlaintextDoors = await _strictEnvelopes.RefusesPlaintextDoorsAsync(cancellationToken);
 
-        var docs = await _dbContext.Documents
-            .Where(d => d.CheckedOutByUserId == userId)
+        var query = onlyDocumentId is { } targetId
+            ? _dbContext.Documents.Where(d => d.Id == targetId && d.CheckedOutByUserId != null)
+            : _dbContext.Documents.Where(d => d.CheckedOutByUserId == userId);
+        var docs = await query
             .OrderByDescending(d => d.CheckedOutAt)
-            .Select(d => new { d.Id, d.Name, d.ParentId, d.CurrentVersionId, CheckedOutAt = d.CheckedOutAt!.Value, d.ImplicitCheckoutAgent })
+            .Select(d => new { d.Id, d.Name, d.ParentId, d.CurrentVersionId, CheckedOutAt = d.CheckedOutAt!.Value, d.ImplicitCheckoutAgent, d.CheckedOutByUserId })
             .ToListAsync(cancellationToken);
 
         var tenantId = _currentTenantAccessor.TenantId;
@@ -305,7 +310,7 @@ public class CheckoutsController : ControllerBase
             string? stashDownloadUrl = null;
             if (tenantId is { } tid)
             {
-                var stashKey = StashKey(tid, userId, d.Id);
+                var stashKey = StashKey(tid, d.CheckedOutByUserId ?? userId, d.Id);
                 hasStash = await _objectStorage.ExistsAsync(stashKey, cancellationToken);
                 if (hasStash)
                 {
@@ -522,7 +527,9 @@ public class CheckoutsController : ControllerBase
             isOverride ? $"extended the check-out held by {holderName}" : "extended the check-out",
             cancellationToken: cancellationToken);
 
-        return NoContent();
+        // The refreshed check-out listing row (ADR 1280, issue #3085), same shape /api/checkouts returns.
+        var row = (await BuildAsync(cancellationToken, documentId)).FirstOrDefault();
+        return row is null ? NoContent() : Ok(row);
     }
 
     // Check in from the cloud stash (ADR "Check-out working-copy stash + exit guard") — promotes the current
@@ -641,7 +648,9 @@ public class CheckoutsController : ControllerBase
         // sweep collects — an orphaned object is recoverable waste, a lost check-in is not.
         await _objectStorage.DeleteObjectAsync(stashKey, cancellationToken);
         await _audit.RecordAsync(AuditActions.DocumentCheckedIn, "Document", documentId, document.Name, cancellationToken: cancellationToken);
-        return NoContent();
+        // The document's refreshed folder-listing row (ADR 1280, issue #3085).
+        var row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        return row is null ? NoContent() : Ok(row);
     }
 
     // The optional body of a check-in (ADR 0952) — a mutable class with a parameterless constructor, for the XML

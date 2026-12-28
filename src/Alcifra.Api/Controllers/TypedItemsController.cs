@@ -53,6 +53,7 @@ public class TypedItemsController : ControllerBase
     private readonly IAuditRecorder _audit;
     private readonly IDavCollectionKindRegistry _kinds;
     private readonly ILogger<TypedItemsController> _logger;
+    private readonly TypedEntryRowBuilder _entryRows;
 
     public TypedItemsController(
         AlcifraDbContext dbContext,
@@ -63,7 +64,8 @@ public class TypedItemsController : ControllerBase
         IAppointmentComposer appointments,
         IAuditRecorder audit,
         IDavCollectionKindRegistry kinds,
-        ILogger<TypedItemsController> logger)
+        ILogger<TypedItemsController> logger,
+        TypedEntryRowBuilder entryRows)
     {
         _logger = logger;
         _dbContext = dbContext;
@@ -74,6 +76,7 @@ public class TypedItemsController : ControllerBase
         _appointments = appointments;
         _audit = audit;
         _kinds = kinds;
+        _entryRows = entryRows;
     }
 
     [HttpPost("contacts")]
@@ -100,7 +103,8 @@ public class TypedItemsController : ControllerBase
         var name = FirstNonEmpty(request.FormattedName, Join(request.GivenName, request.FamilyName), request.Organization)
                    ?? "New contact";
 
-        return await CreateAsync(folder, name, blob, ".vcf", "text/vcard", cancellationToken);
+        return await CreateAsync(folder, name, blob, ".vcf", "text/vcard",
+            async (id, ct) => await _entryRows.BuildContactAsync(id, ct), cancellationToken);
     }
 
     [HttpPost("appointments")]
@@ -123,7 +127,8 @@ public class TypedItemsController : ControllerBase
         var blob = _appointments.Merge(null, DocumentAppointmentController.FromResource(request), uid);
         var name = FirstNonEmpty(request.Summary) ?? "New appointment";
 
-        return await CreateAsync(folder, name, blob, ".ics", "text/calendar", cancellationToken);
+        return await CreateAsync(folder, name, blob, ".ics", "text/calendar",
+            async (id, ct) => await _entryRows.BuildAppointmentAsync(id, ct), cancellationToken);
     }
 
     /// <summary>One listed contact — the card's index fields, so a row renders without a request of its own.</summary>
@@ -593,7 +598,8 @@ public class TypedItemsController : ControllerBase
     /// appointment differ only in the bytes, the extension and the media type.
     /// </summary>
     private async Task<IActionResult> CreateAsync(
-        Document folder, string name, string blob, string extension, string contentType, CancellationToken cancellationToken)
+        Document folder, string name, string blob, string extension, string contentType,
+        Func<Guid, CancellationToken, Task<HypermediaResource?>> rowFactory, CancellationToken cancellationToken)
     {
         var (createdByUserId, createdByServiceAccountId) = _access.GetCallerIdentity();
         var now = DateTimeOffset.UtcNow;
@@ -670,11 +676,16 @@ public class TypedItemsController : ControllerBase
             "Created {ContentType} {DocumentId} named {DocumentName} in collection {CollectionId}",
             contentType, document.Id, document.Name, folder.Id);
 
-        return Created($"/api/documents/{document.Id}", new CreatedResource
-        {
-            Id = document.Id,
-            Links = [new Link("self", $"/api/documents/{document.Id}", "GET")],
-        });
+        // The typed-entry listing row (ADR 1280, issue #3085): the collection's own row shape, so the new
+        // entry can be inserted without re-listing.
+        object payload = await rowFactory(document.Id, cancellationToken) is { } row
+            ? row
+            : new CreatedResource
+            {
+                Id = document.Id,
+                Links = [new Link("self", $"/api/documents/{document.Id}", "GET")],
+            };
+        return Created($"/api/documents/{document.Id}", payload);
     }
 
     /// <summary>A name no sibling already holds — the DbContext refuses a clash, and a create should not.</summary>

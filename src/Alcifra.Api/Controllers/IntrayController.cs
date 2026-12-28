@@ -62,6 +62,7 @@ public class IntrayController : ControllerBase
 
     // Encrypted content is copied out only by its audience (ADR 0983): a copy would leave the sealed segment.
     private readonly Audience.ContentAudience _audience;
+    private readonly Documents.DocumentSummaryRowBuilder _summaryRows;
 
     public IntrayController(
         AlcifraDbContext dbContext,
@@ -79,8 +80,10 @@ public class IntrayController : ControllerBase
         IUserSystemRightsResolver userSystemRights,
         IntrayScopeResolver scopes,
         Infrastructure.Storage.OmittableLinks omittable,
-        Audience.ContentAudience audience)
+        Audience.ContentAudience audience,
+        Documents.DocumentSummaryRowBuilder summaryRows)
     {
+        _summaryRows = summaryRows;
         _audience = audience;
         _omittable = omittable;
         _dbContext = dbContext;
@@ -708,7 +711,11 @@ public class IntrayController : ControllerBase
         await PurgeItemArtifactsAsync(prefix, name, cancellationToken);
         await _audit.RecordAsync(AuditActions.DocumentFiled, "Document", documentId, document.Name, group is null ? "Filed from intray as a new document" : "Filed from a group intray as a new document", cancellationToken: cancellationToken);
 
-        return CreatedAtAction(nameof(DocumentsController.Get), "Documents", new { documentId }, new { id = documentId, name = document.Name });
+        // The finished destination listing row (ADR 1280, issue #3085): the caller inserts it without re-listing.
+        object filedRow = await _summaryRows.BuildSingleAsync(documentId, cancellationToken) is { } row
+            ? row
+            : new { id = documentId, name = document.Name };
+        return CreatedAtAction(nameof(DocumentsController.Get), "Documents", new { documentId }, filedRow);
     }
 
     // Files the intray item as the next Confirmed version of an existing document (ADR "Context-aware inbox
@@ -784,7 +791,11 @@ public class IntrayController : ControllerBase
         await PurgeItemArtifactsAsync(prefix, name, cancellationToken);
         await _audit.RecordAsync(AuditActions.DocumentFiled, "Document", documentId, document.Name, "Filed from intray as a new version", cancellationToken: cancellationToken);
 
-        return CreatedAtAction(nameof(DocumentsController.Get), "Documents", new { documentId }, new { id = documentId, name = document.Name });
+        // The refreshed destination listing row (ADR 1280, issue #3085).
+        object filedRow = await _summaryRows.BuildSingleAsync(documentId, cancellationToken) is { } row
+            ? row
+            : new { id = documentId, name = document.Name };
+        return CreatedAtAction(nameof(DocumentsController.Get), "Documents", new { documentId }, filedRow);
     }
 
     [HttpDelete("{name}")]

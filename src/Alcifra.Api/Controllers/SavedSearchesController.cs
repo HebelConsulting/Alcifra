@@ -227,16 +227,7 @@ public class SavedSearchesController : ControllerBase
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return CreatedAtAction(nameof(List), new SavedSearchResource
-        {
-            Id = saved.Id,
-            Name = saved.Name,
-            QueryString = saved.QueryString,
-            ShareScope = (int)saved.ShareScope,
-            ShareScopeName = saved.ShareScope.ToString(),
-            IsMine = true,
-            CreatedAt = saved.CreatedAt,
-        });
+        return CreatedAtAction(nameof(List), await RowAsync(saved, userId, cancellationToken));
     }
 
     private static ShareScope ParseScope(int value) =>
@@ -327,7 +318,14 @@ public class SavedSearchesController : ControllerBase
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return Ok(new SavedSearchResource
+        return Ok(await RowAsync(saved, userId, cancellationToken));
+    }
+
+    // The row List returns for an owned search, including ownerName and the owner's row links (ADR 1280).
+    private async Task<SavedSearchResource> RowAsync(SavedSearch saved, Guid ownerId, CancellationToken cancellationToken)
+    {
+        var ownerName = await _dbContext.Users.Where(u => u.Id == ownerId).Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+        return new SavedSearchResource
         {
             Id = saved.Id,
             Name = saved.Name,
@@ -335,8 +333,15 @@ public class SavedSearchesController : ControllerBase
             ShareScope = (int)saved.ShareScope,
             ShareScopeName = saved.ShareScope.ToString(),
             IsMine = true,
+            OwnerName = ownerName,
             CreatedAt = saved.CreatedAt,
-        });
+            Links =
+            [
+                new Link("self", $"/api/saved-searches/{saved.Id}", "PUT"),
+                new Link("delete", $"/api/saved-searches/{saved.Id}", "DELETE"),
+                new Link("shares", $"/api/saved-searches/{saved.Id}/shares", "GET"),
+            ],
+        };
     }
 
     // The current specific-principal grants on a search — owner-only (a non-owner gets 404). Backs the share

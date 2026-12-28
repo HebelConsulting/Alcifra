@@ -47,6 +47,7 @@ public class DocumentAppointmentController : ControllerBase
     private readonly ICurrentUserAccessor _currentUser;
     private readonly StrictEnvelopeDelivery _envelopes;
     private readonly Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> _json;
+    private readonly TypedEntryRowBuilder _entryRows;
 
     public DocumentAppointmentController(
         AlcifraDbContext dbContext,
@@ -58,7 +59,8 @@ public class DocumentAppointmentController : ControllerBase
         Concurrency.DocumentVerbs documents,
         ICurrentUserAccessor currentUser,
         StrictEnvelopeDelivery envelopes,
-        Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json)
+        Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json,
+        TypedEntryRowBuilder entryRows)
     {
         _dbContext = dbContext;
         _access = access;
@@ -70,6 +72,7 @@ public class DocumentAppointmentController : ControllerBase
         _currentUser = currentUser;
         _envelopes = envelopes;
         _json = json;
+        _entryRows = entryRows;
     }
 
     // Plain mutable classes, not records — XmlSerializer (ADRs 0189/0190).
@@ -244,13 +247,27 @@ public class DocumentAppointmentController : ControllerBase
         // nothing put in its place.
         if (ScopedEdit.Parse(request.Scope) is { } scope && scope != ScopedEdit.Scope.All)
         {
-            if (await SplitSeriesAsync(document, blob, request, scope, uid, cancellationToken) is { } refusal)
+            var (createdId, refusal) = await SplitSeriesAsync(document, blob, request, scope, uid, cancellationToken);
+            if (refusal is not null)
             {
                 return refusal;
             }
 
             Response.Headers.ETag = $"\"{document.ConcurrencyToken}\"";
-            return NoContent();
+            // Both entries changed rows of the collection (ADR 1280, issue #3085): the amended series and the
+            // new entry beside it. The scoped edit answers with both rows; the ordinary update with its own.
+            var changed = new List<TypedItemsController.AppointmentEntryResource>();
+            if (await _entryRows.BuildAppointmentAsync(documentId, cancellationToken) is { } originalRow)
+            {
+                changed.Add(originalRow);
+            }
+
+            if (createdId is { } newId && await _entryRows.BuildAppointmentAsync(newId, cancellationToken) is { } newRow)
+            {
+                changed.Add(newRow);
+            }
+
+            return Ok(new AppointmentEntryChangesResource { Rows = changed });
         }
 
         var merged = _composer.Merge(blob, FromResource(request), uid);
@@ -301,7 +318,15 @@ public class DocumentAppointmentController : ControllerBase
             cancellationToken: cancellationToken);
 
         Response.Headers.ETag = $"\"{document.ConcurrencyToken}\"";
-        return NoContent();
+        // The updated typed-entry listing row (ADR 1280, issue #3085).
+        var row = await _entryRows.BuildAppointmentAsync(documentId, cancellationToken);
+        return row is null ? NoContent() : Ok(row);
+    }
+
+    public class AppointmentEntryChangesResource : HypermediaResource
+    {
+        /// <summary>The affected typed-entry rows: the amended series and, for a scoped edit, the new entry.</summary>
+        public List<TypedItemsController.AppointmentEntryResource> Rows { get; set; } = [];
     }
 
     /// <summary>
@@ -318,7 +343,7 @@ public class DocumentAppointmentController : ControllerBase
     /// series was settled above.
     /// </para>
     /// </remarks>
-    private async Task<IActionResult?> SplitSeriesAsync(
+    private async Task<(Guid? CreatedDocumentId, IActionResult? Refusal)> SplitSeriesAsync(
         Document document,
         string blob,
         AppointmentResource request,
@@ -345,7 +370,7 @@ public class DocumentAppointmentController : ControllerBase
         if (document.ParentId is not { } collectionId
             || await _dbContext.Documents.FirstOrDefaultAsync(d => d.Id == collectionId, cancellationToken) is not { } collection)
         {
-            return NotFound();
+            return (null, NotFound());
         }
 
         // The series, amended. ThisOccurrence cancels the one day; ThisAndFollowing ends the series just
@@ -373,7 +398,7 @@ public class DocumentAppointmentController : ControllerBase
         };
 
         var created = _composer.Merge(null, replacement, Guid.NewGuid().ToString());
-        await _writer.CreateAsync(
+        var createdDocument = await _writer.CreateAsync(
             collection,
             request.Summary is { Length: > 0 } summary ? summary : document.Name,
             created,
@@ -383,7 +408,7 @@ public class DocumentAppointmentController : ControllerBase
             null,
             cancellationToken);
 
-        return null;
+        return (createdDocument.Id, null);
     }
 
     /// <summary>The document and its current version's bytes — or null if it is not an appointment.</summary>

@@ -55,6 +55,7 @@ public partial class DocumentItemSourceController : ControllerBase
     private readonly Concurrency.DocumentVerbs _documents;
     private readonly ICurrentUserAccessor _currentUser;
     private readonly ILogger<DocumentItemSourceController> _logger;
+    private readonly TypedEntryRowBuilder _entryRows;
 
     public DocumentItemSourceController(
         AlcifraDbContext dbContext,
@@ -63,7 +64,8 @@ public partial class DocumentItemSourceController : ControllerBase
         DocumentFinalizer finalizer,
         Concurrency.DocumentVerbs documents,
         ICurrentUserAccessor currentUser,
-        ILogger<DocumentItemSourceController> logger)
+        ILogger<DocumentItemSourceController> logger,
+        TypedEntryRowBuilder entryRows)
     {
         _dbContext = dbContext;
         _access = access;
@@ -72,6 +74,7 @@ public partial class DocumentItemSourceController : ControllerBase
         _documents = documents;
         _currentUser = currentUser;
         _logger = logger;
+        _entryRows = entryRows;
     }
 
     /// <summary>What differs between the two families, and nothing else.</summary>
@@ -275,7 +278,11 @@ public partial class DocumentItemSourceController : ControllerBase
 
         // Re-read: SaveChanges regenerated the document's token, and the client needs the new one to save again.
         Response.Headers.ETag = $"\"{document.ConcurrencyToken}\"";
-        return NoContent();
+        // The updated typed-entry listing row (ADR 1280, issue #3085).
+        HypermediaResource? row = family == Contact
+            ? await _entryRows.BuildContactAsync(documentId, cancellationToken)
+            : await _entryRows.BuildAppointmentAsync(documentId, cancellationToken);
+        return row is null ? NoContent() : Ok(row);
     }
 
     /// <summary>The document, its current version and the version's bytes — or null if it is not of this family.</summary>

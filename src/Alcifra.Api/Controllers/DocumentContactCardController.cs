@@ -42,6 +42,7 @@ public class DocumentContactCardController : ControllerBase
     private readonly ICurrentUserAccessor _currentUser;
     private readonly StrictEnvelopeDelivery _envelopes;
     private readonly Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> _json;
+    private readonly TypedEntryRowBuilder _entryRows;
 
     public DocumentContactCardController(
         AlcifraDbContext dbContext,
@@ -52,7 +53,8 @@ public class DocumentContactCardController : ControllerBase
         Concurrency.DocumentVerbs documents,
         ICurrentUserAccessor currentUser,
         StrictEnvelopeDelivery envelopes,
-        Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json)
+        Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json,
+        TypedEntryRowBuilder entryRows)
     {
         _dbContext = dbContext;
         _access = access;
@@ -63,6 +65,7 @@ public class DocumentContactCardController : ControllerBase
         _currentUser = currentUser;
         _envelopes = envelopes;
         _json = json;
+        _entryRows = entryRows;
     }
 
     // Plain mutable classes, not records — XmlSerializer (ADR "JSON/XML content negotiation").
@@ -316,7 +319,9 @@ public class DocumentContactCardController : ControllerBase
 
         // Re-read: SaveChanges regenerated the document's token, and the client needs the new one to save again.
         Response.Headers.ETag = $"\"{document.ConcurrencyToken}\"";
-        return NoContent();
+        // The updated typed-entry listing row (ADR 1280, issue #3085): the card's fields changed in the list.
+        var row = await _entryRows.BuildContactAsync(documentId, cancellationToken);
+        return row is null ? NoContent() : Ok(row);
     }
 
     /// <summary>The document, its current version, and the version's bytes — or null if it is not a card.</summary>
