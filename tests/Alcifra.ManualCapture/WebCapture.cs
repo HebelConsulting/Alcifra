@@ -241,20 +241,29 @@ public static partial class WebCapture
     private static async Task CaptureSealedDialogsAsync(IPage page, string outDir)
     {
         // The audience: its manager and member, and the readers who may be added (the one who left is one again).
-        await CaptureSealedDialogAsync(page, outDir, L("AudRibbon"), ".wb-audience-row", expandFirstPanel: false, "sealed-audience");
+        await CaptureSealedDialogAsync(page, outDir, "action-audience", ".wb-audience-row", expandFirstPanel: false, "sealed-audience");
 
         // The seal inspection: the envelope's recipients matched to the invention's key labels, with one member's
         // two keys marked as no longer in the audience (the fixture removed her without re-sealing). The first
         // recipient is opened, as the desktop hook does — the details level is part of what the figure documents.
-        await CaptureSealedDialogAsync(page, outDir, L("SealInspect"), "[data-seal-recipient]", expandFirstPanel: true, "sealed-inspect");
+        await CaptureSealedDialogAsync(page, outDir, "action-inspect-seal", "[data-seal-recipient]", expandFirstPanel: true, "sealed-inspect");
     }
 
     private static async Task CaptureSealedDialogAsync(
-        IPage page, string outDir, string menuItem, string readySelector, bool expandFirstPanel, string name)
+        IPage page, string outDir, string menuTestId, string readySelector, bool expandFirstPanel, string name)
     {
         try
         {
             await DismissAnyDialogAsync(page);
+            // A menu popover left open by an earlier attempt can intercept the row click below; close it and let
+            // the dialog teardown settle before starting this figure (the English sealed-inspect capture timed out
+            // at 60 s twice while the German pass, running after the same teardown, succeeded).
+            if (await page.Locator(".mud-popover-open").CountAsync() > 0)
+            {
+                await page.Keyboard.PressAsync("Escape");
+            }
+
+            await page.WaitForTimeoutAsync(300);
             await page.Locator($".wb-tab[aria-label='{L("TabRepositories")}']").First.ClickAsync();
             await page.GetByText("Demo Repository").First.ClickAsync();
             var row = page.Locator("[data-pane='list'] .wb-list-row")
@@ -262,7 +271,11 @@ public static partial class WebCapture
             await row.WaitForAsync(new() { Timeout = 15000 });
 
             await row.Locator("button").Last.ClickAsync();
-            await page.Locator(".mud-popover-open .mud-menu-item").Filter(new() { HasText = menuItem }).First.ClickAsync();
+            // Target the menu item by its data-test id, not the localized label: an English ellipsis/label change
+            // must not be able to turn this into a 60 s click timeout, and the id is the stable contract.
+            var item = page.Locator($".mud-popover-open [data-test='{menuTestId}']").First;
+            await item.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15000 });
+            await item.ClickAsync(new() { Timeout = 15000 });
 
             // The dialog BOX (title bar included), which is what the figure shows.
             var dialog = page.Locator(".mud-dialog").First;
@@ -274,7 +287,10 @@ public static partial class WebCapture
             await ready.WaitForAsync(new() { Timeout = 15000 });
             if (expandFirstPanel)
             {
-                await dialog.Locator(".mud-expand-panel-header").First.ClickAsync();
+                // Expand the first recipient through the DOM: a real pointer click can wait on an animation or an
+                // overlapping element until the 60 s default, while the panel header itself is already there.
+                await dialog.Locator(".mud-expand-panel-header").First.EvaluateAsync("el => el.click()");
+                await page.WaitForTimeoutAsync(300);
             }
 
             await page.WaitForTimeoutAsync(600);
@@ -284,12 +300,12 @@ public static partial class WebCapture
         {
             // A missing figure is better than a failed regeneration: the script also refreshes the other shots.
             Skipped.Add(name);
-            Log.LogWarning("[web] {Name} skipped: {Reason}", name, e.Message.Split('\n')[0]);
+            Log.LogWarning("[web] {Name} skipped: {Reason}", name, e.Message.Replace('\n', ' '));
         }
         finally
         {
             try { await DismissAnyDialogAsync(page); }
-            catch (Exception e) { Log.LogWarning("[web] could not close the {Name} dialog: {Reason}", name, e.Message.Split('\n')[0]); }
+            catch (Exception e) { Log.LogWarning("[web] could not close the {Name} dialog: {Reason}", name, e.Message.Replace('\n', ' ')); }
         }
     }
 
