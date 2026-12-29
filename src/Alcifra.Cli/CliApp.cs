@@ -144,7 +144,7 @@ public static class CliApp
                 certificates.AddCommand<CertificateListCommand>("list")
                     .WithDescription("Report what is enrolled, including what is no longer usable and why.");
                 certificates.AddCommand<CertificateEnrolCommand>("enrol")
-                    .WithDescription("Enrol one certificate, for a named holder or the caller; --kem-key issues a composite key instead.");
+                    .WithDescription("Enrol one certificate for a named holder or the caller, or --from-card a hardware token's reader and offline-signing pair; --kem-key issues a composite key instead.");
                 certificates.AddCommand<CertificateKemKeygenCommand>("kem-keygen")
                     .WithDescription("Generate a software composite reader key (ML-KEM-768 + P-256) for the authority to issue.");
                 certificates.AddCommand<CertificateRevokeCommand>("revoke")

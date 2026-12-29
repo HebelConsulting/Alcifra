@@ -1,4 +1,6 @@
 using Alcifra.ApiClient;
+using Alcifra.ApiClient.Offline;
+using Alcifra.HardwareKeys;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -6,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Alcifra.Cli.Infrastructure;
+using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Alcifra.Cli.Commands;
@@ -63,10 +66,35 @@ public sealed class CertificateEnrolSettings : TenantSessionSettings
     [CommandOption("--device-name <name>")]
     [Description("The human-readable device name of an offline-signing certificate; required for --purpose offline-signing.")]
     public string? DeviceName { get; init; }
+
+    [CommandOption("--from-card")]
+    [Description("Enrol the configured hardware token's certificates in one step: its reader key and its offline-signing key (e.g. a YubiKey's 9D and 9C slots), whichever of the two it carries. Certificates and attestations are read from the token; --file, --purpose, --attestation and --kem-key are not used.")]
+    public bool FromCard { get; init; }
+
+    [CommandOption("--token <serial-or-label>")]
+    [Description("With --from-card, the token to enrol when more than one configured token carries certificates. Matches the token's serial or its label.")]
+    public string? Token { get; init; }
+
+    public override ValidationResult Validate() => this switch
+    {
+        _ when base.Validate() is { Successful: false } failed => failed,
+        { FromCard: true } when File is { Length: > 0 } || KemKey is { Length: > 0 } || CertificateAuthority is { Length: > 0 }
+            || CertificateAuthoritySecretVariable is { Length: > 0 } || Attestation is { Length: > 0 }
+            || AttestationIntermediates.Length > 0 || Slot is { Length: > 0 } || KeyFile is { Length: > 0 }
+            || Purpose is { Length: > 0 } => ValidationResult.Error(
+                "--from-card reads the certificate, purpose and attestation from the token; it cannot be combined with a file, "
+                + "--kem-key, --ca, --attestation, --slot, --key-file or --purpose."),
+        { FromCard: false, File: null or "", KemKey: null or "" } => ValidationResult.Error(
+            "Name a certificate file, --kem-key <file> for a composite key the authority issues, or --from-card for a hardware token."),
+        { FromCard: false, File: { Length: > 0 }, KemKey: { Length: > 0 } } => ValidationResult.Error(
+            "A certificate file and --kem-key name two different enrolments; name one."),
+        _ => ValidationResult.Success(),
+    };
 }
 
 /// <summary>
-/// Enrols ONE reader certificate (#1504) — the single-certificate sibling of <c>certificates import</c>.
+/// Enrols one certificate (#1504) — or, with <c>--from-card</c>, the reader and offline-signing certificates one
+/// hardware token carries, in one command (its sibling of the desktop's inline token list).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -84,6 +112,11 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
     protected override async Task<int> ExecuteAsync(
         CommandContext context, CertificateEnrolSettings settings, CancellationToken cancellationToken)
     {
+        if (settings.FromCard)
+        {
+            return await EnrolFromCardAsync(settings, cancellationToken);
+        }
+
         if (settings.File is not { Length: > 0 } && settings.KemKey is not { Length: > 0 })
         {
             throw new CliException("Name a certificate file, or --kem-key <file> for a composite key the authority issues.");
@@ -119,6 +152,10 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
         }
 
         var attestation = AttestationFiles.Read(settings.Attestation, settings.AttestationIntermediates, settings.Slot);
+        var attestationPayload = attestation is null
+            ? null
+            : new EnrolledCertificatesClient.KeyAttestation(
+                attestation.Format, attestation.AttestationCertificatePem, attestation.IntermediateCertificatePem, attestation.Slot);
 
         using var http = TenantHttp.Client(settings);
         var api = new AlcifraApi(http);
@@ -212,60 +249,158 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
             pem = PemOf(await File.ReadAllBytesAsync(settings.File!, cancellationToken), settings.File!);
         }
 
+        await EnrolOneAsync(
+            http,
+            api,
+            certificates,
+            new EnrolRequest(
+                pem,
+                settings.Label ?? string.Empty,
+                settings.Holder,
+                offlineSigning,
+                settings.DeviceId,
+                settings.DeviceName,
+                attestationPayload,
+                Card: null,
+                compositeKey,
+                settings.KeyFile),
+            cancellationToken);
+        return 0;
+    }
+
+    /// <summary>
+    /// Reads the configured hardware tokens and enrols the selected token's reader and offline-signing
+    /// certificates in one invocation, their attestations and PIN proofs coming from the card itself.
+    /// </summary>
+    private async Task<int> EnrolFromCardAsync(CertificateEnrolSettings settings, CancellationToken cancellationToken)
+    {
+        var read = Alcifra.HardwareKeys.CardCertificates.ReadConfigured();
+        if (!read.Seam && read.Modules.Count == 0)
+        {
+            throw new CliException(
+                "No PKCS#11 module is configured for hardware tokens. Configure one in the desktop's Modules… dialog, then retry.");
+        }
+
+        if (!read.Seam && read.Modules.All(module => !module.Loaded))
+        {
+            throw new CliException(
+                "None of the configured PKCS#11 modules could be loaded: "
+                + string.Join("; ", read.Modules.Select(module => module.Name))
+                + ". Check the module path and insert the token, then retry.");
+        }
+
+        var tokens = CertificateTokenEnrolment.Discover(read.Certificates);
+        var token = CertificateTokenEnrolment.Select(tokens, settings.Token);
+        var plan = CertificateTokenEnrolment.Plan(token);
+        var (currentDeviceId, currentDeviceName) = OfflineDeviceIdentity.Current();
+        var deviceId = settings.DeviceId is { } chosen && chosen != Guid.Empty ? chosen : currentDeviceId;
+        var deviceName = string.IsNullOrWhiteSpace(settings.DeviceName) ? currentDeviceName : settings.DeviceName.Trim();
+
+        using var http = TenantHttp.Client(settings);
+        var api = new AlcifraApi(http);
+        var hypermedia = new Hypermedia(api);
+        var certificates = await CertificateSurface.AddressAsync(hypermedia, cancellationToken);
+
+        foreach (var certificate in plan)
+        {
+            var label = CertificateTokenEnrolment.LabelFor(token, certificate, settings.Label);
+            await EnrolOneAsync(
+                http,
+                api,
+                certificates,
+                new EnrolRequest(
+                    certificate.Found.Pem,
+                    label,
+                    settings.Holder,
+                    certificate.IsOfflineSigning,
+                    certificate.IsOfflineSigning ? deviceId : null,
+                    certificate.IsOfflineSigning ? deviceName : null,
+                    certificate.Attestation,
+                    certificate.Found,
+                    CompositeKey: null,
+                    KeyFile: null),
+                cancellationToken);
+        }
+
+        logger.LogInformation(
+            "Processed {Count} certificate(s) from {Token}: {Pieces}.",
+            plan.Count,
+            token.Display,
+            string.Join(", ", plan.Select(one => one.IsOfflineSigning ? "offline signing" : "reader")));
+        return 0;
+    }
+
+    private sealed record EnrolRequest(
+        string Pem,
+        string Label,
+        string? Holder,
+        bool OfflineSigning,
+        Guid? DeviceId,
+        string? DeviceName,
+        EnrolledCertificatesClient.KeyAttestation? Attestation,
+        CardCertificates.Found? Card,
+        SoftwareCompositeKey? CompositeKey,
+        string? KeyFile);
+
+    private async Task EnrolOneAsync(
+        HttpClient http,
+        AlcifraApi api,
+        string certificates,
+        EnrolRequest request,
+        CancellationToken cancellationToken)
+    {
         try
         {
             // Asked first with no proof: only a tenant binding by possession wants one, and only then is a key opened or a PIN
             // asked for (ADR 1061); a signing certificate proves possession with a signed nonce instead (ADR 1230).
-            Task<System.Text.Json.JsonElement> Enrol(CertificatePossession.Proof? possession, CertificateSigningPossession.Proof? signingPossession) => api.PostAsync(
+            Task<JsonElement> Enrol(CertificatePossession.Proof? possession, CertificateSigningPossession.Proof? signingPossession) => api.PostAsync(
                 certificates,
                 new
                 {
-                    certificatePem = pem,
-                    label = settings.Label ?? string.Empty,
-                    holder = settings.Holder,
-                    purpose = offlineSigning ? "offlineSigning" : "reader",
-                    deviceId = offlineSigning ? settings.DeviceId : null,
-                    deviceName = offlineSigning ? settings.DeviceName?.Trim() : null,
+                    certificatePem = request.Pem,
+                    label = request.Label,
+                    holder = request.Holder,
+                    purpose = request.OfflineSigning ? "offlineSigning" : "reader",
+                    deviceId = request.OfflineSigning ? request.DeviceId : null,
+                    deviceName = request.OfflineSigning ? request.DeviceName?.Trim() : null,
                     possession,
                     signingPossession,
-                    attestation,
+                    attestation = request.Attestation,
                 },
                 cancellationToken);
 
-            System.Text.Json.JsonElement enrolled;
+            JsonElement enrolled;
             try
             {
                 enrolled = await Enrol(null, null);
             }
-            catch (CliException refused) when (settings.Holder is null && refused.Message.Contains(CertificatePossession.AskedFor, StringComparison.Ordinal))
+            catch (CliException refused) when (request.Holder is null && refused.Message.Contains(CertificatePossession.AskedFor, StringComparison.Ordinal))
             {
-                enrolled = offlineSigning
-                    ? await Enrol(null, await ProveSigningAsync(http, pem, settings.DeviceId!.Value, cancellationToken))
-                    : await Enrol(await ProveAsync(http, pem, settings.KeyFile, compositeKey, cancellationToken), null);
+                enrolled = request.OfflineSigning
+                    ? await Enrol(null, await ProveSigningAsync(http, request.Pem, request.Card, request.DeviceId!.Value, cancellationToken))
+                    : await Enrol(await ProveAsync(http, request.Pem, request.KeyFile, request.CompositeKey, cancellationToken), null);
             }
 
             var label = enrolled.TryGetProperty("label", out var l) ? l.GetString() : null;
             var serial = enrolled.TryGetProperty("serial", out var s) ? s.GetString() : null;
 
             var state = enrolled.TryGetProperty("attestation", out var a) ? a.GetString() : null;
-            if (offlineSigning)
+            if (request.OfflineSigning)
             {
                 logger.LogInformation(
                     "Enrolled {Certificate} (serial {Serial}) for offline signing on {Device}, {Attestation}.",
                     label ?? "the certificate", serial is { Length: > 0 } ? serial : "none",
-                    settings.DeviceName!.Trim(), state ?? "attestation not reported");
+                    request.DeviceName!.Trim(), state ?? "attestation not reported");
             }
             else
             {
                 logger.LogInformation(
                     "Enrolled {Certificate} (serial {Serial}), {Attestation}. {Effect}",
                     label ?? "the certificate", serial is { Length: > 0 } ? serial : "none", state ?? "attestation not reported",
-                    enrolled.TryGetProperty("usable", out var usable) && usable.ValueKind == System.Text.Json.JsonValueKind.False
+                    enrolled.TryGetProperty("usable", out var usable) && usable.ValueKind == JsonValueKind.False
                         ? "It does NOT address its holder here (see alcifra certificates list)."
                         : "Content addressed to this reader is now enveloped to it as well.");
             }
-
-            return 0;
         }
         catch (CliException exception) when (exception.Message.Contains(
             "CERTIFICATE_ALREADY_ENROLLED", StringComparison.Ordinal))   // the core's code and the module's ENCRYPTION_ one
@@ -274,7 +409,6 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
             // obtains. Reported as unchanged, with the server's own sentence, which says WHO holds it when
             // that is somebody else (#1494).
             logger.LogInformation("Unchanged: {Reason}", exception.Message);
-            return 0;
         }
     }
 
@@ -310,13 +444,18 @@ public sealed class CertificateEnrolCommand(ILogger<CertificateEnrolCommand> log
     }
 
     private async Task<CertificateSigningPossession.Proof> ProveSigningAsync(
-        HttpClient http, string pem, Guid deviceId, CancellationToken cancellationToken)
+        HttpClient http, string pem, CardCertificates.Found? card, Guid deviceId, CancellationToken cancellationToken)
     {
-        using var certificate = X509Certificate2.CreateFromPem(pem);
-        var thumbprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
-        var found = Alcifra.HardwareKeys.CardCertificates.ReadConfigured().Certificates
-            .FirstOrDefault(c => string.Equals(
-                Convert.ToHexString(SHA256.HashData(c.Certificate.RawData)), thumbprint, StringComparison.OrdinalIgnoreCase));
+        var found = card;
+        if (found is null)
+        {
+            using var certificate = X509Certificate2.CreateFromPem(pem);
+            var thumbprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
+            found = Alcifra.HardwareKeys.CardCertificates.ReadConfigured().Certificates
+                .FirstOrDefault(c => string.Equals(
+                    Convert.ToHexString(SHA256.HashData(c.Certificate.RawData)), thumbprint, StringComparison.OrdinalIgnoreCase));
+        }
+
         if (found is null)
         {
             throw new CliException("No configured card or token holds this certificate, so its signing key cannot prove possession.");
