@@ -194,8 +194,14 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            await _api.Admin.AddGroupMemberAsync(group.Source!, value.Id);
-            await LoadGroupMembersAsync(group);
+            var added = await _api.Admin.AddGroupMemberAsync(group.Source!, value.Id);
+            if (GroupMembers.All(m => m.Id != added.Id))
+            {
+                GroupMembers.Add(added);
+            }
+
+            HasGroupMembers = GroupMembers.Count > 0;
+            RebuildMemberCandidates();
             Status = string.Format(Strings.Get("StAdded"), value.DisplayName);
         }
         catch (ApiActionException ex)

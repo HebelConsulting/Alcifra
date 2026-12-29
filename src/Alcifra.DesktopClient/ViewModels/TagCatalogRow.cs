@@ -17,7 +17,15 @@ public sealed partial class TagCatalogRow : ObservableObject
 
     // The api-client row this was built from — it carries the addresses the catalog advertised, and the
     // client's methods take it rather than an id (ADR 0555).
-    public Alcifra.ApiClient.DocumentsClient.TagCatalogItem Source { get; }
+    public Alcifra.ApiClient.DocumentsClient.TagCatalogItem Source { get; private set; }
+
+    /// <summary>Adopts a fresh server row after a tag update (ADR 1280), keeping the list row's identity.</summary>
+    public void Apply(Alcifra.ApiClient.DocumentsClient.TagCatalogItem source)
+    {
+        Source = source;
+        Name = source.Name;
+        Color = source.Color;
+    }
 
     public System.Guid Id { get; }
 

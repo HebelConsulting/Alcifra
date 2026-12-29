@@ -362,12 +362,48 @@
         if (resp.IsSuccessStatusCode)
         {
             Snackbar.Add(Strings.Get("StSearchSaved"), Severity.Success);
-            await LoadSavedSearchesAsync();
+            var created = await ReadSavedSearchAsync(resp);
+            if (created is null)
+            {
+                await LoadSavedSearchesAsync();
+            }
+            else
+            {
+                UpsertSavedSearch(created);
+            }
         }
         else
         {
             Snackbar.Add(Strings.Get(resp.StatusCode == HttpStatusCode.Conflict ? "StSavedSearchExists" : "StErrSaveGeneric"), Severity.Warning);
         }
+    }
+
+    private static async Task<SavedSearchDto?> ReadSavedSearchAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<SavedSearchDto>();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // A saved-search write answers with its updated listing row (ADR 1280): keep the chips without re-reading.
+    private void UpsertSavedSearch(SavedSearchDto saved)
+    {
+        var index = _savedSearches.FindIndex(s => s.Id == saved.Id);
+        if (index >= 0)
+        {
+            _savedSearches[index] = saved;
+        }
+        else
+        {
+            _savedSearches.Add(saved);
+        }
+
+        _savedSearches = [.. _savedSearches.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     // Restores + re-runs a saved search exactly (the free-text box reflects the saved query; refining further
@@ -387,7 +423,7 @@
         using var resp = await Http.DeleteAsync(deleteHref);
         if (resp.IsSuccessStatusCode)
         {
-            await LoadSavedSearchesAsync();
+            _savedSearches.RemoveAll(x => x.Id == s.Id);
         }
     }
 
@@ -454,7 +490,15 @@
                 2 => "StSharedWithPeople",
                 _ => "StNowPrivate",
             }), s.Name), Severity.Success);
-            await LoadSavedSearchesAsync();
+            var updated = await ReadSavedSearchAsync(resp);
+            if (updated is null)
+            {
+                await LoadSavedSearchesAsync();
+            }
+            else
+            {
+                UpsertSavedSearch(updated);
+            }
         }
         else
         {

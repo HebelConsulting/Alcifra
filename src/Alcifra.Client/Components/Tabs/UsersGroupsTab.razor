@@ -435,7 +435,19 @@
         using var resp = await Http.PostAsJsonAsync(_groupMembersAddHref, new { userId = option.Id });
         if (resp.IsSuccessStatusCode)
         {
-            await LoadGroupMembersAsync(group);
+            var added = await ReadMemberAsync(resp);
+            if (added is not null)
+            {
+                if (_groupMembers.All(m => m.Id != added.Id))
+                {
+                    _groupMembers.Add(new MemberOption(added.Id, added.DisplayName, Links.Href(added.Links, "remove")));
+                }
+            }
+            else
+            {
+                await LoadGroupMembersAsync(group);
+            }
+
             Snackbar.Add(string.Format(Strings.Get("StAdded"), option.Name), Severity.Success);
         }
         else
@@ -462,6 +474,18 @@
         else
         {
             Snackbar.Add(Strings.Get("StErrRemoveMember"), Severity.Warning);
+        }
+    }
+
+    private static async Task<MemberDto?> ReadMemberAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<MemberDto>();
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

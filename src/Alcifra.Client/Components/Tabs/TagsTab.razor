@@ -126,8 +126,20 @@
             return;
         }
 
-        var resp = await Http.PostAsJsonAsync(await ApiRoot.RequireAsync("tags"), new { name = tag.Name, color = tag.Color });
-        if (resp.IsSuccessStatusCode) await LoadTagCatalogAsync();
+        using var resp = await Http.PostAsJsonAsync(await ApiRoot.RequireAsync("tags"), new { name = tag.Name, color = tag.Color });
+        if (resp.IsSuccessStatusCode)
+        {
+            var created = await ReadEntryAsync(resp);
+            if (created is null)
+            {
+                await LoadTagCatalogAsync();
+            }
+            else
+            {
+                _catalogTags = [.. _catalogTags.Where(t => t.Id != created.Id).Append(created).OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
+                await AfterCatalogChangeAsync();
+            }
+        }
         else Snackbar.Add(Strings.Get(resp.StatusCode == HttpStatusCode.Conflict ? "StTagExists" : "StErrAddTag"), Severity.Warning);
     }
 
@@ -156,8 +168,11 @@
         if (string.IsNullOrWhiteSpace(name) || name.Trim() == t.Name) return;
         if (t.Href("self") is not { } renameHref) { return; }
 
-        var resp = await Http.PutAsJsonAsync(renameHref, new { name = name.Trim() });
-        if (resp.IsSuccessStatusCode) await LoadTagCatalogAsync();
+        using var resp = await Http.PutAsJsonAsync(renameHref, new { name = name.Trim() });
+        if (resp.IsSuccessStatusCode)
+        {
+            await ApplyEntryAsync(t, await ReadEntryAsync(resp));
+        }
         else Snackbar.Add(Strings.Get("StErrRenameTaken"), Severity.Warning);
     }
 
@@ -167,8 +182,11 @@
         if (color is null) return;
         if (t.Href("self") is not { } recolourHref) { return; }
 
-        var resp = await Http.PutAsJsonAsync(recolourHref, new { color = color.Trim() });
-        if (resp.IsSuccessStatusCode) await LoadTagCatalogAsync();
+        using var resp = await Http.PutAsJsonAsync(recolourHref, new { color = color.Trim() });
+        if (resp.IsSuccessStatusCode)
+        {
+            await ApplyEntryAsync(t, await ReadEntryAsync(resp));
+        }
         else Snackbar.Add(Strings.Get("StErrSetColour"), Severity.Warning);
     }
 
@@ -177,8 +195,16 @@
         if (!await JS.InvokeAsync<bool>("confirm", $"Retire '{t.Name}'? It stays on documents that already have it but won't be offered for new tagging.")) return;
         if (t.Href("retire") is not { } retireHref) { return; }
 
-        await Http.DeleteAsync(retireHref);
-        await LoadTagCatalogAsync();
+        using var resp = await Http.DeleteAsync(retireHref);
+        if (resp.IsSuccessStatusCode)
+        {
+            RemoveEntry(t);
+            await AfterCatalogChangeAsync();
+        }
+        else
+        {
+            await LoadTagCatalogAsync();
+        }
     }
 
     private async Task MergeTagAsync(TagCatalogEntry from, TagCatalogEntry into)
@@ -186,7 +212,70 @@
         if (!await JS.InvokeAsync<bool>("confirm", $"Merge '{from.Name}' into '{into.Name}'? Every document tagged '{from.Name}' becomes '{into.Name}', and '{from.Name}' is removed from the catalog.")) return;
         if (from.Href("merge") is not { } mergeHref) { return; }
 
-        await Http.PostAsJsonAsync(mergeHref, new { intoId = into.Id });
-        await LoadTagCatalogAsync();
+        using var resp = await Http.PostAsJsonAsync(mergeHref, new { intoId = into.Id });
+        if (resp.IsSuccessStatusCode)
+        {
+            RemoveEntry(from);
+            await AfterCatalogChangeAsync();
+        }
+        else
+        {
+            await LoadTagCatalogAsync();
+        }
+    }
+
+    // A write answers with the updated catalog row (ADR 1280); replace or insert it without re-reading the list.
+    private async Task ApplyEntryAsync(TagCatalogEntry prior, TagCatalogEntry? updated)
+    {
+        if (updated is null)
+        {
+            await LoadTagCatalogAsync();
+            return;
+        }
+
+        var index = _catalogTags.FindIndex(t => t.Id == updated.Id);
+        if (index >= 0)
+        {
+            _catalogTags[index] = updated;
+        }
+        else
+        {
+            _catalogTags.Add(updated);
+        }
+
+        _catalogTags = [.. _catalogTags.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
+        if (_selected?.Id == prior.Id)
+        {
+            _selected = updated;
+        }
+
+        await AfterCatalogChangeAsync();
+    }
+
+    private void RemoveEntry(TagCatalogEntry entry)
+    {
+        _catalogTags.RemoveAll(t => t.Id == entry.Id);
+        if (_selected?.Id == entry.Id)
+        {
+            _selected = null;
+        }
+    }
+
+    private async Task AfterCatalogChangeAsync()
+    {
+        _tagColors = _catalogTags.ToDictionary(t => t.Name, t => t.Color);
+        await CatalogChanged.InvokeAsync();
+    }
+
+    private static async Task<TagCatalogEntry?> ReadEntryAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<TagCatalogEntry>();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 }

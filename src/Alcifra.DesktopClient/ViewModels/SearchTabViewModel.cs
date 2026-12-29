@@ -411,9 +411,16 @@ public partial class SearchTabViewModel : ObservableObject
 
         try
         {
-            await _api.Search.SaveSearchAsync(name.Trim(), LastSearchQueryString);
+            var saved = await _api.Search.SaveSearchAsync(name.Trim(), LastSearchQueryString);
             Report(Strings.Get("StSearchSaved"));
-            await LoadSavedSearchesAsync();
+            if (saved is not null)
+            {
+                UpsertSavedSearch(saved);
+            }
+            else
+            {
+                await LoadSavedSearchesAsync();
+            }
         }
         catch (ApiActionException e)
         {
@@ -443,8 +450,31 @@ public partial class SearchTabViewModel : ObservableObject
             return;
         }
 
-        try { await _api.Search.DeleteSavedSearchAsync(s); } catch (Exception) { }
-        await LoadSavedSearchesAsync();
+        try
+        {
+            await _api.Search.DeleteSavedSearchAsync(s);
+            SavedSearches.Remove(s);
+        }
+        catch (Exception)
+        {
+            await LoadSavedSearchesAsync();
+        }
+    }
+
+    // A saved search write answers with its updated row (ADR 1280): keep the list without re-reading it.
+    private void UpsertSavedSearch(SearchClient.SavedSearchInfo saved)
+    {
+        var existing = SavedSearches.FirstOrDefault(x => x.Id == saved.Id);
+        if (existing is not null)
+        {
+            SavedSearches[SavedSearches.IndexOf(existing)] = saved;
+        }
+        else
+        {
+            SavedSearches.Insert(
+                SavedSearches.TakeWhile(x => string.Compare(x.Name, saved.Name, StringComparison.OrdinalIgnoreCase) <= 0).Count(),
+                saved);
+        }
     }
 
     // Set to a dialog runner (code-behind) that shows the share dialog for the VM and returns true on Save.
@@ -475,8 +505,13 @@ public partial class SearchTabViewModel : ObservableObject
                 return;
             }
 
-            await _api.Search.SetSavedSearchShareAsync(s, dialogVm.Scope, dialogVm.SelectedPrincipals);
+            var updated = await _api.Search.SetSavedSearchShareAsync(s, dialogVm.Scope, dialogVm.SelectedPrincipals);
             Report(dialogVm.Scope switch { 1 => $"Shared '{s.Name}' with everyone.", 2 => $"Shared '{s.Name}' with specific people.", _ => $"'{s.Name}' is now private." });
+            if (updated is not null)
+            {
+                UpsertSavedSearch(updated);
+                return;
+            }
         }
         catch (Exception e)
         {

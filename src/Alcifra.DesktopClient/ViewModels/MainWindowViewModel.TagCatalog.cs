@@ -62,10 +62,17 @@ public partial class MainWindowViewModel
 
         try
         {
-            await _api.Documents.CreateTagAsync(NewTagName.Trim(), string.IsNullOrWhiteSpace(NewTagColor) ? null : NewTagColor.Trim());
+            var created = await _api.Documents.CreateTagAsync(NewTagName.Trim(), string.IsNullOrWhiteSpace(NewTagColor) ? null : NewTagColor.Trim());
             NewTagName = string.Empty;
             NewTagColor = string.Empty;
-            await LoadTagCatalogAsync();
+            if (created is null)
+            {
+                await LoadTagCatalogAsync();
+            }
+            else
+            {
+                InsertTagRow(created);
+            }
         }
         catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagAdd"); }
     }
@@ -80,8 +87,16 @@ public partial class MainWindowViewModel
 
         try
         {
-            await _api.Documents.UpdateTagAsync(row.Source, row.Name.Trim(), string.IsNullOrWhiteSpace(row.Color) ? "" : row.Color!.Trim());
-            await LoadTagCatalogAsync();
+            var updated = await _api.Documents.UpdateTagAsync(row.Source, row.Name.Trim(), string.IsNullOrWhiteSpace(row.Color) ? "" : row.Color!.Trim());
+            if (updated is null)
+            {
+                await LoadTagCatalogAsync();
+            }
+            else
+            {
+                row.Apply(updated);
+                SortTagRows();
+            }
         }
         catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagUpdate"); }
     }
@@ -94,7 +109,11 @@ public partial class MainWindowViewModel
             return;
         }
 
-        try { await _api.Documents.RetireTagAsync(row.Source); await LoadTagCatalogAsync(); }
+        try
+        {
+            await _api.Documents.RetireTagAsync(row.Source);
+            TagCatalogAdmin.Remove(row);
+        }
         catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagRetire"); }
     }
 
@@ -106,8 +125,35 @@ public partial class MainWindowViewModel
             return;
         }
 
-        try { await _api.Documents.MergeTagAsync(row.Source, target.Id); await LoadTagCatalogAsync(); }
+        try
+        {
+            await _api.Documents.MergeTagAsync(row.Source, target.Id);
+            TagCatalogAdmin.Remove(row);
+        }
         catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrTagMerge"); }
     }
 
+    // The catalog is a name-sorted list; a returned row (ADR 1280) joins it without re-reading the server.
+    private void InsertTagRow(Alcifra.ApiClient.DocumentsClient.TagCatalogItem created)
+    {
+        var row = new TagCatalogRow(created);
+        TagCatalogAdmin.Insert(
+            TagCatalogAdmin.TakeWhile(r => string.Compare(r.Name, row.Name, StringComparison.OrdinalIgnoreCase) <= 0).Count(),
+            row);
+    }
+
+    private void SortTagRows()
+    {
+        var ordered = TagCatalogAdmin.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (ordered.SequenceEqual(TagCatalogAdmin))
+        {
+            return;
+        }
+
+        TagCatalogAdmin.Clear();
+        foreach (var row in ordered)
+        {
+            TagCatalogAdmin.Add(row);
+        }
+    }
 }

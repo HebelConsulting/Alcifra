@@ -147,14 +147,7 @@ public sealed class SearchClient(ApiCore core)
         {
             foreach (var s in arr.EnumerateArray())
             {
-                list.Add(new SavedSearchInfo(
-                    s.GetProperty("id").GetGuid(),
-                    s.GetProperty("name").GetString() ?? "",
-                    s.GetProperty("queryString").GetString() ?? "",
-                    s.TryGetProperty("shareScope", out var sc) ? sc.GetInt32() : 0,
-                    !s.TryGetProperty("isMine", out var mine) || mine.ValueKind != JsonValueKind.False,
-                    s.TryGetProperty("ownerName", out var on) ? on.GetString() ?? "" : "",
-                    ApiCore.ParseLinks(s)));
+                list.Add(ParseSavedSearch(s));
             }
         }
 
@@ -208,7 +201,7 @@ public sealed class SearchClient(ApiCore core)
         return list;
     }
 
-    public async Task SaveSearchAsync(string name, string queryString, CancellationToken cancellationToken = default)
+    public async Task<SavedSearchInfo?> SaveSearchAsync(string name, string queryString, CancellationToken cancellationToken = default)
     {
         using var response = await _core.Http.PostAsJsonAsync(await _core.RootHrefAsync("savedSearches", cancellationToken), new { name, queryString }, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Conflict)
@@ -217,17 +210,41 @@ public sealed class SearchClient(ApiCore core)
         }
 
         response.EnsureSuccessStatusCode();
+        return await ReadSavedSearchAsync(response, cancellationToken);
+    }
+
+    private static SavedSearchInfo ParseSavedSearch(JsonElement s) => new(
+        s.GetProperty("id").GetGuid(),
+        s.GetProperty("name").GetString() ?? "",
+        s.GetProperty("queryString").GetString() ?? "",
+        s.TryGetProperty("shareScope", out var sc) ? sc.GetInt32() : 0,
+        !s.TryGetProperty("isMine", out var mine) || mine.ValueKind != JsonValueKind.False,
+        s.TryGetProperty("ownerName", out var on) ? on.GetString() ?? "" : "",
+        ApiCore.ParseLinks(s));
+
+    private static async Task<SavedSearchInfo?> ReadSavedSearchAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            return body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out _) ? ParseSavedSearch(body) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     // Set the scope + specific-principal grants on my own saved search (ADR "Scoped saved-search sharing") —
     // owner-only PUT. shares carries the ("user"|"group", id) principals (only applied when scope == Specific).
-    public async Task SetSavedSearchShareAsync(SavedSearchInfo search, int shareScope, IReadOnlyList<(string Type, Guid Id)> shares, CancellationToken cancellationToken = default)
+    public async Task<SavedSearchInfo?> SetSavedSearchShareAsync(SavedSearchInfo search, int shareScope, IReadOnlyList<(string Type, Guid Id)> shares, CancellationToken cancellationToken = default)
     {
         using var response = await _core.Http.PutAsJsonAsync(
             RequireHref(search, "self"),
             new { name = search.Name, queryString = search.QueryString, shareScope, shares = shares.Select(s => new { type = s.Type, id = s.Id }) },
             cancellationToken);
         response.EnsureSuccessStatusCode();
+        return await ReadSavedSearchAsync(response, cancellationToken);
     }
 
     public async Task DeleteSavedSearchAsync(SavedSearchInfo search, CancellationToken cancellationToken = default)

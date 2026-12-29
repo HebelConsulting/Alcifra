@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -24,10 +25,11 @@ public sealed partial class DocumentsClient
         public string? Href(string rel) => Links?.Href(rel);
     }
 
-    public async Task UpdateTagAsync(TagCatalogItem tag, string? name, string? color, CancellationToken cancellationToken = default)
+    public async Task<TagCatalogItem?> UpdateTagAsync(TagCatalogItem tag, string? name, string? color, CancellationToken cancellationToken = default)
     {
-        var resp = await _core.Http.PutAsJsonAsync(RequireHref(tag, "self"), new { name, color }, cancellationToken);
+        using var resp = await _core.Http.PutAsJsonAsync(RequireHref(tag, "self"), new { name, color }, cancellationToken);
         if (!resp.IsSuccessStatusCode) throw new ApiActionException(await ApiWire.ErrorMessageAsync(resp, "Could not update the tag."));
+        return await ReadTagRowAsync(resp, cancellationToken);
     }
 
     public async Task RetireTagAsync(TagCatalogItem tag, CancellationToken cancellationToken = default) =>
@@ -54,20 +56,37 @@ public sealed partial class DocumentsClient
         {
             foreach (var e in arr.EnumerateArray())
             {
-                items.Add(new TagCatalogItem(
-                    e.GetProperty("id").GetGuid(),
-                    e.GetProperty("name").GetString() ?? "",
-                    e.TryGetProperty("color", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null,
-                    ApiCore.ParseLinks(e)));
+                items.Add(ParseTagRow(e));
             }
         }
 
         return new TagCatalog(items, json.TryGetProperty("canManage", out var cm) && cm.GetBoolean());
     }
 
-    public async Task CreateTagAsync(string name, string? color, CancellationToken cancellationToken = default)
+    public async Task<TagCatalogItem?> CreateTagAsync(string name, string? color, CancellationToken cancellationToken = default)
     {
-        var resp = await _core.Http.PostAsJsonAsync(await _core.RootHrefAsync("tags", cancellationToken), new { name, color }, cancellationToken);
+        using var resp = await _core.Http.PostAsJsonAsync(await _core.RootHrefAsync("tags", cancellationToken), new { name, color }, cancellationToken);
         if (!resp.IsSuccessStatusCode) throw new ApiActionException(await ApiWire.ErrorMessageAsync(resp, "Could not add the tag."));
+        return await ReadTagRowAsync(resp, cancellationToken);
+    }
+
+    // The row shape the catalog listing and every tag write return (ADR 1280); null when the body is not a row.
+    private static TagCatalogItem ParseTagRow(JsonElement e) => new(
+        e.GetProperty("id").GetGuid(),
+        e.GetProperty("name").GetString() ?? "",
+        e.TryGetProperty("color", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null,
+        ApiCore.ParseLinks(e));
+
+    private static async Task<TagCatalogItem?> ReadTagRowAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            return body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out _) ? ParseTagRow(body) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

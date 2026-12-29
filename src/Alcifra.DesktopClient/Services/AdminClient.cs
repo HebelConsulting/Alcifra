@@ -710,7 +710,7 @@ public sealed class AdminClient(ApiCore core)
 
     // The API takes the member in the BODY of a POST to the collection now, so the group row's `members`
     // address serves every add — the chosen user travels as data, not as a path segment (issue #416).
-    public async Task AddGroupMemberAsync(PrincipalInfo group, Guid userId, CancellationToken cancellationToken = default)
+    public async Task<UserOptionInfo> AddGroupMemberAsync(PrincipalInfo group, Guid userId, CancellationToken cancellationToken = default)
     {
         using var response = await _core.Http.PostAsJsonAsync(RequireHref(group, "members"), new { userId }, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -719,6 +719,7 @@ public sealed class AdminClient(ApiCore core)
         }
 
         response.EnsureSuccessStatusCode();
+        return AlcifraApiClient.ParseMember(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken));
     }
 
     public async Task RemoveGroupMemberAsync(UserOptionInfo member, CancellationToken cancellationToken = default)
