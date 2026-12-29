@@ -36,10 +36,21 @@ public sealed partial class MainWindowViewModel
         Status = string.Format(Strings.Get("StCheckingOut"), item.Name);
         try
         {
-            await _api.Checkout.CheckOutViaDocumentAsync(item.Href("self"));
+            var checkedOut = await _api.Checkout.CheckOutViaDocumentAsync(item.Href("self"));
             // The lock is acquired server-side; editing happens via the WebDAV mount (ADR 0513) — no local copy.
             Status = string.Format(Strings.Get("StCheckedOut"), item.Name);
-            await RefreshAfterCheckoutChangeAsync();
+
+            // The check-out response is the document's listing row (ADR 1280): replace the open folder's row
+            // instead of re-listing the folder; a missing row keeps the reload.
+            if (checkedOut is null || !ReplaceRowInOpenFolder(checkedOut))
+            {
+                await RefreshAfterCheckoutChangeAsync();
+            }
+            else
+            {
+                OnPropertyChanged(nameof(CheckoutCount));
+                OnPropertyChanged(nameof(HasCheckouts));
+            }
         }
         catch (ApiActionException e)
         {

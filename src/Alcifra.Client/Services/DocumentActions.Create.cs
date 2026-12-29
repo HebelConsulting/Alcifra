@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using MudBlazor;
 using Alcifra.Client.Dialogs;
 using Alcifra.Client.Models;
@@ -217,9 +218,22 @@ public sealed partial class DocumentActions
             return new RowMutation(false);
         }
 
-        var row = await response.Content.ReadFromJsonAsync<DocumentSummary>();
+        var row = await ReadRowAsync(response);
         snackbar.Add(string.Format(Strings.Get(okKey), name), Severity.Success);
         return new RowMutation(true, row is not null ? BrowseService.FromSummary(row, parent.RepositoryId) : null);
+    }
+
+    // A successful write's answer is its listing row (ADR 1280); null when the body carries none.
+    private static async Task<DocumentSummary?> ReadRowAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<DocumentSummary>();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Creates a plain folder from the ribbon's New folder action and returns the listing row it produced.</summary>

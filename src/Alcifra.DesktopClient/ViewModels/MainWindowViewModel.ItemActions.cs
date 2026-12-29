@@ -356,9 +356,15 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            await _api.Documents.RenameAsync(node.DocumentSelfHref, newName);
+            var renamed = await _api.Documents.RenameAsync(node.DocumentSelfHref, newName);
             Status = string.Format(Strings.Get("StRenamedTo"), newName);
-            await LoadFolderContentsAsync(folderId);
+
+            // The rename response IS the listing row (ADR 1280): replace the open folder's row instead of
+            // re-listing it. A row that is not in the loaded list (or a filtered view) keeps the reload.
+            if (renamed is null || !ReplaceRowInOpenFolder(renamed))
+            {
+                await LoadFolderContentsAsync(folderId);
+            }
         }
         catch (Alcifra.ApiClient.ApiActionException e)
         {
@@ -456,9 +462,33 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            await _api.Documents.MoveAsync(node.DocumentSelfHref, targetFolderId);
+            var moved = await _api.Documents.MoveAsync(node.DocumentSelfHref, targetFolderId);
             Status = string.Format(Strings.Get("StMoved"), node.Name);
-            await LoadFolderContentsAsync(folderId);
+
+            // The moved item left this folder: drop its row without re-listing, and let the detail pane fall
+            // back to the folder when that row was the selected subject (as a reload did). A filtered view or a
+            // row not in the loaded list keeps the reload.
+            var existing = Items.FirstOrDefault(i => i.Id == node.Id && !i.IsReference);
+            if (moved is not null && existing is not null && !ContentsFilterActive)
+            {
+                var wasSelected = ReferenceEquals(SelectedItem, existing);
+                _keepingSelectionThroughReload = wasSelected;
+                Items.Remove(existing);
+                ApplyContentSort();
+                RebuildVisibleItems();
+                OnPropertyChanged(nameof(ContentsFilterActiveHint));
+                if (wasSelected)
+                {
+                    _keepingSelectionThroughReload = false;
+                    SelectedItem = null;
+                    ClearDetail();
+                    await ShowOpenFolderDetailAsync();
+                }
+            }
+            else
+            {
+                await LoadFolderContentsAsync(folderId);
+            }
         }
         catch (Alcifra.ApiClient.ApiActionException e)
         {

@@ -49,7 +49,10 @@ public sealed record DetailSaveOutcome(
     // The 409 DUPLICATE_ADDRESS_CLAIM message, verbatim — it names the other mailbox, which is what the
     // confirm dialog must show (#703). Null on every other outcome; the shell asks and re-saves with
     // confirmDuplicateClaims. Not a DetailSaveFailure: a failure is reported and left, this is a QUESTION.
-    string? DuplicateClaim = null)
+    string? DuplicateClaim = null,
+    // The saved document's listing row, as the save response carried it (ADR 1280), so the shell can update the
+    // open folder's row without re-listing; null when the response had none.
+    DocumentSummary? Row = null)
 {
     public bool Saved => Failures.Count == 0;
 }
@@ -79,6 +82,7 @@ public sealed record DetailSaveOutcome(
 /// </remarks>
 public sealed class DetailEditor(HttpClient http, DetailState detail, DetailCatalogs catalogs, ReferencePicker picker)
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     /// <summary>
     /// Whether the pane can enter edit: there is a subject, no edit is already open, and — the part that was
     /// missing — the SERVER said this caller may change it.
@@ -339,7 +343,10 @@ public sealed class DetailEditor(HttpClient http, DetailState detail, DetailCata
             Adopt(saved);
             detail.IsEditing = false;
 
-            return new DetailSaveOutcome(failures, nameChanged, sortOrderChanged);
+            var row = saved.TryGetProperty("row", out var rowJson) && rowJson.ValueKind == JsonValueKind.Object
+                ? rowJson.Deserialize<DocumentSummary>(WebJson)
+                : null;
+            return new DetailSaveOutcome(failures, nameChanged, sortOrderChanged, Row: row);
         }
         catch (HttpRequestException)
         {

@@ -205,19 +205,19 @@ public sealed partial class DocumentActions(HttpClient http, IDialogService dial
         return true;
     }
 
-    public async Task<bool> RenameAsync(BrowseNode node)
+    public async Task<RowMutation> RenameAsync(BrowseNode node)
     {
         var parameters = new DialogParameters<RenameDialog> { { x => x.CurrentName, node.Name } };
         var dialog = await dialogs.ShowAsync<RenameDialog>(Strings.Get("RibbonRename"), parameters);
         var result = await dialog.Result;
         if (result is not { Canceled: false, Data: string newName } || newName == node.Name)
         {
-            return false;
+            return new RowMutation(false);
         }
 
         if (DocumentAddress(node) is not { } selfHref)
         {
-            return false;
+            return new RowMutation(false);
         }
 
         var etag = await GetETagAsync(selfHref);
@@ -234,38 +234,39 @@ public sealed partial class DocumentActions(HttpClient http, IDialogService dial
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
             snackbar.Add(string.Format(Strings.Get("StNameTaken"), newName), Severity.Warning);
-            return false;
+            return new RowMutation(false);
         }
         if (response.StatusCode == HttpStatusCode.Forbidden)
         {
             snackbar.Add(Strings.Get("StNoPermRename"), Severity.Warning);
-            return false;
+            return new RowMutation(false);
         }
         if (response.StatusCode == HttpStatusCode.PreconditionFailed)
         {
             snackbar.Add(Strings.Get("StStaleReload"), Severity.Warning);
-            return false;
+            return new RowMutation(false);
         }
         if (!response.IsSuccessStatusCode)
         {
             snackbar.Add(Strings.Get("StErrRenameItem"), Severity.Error);
-            return false;
+            return new RowMutation(false);
         }
 
+        var row = await ReadRowAsync(response);
         snackbar.Add(string.Format(Strings.Get("StRenamedTo"), newName), Severity.Success);
-        return true;
+        return new RowMutation(true, row is not null ? BrowseService.FromSummary(row, node.RepositoryId) : null);
     }
 
-    public async Task<bool> MoveAsync(BrowseNode node)
+    public async Task<RowMutation> MoveAsync(BrowseNode node)
     {
         if (await PickFolderAsync("Move to folder") is not { } folderId)
         {
-            return false;
+            return new RowMutation(false);
         }
 
         if (DocumentAddress(node) is not { } selfHref)
         {
-            return false;
+            return new RowMutation(false);
         }
 
         return await MoveToAsync(selfHref, folderId, node.Name, node.IsFolder);
@@ -279,7 +280,7 @@ public sealed partial class DocumentActions(HttpClient http, IDialogService dial
     /// target came from a dropdown of same-kind collections rather than the tree. One implementation, because
     /// the second copy is the one that never gets the If-Match or the rel-absence sentence right.
     /// </remarks>
-    public async Task<bool> MoveToAsync(string selfHref, Guid folderId, string name, bool isFolder = false)
+    public async Task<RowMutation> MoveToAsync(string selfHref, Guid folderId, string name, bool isFolder = false)
     {
         // ONE GET of the row's address serves both needs at once: its ETag header is the If-Match the mutation
         // wants, and its body advertises `move` — which lives on the full resource, not on a listing row. The
@@ -291,7 +292,7 @@ public sealed partial class DocumentActions(HttpClient http, IDialogService dial
             // from the one this used to show — "Can't move the item there" pointed at the target, and the
             // target is not what was refused.
             snackbar.Add(Strings.Get("MoveNotPermitted"), Severity.Error);
-            return false;
+            return new RowMutation(false);
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Put, moveHref)
@@ -308,10 +309,12 @@ public sealed partial class DocumentActions(HttpClient http, IDialogService dial
             ? "Can't move a folder into itself or one of its own sub-folders."
             : "Can't move the item there.", "An item with that name already exists in the target folder."))
         {
-            return false;
+            return new RowMutation(false);
         }
 
-        return true;
+        // The move's destination row carries the destination repository, which this method does not know; the
+        // shell removes the source row from the open folder, so the row itself is not needed here.
+        return new RowMutation(true);
     }
 
     /// <summary>
@@ -320,7 +323,7 @@ public sealed partial class DocumentActions(HttpClient http, IDialogService dial
     /// of the two is advertised answers 409-vs-403 from the server's own offer, before any mutation is sent
     /// (ADR 0543, #416).
     /// </summary>
-    public async Task<bool> CheckOutAsync(BrowseNode node)
+    public async Task<RowMutation> CheckOutAsync(BrowseNode node)
     {
         try
         {
@@ -329,17 +332,18 @@ public sealed partial class DocumentActions(HttpClient http, IDialogService dial
             {
                 var alreadyOut = Hypermedia.Links.Href(doc?.Links, "cancel-checkout") is not null;
                 snackbar.Add(Strings.Get(alreadyOut ? "CoErrAlreadyOut" : "CoErrNoPermission"), alreadyOut ? Severity.Warning : Severity.Error);
-                return false;
+                return new RowMutation(false);
             }
 
-            var resp = await http.PutAsync(checkoutHref, null);
-            if (resp.StatusCode == HttpStatusCode.Conflict) { snackbar.Add(Strings.Get("CoErrAlreadyOut"), Severity.Warning); return false; }
-            if (resp.StatusCode == HttpStatusCode.Forbidden) { snackbar.Add(Strings.Get("CoErrNoPermission"), Severity.Error); return false; }
+            using var resp = await http.PutAsync(checkoutHref, null);
+            if (resp.StatusCode == HttpStatusCode.Conflict) { snackbar.Add(Strings.Get("CoErrAlreadyOut"), Severity.Warning); return new RowMutation(false); }
+            if (resp.StatusCode == HttpStatusCode.Forbidden) { snackbar.Add(Strings.Get("CoErrNoPermission"), Severity.Error); return new RowMutation(false); }
             resp.EnsureSuccessStatusCode();
             snackbar.Add(string.Format(Strings.Get("CoOkCheckedOut"), node.Name), Severity.Success);
-            return true;
+            var row = await ReadRowAsync(resp);
+            return new RowMutation(true, row is not null ? BrowseService.FromSummary(row, node.RepositoryId) : null);
         }
-        catch (Exception) { snackbar.Add(Strings.Get("CoErrCheckOut"), Severity.Error); return false; }
+        catch (Exception) { snackbar.Add(Strings.Get("CoErrCheckOut"), Severity.Error); return new RowMutation(false); }
     }
 
     /// <summary>Force-release a lock — the rel is present exactly when the caller may (their own lock, or

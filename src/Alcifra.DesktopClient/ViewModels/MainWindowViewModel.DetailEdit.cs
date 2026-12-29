@@ -285,9 +285,10 @@ public sealed partial class MainWindowViewModel
         }
 
         JsonElement saved;
+        Alcifra.ApiClient.Node? savedRow;
         try
         {
-            saved = await _api.Documents.SaveDetailAsync(
+            (saved, savedRow) = await _api.Documents.SaveDetailAsync(
                 DetailHref("detail"), Body, _detailEtag, ConfirmDuplicateClaimDialog);
         }
         catch (Exception e) when (e is ApiActionException or DuplicateAddressClaimException or DetailChangedElsewhereException)
@@ -308,9 +309,21 @@ public sealed partial class MainWindowViewModel
         IsEditing = false;
         Status = Strings.Get("StSaved");
         await ReloadDetailAsync();
+
+        // The save's answer carries the document's listing row (ADR 1280), so the open folder's row — name, tags,
+        // sensitivity, mask icon — updates without re-listing. No row returned keeps the reload fallback.
+        var applied = savedRow is not null && ReplaceRowInOpenFolder(savedRow, detailAlreadyReloaded: true);
         if (nameChanged)
         {
             await ReloadTreeAsync();
+            if (!applied)
+            {
+                await LoadFolderContentsAsync(_currentFolderId ?? documentId);
+            }
+        }
+        else if (savedRow is null || Items.Any(i => i.Id == savedRow.Id && !i.IsReference))
+        {
+            // No row to adopt (an older server or a filtered view): re-list, as before.
             await LoadFolderContentsAsync(_currentFolderId ?? documentId);
         }
     }

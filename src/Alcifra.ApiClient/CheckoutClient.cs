@@ -66,7 +66,7 @@ public sealed class CheckoutClient(ApiCore core)
     /// the `checkout` rel it offers (ADR 0559 — a listing advertises what browsing needs; the definitive
     /// affordance is the resource's own answer). A withheld rel means not available to this caller here.
     /// </summary>
-    public async Task CheckOutViaDocumentAsync(string documentSelfHref, CancellationToken cancellationToken = default) =>
+    public async Task<Node?> CheckOutViaDocumentAsync(string documentSelfHref, CancellationToken cancellationToken = default) =>
         await CheckOutAsync(await ResolveDocumentRelAsync(documentSelfHref, "checkout", cancellationToken), cancellationToken);
 
     /// <summary>Releases a lock (unlock / override) from a listing row's `self` — the same fetch-then-follow.</summary>
@@ -89,7 +89,7 @@ public sealed class CheckoutClient(ApiCore core)
     }
 
 
-    public async Task CheckOutAsync(string checkoutHref, CancellationToken cancellationToken = default)
+    public async Task<Node?> CheckOutAsync(string checkoutHref, CancellationToken cancellationToken = default)
     {
         using var response = await _core.Http.PutAsync(checkoutHref, null, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Conflict)
@@ -103,6 +103,7 @@ public sealed class CheckoutClient(ApiCore core)
         }
 
         response.EnsureSuccessStatusCode();
+        return await DocumentsClient.RowResponseAsync(response, cancellationToken);
     }
 
     // Release the lock — used for check-in / unlock / discard (the holder) and override (a CanOverrideCheckout

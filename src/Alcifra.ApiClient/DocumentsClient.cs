@@ -410,7 +410,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     // Renames a document/folder. Both this and DeleteAsync require an If-Match ETag (ADR 0188), fetched via
     // a HEAD first. 409 = duplicate sibling name, 403 = no permission (CanEditIndexData), 412 = changed since
     // it was loaded.
-    public async Task RenameAsync(string documentSelfHref, string newName, CancellationToken cancellationToken = default)
+    public async Task<Node?> RenameAsync(string documentSelfHref, string newName, CancellationToken cancellationToken = default)
     {
         var etag = await GetETagAsync(documentSelfHref, cancellationToken);
         using var request = new HttpRequestMessage(HttpMethod.Put, documentSelfHref)
@@ -439,6 +439,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         }
 
         response.EnsureSuccessStatusCode();
+        return await RowResponseAsync(response, cancellationToken);
     }
 
     // Soft-deletes a document/folder to the recycle bin (a folder cascades to its whole subtree, ADR 0196).
@@ -514,7 +515,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
 
     // Moves (reparents) an item into another folder. Requires If-Match (like rename/delete), fetched via a
     // HEAD. 400 = into its own subtree, 403 = no permission (CanMove/CanCreateSubItems), 409 = name clash.
-    public async Task MoveAsync(string documentSelfHref, Guid newParentId, CancellationToken cancellationToken = default)
+    public async Task<Node?> MoveAsync(string documentSelfHref, Guid newParentId, CancellationToken cancellationToken = default)
     {
         var (links, etag) = await GetLinksAndETagAsync(documentSelfHref, cancellationToken);
 
@@ -558,6 +559,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         }
 
         response.EnsureSuccessStatusCode();
+        return await RowResponseAsync(response, cancellationToken);
     }
 
 

@@ -243,10 +243,10 @@ public partial class Home
     private bool CanMoveFromRow(BrowseNode node) => !RowIsInSelection(node) || CanMoveSelected;
 
     private Task MoveFromRowAsync(BrowseNode node) =>
-        RowIsInSelection(node) ? BulkMoveAsync() : RunAndRefreshAsync(Actions.MoveAsync(node));
+        RowIsInSelection(node) ? BulkMoveAsync() : RunMoveAsync(Actions.MoveAsync(node), node.Id);
 
     private Task MoveSelectedAsync() =>
         !CanMoveSelected ? Task.CompletedTask
         : _bulkIds.Count >= 2 ? BulkMoveAsync()
-        : RunAndRefreshAsync(Actions.MoveAsync(MoveRows[0]!));
+        : RunMoveAsync(Actions.MoveAsync(MoveRows[0]!), MoveRows[0]!.Id);
 }

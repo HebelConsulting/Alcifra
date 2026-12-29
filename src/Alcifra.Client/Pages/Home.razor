@@ -562,11 +562,11 @@
                                so the entry is absent rather than present-and-refused. *@
                             @if (tn.CanEditIndexData)
                             {
-                                <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => RunAndRefreshAsync(Actions.RenameAsync(tn))">@Strings.Get("CtxRename")</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => RunRenameAsync(Actions.RenameAsync(tn), tn.Id)">@Strings.Get("CtxRename")</MudMenuItem>
                             }
                             @if (tn.CanMove)
                             {
-                                <MudMenuItem Icon="@Icons.Material.Filled.DriveFileMove" OnClick="() => RunAndRefreshAsync(Actions.MoveAsync(tn))">@Strings.Get("CtxMoveTo")</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.DriveFileMove" OnClick="() => RunMoveAsync(Actions.MoveAsync(tn), tn.Id)">@Strings.Get("CtxMoveTo")</MudMenuItem>
                             }
                             @* Opens the ONE detail edit on this folder (issue #408) — the contents order is a
                                field in that pane now, not a mode of its own. *@
@@ -676,7 +676,7 @@
                wrong in a different way. *@
                             @if (!node.IsReference && node.CanEditIndexData)
                             {
-                                <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => RunAndRefreshAsync(Actions.RenameAsync(node))">@Strings.Get("CtxRename")</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => RunRenameAsync(Actions.RenameAsync(node), node.Id)">@Strings.Get("CtxRename")</MudMenuItem>
                             }
                             @if (ShowsMoveFor(node))
                             {
@@ -1471,7 +1471,25 @@
     // Check out / force-release live in DocumentActions (row actions, ADR 0558); the page refreshes what changed.
     private async Task CheckOutAsync(BrowseNode node)
     {
-        if (await Actions.CheckOutAsync(node)) { await ReloadCurrentFolderAsync(); await LoadCheckoutsAsync(); }
+        var result = await Actions.CheckOutAsync(node);
+        if (!result.Ok)
+        {
+            return;
+        }
+
+        if (result.Row is { } row && ReplaceRowInOpenFolder(row))
+        {
+            if (_selectedNode is { IsReference: false } selected && selected.Id == row.Id)
+            {
+                await SelectItemAsync(row);
+            }
+        }
+        else
+        {
+            await ReloadCurrentFolderAsync();
+        }
+
+        await LoadCheckoutsAsync();
     }
 
     private async Task OverrideCheckoutAsync(BrowseNode node)

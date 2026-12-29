@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Alcifra.ApiClient;
@@ -53,6 +54,30 @@ public sealed partial class DocumentsClient
         ApiWire.TrueOrFalse(item, "hasPasskey"),
         item.TryGetProperty("canEditContent", out var cec) && cec.ValueKind == JsonValueKind.True,
         item.TryGetProperty("personalKind", out var pk) && pk.ValueKind == JsonValueKind.String ? pk.GetString() : null);
+
+    /// <summary>
+    /// The listing row a write's resource carries beside its own shape (ADR 1280), or null when the response has
+    /// none — the caller then falls back to re-listing.
+    /// </summary>
+    internal static Node? RowOf(JsonElement resource) =>
+        resource.TryGetProperty("row", out var row) && row.ValueKind == JsonValueKind.Object ? ParseNode(row) : null;
+
+    /// <summary>
+    /// Reads a successful write's answer as its listing row (ADR 1280) — null when the body is not a row (an
+    /// older server), so the caller falls back to re-listing.
+    /// </summary>
+    internal static async Task<Node?> RowResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            return body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out _) ? ParseNode(body) : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     // The row's sign for encrypted content (ADR 0983); an absent or unknown value marks nothing.
     internal static EncryptedFor EncryptedForOf(JsonElement item) =>

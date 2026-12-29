@@ -32,9 +32,10 @@ public static class DetailWrites
 
     /// <summary>
     /// Replaces the whole detail in one request. Returns the saved detail, so the pane adopts what the server
-    /// actually stored rather than what it hoped it had sent.
+    /// actually stored rather than what it hoped it had sent, and the listing row beside it (ADR 1280) so the
+    /// open folder can update its row without re-listing.
     /// </summary>
-    public static async Task<JsonElement> SaveDetailAsync(
+    public static async Task<(JsonElement Saved, Node? Row)> SaveDetailAsync(
         this DocumentsClient documents,
         string detailHref,
         Func<bool, object> body,
@@ -45,7 +46,7 @@ public static class DetailWrites
         var response = await SendAsync(documents, detailHref, body(false), etag, cancellationToken);
         if (response.IsSuccessStatusCode)
         {
-            return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            return await ReadSavedAsync(response, cancellationToken);
         }
 
         if (response.StatusCode == HttpStatusCode.PreconditionFailed)
@@ -85,12 +86,19 @@ public static class DetailWrites
             var retry = await SendAsync(documents, detailHref, body(true), etag, cancellationToken);
             await ApiCore.ThrowIfProblemAsync(retry, Alcifra.Localization.Strings.Get("SaveFailSave"), cancellationToken);
 
-            return await retry.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            return await ReadSavedAsync(retry, cancellationToken);
         }
 
         throw new ApiActionException(errorCode is null
             ? Alcifra.Localization.Strings.Get("SaveFailSave")
             : Alcifra.Localization.ApiErrorText.For(errorCode));
+    }
+
+    private static async Task<(JsonElement Saved, Node? Row)> ReadSavedAsync(
+        HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var saved = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        return (saved, DocumentsClient.RowOf(saved));
     }
 
     private static async Task<HttpResponseMessage> SendAsync(

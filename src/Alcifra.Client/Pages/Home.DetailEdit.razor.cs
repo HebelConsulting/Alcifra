@@ -95,20 +95,31 @@ public partial class Home
             _listPane?.ResetHeaderSort(); // re-apply the persisted default order to the current listing
         }
 
+        // The save response carries the document's listing row (ADR 1280), so the open folder's row updates
+        // without re-listing; a missing row or a filtered listing keeps the reload fallback.
+        var row = outcome.Row is { } summary ? BrowseService.FromSummary(summary, item.RepositoryId) : null;
+        var applied = row is not null && ReplaceRowInOpenFolder(row);
         if (outcome.NameChanged)
         {
-            // Rebuild the tree/list so rows show the new name, then reselect the *fresh* node (the old
+            // Rebuild the tree so folders show the new name, then reselect the *fresh* row (the old
             // _selectedItem still carries the old name, which would otherwise reappear in the detail pane).
             await ReloadTreeAsync();
-            var rows = _selectedFolder is { } folder
-                ? await ReloadFolderContentsAsync(folder)
-                : _folderContents;
-            var fresh = rows.FirstOrDefault(c => c.Id == item.Id) ?? item with { Name = Detail.OrigName };
-            await SelectItemAsync(fresh);
+            if (applied && !item.IsReference)
+            {
+                await SelectItemAsync(row!);
+            }
+            else
+            {
+                var rows = _selectedFolder is { } folder
+                    ? await ReloadFolderContentsAsync(folder)
+                    : _folderContents;
+                var fresh = rows.FirstOrDefault(c => c.Id == item.Id) ?? item with { Name = Detail.OrigName };
+                await SelectItemAsync(fresh);
+            }
         }
         else
         {
-            await SelectItemAsync(item);
+            await SelectItemAsync(applied && !item.IsReference ? row! : item);
         }
     }
 

@@ -15,6 +15,9 @@ public partial class MainWindowViewModel
     private int _contentsLoadedChildren;
     private bool _contentsServerFiltered;
     private CancellationTokenSource? _contentsFilterReload;
+    // Set around selecting a server-returned row that replaced the selected one, so the detail pane is not read
+    // twice when the caller has already adopted the save's answer.
+    private bool _adoptingServerRow;
 
     /// <summary>Whether the loaded folder has another page behind the server's <c>next</c> link (#2907).</summary>
     [ObservableProperty] private bool _hasMoreContents;
@@ -197,6 +200,41 @@ public partial class MainWindowViewModel
         RebuildVisibleItems();
         OnPropertyChanged(nameof(ContentsFilterActiveHint));
         Status = string.Format(Strings.Get("StItems"), Items.Count);
+    }
+
+    // Replaces the open folder's row for an item with a server-returned row (ADR 1280) — after a detail save,
+    // rename or move — without re-listing. Returns false when the row is not in the loaded list (or a filter hides
+    // it), so the caller falls back to a reload. When the replaced row is the selected one it is selected again,
+    // and a caller that has already loaded the detail passes detailAlreadyReloaded so the pane is not read twice.
+    private bool ReplaceRowInOpenFolder(Node row, bool detailAlreadyReloaded = false)
+    {
+        if (ContentsFilterActive)
+        {
+            return false;
+        }
+
+        var existing = Items.FirstOrDefault(i => i.Id == row.Id && !i.IsReference);
+        if (existing is null)
+        {
+            return false;
+        }
+
+        var wasSelected = ReferenceEquals(SelectedItem, existing);
+        var replacement = ToNodeViewModel(row);
+        _keepingSelectionThroughReload = wasSelected;
+        Items[Items.IndexOf(existing)] = replacement;
+        ApplyContentSort();
+        RebuildVisibleItems();
+        if (wasSelected)
+        {
+            _keepingSelectionThroughReload = false;
+            _adoptingServerRow = detailAlreadyReloaded;
+            SelectedItem = replacement;
+            _adoptingServerRow = false;
+        }
+
+        OnPropertyChanged(nameof(ContentsFilterActiveHint));
+        return true;
     }
 
     private static NodeViewModel ToNodeViewModel(Node child) => new()

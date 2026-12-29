@@ -36,6 +36,80 @@ public partial class Home
         StateHasChanged();
     }
 
+    // Replaces the open folder's row for an item with a server-returned listing row (ADR 1280). Returns false
+    // when the row is not in the loaded listing or a filter hides it, so the caller keeps the reload fallback.
+    private bool ReplaceRowInOpenFolder(BrowseNode row)
+    {
+        if (_listPane?.HasFilter == true)
+        {
+            return false;
+        }
+
+        var index = _folderContents.FindIndex(n => n.Id == row.Id && !n.IsReference);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        _folderContents[index] = row;
+        return true;
+    }
+
+    // A rename answers with the updated listing row (ADR 1280): replace the open folder's row and reselect it
+    // when it is the subject; a row outside the loaded listing (or a filtered view) refreshes as before.
+    private async Task RunRenameAsync(Task<RowMutation> action, Guid subjectId)
+    {
+        var result = await action;
+        if (!result.Ok)
+        {
+            return;
+        }
+
+        if (result.Row is not { } row || !ReplaceRowInOpenFolder(row))
+        {
+            await RefreshAsync();
+            return;
+        }
+
+        await ReloadTreeAsync();
+        if ((_selectedNode ?? _selectedItem) is { IsReference: false } current && current.Id == subjectId)
+        {
+            await SelectItemAsync(row);
+        }
+
+        StateHasChanged();
+    }
+
+    // A move takes the row OUT of the open folder: drop it without re-listing; a move whose subject is not in
+    // the loaded listing (a tree node) refreshes as before.
+    private async Task RunMoveAsync(Task<RowMutation> action, Guid subjectId)
+    {
+        var result = await action;
+        if (!result.Ok)
+        {
+            return;
+        }
+
+        var index = _folderContents.FindIndex(n => n.Id == subjectId);
+        if (index < 0)
+        {
+            await RefreshAsync();
+            return;
+        }
+
+        var removed = _folderContents[index];
+        _folderContents.RemoveAt(index);
+        _bulkIds.Remove(subjectId);
+        await ReloadTreeAsync();
+        var selected = _selectedNode ?? _selectedItem;
+        if (selected is not null && selected.Id == subjectId && selected.IsReference == removed.IsReference)
+        {
+            await SelectItemAsync(removed);
+        }
+
+        StateHasChanged();
+    }
+
     private void AdoptRowInOpenFolder(BrowseNode row)
     {
         var index = _folderContents.FindIndex(n => n.Id == row.Id && !n.IsReference);

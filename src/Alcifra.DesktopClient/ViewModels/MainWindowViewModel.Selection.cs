@@ -250,20 +250,14 @@ public partial class MainWindowViewModel
             return;   // the ListBox let go of a row a same-folder reload replaced; the reload selects it again
         }
 
-        OnPropertyChanged(nameof(HasSelectedItem));
-        OnPropertyChanged(nameof(CanSaveAs));
-        OnPropertyChanged(nameof(CanCompareVersions));
-        OnPropertyChanged(nameof(CanStartWorkflow));
-        OnPropertyChanged(nameof(CanRemind));
-        OnPropertyChanged(nameof(SelectedIsReference));
-        OnPropertyChanged(nameof(SelectedHasReferences));
-        OnPropertyChanged(nameof(CanManageAccess));
-        OnPropertyChanged(nameof(CanRenameSelected));
-        OnPropertyChanged(nameof(CanDeleteSelected));
-        NotifyMoveSelectionChanged();
-        OnPropertyChanged(nameof(CanCheckOut));
-        OnPropertyChanged(nameof(CanOverrideSelected));
-        OnPropertyChanged(nameof(DetailIsFolder)); // the pane's subject changed, and with it the folder-only row
+        NotifySelectionDependentProperties();
+        if (value is not null && _adoptingServerRow)
+        {
+            // A server-returned row replaced the selected one and the caller has already refreshed the detail
+            // pane; only the capability flags driven by the row need re-raising.
+            _adoptingServerRow = false;
+            return;
+        }
 
         // FOLDERS TOO (#686). A folder is a Document with a mask, index fields and dates like any other, and
         // skipping it here did not leave the pane empty — it left the PREVIOUS document's values on screen
@@ -291,6 +285,24 @@ public partial class MainWindowViewModel
             // An archive row is not a document at all. Clear rather than leave the last subject standing.
             ClearDetail();
         }
+    }
+
+    private void NotifySelectionDependentProperties()
+    {
+        OnPropertyChanged(nameof(HasSelectedItem));
+        OnPropertyChanged(nameof(CanSaveAs));
+        OnPropertyChanged(nameof(CanCompareVersions));
+        OnPropertyChanged(nameof(CanStartWorkflow));
+        OnPropertyChanged(nameof(CanRemind));
+        OnPropertyChanged(nameof(SelectedIsReference));
+        OnPropertyChanged(nameof(SelectedHasReferences));
+        OnPropertyChanged(nameof(CanManageAccess));
+        OnPropertyChanged(nameof(CanRenameSelected));
+        OnPropertyChanged(nameof(CanDeleteSelected));
+        NotifyMoveSelectionChanged();
+        OnPropertyChanged(nameof(CanCheckOut));
+        OnPropertyChanged(nameof(CanOverrideSelected));
+        OnPropertyChanged(nameof(DetailIsFolder)); // the pane's subject changed, and with it the folder-only row
     }
 
     /// <summary>Clears the contents-list selection — the detail pane falls back to the open folder.</summary>
