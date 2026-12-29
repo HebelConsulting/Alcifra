@@ -599,9 +599,10 @@
         // under the user — or, before this was wired at all, not until the sweep worker's five-minute poll.
         // The busy flag clears in finally: a failure here must not leave the spinner running forever, and it
         // must be SAID — a swallowed ingest failure means deskew/cut silently did not run.
+        IReadOnlyList<IntrayUploads.IntrayProcessedResult> processed = [];
         try
         {
-            await IntrayUploads.SignalProcessedAsync();
+            processed = await IntrayUploads.SignalProcessedAsync();
         }
         catch (Exception)
         {
@@ -612,7 +613,20 @@
             _intrayBusy = false;
         }
 
-        await LoadIntrayAsync();
+        // The processed answers carry the listing rows every upload became (ADR 1280): apply them in place
+        // instead of re-listing the intray; a missing answer or row keeps the reload fallback.
+        if (processed.Count > 0 && processed.Count == count && processed.All(p => p.Ok))
+        {
+            foreach (var result in processed)
+            {
+                var replaced = _intrayItems.FirstOrDefault(i => i.Name == result.SourceName);
+                await ApplyRowsChangedAsync(new IntrayRowsChanged(result.Rows, replaced));
+            }
+        }
+        else
+        {
+            await LoadIntrayAsync();
+        }
         // A [JSInvokable] call doesn't auto-render (unlike a Blazor event handler): without this, the busy
         // spinner kept spinning INDEFINITELY after a successful upload — every request 200, the list even
         // refreshed, and the user staring at a stale render of it.

@@ -333,11 +333,14 @@ public class IntrayPagesController(
             return NotFound();
         }
 
-        var parts = await pageService.CutAtPatchCodesAsync(scope.Prefix, name, cancellationToken);
+        var cut = await pageService.CutAtPatchCodesAsync(scope.Prefix, name, cancellationToken);
 
         // Null is "detection could not run" — no sidecar, or it failed. The item is untouched, and saying so
-        // by naming it back is what stops a client redrawing a list that did not change.
-        return Ok(await PageItemsAsync(scope, parts is null ? [name] : [.. parts], group, user, cancellationToken));
+        // by naming it back is what stops a client redrawing a list that did not change. A real cut also keeps
+        // the batch under its _to_be_deleted name, whose row is listed too (ADR 1280).
+        IReadOnlyList<string> names = cut is null ? [name] : [.. cut.Parts];
+        IReadOnlyList<string> rowNames = cut is null ? names : [.. cut.Parts, cut.Kept];
+        return Ok(await PageItemsAsync(scope, names, group, user, cancellationToken, rowNames));
     }
 
     /// <summary>
@@ -377,24 +380,29 @@ public class IntrayPagesController(
         var processed = await pipeline.RunAsync(scope.TenantId, scope.UserId, scope.Prefix, name, cancellationToken);
 
         // Usually the one item, under its own name or a new one when a processor changed the format; several
-        // when a processor cut it up (#492); the name it came in under when nothing ran.
-        return Ok(await PageItemsAsync(scope, processed.Count > 0 ? [.. processed] : [name], group, user, cancellationToken));
+        // when a processor cut it up (#492); the name it came in under when nothing ran. A cut also keeps the
+        // source under its _to_be_deleted name, whose row is listed too (ADR 1280).
+        IReadOnlyList<string> names = processed.Names.Count > 0 ? processed.Names : [name];
+        IReadOnlyList<string> rowNames = [.. names, .. processed.Kept];
+        return Ok(await PageItemsAsync(scope, names, group, user, cancellationToken, rowNames));
     }
 
     // The answer names the items that now exist AND their listing rows (ADR 1280): the names keep the shape
     // existing clients read, the rows let a client place them without re-listing the intray.
     private async Task<IntrayPageItemsResource> PageItemsAsync(
         IntrayScopeResolver.IntrayScope scope,
-        List<string> names,
+        IReadOnlyList<string> names,
         Guid? group,
         Guid? user,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? rowNames = null)
     {
         var source = await scopes.SourceOfAsync(group, user, cancellationToken);
         return new IntrayPageItemsResource
         {
-            Names = names,
-            Rows = await itemRows.BuildRowsAsync(scope.Prefix, source, names, cancellationToken),
+            Names = [.. names],
+            Rows = await itemRows.BuildRowsAsync(
+                scope.Prefix, source, rowNames is { Count: > 0 } ? [.. rowNames] : [.. names], cancellationToken),
             Links = [new Link("self", "/api/intray", "GET")],
         };
     }

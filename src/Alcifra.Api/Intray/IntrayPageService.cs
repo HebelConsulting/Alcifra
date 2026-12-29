@@ -268,7 +268,7 @@ public sealed class IntrayPageService(
     /// is nothing to lose by staying where we started.
     /// </para>
     /// </remarks>
-    public async Task<IReadOnlyList<string>?> CutAtPatchCodesAsync(
+    public async Task<IntrayCutOutcome?> CutAtPatchCodesAsync(
         string prefix,
         string name,
         CancellationToken cancellationToken)
@@ -314,8 +314,11 @@ public sealed class IntrayPageService(
 
         // The batch's cached preview and text layout describe a file that no longer exists under that name.
         await SweepRenditionsAsync(prefix, name, cancellationToken);
-        return written;
+        return new IntrayCutOutcome(written, kept);
     }
+
+    /// <summary>The new items a cut produced, and the kept source under its _to_be_deleted name.</summary>
+    public sealed record IntrayCutOutcome(IReadOnlyList<string> Parts, string Kept);
 
     // The sidecar's own default set: per-version OCR languages are a property of a FILED document (ADR 0272),
     // and nothing in the intray has been filed yet, so there is nothing more specific to ask for.

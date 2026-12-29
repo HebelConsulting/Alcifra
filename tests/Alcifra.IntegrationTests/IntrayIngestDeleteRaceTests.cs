@@ -27,6 +27,37 @@ public class IntrayIngestDeleteRaceTests
         }
     }
 
+    // A processor that cuts one item into several keeps the source under its _to_be_deleted name. The outcome
+    // reports BOTH the new parts and the kept row, so the API can answer with every listing row a cut affected
+    // (ADR 1280) — a client that only heard the parts would leave the renamed source until the next listing.
+    private sealed class CutsIntoTwo : IIntrayIngestProcessor
+    {
+        public string Name => "cutter";
+
+        public Task<IntrayProcessed?> TryProcessAsync(IntrayIngestContext context, CancellationToken cancellationToken) =>
+            Task.FromResult<IntrayProcessed?>(new IntrayProcessed(
+            [
+                new IntrayPart("first"u8.ToArray(), ".pdf", "application/pdf"),
+                new IntrayPart("second"u8.ToArray(), ".pdf", "application/pdf"),
+            ]));
+    }
+
+    [Fact]
+    public async Task A_cut_reports_its_parts_and_the_kept_source_row()
+    {
+        var storage = new InMemoryObjectStorage();
+        storage.Objects[Prefix + "batch.pdf"] = "%PDF-1.7"u8.ToArray();
+        var pipeline = new IntrayIngestPipeline(storage, [new CutsIntoTwo()], NullLogger<IntrayIngestPipeline>.Instance);
+
+        var outcome = await pipeline.RunAsync(Guid.NewGuid(), Guid.NewGuid(), Prefix, "batch.pdf");
+
+        Assert.Equal(["batch (1).pdf", "batch (2).pdf"], outcome.Names);
+        var kept = Assert.Single(outcome.Kept);
+        Assert.StartsWith("batch_to_be_deleted", kept, StringComparison.Ordinal);
+        Assert.True(await storage.ExistsAsync(Prefix + kept));
+        Assert.False(await storage.ExistsAsync(Prefix + "batch.pdf"));
+    }
+
     [Fact]
     public async Task An_item_deleted_while_it_is_processed_leaves_no_marker_behind()
     {

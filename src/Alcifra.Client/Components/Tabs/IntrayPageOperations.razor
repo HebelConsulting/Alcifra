@@ -379,8 +379,9 @@
             var written = await response.Content.ReadFromJsonAsync<IntrayPageItemsResponse>();
             await SetStatusAsync(string.Format(
                 Strings.Get("StIntrayCutAtPatchCodes"), item.Name, written?.Names.Count ?? 0));
-            // The batch is kept under a renamed item the rows do not name, so the tab re-lists after a cut.
-            return false;
+            // The rows carry the parts AND the batch kept under its _to_be_deleted name (ADR 1280), so the tab
+            // replaces the source row with them instead of re-listing.
+            return await ApplyRowsAsync(written, item);
         });
     }
 

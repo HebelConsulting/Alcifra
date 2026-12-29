@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Alcifra.Client.Components.Tabs;
 
 namespace Alcifra.Client.Services;
 
@@ -11,10 +12,10 @@ namespace Alcifra.Client.Services;
 /// </remarks>
 public sealed class IntrayUploads(HttpClient http, ApiRoot apiRoot)
 {
-    // The `processed` address of each file whose PUT is in flight, in upload order. Held here rather than in
-    // the two components for the same reason the POST is: one implementation of the protocol, or the second
-    // caller gets a subtly different one.
-    private readonly List<string> _pendingProcessed = [];
+    // The `processed` address and file name of each file whose PUT is in flight, in upload order. Held here
+    // rather than in the two components for the same reason the POST is: one implementation of the protocol, or
+    // the second caller gets a subtly different one.
+    private readonly List<(string Href, string Name)> _pendingProcessed = [];
 
     /// <summary>
     /// A presigned PUT for one file, or <c>null</c> when the intray refused it. Null rather than an exception
@@ -33,7 +34,7 @@ public sealed class IntrayUploads(HttpClient http, ApiRoot apiRoot)
             // here", never a composed URL).
             if (target?.Href("processed") is { } processed)
             {
-                _pendingProcessed.Add(processed);
+                _pendingProcessed.Add((processed, fileName));
             }
 
             return target?.UploadUrl;
@@ -62,21 +63,43 @@ public sealed class IntrayUploads(HttpClient http, ApiRoot apiRoot)
     /// not abandon the rest.
     /// </para>
     /// </remarks>
-    public async Task SignalProcessedAsync()
+    public async Task<IReadOnlyList<IntrayProcessedResult>> SignalProcessedAsync()
     {
-        foreach (var href in _pendingProcessed)
+        var results = new List<IntrayProcessedResult>(_pendingProcessed.Count);
+        foreach (var (href, name) in _pendingProcessed)
         {
             try
             {
-                await http.PostAsJsonAsync(href, new { });
+                using var response = await http.PostAsJsonAsync(href, new { });
+                if (!response.IsSuccessStatusCode)
+                {
+                    results.Add(new IntrayProcessedResult(name, [], false));
+                    continue;
+                }
+
+                var written = await response.Content.ReadFromJsonAsync<IntrayPageResponse>();
+                var rows = written?.Rows ?? [];
+                results.Add(new IntrayProcessedResult(name, rows, rows.Count > 0));
             }
             catch (Exception)
             {
                 // The sweep worker will pick it up.
+                results.Add(new IntrayProcessedResult(name, [], false));
             }
         }
 
         _pendingProcessed.Clear();
+        return results;
+    }
+
+    /// <summary>What one upload's processed answer carried (ADR 1280): its listing rows, or nothing.</summary>
+    public sealed record IntrayProcessedResult(string SourceName, IReadOnlyList<IntrayItemDto> Rows, bool Ok);
+
+    private sealed class IntrayPageResponse
+    {
+        public List<string> Names { get; set; } = [];
+
+        public List<IntrayItemDto> Rows { get; set; } = [];
     }
 
     public sealed record UploadIntrayResponse

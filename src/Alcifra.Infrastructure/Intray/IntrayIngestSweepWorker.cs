@@ -154,10 +154,10 @@ public sealed class IntrayIngestSweepWorker(
 
                 // Worth a line only when something actually changed: nothing ran (empty), or the item came back
                 // under its own name, is the overwhelmingly common case and would drown the log.
-                if (processed.Count > 0 && (processed.Count > 1 || processed[0] != name))
+                if (processed.Names.Count > 0 && (processed.Names.Count > 1 || processed.Names[0] != name))
                 {
                     logger.LogInformation(
-                        "Intray sweep processed {Item} into {Result}.", name, string.Join(", ", processed));
+                        "Intray sweep processed {Item} into {Result}.", name, string.Join(", ", processed.Names));
                 }
             }
         }

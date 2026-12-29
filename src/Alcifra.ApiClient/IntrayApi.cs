@@ -191,7 +191,11 @@ public sealed class IntrayApi(ApiCore core)
     // advertised the rel that reaches it (ADR 0543), so every upload waited up to IntrayIngestSweepWorker's
     // five-minute poll. The visible symptoms were "the split documents do not show up" and "the crooked page
     // was not straightened" — one missing link, two bug reports.
-    public async Task UploadAsync(string fileName, byte[] bytes, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Uploads a file into the server intray and signals ingest. Returns the processed answer's listing rows when
+    /// the server advertised a <c>processed</c> rel (ADR 1280), or null when it did not — the caller then reloads.
+    /// </summary>
+    public async Task<IntrayPageResult?> UploadAsync(string fileName, byte[] bytes, CancellationToken cancellationToken = default)
     {
         var response = await (await core.Http.PostAsJsonAsync(await core.RootHrefAsync("intray", cancellationToken), new { fileName }, cancellationToken)).Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         var uploadUrl = response.GetProperty("uploadUrl").GetString()!;
@@ -200,10 +204,14 @@ public sealed class IntrayApi(ApiCore core)
 
         // A server that does not advertise it gets no signal, and the sweep still catches the file — a missing
         // rel means "not available here", never a composed URL.
-        if (ApiCore.RelHref(response, "processed") is { } processed)
+        if (ApiCore.RelHref(response, "processed") is not { } processed)
         {
-            (await core.Http.PostAsJsonAsync(processed, new { }, cancellationToken)).EnsureSuccessStatusCode();
+            return null;
         }
+
+        using var processedResponse = await core.Http.PostAsJsonAsync(processed, new { }, cancellationToken);
+        processedResponse.EnsureSuccessStatusCode();
+        return await PageResultAsync(processedResponse, cancellationToken);
     }
 
     /// <summary>Turns automatic rotation of upside-down pages on or off (#492).</summary>
@@ -257,11 +265,18 @@ public sealed class IntrayApi(ApiCore core)
     /// Cuts a batch scan at its separator sheets and returns the resulting items' names (#492). The batch
     /// itself is kept, renamed with a "_to_be_deleted" suffix.
     /// </summary>
-    public async Task<IReadOnlyList<string>> CutAtPatchCodesAsync(string patchCodesHref, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> CutAtPatchCodesAsync(string patchCodesHref, CancellationToken cancellationToken = default) =>
+        (await CutAtPatchCodesWithRowsAsync(patchCodesHref, cancellationToken)).Names;
+
+    /// <summary>
+    /// Cuts a batch scan at its separator sheets and returns the new items' names plus every affected listing
+    /// row (ADR 1280) — the parts and the batch kept under its _to_be_deleted name.
+    /// </summary>
+    public async Task<IntrayPageResult> CutAtPatchCodesWithRowsAsync(string patchCodesHref, CancellationToken cancellationToken = default)
     {
         using var response = await core.Http.PostAsJsonAsync(patchCodesHref.TrimStart('/'), new { }, cancellationToken);
         await ApiCore.ThrowIfProblemAsync(response, Strings.Get("ApiErrGeneric"), cancellationToken);
-        return await NamesAsync(response, cancellationToken);
+        return await PageResultAsync(response, cancellationToken);
     }
 
     /// <summary>Splits the item into one intray item per page and returns their names. The source is kept.</summary>
@@ -314,14 +329,28 @@ public sealed class IntrayApi(ApiCore core)
 
     private static async Task<IntrayPageResult> PageResultAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        var names = json.TryGetProperty("names", out var nameArray) && nameArray.ValueKind == JsonValueKind.Array
-            ? nameArray.EnumerateArray().Select(n => n.GetString() ?? string.Empty).ToList()
-            : [];
-        var rows = json.TryGetProperty("rows", out var rowArray) && rowArray.ValueKind == JsonValueKind.Array
-            ? rowArray.EnumerateArray().Select(ParseItem).ToList()
-            : new List<IntrayItemInfo>();
-        return new IntrayPageResult(names, rows);
+        if (response.StatusCode == HttpStatusCode.NoContent)
+        {
+            return new IntrayPageResult([], []);
+        }
+
+        try
+        {
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            var names = json.TryGetProperty("names", out var nameArray) && nameArray.ValueKind == JsonValueKind.Array
+                ? nameArray.EnumerateArray().Select(n => n.GetString() ?? string.Empty).ToList()
+                : [];
+            var rows = json.TryGetProperty("rows", out var rowArray) && rowArray.ValueKind == JsonValueKind.Array
+                ? rowArray.EnumerateArray().Select(ParseItem).ToList()
+                : new List<IntrayItemInfo>();
+            return new IntrayPageResult(names, rows);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // An empty or non-JSON answer (an older server's 200/204 with no rows) means no rows to adopt; the
+            // caller falls back to re-listing.
+            return new IntrayPageResult([], []);
+        }
     }
 
     // ---- Moved from the god client (#443, tranche 2) ------------------------------------------------

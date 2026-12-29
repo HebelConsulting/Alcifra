@@ -60,7 +60,7 @@ public sealed class IntrayIngestPipeline(
     /// format. It is <b>several</b> when a processor cut the item up (#492), and <b>empty</b> when nothing ran
     /// at all — a sidecar, an item already processed, or one that has since been deleted.
     /// </remarks>
-    public async Task<IReadOnlyList<string>> RunAsync(
+    public async Task<IntrayIngestOutcome> RunAsync(
         Guid tenantId,
         Guid userId,
         string prefix,
@@ -72,12 +72,12 @@ public sealed class IntrayIngestPipeline(
             || name.EndsWith(MaskSidecarSuffix, StringComparison.OrdinalIgnoreCase)
             || await storage.ExistsAsync($"{prefix}{name}{MarkerSuffix}", cancellationToken))
         {
-            return []; // a sidecar, or already done
+            return IntrayIngestOutcome.Empty; // a sidecar, or already done
         }
 
         if (!await storage.ExistsAsync(prefix + name, cancellationToken))
         {
-            return []; // an upload that never completed, or an item deleted since
+            return IntrayIngestOutcome.Empty; // an upload that never completed, or an item deleted since
         }
 
         var bytes = await ReadAsync(prefix + name, cancellationToken);
@@ -98,13 +98,16 @@ public sealed class IntrayIngestPipeline(
             }
 
             await MarkSeenAsync(prefix, name, cancellationToken);
-            return [];
+            return IntrayIngestOutcome.Empty;
         }
 
         // The item, and then whatever it became. A processor is allowed to cut one item into several, and the
         // ones after it get a turn over each piece — which is why this is a list and not a running name.
         var items = new List<(string Name, byte[] Bytes)> { (name, bytes) };
         var ran = new List<string>();  // each processor at most once, however many items it acted on
+        // Items the pipeline moved aside rather than produced: a cut source kept under its _to_be_deleted name.
+        // The response needs their rows too, because the listing shows them (ADR 1280).
+        var kept = new List<string>();
 
         foreach (var processor in processors)
         {
@@ -122,7 +125,13 @@ public sealed class IntrayIngestPipeline(
                         continue;
                     }
 
-                    next.AddRange(await ReplaceAsync(prefix, item.Name, processed, cancellationToken));
+                    var replaced = await ReplaceAsync(prefix, item.Name, processed, cancellationToken);
+                    next.AddRange(replaced.Parts);
+                    if (replaced.Kept is { } keptName)
+                    {
+                        kept.Add(keptName);
+                    }
+
                     if (!ran.Contains(processor.Name))
                     {
                         ran.Add(processor.Name);
@@ -145,7 +154,7 @@ public sealed class IntrayIngestPipeline(
             await MarkAsync(prefix, item.Name, ran, cancellationToken);
         }
 
-        return items.Select(i => i.Name).ToList();
+        return new IntrayIngestOutcome(items.Select(i => i.Name).ToList(), kept);
     }
 
     /// <summary>
@@ -163,7 +172,7 @@ public sealed class IntrayIngestPipeline(
     /// yet at the moment this runs.
     /// </para>
     /// </remarks>
-    private async Task<List<(string Name, byte[] Bytes)>> ReplaceAsync(
+    private async Task<(List<(string Name, byte[] Bytes)> Parts, string? Kept)> ReplaceAsync(
         string prefix,
         string name,
         IntrayProcessed processed,
@@ -182,7 +191,7 @@ public sealed class IntrayIngestPipeline(
                 await storage.DeleteObjectAsync(prefix + name, cancellationToken);
             }
 
-            return [(newName, only.Bytes)];
+            return ([(newName, only.Bytes)], null);
         }
 
         var written = new List<(string Name, byte[] Bytes)>(processed.Parts.Count);
@@ -200,16 +209,16 @@ public sealed class IntrayIngestPipeline(
             written.Add((partName, part.Bytes));
         }
 
-        await RenameSourceAsync(prefix, name, cancellationToken);
-        return written;
+        var keptName = await RenameSourceAsync(prefix, name, cancellationToken);
+        return (written, keptName);
     }
 
-    private async Task RenameSourceAsync(string prefix, string name, CancellationToken cancellationToken)
+    private async Task<string> RenameSourceAsync(string prefix, string name, CancellationToken cancellationToken)
     {
         var kept = $"{IntrayNaming.Stem(name)}{IntrayNaming.ToBeDeletedSuffix}{Path.GetExtension(name)}";
         if (await IntrayNaming.FreeNameAsync(storage, prefix, kept, cancellationToken) is not { } keptName)
         {
-            return; // leave it under its own name rather than lose it to a naming collision
+            return name; // leave it under its own name rather than lose it to a naming collision
         }
 
         await storage.CopyObjectAsync(prefix + name, prefix + keptName, cancellationToken);
@@ -219,6 +228,7 @@ public sealed class IntrayIngestPipeline(
         // Marked here rather than by the loop above: the source is no longer one of the items being carried
         // forward, and an unmarked file in an intray is one the sweep will pick up and cut all over again.
         await MarkSeenAsync(prefix, keptName, cancellationToken);
+        return keptName;
     }
 
     private async Task WriteAsync(string key, IntrayPart part, CancellationToken cancellationToken)
@@ -297,6 +307,15 @@ public sealed record IntrayIngestContext(Guid TenantId, Guid UserId, string Pref
 /// it run over each piece — a rule the pipeline can state once, instead of one that holds only while the
 /// fan-out happens to be last.
 /// </remarks>
+/// <summary>
+/// What the ingest pipeline left in the intray: the items now carrying the content (<see cref="Names"/>), and any
+/// source kept aside under its _to_be_deleted name (<see cref="Kept"/>) — its row is listed too (ADR 1280).
+/// </summary>
+public sealed record IntrayIngestOutcome(IReadOnlyList<string> Names, IReadOnlyList<string> Kept)
+{
+    public static IntrayIngestOutcome Empty { get; } = new([], []);
+}
+
 public sealed record IntrayProcessed(IReadOnlyList<IntrayPart> Parts)
 {
     /// <summary>The ordinary case: the item rewritten, still one file.</summary>

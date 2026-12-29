@@ -411,20 +411,50 @@ public sealed partial class IntrayTabViewModel : ObservableObject
 
         Status = string.Format(Strings.Get("StUploadingN"), files.Count);
         var uploaded = 0;
+        var applied = new List<(string Source, IntrayApi.IntrayPageResult Result)>();
+        var missingRows = false;
         foreach (var (name, bytes) in files)
         {
             try
             {
-                await _api.Intray.UploadAsync(name, bytes);
+                var result = await _api.Intray.UploadAsync(name, bytes);
                 uploaded++;
+                if (result is not null)
+                {
+                    applied.Add((name, result));
+                }
+                else
+                {
+                    missingRows = true;
+                }
             }
             catch (Exception ex)
             {
+                missingRows = true;
                 _shell.Report(string.Format(Strings.Get("StErrUpload2b"), name, ex.Message));
             }
         }
 
-        await RefreshAsync();
+        // The processed answer already carries the listing rows every upload became (ADR 1280): replace each
+        // source row in place instead of re-listing the intray. A missing row or failed file keeps the reload.
+        if (!missingRows && uploaded > 0 && uploaded == files.Count)
+        {
+            foreach (var (source, result) in applied)
+            {
+                var replaced = ServerItems.FirstOrDefault(i => i.Name == source);
+                if (!ApplyPageRows(replaced, result.Rows))
+                {
+                    missingRows = true;
+                    break;
+                }
+            }
+        }
+
+        if (missingRows || uploaded == 0)
+        {
+            await RefreshAsync();
+        }
+
         if (uploaded > 0)
         {
             Status = string.Format(Strings.Get("StUploadedAndItems"), uploaded, ServerItems.Count);

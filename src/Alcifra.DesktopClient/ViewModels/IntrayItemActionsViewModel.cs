@@ -271,10 +271,13 @@ public sealed partial class IntrayItemActionsViewModel : ObservableObject
             return;
         }
 
-        await RunAsync(async () =>
+        await RunWithRowAsync(async () =>
         {
-            var parts = await api.Intray.CutAtPatchCodesAsync(patchCodesHref);
-            Status(string.Format(Strings.Get("StIntrayCutAtPatchCodes"), item.Name, parts.Count));
+            var written = await api.Intray.CutAtPatchCodesWithRowsAsync(patchCodesHref);
+            Status(string.Format(Strings.Get("StIntrayCutAtPatchCodes"), item.Name, written.Names.Count));
+            // The source row leaves the list (renamed to _to_be_deleted) and the answer's rows — the parts and
+            // that kept batch — replace it (ADR 1280).
+            return written.Rows.Count > 0 && _onRows?.Invoke(item, written.Rows) == true;
         });
     }
 
