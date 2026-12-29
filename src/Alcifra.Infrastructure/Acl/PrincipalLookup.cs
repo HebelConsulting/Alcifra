@@ -13,7 +13,8 @@ public sealed record UserPrincipalFacts(
     int ClearanceRank,
     bool CanAccessWithoutGrant,
     SystemRightsSet OwnRights,
-    TenantFacts Tenant);
+    TenantFacts Tenant,
+    string? DisplayName = null);
 
 /// <summary>One group with the flags the rights, clearance and system-rights resolvers need.</summary>
 public sealed record GroupFacts(
@@ -60,7 +61,8 @@ public sealed record ServiceAccountPrincipal(
     bool CanExport,
     bool CanImport,
     bool CanManageRepositories,
-    TenantFacts Tenant);
+    TenantFacts Tenant,
+    string? Name = null);
 
 /// <summary>
 /// Per-request memo of principal facts and group expansion (#2988). Replaces the several repeated
@@ -116,6 +118,7 @@ public static class PrincipalLookup
                 {
                     u.Id,
                     u.TenantId,
+                    u.DisplayName,
                     u.IsActive,
                     u.IsTenantAdmin,
                     u.ClearanceRank,
@@ -211,7 +214,8 @@ public static class PrincipalLookup
                 first.CanViewAuditLog, first.CanExport, first.CanImport, first.CanManageIntrays,
                 first.CanCreateExternalLink, first.CanAccessWithoutGrant, first.CanManageMailRouting,
                 first.CanBlockResources, first.CanReleaseResources),
-            tenant);
+            tenant,
+            first.DisplayName);
     }
 
     public static Task<EffectiveGroups> GetEffectiveGroupsAsync(
@@ -357,6 +361,7 @@ public static class PrincipalLookup
             {
                 x.ServiceAccount.Id,
                 x.ServiceAccount.TenantId,
+                x.ServiceAccount.Name,
                 x.ServiceAccount.IsActive,
                 x.ServiceAccount.ClearanceRank,
                 x.ServiceAccount.CanAccessWithoutGrant,
@@ -374,7 +379,7 @@ public static class PrincipalLookup
         TenantLookup.Prime(db, tenant);
         return new ServiceAccountPrincipal(
             row.Id, row.TenantId, row.IsActive, row.ClearanceRank, row.CanAccessWithoutGrant,
-            row.CanManageModules, row.CanExport, row.CanImport, row.CanManageRepositories, tenant);
+            row.CanManageModules, row.CanExport, row.CanImport, row.CanManageRepositories, tenant, row.Name);
     }
 
     /// <summary>The user's own system rights unioned with every effective group's rights.</summary>

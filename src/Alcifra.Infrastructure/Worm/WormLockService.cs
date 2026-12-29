@@ -33,9 +33,14 @@ public sealed class WormLockService : IWormLockService
     public async Task ReconcileAsync(Guid documentId, CancellationToken cancellationToken = default)
     {
         // Resolve regardless of soft-delete state — a recycled-but-still-retained document's blobs stay locked.
-        var document = await _dbContext.Documents
-            .IgnoreQueryFilters(["SoftDeleteFilter"])
-            .SingleOrDefaultAsync(d => d.Id == documentId, cancellationToken);
+        // The finalize caller already tracks that document, so reuse it before asking the database (#3112).
+        var document = _dbContext.ChangeTracker.Entries<Document>()
+            .Where(e => e.State != EntityState.Deleted)
+            .Select(e => e.Entity)
+            .FirstOrDefault(d => d.Id == documentId)
+            ?? await _dbContext.Documents
+                .IgnoreQueryFilters(["SoftDeleteFilter"])
+                .SingleOrDefaultAsync(d => d.Id == documentId, cancellationToken);
         if (document is null)
         {
             return;

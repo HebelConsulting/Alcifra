@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Audit;
+using Alcifra.Infrastructure.Acl;
 using Alcifra.Infrastructure.Persistence;
 using Alcifra.Infrastructure.Persistence.Configurations;
 
@@ -292,7 +293,26 @@ public class AuditRecorder : IAuditRecorder
     {
         if (_currentUserAccessor.UserId is { } userId)
         {
-            var name = await _dbContext.Users.IgnoreQueryFilters()
+            // The rights check of the same request already loaded this user's principal facts (#3112); reuse
+            // its name snapshot and fall back to the unfiltered lookup when no tenant lookup applies.
+            string? name = null;
+            if (_currentTenantAccessor.TenantId is not null && _dbContext.MetadataCache is not null)
+            {
+                try
+                {
+                    var principal = await PrincipalLookup.GetUserAsync(_dbContext, userId, cancellationToken);
+                    if (principal.DisplayName is { Length: > 0 })
+                    {
+                        name = principal.DisplayName;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // No principal row under the ambient tenant: the unfiltered lookup below answers null.
+                }
+            }
+
+            name ??= await _dbContext.Users.IgnoreQueryFilters()
                 .Where(u => u.Id == userId).Select(u => u.DisplayName).SingleOrDefaultAsync(cancellationToken);
 
             // During impersonation (ADR "User impersonation") the actor is the target user; annotate the name
@@ -309,7 +329,24 @@ public class AuditRecorder : IAuditRecorder
 
         if (_currentServiceAccountAccessor.ServiceAccountId is { } serviceAccountId)
         {
-            var name = await _dbContext.ServiceAccounts.IgnoreQueryFilters()
+            string? name = null;
+            if (_currentTenantAccessor.TenantId is not null && _dbContext.MetadataCache is not null)
+            {
+                try
+                {
+                    var principal = await PrincipalLookup.GetServiceAccountAsync(_dbContext, serviceAccountId, cancellationToken);
+                    if (principal.Name is { Length: > 0 })
+                    {
+                        name = principal.Name;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // No principal row under the ambient tenant: the unfiltered lookup below answers null.
+                }
+            }
+
+            name ??= await _dbContext.ServiceAccounts.IgnoreQueryFilters()
                 .Where(s => s.Id == serviceAccountId).Select(s => s.Name).SingleOrDefaultAsync(cancellationToken);
             return (AuditActorType.ServiceAccount, serviceAccountId, name);
         }

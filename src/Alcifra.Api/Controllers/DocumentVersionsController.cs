@@ -182,7 +182,7 @@ public partial class DocumentVersionsController : ControllerBase
     {
         var document = await _dbContext.Documents
             .Where(d => d.Id == documentId)
-            .Select(d => new { d.TenantId, d.Name, d.CreatedAt, d.StorageFolderId, d.MaskVersionId })
+            .Select(d => new { d.TenantId, d.Name, d.CreatedAt, d.StorageFolderId, d.MaskVersionId, d.CheckedOutByUserId })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (document is null)
@@ -196,7 +196,7 @@ public partial class DocumentVersionsController : ControllerBase
         }
 
         await EnsureNotFrozenAsync(documentId, cancellationToken);
-        await EnsureNotCheckedOutByOtherAsync(documentId, cancellationToken);
+        _access.EnsureNotCheckedOutByOther(document.CheckedOutByUserId);
 
         // The object key carries the file extension so the stored blob keeps the correct type (ADR "Object key
         // file extension"). It comes from the request's FileExtension (the client now sends the extension
@@ -956,6 +956,13 @@ public partial class DocumentVersionsController : ControllerBase
     // row. Only "SoftDeleteFilter" is named, so tenant isolation stays enforced.
     private async Task<string> LoadDocumentNameAsync(Guid documentId, CancellationToken cancellationToken)
     {
+        // The finalizer already loaded and saved this document tracked; read its name rather than asking again.
+        if (_dbContext.ChangeTracker.Entries<Document>()
+            .FirstOrDefault(e => e.State == EntityState.Unchanged && e.Entity.Id == documentId) is { } tracked)
+        {
+            return tracked.Entity.Name;
+        }
+
         return await _dbContext.Documents
             .IgnoreQueryFilters(["SoftDeleteFilter"])
             .Where(d => d.Id == documentId)

@@ -140,6 +140,12 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
 
         var nodes = new List<BrowseNode>();
         var order = (FolderContentsSortOrder?)null;
+        // References travel beside the children, so fetch them together (#3112): opening a folder paid the
+        // references round trip after the children before showing a single row (the browser upload marker
+        // waits were ~280 ms against a ~145 ms children GET). The lists are independent collections.
+        var referencesTask = referencesHref is not null
+            ? LoadReferencesAsync(referencesHref, repositoryId)
+            : Task.FromResult<IReadOnlyList<BrowseNode>>([]);
         // Ask for the largest page the API allows (#2815, ADR 1204): in a large folder the page count, not the
         // per-page cost, dominates loading the contents.
         var url = ApiWire.WithMaxPageLimit(childrenHref);
@@ -154,11 +160,7 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
             url = Links.Href(page?.Links, "next") is { } next ? ApiWire.WithMaxPageLimit(next) : null;
         }
 
-        if (referencesHref is not null)
-        {
-            nodes.AddRange(await LoadReferencesAsync(referencesHref, repositoryId));
-        }
-
+        nodes.AddRange(await referencesTask);
         return new FolderContents(nodes, order);
     }
 
@@ -178,12 +180,17 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
         }
 
         var childrenUrl = query is null ? ApiWire.WithMaxPageLimit(childrenHref) : AppendQuery(childrenHref, query);
-        var page = await http.GetFromJsonAsync<DocumentChildrenResponse>(childrenUrl);
+        // References travel beside the children, not after them (#3112): opening a folder paid the references
+        // round trip before any row could render, and the benchmark's upload navigation waited on it twice
+        // (container + account folder, ~280 ms each against a ~145 ms children GET).
+        var childrenTask = http.GetFromJsonAsync<DocumentChildrenResponse>(childrenUrl);
+        var referencesTask = referencesHref is not null
+            ? LoadReferencesAsync(referencesHref, repositoryId)
+            : Task.FromResult<IReadOnlyList<BrowseNode>>([]);
+        await Task.WhenAll(childrenTask, referencesTask);
+        var page = await childrenTask;
         var nodes = (page?.Children ?? []).Select(c => ToNode(c, repositoryId)).ToList();
-        if (referencesHref is not null)
-        {
-            nodes.AddRange(await LoadReferencesAsync(referencesHref, repositoryId));
-        }
+        nodes.AddRange(await referencesTask);
 
         return new FolderContentsPage(nodes, page?.ContentsSortOrder, page?.Links is not null ? Links.Href(page.Links, "next") : null);
     }
@@ -212,6 +219,9 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
         }
 
         var nodes = new List<BrowseNode>();
+        var referencesTask = referencesHref is not null
+            ? LoadReferencesAsync(AppendQuery(referencesHref, "foldersOnly=true"), repositoryId)
+            : Task.FromResult<IReadOnlyList<BrowseNode>>([]);
         var url = AppendQuery(childrenHref, "foldersOnly=true&limit=200");
         while (url is not null)
         {
@@ -223,11 +233,7 @@ public sealed class BrowseService(HttpClient http, ApiRoot apiRoot)
             url = Links.Href(page?.Links, "next");
         }
 
-        if (referencesHref is not null)
-        {
-            nodes.AddRange(await LoadReferencesAsync(AppendQuery(referencesHref, "foldersOnly=true"), repositoryId));
-        }
-
+        nodes.AddRange(await referencesTask);
         return nodes;
     }
 

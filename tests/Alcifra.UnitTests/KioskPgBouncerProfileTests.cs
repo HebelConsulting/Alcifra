@@ -70,6 +70,11 @@ public class KioskPgBouncerProfileTests
         Assert.True(
             perInstance * 3 <= ceiling,
             $"{perInstance} per instance × 3 pools = {perInstance * 3} must fit PGBOUNCER_MAX_CLIENT_CONN={ceiling}.");
+
+        // ADR 1281: the server pool stands from boot, but never above the pool PgBouncer may open.
+        var defaultPool = int.Parse(Regex.Match(pooler, @"PGBOUNCER_DEFAULT_POOL_SIZE: ""(\d+)""").Groups[1].Value);
+        var minPool = int.Parse(Regex.Match(pooler, @"PGBOUNCER_MIN_POOL_SIZE: ""(\d+)""").Groups[1].Value);
+        Assert.InRange(minPool, 1, defaultPool);
     }
 
     [Fact]

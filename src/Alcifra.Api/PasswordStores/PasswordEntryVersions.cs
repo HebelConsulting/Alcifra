@@ -48,15 +48,15 @@ public sealed class PasswordEntryVersions(
         // the lock — the previous holder's auto-classification regenerates it, and the save then matches no rows and
         // answers a false "optimistic concurrency" 500 (two of four concurrent finalizes failed exactly so, 2026-11-30).
         // Only the branches that HAND BACK the document re-read it tracked, because the gated verb contract commits
-        // through the tracked instance.
-        var document = await dbContext.Documents.AsNoTracking().SingleAsync(d => d.Id == version.DocumentId, cancellationToken);
-        var maskId = await dbContext.MaskVersions.Where(v => v.Id == document.MaskVersionId)
-            .Select(v => (Guid?)v.MaskId).FirstOrDefaultAsync(cancellationToken);
+        // through the tracked instance. The read-only facts and mask id reuse the request's memos (#3112).
+        var facts = await DocumentLookup.GetAsync(dbContext, version.DocumentId, cancellationToken)
+            ?? throw new InvalidOperationException($"Document {version.DocumentId} was not found while guarding version {version.Id}.");
+        var maskId = (await MaskLookup.GetForVersionAsync(dbContext, facts.MaskVersionId, cancellationToken))?.MaskId;
         // A bookmark file (ADR 1062) takes the same precondition and none of the rest: it is not sealed.
         if (maskId == WellKnownMaskIds.Bookmarks && version.Status == DocumentVersionStatus.Pending)
         {
             var firstFile = !await dbContext.DocumentVersions.AnyAsync(
-                v => v.DocumentId == document.Id && v.Status == DocumentVersionStatus.Confirmed, cancellationToken);
+                v => v.DocumentId == version.DocumentId && v.Status == DocumentVersionStatus.Confirmed, cancellationToken);
             if (!firstFile)
             {
                 try
@@ -70,7 +70,7 @@ public sealed class PasswordEntryVersions(
                 }
             }
 
-            return new SealedVersionFinalize(await TrackedAsync(document.Id, cancellationToken), firstFile, Reseal: false);
+            return new SealedVersionFinalize(await TrackedAsync(version.DocumentId, cancellationToken), firstFile, Reseal: false);
         }
 
         if (maskId is not { } sealedMask || !WellKnownMaskIds.SealedContentMasks.ContainsKey(sealedMask))
@@ -86,7 +86,7 @@ public sealed class PasswordEntryVersions(
         }
 
         var firstVersion = !await dbContext.DocumentVersions.AnyAsync(
-            v => v.DocumentId == document.Id && v.Status == DocumentVersionStatus.Confirmed, cancellationToken);
+            v => v.DocumentId == version.DocumentId && v.Status == DocumentVersionStatus.Confirmed, cancellationToken);
         var reseal = commentKind switch
         {
             null or (int)VersionCommentKind.UserComment => false,
@@ -98,7 +98,7 @@ public sealed class PasswordEntryVersions(
         {
             logger.LogWarning(
                 "Refused version {VersionId} of password entry {DocumentId}: its content is not shaped as a CMS envelope, so it was "
-                + "removed rather than filed as a sealed secret", version.Id, document.Id);
+                + "removed rather than filed as a sealed secret", version.Id, version.DocumentId);
             await DiscardAsync(version, cancellationToken);
             throw new ContentNotSealedException();
         }
@@ -112,7 +112,7 @@ public sealed class PasswordEntryVersions(
             // certificate or a group change needs one too, and it seals only to the audience the managers declared.
             // Resolved per call, as the history is: the audience needs services this class must not construct.
             var audience = services.GetRequiredService<Alcifra.Api.Audience.ContentAudience>();
-            if (await audience.RootOfAsync(document.Id, cancellationToken) is not { } root
+            if (await audience.RootOfAsync(version.DocumentId, cancellationToken) is not { } root
                 || !await audience.IsManagerAsync(root, currentUser.UserId, cancellationToken))
             {
                 // Leaves nothing behind, as the shape refusal does: a caller who may not change the audience must not be
@@ -147,7 +147,7 @@ public sealed class PasswordEntryVersions(
 
         // The store's family names the audit and opts the entry into the history rules; a Sealed document has none (#2281).
         var family = SealedStoreFamily.Of(sealedMask) is { } of && of.EntryMask == sealedMask ? of : null;
-        return new SealedVersionFinalize(await TrackedAsync(document.Id, cancellationToken), firstVersion, reseal, family);
+        return new SealedVersionFinalize(await TrackedAsync(version.DocumentId, cancellationToken), firstVersion, reseal, family);
     }
 
     /// <summary>The document, TRACKED, for the branches whose contract commits through it (ADR 1116): the guard's own

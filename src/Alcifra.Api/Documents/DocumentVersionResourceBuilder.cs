@@ -122,8 +122,10 @@ public sealed class DocumentVersionResourceBuilder(
         // CIPHERTEXT ONLY TO THE AUDIENCE (ADR 0983), for EVERY version of a Sealed document or a Password Entry: the
         // old envelopes stay as they are (history, retention, WORM), but somebody removed from the audience can no
         // longer fetch even what was sealed to them. The version itself still lists — the ACL decides who sees the
-        // history — without a content rel to follow.
-        var contentWithheld = await audience.WithholdsFromCallerAsync(version.DocumentId, cancellationToken);
+        // history — without a content rel to follow. A mask that can never declare an audience skips the root
+        // lookup altogether (#3112): that is most uploads, and the root query is the same cost as the mask read.
+        var contentWithheld = Audience.ContentAudience.MayHaveAudience(maskId)
+            && await audience.WithholdsFromCallerAsync(version.DocumentId, cancellationToken);
 
         if (version.Status == DocumentVersionStatus.Confirmed)
         {

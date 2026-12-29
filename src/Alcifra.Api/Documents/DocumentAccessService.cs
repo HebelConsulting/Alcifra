@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Errors.Exceptions.Checkout;
 using Alcifra.Api.Errors.Exceptions.LegalHolds;
 using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Documents;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Documents;
@@ -187,7 +188,13 @@ public sealed class DocumentAccessService(
             .Select(d => d.CheckedOutByUserId)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (holder is { } h && h != currentUserAccessor.UserId)
+        EnsureNotCheckedOutByOther(holder);
+    }
+
+    /// <summary>The same check for a caller whose document row already carries <see cref="Document.CheckedOutByUserId"/>.</summary>
+    public void EnsureNotCheckedOutByOther(Guid? checkedOutByUserId)
+    {
+        if (checkedOutByUserId is { } h && h != currentUserAccessor.UserId)
         {
             throw new DocumentCheckedOutException();
         }
