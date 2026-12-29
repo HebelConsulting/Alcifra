@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Alcifra.Application.Abstractions;
 using Alcifra.Infrastructure.Persistence;
 
@@ -56,8 +55,7 @@ public static class ContentSegmentKeys
             return null;
         }
 
-        var maskId = await dbContext.MaskVersions.IgnoreQueryFilters(["TenantFilter"])
-            .Where(v => v.Id == versionId).Select(v => (Guid?)v.MaskId).FirstOrDefaultAsync(cancellationToken);
+        var maskId = (await MaskLookup.GetForVersionAsync(dbContext, versionId, cancellationToken))?.MaskId;
         return declarations.ContentSegmentFor(maskId);
     }
 }

@@ -1,6 +1,5 @@
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
-using Microsoft.EntityFrameworkCore;
 using Alcifra.Infrastructure.Modules;
 
 namespace Alcifra.Api.Documents;
@@ -22,7 +21,7 @@ public partial class DocumentFinalizer
             return;
         }
 
-        var document = await _dbContext.Documents.SingleAsync(d => d.Id == version.DocumentId, cancellationToken);
+        var document = await TrackedDocumentAsync(version.DocumentId, cancellationToken);
         if (await Alcifra.Infrastructure.Modules.ContentSegmentKeys.SegmentOfAsync(
                 _dbContext, _modules, document.MaskVersionId, cancellationToken) is not { } segment)
         {

@@ -6,8 +6,10 @@ namespace Alcifra.Application.Abstractions;
 /// Records a security-sensitive action to the append-only audit log (ADR "Audit trail (first slice)").
 /// Called at the mutation site after the action itself has succeeded; resolves the current actor
 /// (User / ServiceAccount / PlatformAdministrator) and their name snapshot, and persists an
-/// <c>AuditEvent</c> in its own commit. Best-effort ordering — a crash between the action's commit and the
-/// audit commit could drop the event (acceptable for this slice, same class of gap as the search outbox).
+/// <c>AuditEvent</c>. When the caller has a transaction in flight the event joins it under a savepoint and
+/// commits or rolls back with the action (#3110); otherwise it commits in a transaction of its own, where a
+/// crash between the action's commit and the audit commit could drop the event (same class of gap as the
+/// search outbox).
 /// </summary>
 public interface IAuditRecorder
 {

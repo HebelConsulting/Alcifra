@@ -52,8 +52,6 @@ public static class FolderMask
     /// </remarks>
     public static async Task<bool> IsGenericMaskAsync(AlcifraDbContext dbContext, Guid maskVersionId, CancellationToken cancellationToken) =>
         maskVersionId == Guid.Empty
-        || await dbContext.MaskVersions.AnyAsync(
-            mv => mv.Id == maskVersionId
-                && (mv.MaskId == WellKnownMaskIds.Folder || mv.MaskId == WellKnownMaskIds.BasicEntry),
-            cancellationToken);
+        || await MaskLookup.GetForVersionAsync(dbContext, maskVersionId, cancellationToken) is { MaskId: { } maskId }
+            && (maskId == WellKnownMaskIds.Folder || maskId == WellKnownMaskIds.BasicEntry);
 }

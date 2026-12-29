@@ -154,14 +154,15 @@ public partial class DocumentFinalizer
             return; // idempotent — see ADR "DocumentVersionsController resource-oriented redesign"
         }
 
-        // This method COMMITS — seven times, and it opens no transaction of its own. So a caller that saved
-        // before calling it has already made that save separately durable, and a failure in here leaves a
+        // This method SAVES several times and opens no transaction of its own. Inside the caller's transaction
+        // those saves are ONE commit (#3110); with none in flight it refuses below, because a caller that saved
+        // before opening one had already made that save separately durable, and a failure in here would leave a
         // half-filed document: a row with no version, a version with no mask, a check-in whose lock was never
         // released. That is the standing principle's case exactly — one user action is ONE transaction — and it
         // is invisible, because every one of those partial states looks like a successful write to the caller.
         //
-        // The transaction cannot be opened HERE: by the time this runs, the caller's first commit has already
-        // happened. It has to be opened by the caller, which is why this only reports rather than repairs.
+        // The transaction belongs to the caller, as it must: by the time this runs the caller's first save has
+        // already happened, so opening a transaction HERE would not make that first write part of it.
         //
         // MANDATORY as of #1171, which is stage two. Stage one warned and named the caller so the unwrapped
         // paths were discoverable from a log rather than from the next audit; twelve call sites were then
@@ -547,11 +548,8 @@ public partial class DocumentFinalizer
             return;
         }
 
-        var defaultLabelId = await _dbContext.MaskVersions
-            .Where(m => m.Id == document.MaskVersionId)
-            .Select(m => m.DefaultSensitivityLabelId)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (defaultLabelId is { } labelId)
+        var mask = await MaskLookup.GetForVersionAsync(_dbContext, document.MaskVersionId, cancellationToken);
+        if (mask?.DefaultSensitivityLabelId is { } labelId)
         {
             document.SensitivityLabelId = labelId;
             await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);

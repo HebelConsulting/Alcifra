@@ -9,7 +9,8 @@ namespace Alcifra.Infrastructure.Persistence;
 /// save (#3003 follow-up: classify-save issued seven lookups of two mask versions, plus bookable/principal ones).
 /// </summary>
 public sealed record MaskFacts(
-    Guid? MaskId, bool IsFolderMask, bool IsBookable, string? Name = null, string? RepresentsPrincipalField = null);
+    Guid? MaskId, bool IsFolderMask, bool IsBookable, string? Name = null, string? RepresentsPrincipalField = null,
+    Guid? DefaultSensitivityLabelId = null);
 
 /// <summary>
 /// Per-request memo of the mask identity facts for a mask version, shared through
@@ -49,7 +50,7 @@ public static class MaskLookup
             {
                 var tracked = new MaskFacts(
                     trackedVersion.MaskId, trackedMask.IsFolderMask, trackedMask.IsBookable,
-                    trackedVersion.Name, trackedMask.RepresentsPrincipalField);
+                    trackedVersion.Name, trackedMask.RepresentsPrincipalField, trackedVersion.DefaultSensitivityLabelId);
                 db.LookupCache.Set(Key(db, maskVersionId), new Entry(tracked));
                 return tracked;
             }
@@ -65,7 +66,7 @@ public static class MaskLookup
                 ? null
                 : new MaskFacts(
                     trackedVersion.MaskId, maskFlags.IsFolderMask, maskFlags.IsBookable,
-                    trackedVersion.Name, maskFlags.RepresentsPrincipalField);
+                    trackedVersion.Name, maskFlags.RepresentsPrincipalField, trackedVersion.DefaultSensitivityLabelId);
             db.LookupCache.Set(Key(db, maskVersionId), new Entry(trackedFacts));
             return trackedFacts;
         }
@@ -102,6 +103,7 @@ public static class MaskLookup
                     v.TenantId,
                     v.MaskId,
                     v.Name,
+                    v.DefaultSensitivityLabelId,
                     m.IsFolderMask,
                     m.IsBookable,
                     m.RepresentsPrincipalField,
@@ -120,6 +122,7 @@ public static class MaskLookup
             trackedMaskForRow?.IsFolderMask ?? row.IsFolderMask,
             trackedMaskForRow?.IsBookable ?? row.IsBookable,
             row.Name,
-            trackedMaskForRow?.RepresentsPrincipalField ?? row.RepresentsPrincipalField);
+            trackedMaskForRow?.RepresentsPrincipalField ?? row.RepresentsPrincipalField,
+            row.DefaultSensitivityLabelId);
     }
 }

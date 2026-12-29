@@ -41,10 +41,11 @@ public sealed class WormLockService : IWormLockService
             return;
         }
 
-        if (document.MaskVersionId != Guid.Empty
-            && await _dbContext.MaskVersions.Where(v => v.Id == document.MaskVersionId).Select(v => (Guid?)v.MaskId)
-                .FirstOrDefaultAsync(cancellationToken) is { } maskId
-            && _declarations.NotRetained.Contains(maskId) && _declarations.NotHeld.Contains(maskId))
+        var maskId = document.MaskVersionId == Guid.Empty
+            ? null
+            : (await MaskLookup.GetForVersionAsync(_dbContext, document.MaskVersionId, cancellationToken))?.MaskId;
+        if (maskId is { } exemptMask
+            && _declarations.NotRetained.Contains(exemptMask) && _declarations.NotHeld.Contains(exemptMask))
         {
             _logger.LogTrace("WORM: document {DocumentId} wears a mask exempt from retention and legal hold; nothing is locked.", documentId);
             return;

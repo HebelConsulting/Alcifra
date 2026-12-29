@@ -4,10 +4,11 @@ using Alcifra.Infrastructure.Persistence;
 namespace Alcifra.Infrastructure.Search;
 
 // Writes a SearchIndexOutbox row (ADR "Async indexing", 0011). Enqueue is a quick insert on the request's
-// DbContext committed right after the caller's mutation — decoupling the write path from Tika/OpenSearch. It
-// commits in its own transaction (not the mutation's), so the rare crash between the two commits could drop
-// an event; the reindex-all backfill (ADR 0254) heals that. Once committed, the worker processes it reliably
-// (at-least-once, with retry) even across a restart.
+// DbContext — decoupling the write path from Tika/OpenSearch. It joins the caller's transaction when one is in
+// flight (#3110), so the row commits or rolls back with the mutation; with no ambient transaction it commits in
+// its own, where the rare crash between the two commits could drop an event — the reindex-all backfill
+// (ADR 0254) heals that. Once committed, the worker processes it reliably (at-least-once, with retry) even
+// across a restart.
 public sealed class SearchIndexOutboxQueue : IDocumentIndexQueue
 {
     private readonly AlcifraDbContext _dbContext;

@@ -762,6 +762,16 @@ public partial class DocumentVersionsController : ControllerBase
         {
             throw new Errors.Exceptions.PasswordStores.NotAPasswordStoreItemException();
         }
+
+        // ONE transaction for the finalize and its audit (ADR 0794, #3110): the finalizer joins this transaction
+        // instead of committing its own, and the audit events below join it too (their tenant advisory lock is
+        // transaction-scoped). Only an actual confirm opens it; a re-finalize is a no-op. Owned only when nothing
+        // is already in flight, as everywhere else.
+        var ownedFinalizeTransaction = wasPending && _dbContext.Database.CurrentTransaction is null
+            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        await using var finalizeTransaction = ownedFinalizeTransaction;
+
         if (sealedFinalize is { Gated: true })
         {
             await _documents.MutateAsync(Request, sealedFinalize.Document,
@@ -812,17 +822,28 @@ public partial class DocumentVersionsController : ControllerBase
             await _audit.RecordAsync(AuditActions.DocumentVersionAdded, "Document", documentId, documentName, $"Version {version.VersionNumber}", cancellationToken: cancellationToken);
         }
 
-        if (wasPending && sealedFinalize is not null)
+        if (wasPending && sealedFinalize?.Family is { } family)
         {
             // A sealed STORE's entry (ADR 0964, ADR 1084) is audited under its family's names and gets the history rules at
             // once: after a re-seal without a revoked key, what came before goes now. A Sealed document or a bookmark file
             // has no store family; its version is audited as any document's, above, and its history is kept (#2281).
-            if (sealedFinalize.Family is { } family)
+            var action = sealedFinalize.FirstVersion ? family.EntryCreated
+                : sealedFinalize.Reseal ? family.EntryResealed
+                : family.EntryChanged;
+            await _audit.RecordAsync(action, "Document", documentId, documentName, $"Version {version.VersionNumber}", cancellationToken: cancellationToken);
+        }
+
+        if (ownedFinalizeTransaction is not null)
+        {
+            await ownedFinalizeTransaction.CommitAsync(cancellationToken);
+        }
+
+        if (wasPending && sealedFinalize is not null)
+        {
+            // Housekeeping after the commit: a clash with another writer is for the next sweep, never the
+            // upload's verdict (see ReconcileHistoryAsync).
+            if (sealedFinalize.Family is not null)
             {
-                var action = sealedFinalize.FirstVersion ? family.EntryCreated
-                    : sealedFinalize.Reseal ? family.EntryResealed
-                    : family.EntryChanged;
-                await _audit.RecordAsync(action, "Document", documentId, documentName, $"Version {version.VersionNumber}", cancellationToken: cancellationToken);
                 await _sealedVersions.ReconcileHistoryAsync(documentId, cancellationToken);
             }
 

@@ -60,12 +60,31 @@ public sealed class DocumentChildCreationOperation(
         ArgumentNullException.ThrowIfNull(input);
         var parent = await dbContext.Documents
             .Where(d => d.Id == input.ParentId)
-            .Select(d => new { d.TenantId, d.MaskVersionId, d.PersonalRootOwnerId })
+            .Select(d => new
+            {
+                d.TenantId,
+                d.ParentId,
+                d.BreaksInheritance,
+                d.PersonalRootOwnerId,
+                d.SensitivityLabelId,
+                d.MaskVersionId,
+            })
             .SingleOrDefaultAsync(cancellationToken);
         if (parent is null)
         {
             throw DocumentNotFoundException.NotFound();
         }
+
+        // The row above already carries every fact the rights check and the scope walk need; priming the
+        // request memo saves asking for the parent again there (#3110).
+        DocumentLookup.Prime(dbContext, new DocumentFacts(
+            input.ParentId, parent.ParentId, parent.BreaksInheritance, parent.PersonalRootOwnerId,
+            parent.SensitivityLabelId, parent.MaskVersionId));
+
+        // The parent's mask, read once through the shared memo instead of four separate direct queries (#3110).
+        var parentMaskId = parent.MaskVersionId == Guid.Empty
+            ? null
+            : (await MaskLookup.GetForVersionAsync(dbContext, parent.MaskVersionId, cancellationToken))?.MaskId;
 
         var requestedMaskId = input.MaskId;
         var folderMaskRequested = requestedMaskId is not null
@@ -86,21 +105,18 @@ public sealed class DocumentChildCreationOperation(
         // A password entry has its store's own door, which carries ADR 0982's rule (#1931): refused here whether
         // named or implied — an unnamed item in a store or password folder is an entry-to-be. Folders there are
         // still made here.
+        var unnamed = requestedMaskId is null && input.FolderMask is not { Length: > 0 };
         if (requestedMaskId == WellKnownMaskIds.PasswordEntry
-            || (requestedMaskId is null && input.FolderMask is not { Length: > 0 }
-                && parent.MaskVersionId is { } passwordParentVersion
-                && await dbContext.MaskVersions.AnyAsync(v => v.Id == passwordParentVersion
-                    && (v.MaskId == WellKnownMaskIds.PasswordStore || v.MaskId == WellKnownMaskIds.PasswordFolder), cancellationToken)))
+            || (unnamed && parentMaskId is { } passwordParent
+                && (passwordParent == WellKnownMaskIds.PasswordStore || passwordParent == WellKnownMaskIds.PasswordFolder)))
         {
             throw new PasswordEntryUsesItsStoreException();
         }
 
         // A CI/CD secret likewise (ADR 1084).
         if (requestedMaskId == WellKnownMaskIds.CiCdSecret
-            || (requestedMaskId is null && input.FolderMask is not { Length: > 0 }
-                && parent.MaskVersionId is { } cicdParentVersion
-                && await dbContext.MaskVersions.AnyAsync(v => v.Id == cicdParentVersion
-                    && (v.MaskId == WellKnownMaskIds.CiCdStore || v.MaskId == WellKnownMaskIds.CiCdFolder), cancellationToken)))
+            || (unnamed && parentMaskId is { } cicdParent
+                && (cicdParent == WellKnownMaskIds.CiCdStore || cicdParent == WellKnownMaskIds.CiCdFolder)))
         {
             throw new CiCdSecretUsesItsStoreException();
         }
@@ -125,14 +141,11 @@ public sealed class DocumentChildCreationOperation(
         }
 
         // Is the PARENT a typed folder (Notebook / Section / Addressbook / Calendar)?
-        var parentRule = parent.MaskVersionId is { } parentMaskVersionId
-            ? await TypedFolderRuleOfAsync(parentMaskVersionId, cancellationToken)
+        var parentRule = parentMaskId is { } typedFolderId
+            ? WellKnownMaskIds.TypedFolderRules.FirstOrDefault(r => r.FolderMaskId == typedFolderId)
             : null;
 
         // …and a MODULE's exclusive folder is one too.
-        var parentMaskId = parent.MaskVersionId is { } parentVersionId
-            ? await dbContext.MaskVersions.Where(v => v.Id == parentVersionId).Select(v => (Guid?)v.MaskId).SingleOrDefaultAsync(cancellationToken)
-            : null;
         var parentExclusive = parentRule is not null || (parentMaskId is { } exclusiveId && rules.IsExclusiveFolder(exclusiveId));
 
         var admittedFolder = folderMaskRequested
@@ -192,21 +205,32 @@ public sealed class DocumentChildCreationOperation(
             }
         }
 
+        var childMaskVersionId = parentExclusive && !admittedFolder
+            ? Guid.Empty
+            : rules.CurrentVersionIdOf(folderMaskId)
+                ?? await FolderMask.CurrentVersionIdAsync(dbContext, parent.TenantId, folderMaskId, cancellationToken)
+                ?? await FolderMask.CurrentVersionIdAsync(dbContext, cancellationToken)
+                ?? Guid.Empty;
         var child = new Document
         {
             Id = id,
             TenantId = parent.TenantId,
             ParentId = input.ParentId,
             Name = input.Name,
-            MaskVersionId = parentExclusive && !admittedFolder
-                ? Guid.Empty
-                : await FolderMask.CurrentVersionIdAsync(dbContext, parent.TenantId, folderMaskId, cancellationToken)
-                    ?? await FolderMask.CurrentVersionIdAsync(dbContext, cancellationToken)
-                    ?? Guid.Empty,
+            MaskVersionId = childMaskVersionId,
             CreatedByUserId = createdByUserId,
             CreatedByServiceAccountId = createdByServiceAccountId,
             CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        // ONE transaction for one user action (ADR 0794): the document, the search-index outbox row and the
+        // audit event commit together instead of three separate commits (post-2026-12-29 rehearsal analysis,
+        // #3110). Owned only when nothing is already in flight — an offline write-back batch or module context
+        // may own one, and the queue/audit saves join it.
+        var ownedTransaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        await using var transaction = ownedTransaction;
 
         dbContext.Documents.Add(child);
         if (ContentAudience.DeclaredBy(folderMaskId) is not null)
@@ -235,21 +259,16 @@ public sealed class DocumentChildCreationOperation(
 
         await audit.RecordAsync(AuditActions.DocumentCreated, "Document", child.Id, child.Name,
             cancellationToken: cancellationToken, offlineOrigin: origin);
+        if (ownedTransaction is not null)
+        {
+            await ownedTransaction.CommitAsync(cancellationToken);
+        }
+
         if (parentScopeKnown)
         {
             AclScopeLookup.Prime(dbContext, child.Id, parentScope);
         }
 
         return new DocumentChildCreateResult(child.Id, child.Name, Existing: false, IdReassigned: idReassigned, child.ConcurrencyToken);
-    }
-
-    private async Task<TypedFolderRule?> TypedFolderRuleOfAsync(Guid maskVersionId, CancellationToken cancellationToken)
-    {
-        var maskId = await dbContext.MaskVersions
-            .Where(v => v.Id == maskVersionId)
-            .Select(v => (Guid?)v.MaskId)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        return maskId is { } id ? WellKnownMaskIds.TypedFolderRules.FirstOrDefault(r => r.FolderMaskId == id) : null;
     }
 }

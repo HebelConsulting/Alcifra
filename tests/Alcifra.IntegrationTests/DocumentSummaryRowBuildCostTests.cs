@@ -8,6 +8,7 @@ using Alcifra.Api.Documents;
 using Alcifra.Api.Documents.Operations;
 using Alcifra.Api.PasswordStores;
 using Alcifra.Application.Abstractions;
+using Alcifra.Domain.Audit;
 using Alcifra.Domain.Acl;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Groups;
@@ -15,10 +16,12 @@ using Alcifra.Domain.Masks;
 using Alcifra.Domain.Tenants;
 using Alcifra.Domain.Users;
 using Alcifra.Infrastructure.Acl;
+using Alcifra.Infrastructure.Audit;
 using Alcifra.Infrastructure.LegalHolds;
 using Alcifra.Infrastructure.Masks;
 using Alcifra.Infrastructure.Modules;
 using Alcifra.Infrastructure.Persistence;
+using Alcifra.Infrastructure.Search;
 using Xunit.Abstractions;
 
 namespace Alcifra.IntegrationTests;
@@ -236,6 +239,76 @@ public class DocumentSummaryRowBuildCostTests(ITestOutputHelper output)
         Assert.False(created.Existing);
         Assert.True(AclScopeLookup.TryGetCached(db, created.DocumentId, out var scope));
         Assert.Equal(fixture.RootId, scope);
+    }
+
+    [Fact]
+    public async Task Child_creation_commits_document_outbox_and_audit_together()
+    {
+        await using var fixture = await SeedAsync();
+        var tenant = new CurrentTenantAccessor { TenantId = fixture.TenantId };
+        var user = new CurrentUserAccessor { UserId = fixture.UserId };
+        await using var db = new AlcifraDbContext(fixture.Options, tenant, lookupCache: new RequestLookupCache());
+        var access = new DocumentAccessService(
+            db, new EffectiveRightsCalculator(db), new CurrentServiceAccountAccessor(), user,
+            new UserSystemRightsResolver(db), new LegalHoldService(db));
+        var audit = new AuditRecorder(
+            db, user, new CurrentServiceAccountAccessor(), new CurrentPlatformAdministratorAccessor(), tenant,
+            new CurrentImpersonationAccessor(), new CurrentSystemActorAccessor(), TimeProvider.System,
+            NullLogger<AuditRecorder>.Instance);
+        var operation = new DocumentChildCreationOperation(
+            db, access, new MaskContainmentProvider(), null!, null!, new SearchIndexOutboxQueue(db, tenant), audit);
+
+        using var trace = RequestPhaseTrace.BeginScope();
+        var created = await operation.CreateAsync(
+            new DocumentChildCreateInput(fixture.FolderId, "Atomic child", EnqueueIndex: true),
+            origin: null, CancellationToken.None);
+
+        var commands = trace.Trace.DbCommands;
+        output.WriteLine($"child creation with outbox + audit: {commands} DbCommands");
+        Assert.True(commands <= 22, $"child creation with outbox + audit: {commands} DbCommands");
+        Assert.False(created.Existing);
+        Assert.Equal(1, await db.SearchIndexOutbox.CountAsync(o => o.DocumentId == created.DocumentId));
+        Assert.Equal(1, await db.AuditEvents.IgnoreQueryFilters().CountAsync(e => e.TargetId == created.DocumentId));
+        Assert.True(AclScopeLookup.TryGetCached(db, created.DocumentId, out var scope));
+        Assert.Equal(fixture.RootId, scope);
+    }
+
+    [Fact]
+    public async Task Child_creation_rolls_back_the_document_and_outbox_when_the_audit_append_fails()
+    {
+        await using var fixture = await SeedAsync();
+        var tenant = new CurrentTenantAccessor { TenantId = fixture.TenantId };
+        var user = new CurrentUserAccessor { UserId = fixture.UserId };
+        await using (var db = new AlcifraDbContext(fixture.Options, tenant, lookupCache: new RequestLookupCache()))
+        {
+            var access = new DocumentAccessService(
+                db, new EffectiveRightsCalculator(db), new CurrentServiceAccountAccessor(), user,
+                new UserSystemRightsResolver(db), new LegalHoldService(db));
+            var operation = new DocumentChildCreationOperation(
+                db, access, new MaskContainmentProvider(), null!, null!, new SearchIndexOutboxQueue(db, tenant),
+                new ThrowingAuditRecorder());
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => operation.CreateAsync(
+                new DocumentChildCreateInput(fixture.FolderId, "Rolled back child", EnqueueIndex: true),
+                origin: null, CancellationToken.None));
+        }
+
+        await using var read = new AlcifraDbContext(fixture.Options, tenant, lookupCache: new RequestLookupCache());
+        Assert.False(await read.Documents.IgnoreQueryFilters().AnyAsync(d => d.Name == "Rolled back child"));
+        Assert.False(await read.SearchIndexOutbox.AnyAsync());
+    }
+
+    private sealed class ThrowingAuditRecorder : IAuditRecorder
+    {
+        public Task RecordAsync(string action, string? targetType = null, Guid? targetId = null,
+            string? targetName = null, string? details = null, Guid? tenantId = null,
+            CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null) =>
+            throw new InvalidOperationException("audit append failed");
+
+        public Task RecordForActorAsync(AuditActorType actorType, Guid actorId, string actorName, Guid tenantId,
+            string action, string? targetType = null, Guid? targetId = null, string? targetName = null,
+            string? details = null, CancellationToken cancellationToken = default, AuditOfflineOrigin? offlineOrigin = null) =>
+            throw new InvalidOperationException("audit append failed");
     }
 
     [Theory]

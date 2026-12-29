@@ -46,10 +46,7 @@ internal static class SingleVersionMaskRule
                 continue;
             }
 
-            var maskId = await db.MaskVersions
-                .Where(v => v.Id == maskVersionId)
-                .Select(v => (Guid?)v.MaskId)
-                .FirstOrDefaultAsync(cancellationToken);
+            var maskId = (await MaskLookup.GetForVersionAsync(db, maskVersionId, cancellationToken))?.MaskId;
 
             if (maskId is not { } mask || !WellKnownMaskIds.SingleVersionMasks.Contains(mask))
             {
