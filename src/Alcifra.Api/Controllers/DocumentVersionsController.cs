@@ -19,6 +19,7 @@ using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Domain.Workflow;
+using Alcifra.Infrastructure.Acl;
 using Alcifra.Infrastructure.Documents;
 using Alcifra.Infrastructure.Persistence;
 
@@ -668,6 +669,11 @@ public partial class DocumentVersionsController : ControllerBase
             return Forbid();
         }
 
+        // The rights check above resolved the governing scope. Finalize changes neither ancestry nor
+        // inheritance, so the scope survives its saves (which clear the request cache) and the finalize row
+        // can skip walking the ancestor chain again (#3107).
+        var documentScopeKnown = AclScopeLookup.TryGetCached(_dbContext, documentId, out var documentScope);
+
         // A client-encrypted upload declares its wrapped DEK here; the attach must precede EVERY read of
         // the object (quota size, the finalizer's hash) so those reads decrypt through the decorator and
         // keep describing the PLAINTEXT (ADR 0818). Only on the first finalize — a re-finalize of a
@@ -826,6 +832,11 @@ public partial class DocumentVersionsController : ControllerBase
         var versionResource = await _versionResources.BuildAsync(row, documentName, cancellationToken);
         if (wasPending)
         {
+            if (documentScopeKnown)
+            {
+                AclScopeLookup.Prime(_dbContext, documentId, documentScope);
+            }
+
             // The finished listing row lets the uploading client insert it locally instead of re-listing the
             // folder (2026-12-28 analysis).
             versionResource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);

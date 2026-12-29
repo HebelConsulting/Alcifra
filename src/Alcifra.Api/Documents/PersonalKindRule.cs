@@ -29,6 +29,22 @@ internal static class PersonalKindRule
         _ => null,
     };
 
+    /// <summary>
+    /// Whether <see cref="For"/> can need the parent facts for a mask. Only the provisioned personal folders
+    /// (and the Notebook under a Mailbox) read the parent; every other mask answers null without it, so a page
+    /// or a single row of ordinary documents pays no parent query.
+    /// </summary>
+    public static bool NeedsParent(Guid? maskId) => maskId switch
+    {
+        var m when m == WellKnownMaskIds.MyDocuments => true,
+        var m when m == WellKnownMaskIds.Calendar => true,
+        var m when m == WellKnownMaskIds.Addressbook => true,
+        var m when m == WellKnownMaskIds.Mailbox => true,
+        var m when m == WellKnownMaskIds.PasswordStore => true,
+        var m when m == WellKnownMaskIds.Notebook => true,
+        _ => false,
+    };
+
     /// <summary>The parent facts <see cref="For"/> needs, for one page's distinct parent ids in one query.</summary>
     public static Task<Dictionary<Guid, PersonalKindParent>> ParentsAsync(
         AlcifraDbContext db, IEnumerable<Guid?> parentIds,

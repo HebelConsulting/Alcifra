@@ -8,6 +8,7 @@ using TypedFolderContainmentException = Alcifra.Api.Errors.Exceptions.Documents.
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
+using Alcifra.Infrastructure.Acl;
 using Alcifra.Infrastructure.Masks;
 using Alcifra.Infrastructure.Persistence;
 
@@ -158,6 +159,11 @@ public sealed class DocumentChildCreationOperation(
             throw new DocumentAccessDeniedException("create children in");
         }
 
+        // The rights check just resolved the parent's governing scope (unless a tenant-admin bypass answered
+        // without one). A new child inherits that scope — BreaksInheritance is false and it has no ACL of its own —
+        // so carry it across the saves below for the listing row the controller returns (#3107).
+        var parentScopeKnown = AclScopeLookup.TryGetCached(dbContext, input.ParentId, out var parentScope);
+
         var (createdByUserId, createdByServiceAccountId) = access.GetCallerIdentity();
 
         var id = Guid.NewGuid();
@@ -229,6 +235,11 @@ public sealed class DocumentChildCreationOperation(
 
         await audit.RecordAsync(AuditActions.DocumentCreated, "Document", child.Id, child.Name,
             cancellationToken: cancellationToken, offlineOrigin: origin);
+        if (parentScopeKnown)
+        {
+            AclScopeLookup.Prime(dbContext, child.Id, parentScope);
+        }
+
         return new DocumentChildCreateResult(child.Id, child.Name, Existing: false, IdReassigned: idReassigned, child.ConcurrencyToken);
     }
 

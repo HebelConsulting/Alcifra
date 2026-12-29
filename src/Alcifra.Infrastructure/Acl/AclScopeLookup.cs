@@ -20,6 +20,20 @@ public static class AclScopeLookup
         AlcifraDbContext db, Guid documentId, CancellationToken cancellationToken = default) =>
         (await ResolveManyAsync(db, [documentId], cancellationToken))[documentId];
 
+    /// <summary>
+    /// The scope already resolved in this request, if any — for a caller that carries it across a
+    /// <c>SaveChanges</c> (which clears the request cache) for a document whose ancestry did not change.
+    /// </summary>
+    public static bool TryGetCached(AlcifraDbContext db, Guid documentId, out Guid scope) =>
+        db.LookupCache.TryGet<Guid>(Key(db, documentId), out scope);
+
+    /// <summary>
+    /// Records a governing scope a caller already resolved before its save, so the row built after the save
+    /// does not walk the ancestor chain again. Only for a document whose ancestry/inheritance did not change.
+    /// </summary>
+    public static void Prime(AlcifraDbContext db, Guid documentId, Guid scope) =>
+        db.LookupCache.Set(Key(db, documentId), scope);
+
     public static async Task<Dictionary<Guid, Guid>> ResolveManyAsync(
         AlcifraDbContext db, IReadOnlyCollection<Guid> documentIds, CancellationToken cancellationToken = default)
     {

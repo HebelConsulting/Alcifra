@@ -185,7 +185,10 @@ internal static class DocumentSummaryQueries
             d => PickCurrent(d.CurrentVersionId, versionsByDocument.GetValueOrDefault(d.Id)));
 
         var facts = await LoadSummaryFactsAsync(db, ids, cancellationToken);
-        var parents = await PersonalKindRule.ParentsAsync(db, documents.Select(d => d.ParentId), cancellationToken);
+        var parents = await PersonalKindRule.ParentsAsync(
+            db,
+            documents.Where(d => PersonalKindRule.NeedsParent(d.MaskId)).Select(d => d.ParentId),
+            cancellationToken);
 
         var rows = new List<DocumentSummaryRow>(documents.Count);
         foreach (var document in documents)
