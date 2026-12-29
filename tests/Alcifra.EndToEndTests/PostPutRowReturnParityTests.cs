@@ -51,6 +51,29 @@ public class PostPutRowReturnParityTests
     }
 
     [Fact]
+    public async Task User_create_and_rename_return_the_listed_rows()
+    {
+        var (_, _, tenantId) = await _factory.SeedServiceAccountAsync(canManageRepositories: false);
+        var actorEmail = $"user-rows-{Guid.NewGuid():N}@e2e.local";
+        await _factory.SeedUserAsync(tenantId, actorEmail, "actor-1234", "User Rows Admin", canManageUsers: true);
+        await _factory.GrantCanImpersonateAsync(actorEmail);
+        using var admin = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(actorEmail, "actor-1234"));
+
+        var email = $"created-{Guid.NewGuid():N}@e2e.local";
+        var created = await TestJson.Post(admin, "/api/users", new { email, displayName = "Created User" });
+        var userId = created.GetProperty("id").GetGuid();
+
+        async Task<JsonElement> ListedAsync() =>
+            (await TestJson.Get(admin, "/api/users")).GetProperty("users").EnumerateArray()
+                .Single(u => u.GetProperty("id").GetGuid() == userId);
+
+        AssertSameRow(await ListedAsync(), created);
+
+        var renamed = await TestJson.Put(admin, $"/api/users/{userId}", new { displayName = "Renamed User" });
+        AssertSameRow(await ListedAsync(), renamed);
+    }
+
+    [Fact]
     public async Task Mask_and_tag_saves_carry_the_listing_row_beside_their_resource()
     {
         var (clientId, secret, _) = await _factory.SeedServiceAccountAsync(canManageRepositories: true);

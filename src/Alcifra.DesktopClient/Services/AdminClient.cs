@@ -164,43 +164,67 @@ public sealed class AdminClient(ApiCore core)
         {
             foreach (var l in arr.EnumerateArray())
             {
-                var links = ApiCore.ParseLinks(l);
-                items.Add(new SensitivityLabelInfo(
-                    l.GetProperty("id").GetGuid(),
-                    l.GetProperty("name").GetString() ?? "",
-                    l.TryGetProperty("rank", out var r) ? r.GetInt32() : 0,
-                    l.TryGetProperty("color", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null,
-                    l.TryGetProperty("watermark", out var w) && w.ValueKind == JsonValueKind.True,
-                    l.TryGetProperty("retired", out var rt) && rt.ValueKind == JsonValueKind.True,
-                    links?.Href("self"),
-                    // Exactly one of these is advertised, and which one IS the label's state — the client no
-                    // longer decides "retire or un-retire?" from the Retired flag (issue #416).
-                    links?.Href("retire"),
-                    links?.Href("unretire")));
+                items.Add(ParseSensitivityLabel(l));
             }
         }
 
         return new SensitivityLabelCatalog(items, json.TryGetProperty("canManage", out var cm) && cm.GetBoolean());
     }
 
-    public async Task CreateSensitivityLabelAsync(string name, int rank, string? color, bool watermark, CancellationToken cancellationToken = default)
+    public async Task<SensitivityLabelInfo?> CreateSensitivityLabelAsync(string name, int rank, string? color, bool watermark, CancellationToken cancellationToken = default)
     {
-        var resp = await _core.Http.PostAsJsonAsync(await _core.RootHrefAsync("sensitivityLabels", cancellationToken), new { name, rank, color, watermark }, cancellationToken);
+        using var resp = await _core.Http.PostAsJsonAsync(await _core.RootHrefAsync("sensitivityLabels", cancellationToken), new { name, rank, color, watermark }, cancellationToken);
         if (!resp.IsSuccessStatusCode) throw new ApiActionException(await AlcifraApiClient.ErrorMessageAsync(resp, Strings.Get("StErrAddLabel")));
+        return await ReadSensitivityLabelAsync(resp, cancellationToken);
     }
 
-    /// <summary>Updates a label at the address its own catalog row advertised (`self`).</summary>
-    public async Task UpdateSensitivityLabelAsync(string selfHref, string name, int rank, string? color, bool watermark, CancellationToken cancellationToken = default)
+    /// <summary>Updates a label at the address its own catalog row advertised (`self`), returning the row.</summary>
+    public async Task<SensitivityLabelInfo?> UpdateSensitivityLabelAsync(string selfHref, string name, int rank, string? color, bool watermark, CancellationToken cancellationToken = default)
     {
-        var resp = await _core.Http.PutAsJsonAsync(selfHref, new { name, rank, color, watermark }, cancellationToken);
+        using var resp = await _core.Http.PutAsJsonAsync(selfHref, new { name, rank, color, watermark }, cancellationToken);
         if (!resp.IsSuccessStatusCode) throw new ApiActionException(await AlcifraApiClient.ErrorMessageAsync(resp, Strings.Get("StErrUpdateLabel")));
+        return await ReadSensitivityLabelAsync(resp, cancellationToken);
     }
 
     public async Task RetireSensitivityLabelAsync(string retireHref, CancellationToken cancellationToken = default) =>
         (await _core.Http.DeleteAsync(retireHref, cancellationToken)).EnsureSuccessStatusCode();
 
-    public async Task UnretireSensitivityLabelAsync(string unretireHref, CancellationToken cancellationToken = default) =>
-        (await _core.Http.PostAsync(unretireHref, null, cancellationToken)).EnsureSuccessStatusCode();
+    public async Task<SensitivityLabelInfo?> UnretireSensitivityLabelAsync(string unretireHref, CancellationToken cancellationToken = default)
+    {
+        using var resp = await _core.Http.PostAsync(unretireHref, null, cancellationToken);
+        resp.EnsureSuccessStatusCode();
+        return await ReadSensitivityLabelAsync(resp, cancellationToken);
+    }
+
+    private static SensitivityLabelInfo ParseSensitivityLabel(JsonElement l)
+    {
+        var links = ApiCore.ParseLinks(l);
+        return new SensitivityLabelInfo(
+            l.GetProperty("id").GetGuid(),
+            l.GetProperty("name").GetString() ?? "",
+            l.TryGetProperty("rank", out var r) ? r.GetInt32() : 0,
+            l.TryGetProperty("color", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null,
+            l.TryGetProperty("watermark", out var w) && w.ValueKind == JsonValueKind.True,
+            l.TryGetProperty("retired", out var rt) && rt.ValueKind == JsonValueKind.True,
+            links?.Href("self"),
+            // Exactly one of these is advertised, and which one IS the label's state — the client no
+            // longer decides "retire or un-retire?" from the Retired flag (issue #416).
+            links?.Href("retire"),
+            links?.Href("unretire"));
+    }
+
+    private static async Task<SensitivityLabelInfo?> ReadSensitivityLabelAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            return body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out _) ? ParseSensitivityLabel(body) : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     // ---- Tenant-admin settings (ADR "Tenant-admin settings tab") -----------------------------------
 

@@ -260,7 +260,7 @@ public class UsersController : ControllerBase
             }
         }
 
-        var resource = BuildResource(user, _emailEditable);
+        var resource = await BuildCallerRowAsync(user, cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { userId = user.Id }, resource);
     }
@@ -363,7 +363,7 @@ public class UsersController : ControllerBase
 
         // The token the caller sends back as If-Match (#1083).
         Concurrency.ConcurrencyHeaders.EmitETag(Response, user);
-        return Ok(BuildResource(user, _emailEditable));
+        return Ok(await BuildCallerRowAsync(user, cancellationToken));
     }
 
     // Standing convention: every GET action gets a companion HEAD action — a separate action, not relying
@@ -401,7 +401,7 @@ public class UsersController : ControllerBase
         user.DisplayName = request.DisplayName;
         await SaveUserAsync(user, cancellationToken);
 
-        return Ok(BuildResource(user, _emailEditable));
+        return Ok(await BuildCallerRowAsync(user, cancellationToken));
     }
 
     // Deactivates: sets IsActive = false in place, row not deleted. Reversible (unlike ServiceAccount's
@@ -513,7 +513,7 @@ public class UsersController : ControllerBase
         await SaveUserAsync(user, cancellationToken);
         await _audit.RecordAsync(AuditActions.UserReactivated, "User", user.Id, user.DisplayName, cancellationToken: cancellationToken);
 
-        return Ok(BuildResource(user, _emailEditable));
+        return Ok(await BuildCallerRowAsync(user, cancellationToken));
     }
 
     // Sets the user's full system-rights bundle — see ADR "Users & groups administration tab". Gated on
@@ -546,7 +546,7 @@ public class UsersController : ControllerBase
         await SaveUserAsync(user, cancellationToken);
         await _audit.RecordAsync(AuditActions.UserRightsChanged, "User", user.Id, user.DisplayName, Users.SystemRightsMapping.Describe(request), cancellationToken: cancellationToken);
 
-        return Ok(BuildResource(user, _emailEditable));
+        return Ok(await BuildCallerRowAsync(user, cancellationToken));
     }
 
     /// <summary>Changes a user's e-mail — the address they sign in with (#465).</summary>
@@ -597,7 +597,7 @@ public class UsersController : ControllerBase
         var previous = user.Email;
         if (string.Equals(previous, email, StringComparison.OrdinalIgnoreCase))
         {
-            return Ok(BuildResource(user, _emailEditable)); // nothing to record
+            return Ok(await BuildCallerRowAsync(user, cancellationToken)); // nothing to record
         }
 
         // Looked up on the NORMALIZED column, which is what the unique index covers (ADR 0150).
@@ -619,7 +619,7 @@ public class UsersController : ControllerBase
         await _audit.RecordAsync(AuditActions.UserEmailChanged, "User", user.Id, user.DisplayName,
             $"{previous} → {email}", cancellationToken: cancellationToken);
 
-        return Ok(BuildResource(user, _emailEditable));
+        return Ok(await BuildCallerRowAsync(user, cancellationToken));
     }
 
 
@@ -824,6 +824,33 @@ public class UsersController : ControllerBase
     /// defaulted on purpose: a defaulted capability is one a new call site silently gets wrong, and the
     /// wrong answer here is invisible — the pencil simply never appears (the #858 lesson).
     /// </param>
+    /// <summary>
+    /// The single-user row as the listing answers it: the write responses and the single read carry the same
+    /// `impersonate` rel the listing advertises (ADR 1280), so a client adopting a returned row keeps the
+    /// affordance the listing would have offered.
+    /// </summary>
+    private async Task<UserResource> BuildCallerRowAsync(User user, CancellationToken cancellationToken)
+    {
+        var alreadyImpersonating = HttpContext.User.FindFirst(Alcifra.Auth.ImpersonationConstants.ImpersonatedByClaim) is not null;
+        var actorId = _currentUserAccessor.UserId;
+        var mayImpersonate = false;
+        if (actorId is { } actor && !alreadyImpersonating)
+        {
+            var actorRights = await _userSystemRights.GetEffectiveSystemRightsAsync(actor, cancellationToken);
+            if (actorRights.CanImpersonate)
+            {
+                mayImpersonate = Users.ImpersonationPolicy.MayImpersonate(
+                    actor,
+                    actorRights,
+                    actorIsAlreadyImpersonating: false,
+                    user,
+                    await _userSystemRights.GetEffectiveSystemRightsAsync(user.Id, cancellationToken));
+            }
+        }
+
+        return BuildResource(user, _emailEditable, mayImpersonate);
+    }
+
     private static UserResource BuildResource(User user, bool emailEditable, bool mayImpersonate = false)
     {
         return new UserResource

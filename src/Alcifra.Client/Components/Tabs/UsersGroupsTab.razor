@@ -361,6 +361,27 @@
 
     private string? _principalPhotoUrl;
 
+    // Groups first, then users, each alphabetical — the same order LoadPrincipalsAsync builds.
+    private void InsertPrincipalRow(PrincipalRow row)
+    {
+        var index = 0;
+        while (index < _principals.Count)
+        {
+            var p = _principals[index];
+            var before = p.IsGroup != row.IsGroup
+                ? p.IsGroup
+                : string.Compare(p.Name, row.Name, StringComparison.OrdinalIgnoreCase) <= 0;
+            if (!before)
+            {
+                break;
+            }
+
+            index++;
+        }
+
+        _principals.Insert(index, row);
+    }
+
     private async Task SelectPrincipalAsync(PrincipalRow p)
     {
         _selectedPrincipal = p;
@@ -691,7 +712,7 @@
     {
         try
         {
-            Guid newId;
+            PrincipalRow created;
             string? rightsHref;
             using (var resp = isGroup
                 ? await Http.PostAsJsonAsync(await ApiRoot.RequireAsync("groups"), new { name })
@@ -710,17 +731,27 @@
                     return;
                 }
 
-                // The create response IS the new principal, and it advertises where its rights are set —
-                // followed for the copy-rights option rather than rebuilt from the fresh id (ADR 0543, #416).
+                // The create response IS the new principal row (ADR 1280), and it advertises where its rights
+                // are set — followed for the copy-rights option rather than rebuilt from the fresh id (#416).
                 if (isGroup)
                 {
                     var g = (await resp.Content.ReadFromJsonAsync<GroupAdminDto>())!;
-                    (newId, rightsHref) = (g.Id, Links.Href(g.Links, "rights"));
+                    created = new PrincipalRow
+                    {
+                        IsGroup = true, Id = g.Id, Name = g.Name, Rights = g.Rights ?? new(), Links = Links.RelMap(g.Links),
+                    };
+                    rightsHref = Links.Href(g.Links, "rights");
                 }
                 else
                 {
                     var u = (await resp.Content.ReadFromJsonAsync<UserAdminDto>())!;
-                    (newId, rightsHref) = (u.Id, Links.Href(u.Links, "rights"));
+                    created = new PrincipalRow
+                    {
+                        IsGroup = false, Id = u.Id, Name = u.DisplayName, Email = u.Email, IsActive = u.IsActive,
+                        MfaEnabled = u.MfaEnabled, ImapShowAllDocuments = u.ImapShowAllDocuments,
+                        Rights = u.Rights ?? new(), PhotoHref = Links.Href(u.Links, "photo"), Links = Links.RelMap(u.Links),
+                    };
+                    rightsHref = Links.Href(u.Links, "rights");
                 }
             }
 
@@ -732,14 +763,14 @@
                 {
                     Snackbar.Add(Strings.Get("StGroupCopyRightsRefused"), Severity.Warning);
                 }
+                else if (isGroup)
+                {
+                    created.Rights = copyRights with { };
+                }
             }
 
-            await LoadPrincipalsAsync();
-            if (_principals.FirstOrDefault(p => p.IsGroup == isGroup && p.Id == newId) is { } created)
-            {
-                await SelectPrincipalAsync(created);
-            }
-
+            InsertPrincipalRow(created);
+            await SelectPrincipalAsync(created);
             Snackbar.Add(Strings.Get(isGroup ? "StGroupCreated" : "StUserCreated"), Severity.Success);
         }
         catch (Exception)

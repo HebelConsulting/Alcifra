@@ -63,9 +63,16 @@ public sealed partial class SensitivityLabelsViewModel : ObservableObject
 
         try
         {
-            await _api.Admin.CreateSensitivityLabelAsync(NewName.Trim(), NewRank, string.IsNullOrWhiteSpace(NewColor) ? null : NewColor.Trim(), NewWatermark);
+            var created = await _api.Admin.CreateSensitivityLabelAsync(NewName.Trim(), NewRank, string.IsNullOrWhiteSpace(NewColor) ? null : NewColor.Trim(), NewWatermark);
             NewName = string.Empty; NewColor = string.Empty; NewWatermark = false;
-            await LoadAsync();
+            if (created is not null)
+            {
+                Labels.Add(ToRow(created));
+            }
+            else
+            {
+                await LoadAsync();
+            }
         }
         catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrAddLabel"); }
     }
@@ -82,8 +89,18 @@ public sealed partial class SensitivityLabelsViewModel : ObservableObject
         {
             if (row.SelfHref is not { } selfHref) { return; }
 
-            await _api.Admin.UpdateSensitivityLabelAsync(selfHref, row.Name.Trim(), row.Rank, string.IsNullOrWhiteSpace(row.Color) ? null : row.Color!.Trim(), row.Watermark);
-            await LoadAsync();
+            var updated = await _api.Admin.UpdateSensitivityLabelAsync(selfHref, row.Name.Trim(), row.Rank, string.IsNullOrWhiteSpace(row.Color) ? null : row.Color!.Trim(), row.Watermark);
+            if (updated is not null)
+            {
+                row.Name = updated.Name;
+                row.Rank = updated.Rank;
+                row.Color = updated.Color;
+                row.Watermark = updated.Watermark;
+            }
+            else
+            {
+                await LoadAsync();
+            }
         }
         catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrUpdateLabel"); }
     }
@@ -99,13 +116,34 @@ public sealed partial class SensitivityLabelsViewModel : ObservableObject
         try
         {
             // Which rel is present decides the transition — the server already answered "retire or un-retire?".
-            if (row.UnretireHref is { } unretire) { await _api.Admin.UnretireSensitivityLabelAsync(unretire); }
-            else if (row.RetireHref is { } retire) { await _api.Admin.RetireSensitivityLabelAsync(retire); }
+            if (row.UnretireHref is { } unretire)
+            {
+                var updated = await _api.Admin.UnretireSensitivityLabelAsync(unretire);
+                if (updated is not null)
+                {
+                    var index = Labels.IndexOf(row);
+                    if (index >= 0)
+                    {
+                        Labels[index] = ToRow(updated);
+                    }
+                }
+                else
+                {
+                    await LoadAsync();
+                }
+
+                return;
+            }
+
+            if (row.RetireHref is { } retire) { await _api.Admin.RetireSensitivityLabelAsync(retire); }
             else { return; }
             await LoadAsync();
         }
         catch (Exception e) { Status = e is ApiActionException a ? a.Message : Strings.Get("StErrChangeLabel"); }
     }
+
+    private static SensitivityLabelRow ToRow(Alcifra.DesktopClient.Services.AdminClient.SensitivityLabelInfo l) =>
+        new(l.Id, l.Name, l.Rank, l.Color, l.Watermark, l.Retired, l.SelfHref, l.RetireHref, l.UnretireHref);
 }
 
 public sealed partial class SensitivityLabelRow : ObservableObject

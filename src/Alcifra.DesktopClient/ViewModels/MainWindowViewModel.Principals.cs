@@ -654,8 +654,12 @@ public sealed partial class MainWindowViewModel
                 await _api.Admin.SetRightsAsync(created, copyRights);
             }
 
-            await LoadPrincipalsAsync();
-            SelectedPrincipal = Principals.FirstOrDefault(p => p.IsGroup == isGroup && p.Id == created.Id);
+            // The create response is the listing row itself (ADR 1280): insert it into the admin list without
+            // re-reading the groups and users collections.
+            var row = new PrincipalRowViewModel(isGroup, created.Id, created.Name, created.IsActive,
+                isGroup && copyRights is not null ? copyRights : created.Rights, created.MfaEnabled, created);
+            InsertPrincipalRow(row);
+            SelectedPrincipal = row;
             Status = isGroup ? "Group created." : "User created.";
         }
         catch (ApiActionException ex)
@@ -666,6 +670,27 @@ public sealed partial class MainWindowViewModel
         {
             ReportError(Strings.Get("StErrCreate"));
         }
+    }
+
+    // Groups first, then users, each alphabetical — the same order LoadPrincipalsAsync builds.
+    private void InsertPrincipalRow(PrincipalRowViewModel row)
+    {
+        var index = 0;
+        while (index < Principals.Count)
+        {
+            var p = Principals[index];
+            var before = p.IsGroup != row.IsGroup
+                ? p.IsGroup
+                : string.Compare(p.Name, row.Name, StringComparison.OrdinalIgnoreCase) <= 0;
+            if (!before)
+            {
+                break;
+            }
+
+            index++;
+        }
+
+        Principals.Insert(index, row);
     }
 
     // Deactivating a user who still holds pending review tasks needs a replacement reviewer (ADR "Workflow
