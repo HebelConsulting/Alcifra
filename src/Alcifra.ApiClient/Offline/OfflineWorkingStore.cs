@@ -37,17 +37,20 @@ public sealed partial class OfflineWorkingStore
     private readonly string _name;
     private readonly Func<string, byte[], byte[]> _seal;
     private readonly Func<string, byte[], CancellationToken, Task<byte[]>> _open;
+    private readonly Func<string, string, byte[], byte[]>? _copySealed;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private sealed record StoreMetadata(int FormatVersion, string Kind, string Name, DateTimeOffset CreatedAt, Guid JournalId = default);
 
     private OfflineWorkingStore(string directory, string name, Func<string, byte[], byte[]> seal,
-        Func<string, byte[], CancellationToken, Task<byte[]>> open, Guid journalId)
+        Func<string, byte[], CancellationToken, Task<byte[]>> open, Guid journalId,
+        Func<string, string, byte[], byte[]>? copySealed = null)
     {
         _directory = Path.GetFullPath(directory);
         _name = name;
         _seal = seal;
         _open = open;
+        _copySealed = copySealed;
         JournalId = journalId;
     }
 
@@ -82,7 +85,8 @@ public sealed partial class OfflineWorkingStore
         string directory,
         Func<string, byte[], byte[]> seal,
         Func<string, byte[], CancellationToken, Task<byte[]>> open,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, string, byte[], byte[]>? copySealed = null)
     {
         var metadata = await ReadStoreMetadataAsync(directory, open, cancellationToken)
             ?? throw new OfflineWorkingStoreException($"The directory '{directory}' holds no working store.");
@@ -92,7 +96,7 @@ public sealed partial class OfflineWorkingStore
         }
 
         var journalId = metadata.JournalId == Guid.Empty ? Guid.NewGuid() : metadata.JournalId;
-        var store = new OfflineWorkingStore(directory, metadata.Name, seal, open, journalId);
+        var store = new OfflineWorkingStore(directory, metadata.Name, seal, open, journalId, copySealed);
         if (metadata.JournalId == Guid.Empty)
         {
             store.WriteSealed(StoreMetadataPath, JsonSerializer.SerializeToUtf8Bytes(metadata with { JournalId = journalId }, Json));
@@ -117,12 +121,13 @@ public sealed partial class OfflineWorkingStore
         string name,
         Func<string, byte[], byte[]> seal,
         Func<string, byte[], CancellationToken, Task<byte[]>> open,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, string, byte[], byte[]>? copySealed = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (File.Exists(Path.Combine(directory, StoreMetadataPath)))
         {
-            return await OpenAsync(directory, seal, open, cancellationToken);
+            return await OpenAsync(directory, seal, open, cancellationToken, copySealed);
         }
 
         if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
@@ -131,7 +136,7 @@ public sealed partial class OfflineWorkingStore
         }
 
         Directory.CreateDirectory(directory);
-        var store = new OfflineWorkingStore(directory, name, seal, open, Guid.NewGuid());
+        var store = new OfflineWorkingStore(directory, name, seal, open, Guid.NewGuid(), copySealed);
         var paths = await snapshot.ListAsync(string.Empty, cancellationToken);
         if (paths.Count == 0)
         {
@@ -179,12 +184,13 @@ public sealed partial class OfflineWorkingStore
         string name,
         Func<string, byte[], byte[]> seal,
         Func<string, byte[], CancellationToken, Task<byte[]>> open,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, string, byte[], byte[]>? copySealed = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (File.Exists(Path.Combine(directory, StoreMetadataPath)))
         {
-            return await OpenAsync(directory, seal, open, cancellationToken);
+            return await OpenAsync(directory, seal, open, cancellationToken, copySealed);
         }
 
         if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
@@ -193,7 +199,7 @@ public sealed partial class OfflineWorkingStore
         }
 
         Directory.CreateDirectory(directory);
-        var store = new OfflineWorkingStore(directory, name, seal, open, Guid.NewGuid());
+        var store = new OfflineWorkingStore(directory, name, seal, open, Guid.NewGuid(), copySealed);
         store.WriteSealed(SyncMetadata.JournalPath, SyncJournal.ToBytes([]));
         var metadata = new StoreMetadata(FormatVersion, "working-store", name, DateTimeOffset.UtcNow, store.JournalId);
         store.WriteSealed(StoreMetadataPath, JsonSerializer.SerializeToUtf8Bytes(metadata, Json));
@@ -445,9 +451,9 @@ public sealed partial class OfflineWorkingStore
                     continue;
                 }
 
-                if (await current.ReadAsync(path, cancellationToken) is { } bytes)
+                if (await CopySealedAsync(ServerCurrentPrefix, BasePrefix, path, cancellationToken) is { } bytes)
                 {
-                    WriteSealed($"{BasePrefix}/{path}", bytes);
+                    WriteRaw($"{BasePrefix}/{path}", bytes);
                 }
             }
 
@@ -545,9 +551,9 @@ public sealed partial class OfflineWorkingStore
                     continue;
                 }
 
-                if (await Base.ReadAsync(path, cancellationToken) is { } bytes)
+                if (await CopySealedAsync(BasePrefix, ServerCurrentPrefix, path, cancellationToken) is { } bytes)
                 {
-                    WriteSealed($"{ServerCurrentPrefix}/{path}", bytes);
+                    WriteRaw($"{ServerCurrentPrefix}/{path}", bytes);
                 }
             }
 
@@ -713,6 +719,39 @@ public sealed partial class OfflineWorkingStore
 
         var bytes = await File.ReadAllBytesAsync(full, cancellationToken);
         return await _open(relativePath, bytes, cancellationToken);
+    }
+
+    // Copies one sealed file between two store snapshots without opening it when the host can reseal it itself
+    // (the phone's cache keeps document-mode content sealed to the user's certificates, so copying must not ask for
+    // the card once per file).
+    private async Task<byte[]?> CopySealedAsync(string fromPrefix, string toPrefix, string relativePath, CancellationToken cancellationToken)
+    {
+        var source = FullPath($"{fromPrefix}/{relativePath}");
+        if (!File.Exists(source))
+        {
+            return null;
+        }
+
+        var raw = await File.ReadAllBytesAsync(source, cancellationToken);
+        if (_copySealed is { } copy)
+        {
+            return copy($"{fromPrefix}/{relativePath}", $"{toPrefix}/{relativePath}", raw);
+        }
+
+        return _seal($"{toPrefix}/{relativePath}", await _open($"{fromPrefix}/{relativePath}", raw, cancellationToken));
+    }
+
+    private void WriteRaw(string relativePath, byte[] sealedBytes)
+    {
+        var target = FullPath(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temporary = $"{target}.tmp";
+        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(sealedBytes);
+        }
+
+        File.Move(temporary, target, overwrite: true);
     }
 
     private void WriteSealed(string relativePath, byte[] plaintext)

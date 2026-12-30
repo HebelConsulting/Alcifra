@@ -224,6 +224,40 @@ public sealed class OfflineEditSessionTests
     }
 
     [Fact]
+    public async Task A_new_note_is_journaled_as_a_note_document_with_its_rfc822_content()
+    {
+        var (store, session, directory) = await OpenAsync();
+        try
+        {
+            var outcome = await session.CreateNoteAsync(FolderId, "Shopping", "milk and eggs");
+            var entry = outcome.Changed.Single();
+            Assert.Equal(SyncOperationKind.NewDocument, entry.Operation);
+            var payload = SyncJournal.PayloadOf<NewDocumentPayload>(entry);
+            Assert.True(payload.Note);
+            Assert.Equal(".eml", payload.FileExtension);
+            Assert.False(string.IsNullOrEmpty(payload.NoteUuid));
+
+            var snapshot = await session.SnapshotAsync();
+            var archive = await OfflineArchive.OpenAsync(snapshot);
+            var id = entry.Target.DocumentId!.Value;
+            Assert.Equal("Shopping", archive.Document(id)!.Name);
+            var version = Assert.Single(archive.Versions(id));
+            var bytes = await snapshot.ReadAsync($"blobs/{version.Sha256}");
+            Assert.NotNull(bytes);
+            var text = Encoding.UTF8.GetString(bytes);
+            Assert.Contains("milk and eggs", text);
+            Assert.Contains(payload.NoteUuid!, text);
+
+            var second = await session.CreateNoteAsync(FolderId, "Shopping", "another");
+            Assert.Equal("Shopping (2)", SyncJournal.PayloadOf<NewDocumentPayload>(second.Changed.Single()).Name);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Capabilities_refuse_and_repeated_edits_coalesce_to_the_latest_value()
     {
         var (store, session, directory) = await OpenAsync();

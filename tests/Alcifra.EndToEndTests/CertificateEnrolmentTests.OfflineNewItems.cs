@@ -6,6 +6,8 @@ using System.Text.Json;
 using Alcifra.ApiClient;
 using Alcifra.ApiClient.Offline;
 using Alcifra.Infrastructure.Persistence;
+using MimeKit;
+using MimeKit.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -156,6 +158,77 @@ public partial class CertificateEnrolmentTests
             Assert.Equal("second", addedVersion.GetProperty("comment").GetString());
             Assert.Equal("2026-12-02", addedVersion.GetProperty("documentDate").GetString());
             Assert.Equal("10:00", addedVersion.GetProperty("documentTime").GetString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LicensesVariable, null);
+            Environment.SetEnvironmentVariable(VerifyKeyVariable, null);
+        }
+    }
+
+    [Fact]
+    public async Task A_note_created_offline_is_filed_under_the_note_mask_with_its_fields_and_eml_content()
+    {
+        using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Environment.SetEnvironmentVariable(VerifyKeyVariable, vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable(LicensesVariable, "1");
+        try
+        {
+            var rig = await RigAsync(vendorKey);
+            var (signingKey, _) = await EnrollOfflineSigningAsync(rig);
+            var sync = new OfflineSyncClient(ApiCore.Over(rig.Admin));
+            var personalId = (await TestJson.Post(rig.Admin, "/api/me/personal-repository", new { })).GetProperty("id").GetGuid();
+            await TestJson.Post(rig.Admin, "/api/me/devices", E2EDevices.Any());
+            var mailboxId = (await TestJson.Get(rig.Admin, $"/api/documents/{personalId}/children"))
+                .GetProperty("children").EnumerateArray()
+                .Single(c => c.GetProperty("name").GetString() == "My Mailbox").GetProperty("id").GetGuid();
+            var notebookId = (await TestJson.Post(rig.Admin, $"/api/documents/{mailboxId}/children",
+                new { name = $"NB {Guid.NewGuid():N}"[..12], folderMask = "notes" })).GetProperty("id").GetGuid();
+
+            var proposedDoc = Guid.CreateVersion7();
+            var proposedVersion = Guid.CreateVersion7();
+            var uuid = Guid.NewGuid().ToString();
+            var now = DateTimeOffset.UtcNow;
+            var message = new MimeMessage
+            {
+                Subject = "Offline note",
+                Date = now,
+                Body = new TextPart(TextFormat.Plain) { Text = "written on the road" },
+            };
+            message.Headers.Add("X-Universally-Unique-Identifier", uuid);
+            using var buffer = new MemoryStream();
+            message.WriteTo(buffer);
+            var bytes = buffer.ToArray();
+            var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            var entries = new List<SyncJournalEntry>
+            {
+                SyncJournal.Next([], Guid.NewGuid(), SyncOperationKind.NewDocument,
+                    new SyncJournalTarget(DocumentId: proposedDoc, ParentId: notebookId, VersionId: proposedVersion), null,
+                    new NewDocumentPayload("Offline note", FileExtension: ".eml", Sha256: sha, Note: true, NoteUuid: uuid), authoredAt: now),
+            };
+            var batch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), entries);
+            var (state, _) = await sync.CreateOrResumeAsync(batch, [new OfflineSyncBlobDeclaration(sha, bytes.Length, "message/rfc822")]);
+            var uploaded = await sync.UploadMissingBlobsAsync(state, (_, _) => Task.FromResult<Stream?>(new MemoryStream(bytes)));
+            var applied = await sync.ApplyAsync(uploaded);
+
+            Assert.Equal("completed", applied.Status);
+            Assert.Equal(1, applied.AppliedCount);
+            Assert.Equal(0, applied.RefusedCount);
+            var row = applied.Entries.Single();
+            Assert.Equal(proposedDoc, row.DocumentId);
+            Assert.Equal(proposedVersion, row.ServerEntityId);
+
+            var document = await TestJson.Get(rig.Admin, $"/api/documents/{proposedDoc}");
+            Assert.Equal("Offline note", document.GetProperty("name").GetString());
+            Assert.Equal("Note", (await TestJson.Get(rig.Admin, $"/api/documents/{proposedDoc}/mask")).GetProperty("name").GetString());
+            var fields = (await TestJson.Get(rig.Admin, $"/api/documents/{proposedDoc}/index-data")).GetProperty("fields").EnumerateArray().ToList();
+            Assert.Contains(fields, f => f.GetProperty("fieldName").GetString() == "Note UUID" && f.GetProperty("values")[0].GetString() == uuid);
+            Assert.Contains(fields, f => f.GetProperty("fieldName").GetString() == "Modified");
+            Assert.Contains(await ChildrenAsync(rig, notebookId), c => c.GetProperty("id").GetGuid() == proposedDoc);
+            var versions = await VersionsAsync(rig, proposedDoc);
+            var version = Assert.Single(versions);
+            Assert.Equal(sha, version.GetProperty("sha256Hash").GetString());
+            Assert.Equal(".eml", version.GetProperty("fileExtension").GetString());
         }
         finally
         {

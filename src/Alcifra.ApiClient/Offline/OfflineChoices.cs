@@ -72,6 +72,12 @@ public sealed record OfflineChoices(
         return new PinInEffect(kept, reason);
     }
 
+    /// <summary>
+    /// Whether the tenant allowed offline write-back at the last online read (ADR 1230); true when the server did not
+    /// say, so an older installation leaves write-back on.
+    /// </summary>
+    public bool ServerAllowsWriteBack { get; init; } = true;
+
     /// <summary>The folders that apply: none when chosen folders are off.</summary>
     public IReadOnlyList<ChosenFolder> KeptFolders => ChosenFolders ? Folders ?? [] : [];
 

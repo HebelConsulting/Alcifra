@@ -9191,4 +9191,10 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="PvQuickLook" xml:space="preserve">
     <value>Schnellvorschau</value>
   </data>
+  <data name="MobOfflineNoSigningKey" xml:space="preserve">
+    <value>Zuerst den Offline-Signaturschlüssel dieses Telefons registrieren (Einstellungen › Schlüssel › Meine Schlüssel).</value>
+  </data>
+  <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
+    <value>Für die Synchronisierung ist eine Verbindung zur Installation nötig.</value>
+  </data>
 </root>

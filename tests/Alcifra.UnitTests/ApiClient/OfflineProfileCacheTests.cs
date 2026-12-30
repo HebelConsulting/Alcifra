@@ -44,6 +44,71 @@ public sealed class OfflineProfileCacheTests : IDisposable
             Export: TestExports.Build(Doc, TestExports.Folder(Folder, null, "Contracts"), TestExports.Document(Doc, Folder, "Deal", Content)),
             Anchor: Doc));
 
+    private static Task KeepEditableAsync(OfflineCache cache) =>
+        cache.KeepAsync(new KeptItem(
+            Export: TestExports.WithCapabilities(TestExports.Build(Doc,
+                TestExports.Folder(Folder, null, "Contracts"), TestExports.Document(Doc, Folder, "Deal", Content))),
+            Anchor: Doc));
+
+    [Fact]
+    public async Task Cached_copy_edits_are_journaled_in_the_working_store_and_served_by_the_archive()
+    {
+        var cache = Cache();
+        cache.EnsureKeys([Certificate(_key)]);
+        await KeepEditableAsync(cache);
+        Assert.Equal(0, await cache.PendingEditCountAsync());
+
+        await cache.WithEditSessionAsync(editor => editor.RenameAsync(Doc, "Deal revised"));
+
+        Assert.Equal(1, await cache.PendingEditCountAsync());
+        Assert.False(Directory.Exists(cache.LayoutDirectory));
+        Assert.True(File.Exists(Path.Combine(_directory, "store", "base", "manifest.json")));
+        var archive = await cache.ArchiveAsync();
+        Assert.Equal("Deal revised", archive.Document(Doc)!.Name);
+        var working = await cache.WorkingArchiveAsync();
+        Assert.Equal("Deal revised", working.Document(Doc)!.Name);
+
+        var reopened = Cache();
+        reopened.EnsureKeys([Certificate(_key)]);
+        Assert.Equal(1, await reopened.PendingEditCountAsync());
+        var again = await reopened.ArchiveAsync();
+        Assert.Equal("Deal revised", again.Document(Doc)!.Name);
+    }
+
+    [Fact]
+    public async Task Promotion_in_document_mode_copies_the_cache_without_asking_for_the_card()
+    {
+        var cache = Cache();
+        cache.Unlock = CacheUnlock.Document;
+        cache.EnsureKeys([Certificate(_key)]);
+        await KeepEditableAsync(cache);
+        Assert.Equal(0, _cardAsked);
+
+        await cache.WithEditSessionAsync(editor => editor.RenameAsync(Doc, "Deal revised"));
+
+        Assert.Equal(1, _cardAsked);   // one unlock for the edit and promotion; content was copied sealed
+        Assert.Single(Directory.GetFiles(Path.Combine(_directory, "store", "base", "blobs")));
+    }
+
+    [Fact]
+    public async Task Discarding_pending_edits_returns_the_archive_to_the_base_snapshot()
+    {
+        var cache = Cache();
+        cache.EnsureKeys([Certificate(_key)]);
+        await KeepEditableAsync(cache);
+        await cache.WithEditSessionAsync(editor => editor.RenameAsync(Doc, "Deal revised"));
+        var sync = await cache.OpenSyncSessionAsync();
+        var changes = await cache.WithKeyAsync(() => sync.ListChangesAsync());
+        var row = Assert.Single(changes.Rows);
+        Assert.Equal("Deal revised", row.NewValue);
+
+        await cache.WithKeyAsync(() => sync.DiscardAsync(row.Entry.IdempotencyKey));
+
+        Assert.Equal(0, await cache.PendingEditCountAsync());
+        var archive = await cache.ArchiveAsync();
+        Assert.Equal("Deal", archive.Document(Doc)!.Name);
+    }
+
     [Fact]
     public async Task Writing_needs_no_card_and_a_session_asks_for_it_once()
     {

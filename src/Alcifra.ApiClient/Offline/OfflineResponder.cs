@@ -24,8 +24,11 @@ namespace Alcifra.ApiClient.Offline;
 /// the links it advertises, not a copy of the server's routes, and a client never composes them.
 /// </para>
 /// </remarks>
-public sealed partial class OfflineResponder(OfflineArchive archive, bool editable = false, IReadOnlyList<OfficePreviewSource>? previewPreference = null) : HttpMessageHandler
+public sealed partial class OfflineResponder(OfflineArchive initialArchive, bool editable = false, IReadOnlyList<OfficePreviewSource>? previewPreference = null) : HttpMessageHandler
 {
+    private volatile OfflineArchive _archive = initialArchive;
+
+    private OfflineArchive archive => _archive;
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     // The phone's order (ADR 1269 §1, ADR 1270 §3): the server's rendition first, then the quick look. A desktop
@@ -36,6 +39,17 @@ public sealed partial class OfflineResponder(OfflineArchive archive, bool editab
     private readonly IReadOnlyList<OfficePreviewSource> _previewPreference = previewPreference ?? DefaultPreviewPreference;
 
     public OfflineArchive Archive => archive;
+
+    /// <summary>
+    /// Replaces the snapshot every read answers from (the phone keeps one responder over its cache's working store and
+    /// swaps in the base-plus-journal overlay after an edit, ADR 1230). Search and other read caches reset with it.
+    /// </summary>
+    public void UpdateArchive(OfflineArchive next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        _archive = next;
+        _textIndex = null;
+    }
 
     /// <summary>The order in which a version's preview rows are chosen when more than one source is present.</summary>
     public IReadOnlyList<OfficePreviewSource> PreviewPreference => _previewPreference;
@@ -161,7 +175,7 @@ public sealed partial class OfflineResponder(OfflineArchive archive, bool editab
                         name = maskName,
                         versionNumber = maskInfo.VersionNumber,
                         choices = new[] { new { id = maskInfo.MaskId ?? Guid.Empty, name = maskName, links = new[] { Link("self", $"/offline/documents/{m}/mask-definition") } } },
-                        links = new[] { Link("self", $"/offline/documents/{m}/mask") },
+                        links = new[] { Link("self", $"/offline/documents/{m}/mask"), Link("definition", $"/offline/documents/{m}/mask-definition") },
                     }
                     : (object)new { name = maskName, links = new[] { Link("self", $"/offline/documents/{m}/mask") } })
                 : NotFound(),

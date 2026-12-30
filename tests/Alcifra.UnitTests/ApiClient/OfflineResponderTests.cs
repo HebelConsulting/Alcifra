@@ -369,6 +369,25 @@ public sealed class OfflineResponderTests
     }
 
     [Fact]
+    public async Task Updating_the_archive_changes_what_the_responder_answers()
+    {
+        var first = await OfflineArchive.OpenAsync(new ZipArchiveStorage(TestExports.Build(Document,
+            TestExports.Folder(Root, null, "Archive"), TestExports.Document(Document, Root, "Report", Encoding.UTF8.GetBytes("v1")))));
+        var second = await OfflineArchive.OpenAsync(new ZipArchiveStorage(TestExports.Build(Document,
+            TestExports.Folder(Root, null, "Archive"), TestExports.Document(Document, Root, "Report revised", Encoding.UTF8.GetBytes("v1")))));
+        var responder = new OfflineResponder(first, editable: true);
+        using var client = new HttpClient(responder) { BaseAddress = new Uri(OfflineAddress.Root) };
+
+        var before = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{Document}");
+        Assert.Equal("Report", before.GetProperty("name").GetString());
+
+        responder.UpdateArchive(second);
+
+        var after = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{Document}");
+        Assert.Equal("Report revised", after.GetProperty("name").GetString());
+    }
+
+    [Fact]
     public void The_archives_field_types_are_the_domains_names_in_its_order() =>
         Assert.Equal(Enum.GetNames<FieldDataType>(), OfflineArchiveFieldTypes.Names);
 

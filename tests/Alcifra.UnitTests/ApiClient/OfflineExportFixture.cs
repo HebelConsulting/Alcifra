@@ -119,6 +119,98 @@ internal static class TestExports
         return output.ToArray();
     }
 
+
+    /// <summary>
+    /// Adds the write-back preparation (ADR 1230) to an export: every document and folder carries the caller's full
+    /// capability snapshot and an empty tag file, so the offline edit session can open it against a working store.
+    /// </summary>
+    public static byte[] WithCapabilities(byte[] export)
+    {
+        using var buffer = new MemoryStream();
+        buffer.Write(export);
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var documents = new List<Guid>();
+            var versions = new Dictionary<Guid, List<(Guid Id, int Number, string Sha256)>>();
+            using (var stream = zip.GetEntry("tree/documents.jsonl")?.Open())
+            {
+                if (stream is not null)
+                {
+                    using var reader = new StreamReader(stream);
+                    foreach (var line in reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        using var doc = JsonDocument.Parse(line);
+                        if (doc.RootElement.TryGetProperty("id", out var id) && id.TryGetGuid(out var documentId))
+                        {
+                            documents.Add(documentId);
+                        }
+                    }
+                }
+            }
+
+            using (var stream = zip.GetEntry("tree/versions.jsonl")?.Open())
+            {
+                if (stream is not null)
+                {
+                    using var reader = new StreamReader(stream);
+                    foreach (var line in reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        using var row = JsonDocument.Parse(line);
+                        var root = row.RootElement;
+                        if (root.TryGetProperty("documentId", out var document) && document.TryGetGuid(out var documentId)
+                            && root.TryGetProperty("id", out var version) && version.TryGetGuid(out var versionId))
+                        {
+                            if (!versions.TryGetValue(documentId, out var list))
+                            {
+                                versions[documentId] = list = [];
+                            }
+
+                            list.Add((versionId, root.TryGetProperty("versionNumber", out var number) && number.TryGetInt32(out var n) ? n : 0,
+                                root.TryGetProperty("sha256", out var sha) ? sha.GetString() ?? string.Empty : string.Empty));
+                        }
+                    }
+                }
+            }
+
+            void Put(string path, string text)
+            {
+                zip.GetEntry(path)?.Delete();
+                using var stream = zip.CreateEntry(path).Open();
+                stream.Write(Encoding.UTF8.GetBytes(text));
+            }
+
+            Put("sync/capabilities.jsonl", string.Concat(documents.Select(id => JsonSerializer.Serialize(new
+            {
+                documentId = id,
+                canSee = true,
+                canReadContent = true,
+                canEditContent = true,
+                canEditIndexData = true,
+                canAnnotate = true,
+                canDelete = true,
+                canMove = true,
+                canCreateSubItems = true,
+                canCreateChildren = true,
+                canManagePermissions = false,
+            }) + "\n")));
+            Put("sync/tags.jsonl", string.Concat(documents.Select(id =>
+            {
+                var list = versions.GetValueOrDefault(id) ?? [];
+                var current = list.OrderByDescending(v => v.Number).FirstOrDefault();
+                return JsonSerializer.Serialize(new
+                {
+                    documentId = id,
+                    etag = $"\"etag-{id:N}\"",
+                    currentVersionId = current.Id == Guid.Empty ? (Guid?)null : current.Id,
+                    versions = list.Select(v => new { id = v.Id, versionNumber = v.Number, sha256 = v.Sha256 }).ToList(),
+                }) + "\n";
+            })));
+            Put("sync/journal.jsonl", string.Empty);
+        }
+
+        return buffer.ToArray();
+    }
+
     /// <summary>
     /// Adds one rendered preview page for <paramref name="documentId"/>'s version (core ADR 1205), as the phone's
     /// offline export carries it: the page bytes stored content-addressed and listed in <c>tree/previews.jsonl</c>.

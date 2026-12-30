@@ -9191,4 +9191,10 @@ Se envió a través de {0}, como {1}.</value>
   <data name="PvQuickLook" xml:space="preserve">
     <value>Vista rápida</value>
   </data>
+  <data name="MobOfflineNoSigningKey" xml:space="preserve">
+    <value>Registra primero la clave de firma sin conexión de este teléfono (Ajustes › Claves › Mis claves).</value>
+  </data>
+  <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
+    <value>Para sincronizar hace falta conexión con la instalación.</value>
+  </data>
 </root>

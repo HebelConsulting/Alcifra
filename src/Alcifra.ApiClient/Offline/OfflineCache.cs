@@ -46,7 +46,7 @@ public sealed record KeptItem(
 /// nothing already kept is lost, and the old files go once the new store is written.
 /// </para>
 /// </remarks>
-public sealed class OfflineCache
+public sealed partial class OfflineCache
 {
     private const string StoreFolder = "store";
     private const string ServerCurrentPrefix = "server-current";
@@ -78,6 +78,8 @@ public sealed class OfflineCache
     public string LayoutDirectory => Path.Combine(StoreDirectory, ServerCurrentPrefix);
 
     private string StoreDirectory => Path.Combine(_directory, StoreFolder);
+
+    private string BaseDirectory => Path.Combine(StoreDirectory, "base");
 
     private string PublicKeyPath => Path.Combine(_directory, "store-key.pub");
 
@@ -115,6 +117,7 @@ public sealed class OfflineCache
     /// <summary>Whether any content has been kept: the active layout carries its manifest.</summary>
     private bool HasContent =>
         File.Exists(Path.Combine(LayoutDirectory, "manifest.json"))
+        || File.Exists(Path.Combine(BaseDirectory, "manifest.json"))
         || (IsLegacy && File.Exists(Path.Combine(LegacyLayoutDirectory, "manifest.json")));
 
     /// <summary>
@@ -323,28 +326,57 @@ public sealed class OfflineCache
         _locked?.Invoke();   // the session's PIN goes with it (core ADR 0931)
     }
 
-    /// <summary>The cache as an archive the offline responder reads.</summary>
+    /// <summary>
+    /// The cache as an archive the offline responder reads: the immutable base snapshot with pending edits overlaid
+    /// while a journal holds entries, else the refreshed server-current snapshot, else the base snapshot.
+    /// </summary>
     public Task<OfflineArchive> ArchiveAsync(CancellationToken cancellationToken = default) =>
-        InOneUpdateAsync(() => OpeningAsync(async () =>
+        ReadArchiveAsync(Author, cancellationToken);
+
+    /// <summary>The cache as an archive with the pending-edit overlay, refreshing the responder after an edit.</summary>
+    public Task<OfflineArchive> WorkingArchiveAsync(OfflineSnapshotAuthor? author = null, CancellationToken cancellationToken = default) =>
+        ReadArchiveAsync(author ?? Author, cancellationToken);
+
+    /// <summary>The pending journal count seen when the archive was last read (null before any read).</summary>
+    public int? LastArchivePendingEdits { get; private set; }
+
+    private Task<OfflineArchive> ReadArchiveAsync(OfflineSnapshotAuthor? author, CancellationToken cancellationToken) =>
+        InOneUpdateAsync(() => OpeningAsync(() => ReadArchiveCoreAsync(author, cancellationToken), cancellationToken));
+
+    private async Task<OfflineArchive> ReadArchiveCoreAsync(OfflineSnapshotAuthor? author, CancellationToken cancellationToken)
+    {
+        await ApplyJournalAsync(cancellationToken);
+        var store = await OpenOrCreateStoreAsync(cancellationToken);
+        var journal = await store.ReadJournalAsync(cancellationToken);
+        LastArchivePendingEdits = journal.Count;
+        if (journal.Count > 0)
         {
-            await ApplyJournalAsync(cancellationToken);
+            var snapshot = await OfflineWorkingSnapshot.OpenAsync(store, author, cancellationToken);
+            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, snapshot, fromBase: true, cancellationToken), cancellationToken);
+        }
+
+        if (File.Exists(Path.Combine(LayoutDirectory, "manifest.json")))
+        {
             var layout = new DirectoryArchiveStorage(LayoutDirectory, OpenAsync);
-            if (!File.Exists(Path.Combine(LayoutDirectory, "manifest.json")))
-            {
-                return await OfflineArchive.OpenAsync(layout, cancellationToken);
-            }
+            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, layout, fromBase: false, cancellationToken), cancellationToken);
+        }
 
-            var store = await OpenOrCreateStoreAsync(cancellationToken);
-            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, layout, cancellationToken), cancellationToken);
-        }, cancellationToken));
+        if (File.Exists(Path.Combine(BaseDirectory, "manifest.json")))
+        {
+            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, store.Base, fromBase: true, cancellationToken), cancellationToken);
+        }
 
-    private string SealedPartPath(Guid anchor) => Path.Combine(LayoutDirectory, "sealed", $"{anchor:N}.p7m");
+        return await OfflineArchive.OpenAsync(new DirectoryArchiveStorage(LayoutDirectory, OpenAsync), cancellationToken);
+    }
+
+    private string SealedPartPath(Guid anchor, bool fromBase) =>
+        Path.Combine(fromBase ? BaseDirectory : LayoutDirectory, "sealed", $"{anchor:N}.p7m");
 
     // An export's sealed index data and chat, kept as the server sent them (core ADR 0931): inside the copy's own file
     // encryption like every file, never opened and re-wrapped. Null removes it.
     private void KeepSealedPart(Guid anchor, byte[]? sealedPart)
     {
-        var path = SealedPartPath(anchor);
+        var path = SealedPartPath(anchor, fromBase: false);
         if (sealedPart is null)
         {
             if (File.Exists(path))
@@ -361,15 +393,17 @@ public sealed class OfflineCache
 
     // Opening the copy opens every kept sealed part with the key, in ONE action (one PIN, owner decision 2026-10-15), into
     // memory only; their rows join the copy's plain ones, a later export's rows replacing an earlier one's.
-    private async Task<IArchiveStorage> WithSealedRowsAsync(OfflineWorkingStore store, IArchiveStorage layout, CancellationToken cancellationToken)
+    private async Task<IArchiveStorage> WithSealedRowsAsync(OfflineWorkingStore store, IArchiveStorage layout, bool fromBase, CancellationToken cancellationToken)
     {
         var state = await ReadStateAsync(store, cancellationToken) ?? new CacheState();
         var parts = new List<(SealedPartEntry Entry, byte[] Cms)>();
         foreach (var (anchor, entry) in state.SealedParts.OrderBy(p => p.Value.Order))
         {
-            if (File.Exists(SealedPartPath(anchor)))
+            if (File.Exists(SealedPartPath(anchor, fromBase)))
             {
-                var kept = await OpenAsync($"sealed/{anchor:N}.p7m", await File.ReadAllBytesAsync(SealedPartPath(anchor), cancellationToken), cancellationToken);
+                var prefix = fromBase ? "base" : ServerCurrentPrefix;
+                var kept = await OpenStoreAsync($"{prefix}/sealed/{anchor:N}.p7m",
+                    await File.ReadAllBytesAsync(SealedPartPath(anchor, fromBase), cancellationToken), cancellationToken);
                 parts.Add((entry, SmimeEnvelope.Cms(kept)));
             }
         }
@@ -608,8 +642,8 @@ public sealed class OfflineCache
 
         var metadata = Path.Combine(StoreDirectory, "store.json");
         _store = File.Exists(metadata)
-            ? await OfflineWorkingStore.OpenAsync(StoreDirectory, SealStore, OpenStoreAsync, cancellationToken)
-            : await OfflineWorkingStore.CreateEmptyAsync(StoreDirectory, Name, SealStore, OpenStoreAsync, cancellationToken);
+            ? await OfflineWorkingStore.OpenAsync(StoreDirectory, SealStore, OpenStoreAsync, cancellationToken, ResealForCopy)
+            : await OfflineWorkingStore.CreateEmptyAsync(StoreDirectory, Name, SealStore, OpenStoreAsync, cancellationToken, ResealForCopy);
         return _store;
     }
 

@@ -9191,4 +9191,10 @@
   <data name="PvQuickLook" xml:space="preserve">
     <value>Anteprima rapida</value>
   </data>
+  <data name="MobOfflineNoSigningKey" xml:space="preserve">
+    <value>Registra prima la chiave di firma offline di questo telefono (Impostazioni › Chiavi › Le mie chiavi).</value>
+  </data>
+  <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
+    <value>Per sincronizzare serve una connessione all'installazione.</value>
+  </data>
 </root>

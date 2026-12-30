@@ -156,7 +156,9 @@ public sealed record NewDocumentPayload(
     string? Comment = null,
     DateOnly? DocumentDate = null,
     TimeOnly? DocumentTime = null,
-    bool AllowDuplicate = false);
+    bool AllowDuplicate = false,
+    bool Note = false,
+    string? NoteUuid = null);
 
 public sealed record NewVersionPayload(
     string Sha256,

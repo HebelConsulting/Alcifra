@@ -9191,4 +9191,10 @@ It was submitted through {0}, as {1}.</value>
   <data name="PvQuickLook" xml:space="preserve">
     <value>Quick look</value>
   </data>
+  <data name="MobOfflineNoSigningKey" xml:space="preserve">
+    <value>Enrol this phone's offline-signing key first (Settings › Keys › My keys).</value>
+  </data>
+  <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
+    <value>Connect to the installation to sync offline changes.</value>
+  </data>
 </root>

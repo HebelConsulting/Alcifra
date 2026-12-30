@@ -48,7 +48,7 @@ public sealed record OfflineSyncBlobContext(
 /// conflict carrying the current server item. The batch service owns persistence of the result and idempotency
 /// ledger; this class owns the item rules and calls the shared operation classes.
 /// </summary>
-public sealed class OfflineSyncItemApplier(
+public sealed partial class OfflineSyncItemApplier(
     AlcifraDbContext dbContext,
     DocumentAccessService access,
     IndexDataOperation indexData,
@@ -681,58 +681,6 @@ public sealed class OfflineSyncItemApplier(
         var created = await childCreation.CreateAsync(new DocumentChildCreateInput(
             parentId, payload.Name, MaskVersionId: payload.MaskVersionId, ProposedId: proposedDocument), origin, cancellationToken);
         return Applied(created.DocumentId, null, created.ConcurrencyToken.ToString());
-    }
-
-    private async Task<OfflineSyncItemOutcome> NewDocumentAsync(
-        SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin,
-        OfflineSyncBlobContext blobs, CancellationToken cancellationToken)
-    {
-        if (target.DocumentId is not { } proposedDocument || proposedDocument == Guid.Empty
-            || target.ParentId is not { } parentId)
-        {
-            return Refused(InvalidEntry, "A new-document entry needs a proposed document id and a parent folder id.");
-        }
-
-        if (!TryPayload<NewDocumentPayload>(entry, out var payload, out var payloadRefusal))
-        {
-            return payloadRefusal!;
-        }
-
-        if (!(await access.GetCallerRightsAsync(parentId, cancellationToken)).CanCreateSubItems)
-        {
-            return Refused(new DocumentAccessDeniedException("create children in"));
-        }
-
-        string? sha = null;
-        if (!string.IsNullOrWhiteSpace(payload.Sha256))
-        {
-            sha = NormalizeSha(payload.Sha256);
-            if (!blobs.Declares(sha))
-            {
-                return Refused(BlobNotDeclared, $"The batch declares no blob with SHA-256 '{sha}'.");
-            }
-
-            if (!payload.AllowDuplicate && await versions.FindDuplicatesAsync(Guid.Empty, sha, cancellationToken) is { Count: > 0 } candidates)
-            {
-                return Conflict(proposedDocument, null, OfflineSyncConflictState.Duplicate(proposedDocument, candidates));
-            }
-        }
-
-        var fileExtension = string.IsNullOrWhiteSpace(payload.FileExtension)
-            ? Path.GetExtension(payload.Name)
-            : payload.FileExtension.Trim();
-        var created = await childCreation.CreateAsync(new DocumentChildCreateInput(
-            parentId, payload.Name, MaskVersionId: payload.MaskVersionId, ProposedId: proposedDocument,
-            EnqueueIndex: sha is null), origin, cancellationToken);
-        if (sha is null)
-        {
-            return Applied(created.DocumentId, null, created.ConcurrencyToken.ToString());
-        }
-
-        var filed = await versions.FileStagedAsync(new DocumentVersionFileInput(
-            created.DocumentId, sha, fileExtension, payload.DocumentDate, payload.DocumentTime, payload.Comment,
-            target.VersionId, blobs.StagingKey(sha), payload.AllowDuplicate), origin, cancellationToken);
-        return Applied(created.DocumentId, filed.VersionId, filed.DocumentEtag.ToString());
     }
 
     private async Task<OfflineSyncItemOutcome> NewVersionAsync(

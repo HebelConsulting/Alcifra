@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using MimeKit;
+using MimeKit.Text;
 using System.Text.Json.Nodes;
 
 namespace Alcifra.ApiClient.Offline;
@@ -96,6 +98,58 @@ public sealed partial class OfflineEditSession
             authoredAt: DateTimeOffset.UtcNow);
         var updated = await _store.EditJournalAsync(additions: [edit], cancellationToken: cancellationToken);
         return Outcome(updated, edit);
+    }
+
+    /// <summary>
+    /// Creates a note in a notebook or section offline (mobile #532): the RFC-822 note a notes client reads, with
+    /// its correlation UUID, journaled as a new document the server files under the Note mask with its required fields.
+    /// </summary>
+    public async Task<OfflineEditOutcome> CreateNoteAsync(
+        Guid parentId, string title, string body, Guid? proposedId = null, Guid? proposedVersionId = null,
+        DateTimeOffset? authoredAt = null, CancellationToken cancellationToken = default)
+    {
+        RequireName(title);
+        var journal = await _store.ReadJournalAsync(cancellationToken);
+        var capability = await CapabilityAsync(parentId, journal, cancellationToken);
+        Require(capability, c => c.CanCreateSubItems, "create notes in");
+        var snapshot = await SnapshotAsync(cancellationToken);
+        var siblings = (await ReadRowsAsync(snapshot, "tree/documents.jsonl", cancellationToken))
+            .Where(r => GuidOf(r, "parentId") == parentId).Select(r => Str(r, "name") ?? string.Empty).ToList();
+        var trimmed = title.Trim();
+        var name = trimmed;
+        for (var i = 2; siblings.Contains(name, StringComparer.OrdinalIgnoreCase); i++)
+        {
+            name = $"{trimmed} ({i})";
+        }
+
+        var now = authoredAt ?? DateTimeOffset.UtcNow;
+        var uuid = Guid.NewGuid().ToString();
+        var bytes = ComposeNote(name, body, uuid, now);
+        var documentId = proposedId is { } given && given != Guid.Empty ? given : Guid.CreateVersion7();
+        var versionId = proposedVersionId is { } givenVersion && givenVersion != Guid.Empty ? givenVersion : Guid.CreateVersion7();
+        var sha = await _store.PutLocalBlobAsync(bytes, cancellationToken);
+        var edit = SyncJournalEditEntry.Create(Guid.NewGuid(), SyncOperationKind.NewDocument,
+            new SyncJournalTarget(DocumentId: documentId, ParentId: parentId, VersionId: versionId), null,
+            new NewDocumentPayload(name, null, sha, ".eml",
+                DocumentDate: DateOnly.FromDateTime(now.UtcDateTime), DocumentTime: TimeOnly.FromDateTime(now.UtcDateTime),
+                Note: true, NoteUuid: uuid),
+            authoredAt: now);
+        var updated = await _store.EditJournalAsync(additions: [edit], cancellationToken: cancellationToken);
+        return Outcome(updated, edit);
+    }
+
+    private static byte[] ComposeNote(string title, string body, string uuid, DateTimeOffset when)
+    {
+        var message = new MimeMessage
+        {
+            Subject = title,
+            Date = when,
+            Body = new TextPart(TextFormat.Plain) { Text = body ?? string.Empty },
+        };
+        message.Headers.Add("X-Universally-Unique-Identifier", uuid);
+        using var stream = new MemoryStream();
+        message.WriteTo(stream);
+        return stream.ToArray();
     }
 
     public async Task<OfflineEditOutcome> CreateVersionAsync(

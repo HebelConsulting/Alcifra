@@ -24,7 +24,8 @@ public sealed record DocumentChildCreateInput(
     IReadOnlyList<DocumentMetadataController.SetFieldValueGroup>? Fields = null,
     string? IdSlug = null,
     Guid? ProposedId = null,
-    bool EnqueueIndex = true);
+    bool EnqueueIndex = true,
+    bool AllowItemMask = false);
 
 public sealed record DocumentChildCreateResult(
     Guid DocumentId, string Name, bool Existing, bool IdReassigned, Guid ConcurrencyToken);
@@ -153,7 +154,12 @@ public sealed class DocumentChildCreationOperation(
         {
             var sealedAndUnconfined = WellKnownMaskIds.SealedContentMasks.ContainsKey(requested)
                 && !WellKnownMaskIds.AdmittingFolders.ContainsKey(requested);
-            if (!rules.IsUserCreatable(requested) || !(rules.IsFolderMask(requested) || sealedAndUnconfined))
+            // Offline write-back creates a Note as a new document in its typed folder (mobile #532): the Note mask is an
+            // item mask, admitted only by the typed folder rules that list it, and only from the sync applier's flag.
+            var admittedNote = input.AllowItemMask && requested == WellKnownMaskIds.Note
+                && parentMaskId is { } typedParent
+                && WellKnownMaskIds.TypedFolderRules.Any(r => r.FolderMaskId == typedParent && r.Admits.Any(a => a.MaskId == requested));
+            if (!rules.IsUserCreatable(requested) || !(rules.IsFolderMask(requested) || sealedAndUnconfined || admittedNote))
             {
                 throw new InvalidFolderMaskException(requested.ToString());
             }
