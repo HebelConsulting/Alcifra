@@ -585,12 +585,12 @@ modules:
       version: 0.3.0
       sha512: IZitFBTisP7A6l6L8N9lw0T5CIa3S7sHsKmissaMEilgfyw38xs1P5hDSSzlfGmrxtmCtzQ3ZirEjUjHl5THqQ==
     # Open source, no licence: from nuget.org, anonymously (ADR 0948).
-    # 0.12.0 carries the corrected module manual (0.10.1's still named saconsole and .simplarchive-messages) and the
-    # offline copy's conversations section; needs host ABI 2.6 (core v0.69.0+).
+    # 0.13.0 re-wraps a member's epoch-key copies to their current certificates automatically when a conversation is
+    # opened with an old key (#70); needs host ABI 2.6 (core v0.69.0+).
     MESSENGER:
       package: Alcifra.Messenger
-      version: 0.12.0
-      sha512: uVIPpTSXlxPEKWP+9VQX8bBYIL0IUS9CemqS0P9NEZjXNOJE6K9wj1mv08idCgB+knXOGXDVbA2v8HXdlOt9VA==
+      version: 0.13.0
+      sha512: wHPpN3U7+Ioqi2w6Swq6KTcgGzihEFK8tBbYR18Tw3XqgOy76zS9jrFL0BoyzXuGx7VSYsVrvylaNXjrK+l06A==
       source: nuget.org
     # The tube module, open source and free like the Messenger: from nuget.org (needs core v0.60.1, ABI 2.1).
     # 0.9.1 declares the Video Subtitle mask so the core seeds it and captions are filed.
