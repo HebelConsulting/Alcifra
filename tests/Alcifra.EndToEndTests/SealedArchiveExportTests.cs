@@ -258,6 +258,10 @@ public class SealedArchiveExportTests
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<RecoveryCertificateRequiredException>(() => scope.ServiceProvider.GetRequiredService<SealedArchiveExporter>()
             .ExportAsync(new SealedArchiveRequest(setup.RepoId, null, false, [], [], ApiRoot), output, CancellationToken.None));
+
+        // ...and the availability probe a client runs before asking which folders to save refuses identically.
+        await Assert.ThrowsAsync<RecoveryCertificateRequiredException>(() => scope.ServiceProvider.GetRequiredService<SealedArchiveExporter>()
+            .EnsureAvailableAsync(new SealedArchiveRequest(setup.RepoId, null, false, [], [], ApiRoot), CancellationToken.None));
     }
 
     [Fact]

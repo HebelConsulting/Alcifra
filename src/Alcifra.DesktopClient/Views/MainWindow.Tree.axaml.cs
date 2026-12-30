@@ -249,8 +249,25 @@ public partial class MainWindow
     // a tenant that forbids offline copies refuses here with its reason.
     internal void OnTreeSaveArchive(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
-        if (DataContext is not MainWindowViewModel vm || _treeContextNode is not { } node || node.Links is not { } row
-            || vm.CreateSaveArchivePicker(node.Id, node.Name, row) is not { } picker)
+        if (DataContext is not MainWindowViewModel vm || _treeContextNode is not { } node || node.Links is not { } row)
+        {
+            return;
+        }
+
+        // Refusals come before the picker (owner, 2026-12-30): a tenant with no recovery certificate, no signing key
+        // or a caller without a certificate says so now, not after every folder was ticked.
+        try
+        {
+            await vm.EnsureArchiveAvailableAsync(node.DocumentSelfHref);
+        }
+        catch (Exception ex) when (ex is Alcifra.ApiClient.ApiActionException or HttpRequestException or InvalidOperationException)
+        {
+            await ConfirmDialog.Notice(Alcifra.Localization.Strings.Get("CtxSaveArchive").TrimEnd('…'), ex.Message,
+                Alcifra.Localization.Strings.Get("Ok")).ShowDialog(this);
+            return;
+        }
+
+        if (vm.CreateSaveArchivePicker(node.Id, node.Name, row) is not { } picker)
         {
             return;
         }

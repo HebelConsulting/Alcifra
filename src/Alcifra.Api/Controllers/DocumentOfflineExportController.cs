@@ -62,20 +62,9 @@ public class DocumentOfflineExportController(
     public async Task<IActionResult> OfflineArchive(Guid documentId, [FromQuery(Name = "member")] string[]? member,
         [FromQuery(Name = "anchor")] Guid[]? anchor, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
     {
-        var tree = Documents.DocumentFilterQuery.Parse(filter);
-        var primary = await GateAsync(documentId, cancellationToken);
-        if (primary is null)
+        if (await PreparedRequestAsync(documentId, member, anchor, filter, cancellationToken) is not { } prepared)
         {
             return NotFound();
-        }
-
-        var additional = (anchor ?? []).Where(id => id != documentId).Distinct().ToList();
-        foreach (var extra in additional)
-        {
-            if (await GateAsync(extra, cancellationToken) is null)
-            {
-                return NotFound();
-            }
         }
 
         Response.ContentType = "application/octet-stream";
@@ -87,17 +76,41 @@ public class DocumentOfflineExportController(
             bodyControl.AllowSynchronousIO = true;
         }
 
-        await sealedExporter.ExportAsync(
-            new OfflineArchives.SealedArchiveRequest(
-                documentId, Name: null, IncludePreviews: true,
-                MemberUserIds: await MembersAsync(member ?? [], cancellationToken), ExternalRecipients: [],
-                ApiRoot: $"{Request.Scheme}://{Request.Host}", AdditionalAnchorIds: additional)
-            { Filter = tree },
-            Response.Body, cancellationToken);
-        await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", primary.Value.Id, primary.Value.Name,
-            additional.Count == 0 ? "Sealed offline archive" : $"Sealed offline archive ({additional.Count + 1} roots)",
+        await sealedExporter.ExportAsync(prepared.Request, Response.Body, cancellationToken);
+        var roots = prepared.Request.RootIds.Count;
+        await audit.RecordAsync(AuditActions.DocumentOfflineExported, "Document", prepared.AnchorId, prepared.AnchorName,
+            roots == 1 ? "Sealed offline archive" : $"Sealed offline archive ({roots} roots)",
             cancellationToken: cancellationToken);
         return new EmptyResult();
+    }
+
+    // What GET streams and HEAD reports before either writes a byte: the policy gate, every anchor, the named
+    // members and the filter are all resolved here, so HEAD refuses with the SAME named problem as the export.
+    private async Task<(OfflineArchives.SealedArchiveRequest Request, Guid AnchorId, string AnchorName)?> PreparedRequestAsync(
+        Guid documentId, string[]? member, Guid[]? anchor, string? filter, CancellationToken cancellationToken)
+    {
+        var tree = Documents.DocumentFilterQuery.Parse(filter);
+        var primary = await GateAsync(documentId, cancellationToken);
+        if (primary is null)
+        {
+            return null;
+        }
+
+        var additional = (anchor ?? []).Where(id => id != documentId).Distinct().ToList();
+        foreach (var extra in additional)
+        {
+            if (await GateAsync(extra, cancellationToken) is null)
+            {
+                return null;
+            }
+        }
+
+        var request = new OfflineArchives.SealedArchiveRequest(
+            documentId, Name: null, IncludePreviews: true,
+            MemberUserIds: await MembersAsync(member ?? [], cancellationToken), ExternalRecipients: [],
+            ApiRoot: $"{Request.Scheme}://{Request.Host}", AdditionalAnchorIds: additional)
+        { Filter = tree };
+        return (request, primary.Value.Id, primary.Value.Name);
     }
 
     // The named members as user ids, resolved INSIDE this tenant: an address naming nobody here is refused by name, and
@@ -127,10 +140,19 @@ public class DocumentOfflineExportController(
     }
 
     [HttpHead("offline-archive")]
-    public async Task<IActionResult> OfflineArchiveHead(Guid documentId, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
+    public async Task<IActionResult> OfflineArchiveHead(Guid documentId, [FromQuery(Name = "member")] string[]? member,
+        [FromQuery(Name = "anchor")] Guid[]? anchor, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
     {
-        _ = Documents.DocumentFilterQuery.Parse(filter);   // HEAD answers the same parameters as GET: an invalid filter is refused here too
-        return await GateAsync(documentId, cancellationToken) is null ? NotFound() : Ok();
+        // HEAD answers the same parameters as GET: an invalid filter, an unseen anchor, an unknown member, a
+        // missing recovery certificate or signing key are refused here too — that is what lets a client tell the
+        // user BEFORE the folder picker asks which subtrees to save.
+        if (await PreparedRequestAsync(documentId, member, anchor, filter, cancellationToken) is not { } prepared)
+        {
+            return NotFound();
+        }
+
+        await sealedExporter.EnsureAvailableAsync(prepared.Request, cancellationToken);
+        return Ok();
     }
 
     [HttpGet("offline-export")]

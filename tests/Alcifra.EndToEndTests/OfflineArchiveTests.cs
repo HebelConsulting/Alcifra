@@ -97,24 +97,56 @@ public class OfflineArchiveTests
         Assert.Contains(cover.Recipients, r => r.Kind == ArchiveRecipientKind.Recovery);
     }
 
+    [Fact]
+    public async Task A_HEAD_reports_the_missing_recovery_certificate_before_any_selection_is_made()
+    {
+        var (clientId, secret, tenantId) = await _factory.SeedServiceAccountAsync(canManageRepositories: true);
+        var owner = _factory.CreateAuthedClient(await _factory.GetTokenAsync(clientId, secret));
+        var email = $"preflight-{Guid.NewGuid():N}@e2e.local";
+        var userId = await _factory.SeedUserAsync(tenantId, email, "preflight-1234", "Pre Flight");
+        await _factory.GrantTenantAdminAsync(email);
+        var archivist = _factory.CreateAuthedClient(await _factory.GetUserTokenAsync(email, "preflight-1234"));
+        var repoId = (await TestJson.Post(owner, "/api/repositories", new { name = $"Preflight {Guid.NewGuid():N}" })).GetProperty("id").GetGuid();
+
+        await SetRecoveryCertificateAsync(tenantId, withCertificate: false);
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Pre Flight", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddEmailAddress(email);
+        request.CertificateExtensions.Add(san.Build());
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        await _factory.EnrolReaderCertificateAsync(tenantId, userId, certificate.ExportCertificatePem());
+
+        using var refused = await archivist.SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/api/documents/{repoId}/offline-archive"));
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+
+        await SetRecoveryCertificateAsync(tenantId, withCertificate: true);
+        using var available = await archivist.SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/api/documents/{repoId}/offline-archive"));
+        Assert.Equal(HttpStatusCode.OK, available.StatusCode);
+    }
+
     private static IReadOnlyDictionary<string, string> Links(JsonElement resource) =>
         resource.GetProperty("links").EnumerateArray()
             .GroupBy(l => l.GetProperty("rel").GetString()!)
             .ToDictionary(g => g.Key, g => g.First().GetProperty("href").GetString()!);
 
     // ADR 0960: no archive is made without the tenant's recovery certificate. Set as alcifra does (#1695).
-    private async Task SetRecoveryCertificateAsync(Guid tenantId)
+    private async Task SetRecoveryCertificateAsync(Guid tenantId, bool withCertificate = true)
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=recovery", key, HashAlgorithmName.SHA256);
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
         var tenant = await db.Tenants.SingleAsync(t => t.Id == tenantId);
-        tenant.OfflineExportRecoveryCertificatePem = certificate.ExportCertificatePem();
         // The test's key is a throwaway SOFTWARE key: the tenant must allow hardware without attestation (ADR 0963),
         // as the owner's demo tenant does for walks.
         tenant.CertificateUnattestedAllowed = true;
+        if (withCertificate)
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest("CN=recovery", key, HashAlgorithmName.SHA256);
+            using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
+            tenant.OfflineExportRecoveryCertificatePem = certificate.ExportCertificatePem();
+        }
+
         await db.SaveChangesAsync();
     }
 }

@@ -50,7 +50,17 @@ public sealed class SealedArchiveExporter(
     private const string DocumentsPath = "tree/documents.jsonl";
     private const string VersionsPath = "tree/versions.jsonl";
 
-    public async Task<SealedArchiveWritten> ExportAsync(SealedArchiveRequest request, Stream output, CancellationToken cancellationToken)
+    /// <summary>
+    /// Refuses exactly as <see cref="ExportAsync"/> would before anything is read or written — the availability half
+    /// of the door, so HEAD (and a client's preflight) answers before a selection is asked for.
+    /// </summary>
+    public async Task EnsureAvailableAsync(SealedArchiveRequest request, CancellationToken cancellationToken) =>
+        _ = await PreflightAsync(request, cancellationToken);
+
+    // The refusals that need no content: the strict-tier door, the recovery certificate and every recipient's
+    // certificate, and the signing key. Shared so HEAD and the export cannot disagree about whether one is possible.
+    private async Task<(List<SealedArchiveRecipient> Recipients, X509Certificate2 Signing)> PreflightAsync(
+        SealedArchiveRequest request, CancellationToken cancellationToken)
     {
         if (await strictTier.RefusesPlaintextDoorsAsync(cancellationToken))
         {
@@ -59,6 +69,12 @@ public sealed class SealedArchiveExporter(
 
         var recipients = await RecipientsAsync(request, cancellationToken);
         var signing = signingKey.Require();
+        return (recipients, signing);
+    }
+
+    public async Task<SealedArchiveWritten> ExportAsync(SealedArchiveRequest request, Stream output, CancellationToken cancellationToken)
+    {
+        var (recipients, signing) = await PreflightAsync(request, cancellationToken);
 
         // Every root the archive will carry must be visible to the caller — the additional anchors too (#2633): a
         // selection with one unreadable root refuses the WHOLE archive rather than leaving that part out silently.

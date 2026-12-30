@@ -123,6 +123,31 @@ public sealed partial class MainWindowViewModel
         _api is null ? null : new SaveArchiveViewModel(_api, raisedId, raisedName, raisedLinks);
 
     /// <summary>
+    /// Asks the archive door whether this subtree can be saved BEFORE the picker asks which folders to include
+    /// (owner, 2026-12-30): a tenant with no recovery certificate refused only after the selection was made. HEAD
+    /// answers every precondition without writing anything; when it refuses, the GET refusal (made before any byte
+    /// is read) supplies the named, localized sentence a HEAD cannot carry.
+    /// </summary>
+    public async Task EnsureArchiveAvailableAsync(string documentHref, CancellationToken cancellationToken = default)
+    {
+        if (_api is null)
+        {
+            throw new InvalidOperationException("No session to export from.");
+        }
+
+        var href = await ArchiveHrefAsync(documentHref, cancellationToken);
+        using var probe = await _api.Core.Http.SendAsync(new HttpRequestMessage(HttpMethod.Head, href), cancellationToken);
+        if (probe.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        using var refusal = await _api.Core.Http.GetAsync(href, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        await ApiCore.ThrowIfProblemAsync(refusal, "The archive could not be exported.", cancellationToken);
+        // A certificate set between the two calls made it available: the picker may proceed.
+    }
+
+    /// <summary>
     /// Saves the ticked subtrees as ONE signed <c>.alcifra</c> at <paramref name="path"/> (#2633): one GET of the
     /// primary's <c>offlineArchive</c> rel the server advertises beside the plain export — the further ticks ride as
     /// <c>anchor=</c> on that href, which is following rather than composing (ADR 0557) — streamed to disk. The
@@ -136,12 +161,7 @@ public sealed partial class MainWindowViewModel
             throw new InvalidOperationException("No session to export from.");
         }
 
-        // The rel lives on the DOCUMENT resource (ADR 0543: read the resource at ITS own advertised address first,
-        // as the folder loader does) — resolving it from a listing row is how "Save archive…" once refused a server
-        // that offers it (owner's walk, 2026-12-03).
-        var links = await _api.Documents.GetDocumentLinksAsync(selection.PrimaryDocumentHref, cancellationToken);
-        var href = links.Href("offlineArchive")
-            ?? throw new InvalidOperationException("This server does not offer offline archives (no 'offlineArchive' rel, ADR 0543).");
+        var href = await ArchiveHrefAsync(selection.PrimaryDocumentHref, cancellationToken);
 
         var additional = selection.AdditionalIds.Where(id => id != selection.PrimaryId).Distinct().ToList();
         if (additional.Count > 0)
@@ -161,5 +181,15 @@ public sealed partial class MainWindowViewModel
         await ApiCore.ThrowIfProblemAsync(response, "The archive could not be exported.", cancellationToken);
         await using var file = File.Create(path);
         await response.Content.CopyToAsync(file, cancellationToken);
+    }
+
+    // The rel lives on the DOCUMENT resource (ADR 0543: read the resource at ITS own advertised address first, as
+    // the folder loader does) — resolving it from a listing row is how "Save archive…" once refused a server that
+    // offers it (owner's walk, 2026-12-03).
+    private async Task<string> ArchiveHrefAsync(string documentHref, CancellationToken cancellationToken)
+    {
+        var links = await _api!.Documents.GetDocumentLinksAsync(documentHref, cancellationToken);
+        return links.Href("offlineArchive")
+            ?? throw new InvalidOperationException("This server does not offer offline archives (no 'offlineArchive' rel, ADR 0543).");
     }
 }
