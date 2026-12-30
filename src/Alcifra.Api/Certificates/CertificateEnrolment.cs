@@ -636,7 +636,7 @@ public sealed class CertificateEnrolment(
             throw new CertificateOfflineSigningDeviceTakenException();
         }
 
-        await EnsureRoomAsync(holderId, cancellationToken);
+        await EnsureRoomAsync(purpose, holderId, cancellationToken);
 
         // A SOFTWARE key's attestation is the App Attest proof verified above (#385, ADR 1129): the hardware gate
         // (ADR 0963) asks for evidence a software key can never have, so applying it here refused every such key
@@ -659,9 +659,15 @@ public sealed class CertificateEnrolment(
     }
 
     // The core's own tier (#1970 slice 4): without a licensing module, a holder keeps at most two unrevoked READER certificates.
-    // Offline-signing certificates are separate keys and not counted against that allowance (ADR 1230).
-    private async Task EnsureRoomAsync(Guid? holderId, CancellationToken cancellationToken)
+    // Offline-signing certificates are separate keys and not counted against that allowance (ADR 1230) — nor does a full
+    // reader allowance block enrolling one: the limit is checked for reader enrolments only.
+    private async Task EnsureRoomAsync(CertificatePurpose purpose, Guid? holderId, CancellationToken cancellationToken)
     {
+        if (purpose != CertificatePurpose.Reader)
+        {
+            return;
+        }
+
         if (holderId is { } id
             && await CertificateEnrolmentLicence.PerUserLimitAsync(dbContext, modules, DateTimeOffset.UtcNow, cancellationToken) is { } limit
             && await dbContext.EnrolledCertificates.CountAsync(

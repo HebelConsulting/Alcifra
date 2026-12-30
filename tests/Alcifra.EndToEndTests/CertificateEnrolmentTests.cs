@@ -623,6 +623,24 @@ public partial class CertificateEnrolmentTests
         using var third = await enroller.PostAsJsonAsync("/api/certificates", new { certificatePem = SelfSigned("third", email), label = "third", holder = email });
         Assert.Equal(HttpStatusCode.Conflict, third.StatusCode);
         Assert.Equal("CERTIFICATE_LIMIT_REACHED", (await third.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+
+        // The two-key limit covers READER certificates only: offline-signing certificates are separate keys and are
+        // unlimited, even for a holder whose reader allowance is already full (ADR 1021, ADR 1230).
+        foreach (var device in new[] { "laptop", "tablet" })
+        {
+            using var signingKey = RSA.Create(2048);
+            using var signed = await enroller.PostAsJsonAsync("/api/certificates", new
+            {
+                certificatePem = SigningCertificate($"signer {device}", email, signingKey),
+                label = $"signing {device}",
+                holder = email,
+                purpose = "offlineSigning",
+                deviceId = Guid.NewGuid(),
+                deviceName = device,
+            });
+            Assert.Equal(HttpStatusCode.Created, signed.StatusCode);
+            Assert.Equal("offlineSigning", (await signed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("purpose").GetString());
+        }
     }
 
     private static async Task<HttpResponseMessage> PutWithTagAsync(HttpClient client, string href, object body, string tag)
