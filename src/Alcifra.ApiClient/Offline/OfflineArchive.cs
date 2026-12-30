@@ -79,6 +79,7 @@ public sealed class OfflineArchive
     private readonly IReadOnlyList<ArchivedNotification>? _notifications;
     private readonly Dictionary<Guid, List<ArchivedPreview>> _previews;
     private readonly Dictionary<string, int> _labelRanks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IReadOnlyList<Guid> _rootIds;
 
     private OfflineArchive(IArchiveStorage storage, IReadOnlyDictionary<string, byte[]?> files)
     {
@@ -86,11 +87,25 @@ public sealed class OfflineArchive
         JsonElement? Json(string path) => files[path] is { } bytes ? JsonDocument.Parse(bytes).RootElement.Clone() : null;
         IEnumerable<JsonElement> Lines(string path) => LinesOf(files[path]);
         var manifest = Json("manifest.json") ?? throw new OfflineArchiveException("The archive has no manifest.json.");
-        // An export names its root; a cache (AlcifraMobile #5) spans repositories and names none.
+        // An export names its root — and every anchor when several roots travelled in one archive (ADR 1136); a
+        // cache (AlcifraMobile #5) spans repositories and names none.
         var hasRoot = manifest.TryGetProperty("root", out var root) && root.ValueKind == JsonValueKind.Object;
         Name = (hasRoot && root.TryGetProperty("name", out var n) ? n.GetString() : null)
             ?? (manifest.TryGetProperty("name", out var cacheName) ? cacheName.GetString() : null) ?? string.Empty;
         RootId = hasRoot ? root.GetProperty("documentId").GetGuid() : null;
+        var anchors = manifest.TryGetProperty("roots", out var roots) && roots.ValueKind == JsonValueKind.Array
+            ? roots.EnumerateArray()
+                .Where(r => r.ValueKind == JsonValueKind.Object && r.TryGetProperty("documentId", out var id) && id.TryGetGuid(out _))
+                .Select(r => r.GetProperty("documentId").GetGuid())
+                .Distinct()
+                .ToList()
+            : [];
+        if (anchors.Count == 0 && RootId is { } single)
+        {
+            anchors.Add(single);
+        }
+
+        _rootIds = anchors;
         ExportedAt = manifest.TryGetProperty("exportedAt", out var at) && at.TryGetDateTimeOffset(out var when) ? when : null;
         PersonalRoot = manifest.TryGetProperty("personalRepositoryId", out var personal) && personal.ValueKind == JsonValueKind.String ? personal.GetGuid() : null;
 
@@ -297,10 +312,35 @@ public sealed class OfflineArchive
     /// </summary>
     public Guid? PersonalRoot { get; }
 
-    public IEnumerable<ArchivedDocument> Roots() =>
-        RootId is { } root
-            ? _documents.TryGetValue(root, out var exported) ? [exported] : []
-            : _documents.Values.Where(d => d.ParentId is not { } parent || !_documents.ContainsKey(parent)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase);
+    public IEnumerable<ArchivedDocument> Roots()
+    {
+        if (_rootIds.Count > 0)
+        {
+            // Every anchor of the archive, in the order the request named them; an anchor inside another's subtree
+            // adds nothing new (ADR 1136) and is not listed twice — its contents show beneath the outer root.
+            var anchors = _rootIds.Where(_documents.ContainsKey).ToList();
+            var anchorSet = anchors.ToHashSet();
+            return anchors.Where(id => !HasAncestorAnchor(id, anchorSet)).Select(id => _documents[id]);
+        }
+
+        return _documents.Values.Where(d => d.ParentId is not { } parent || !_documents.ContainsKey(parent)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase);
+    }
+
+    private bool HasAncestorAnchor(Guid id, HashSet<Guid> anchors)
+    {
+        var cursor = _documents.TryGetValue(id, out var document) ? document.ParentId : null;
+        while (cursor is { } parent && _documents.TryGetValue(parent, out var ancestor))
+        {
+            if (anchors.Contains(parent))
+            {
+                return true;
+            }
+
+            cursor = ancestor.ParentId;
+        }
+
+        return false;
+    }
 
     public IEnumerable<ArchivedDocument> AllDocuments() => _documents.Values;
 

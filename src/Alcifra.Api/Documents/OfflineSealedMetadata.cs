@@ -150,6 +150,14 @@ internal sealed class OfflineSealedMetadata
                     root["name"] = string.Empty;
                 }
 
+                if (manifest["roots"] is JsonArray roots)
+                {
+                    foreach (var anchor in roots.OfType<JsonObject>().Where(a => a.ContainsKey("name")))
+                    {
+                        anchor["name"] = string.Empty;
+                    }
+                }
+
                 break;
         }
 

@@ -209,6 +209,13 @@ public class SealedArchiveExportTests
         Assert.Contains(folder2, ids);
         Assert.Equal(ids.Count, ids.Distinct().Count());
 
+        // The manifest names the primary anchor and every selected root, so a reader can show them all (ADR 1136).
+        var manifest = JsonDocument.Parse(Encoding.UTF8.GetString(opened.Read("manifest.json")!)).RootElement;
+        Assert.Equal(setup.RepoId, manifest.GetProperty("root").GetProperty("documentId").GetGuid());
+        var anchors = manifest.GetProperty("roots").EnumerateArray()
+            .Select(r => r.GetProperty("documentId").GetGuid()).ToList();
+        Assert.Equal([setup.RepoId, folder2, setup.ReportId], anchors);
+
         // An anchor that is not an active document of this tenant refuses the WHOLE archive (no partial file).
         await Assert.ThrowsAsync<Alcifra.Api.Errors.Exceptions.Documents.DocumentNotFoundException>(() => exporter.ExportAsync(
             new SealedArchiveRequest(setup.RepoId, null, false, [], [], ApiRoot, AdditionalAnchorIds: [Guid.NewGuid()]),

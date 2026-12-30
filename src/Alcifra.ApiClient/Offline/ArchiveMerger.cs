@@ -13,7 +13,7 @@ namespace Alcifra.ApiClient.Offline;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>An export is a full snapshot of its anchor's subtree.</b> Within it, everything the export carries replaces what
+/// <b>An export is a full snapshot of its selected roots' subtrees.</b> Within it, everything the export carries replaces what
 /// the copy held, and what the copy held there that the export no longer has goes (deleted, moved away, or no longer
 /// readable by this user). The folder chain above the anchor only refreshes those folders' own rows. Masks, people and
 /// labels are joined by id.
@@ -122,7 +122,21 @@ public sealed class ArchiveMerger
     {
         var manifest = JsonNode.Parse(await export.ReadAsync("manifest.json", cancellationToken)
             ?? throw new OfflineArchiveException("The export has no manifest.json."))!.AsObject();
-        var anchor = manifest["root"]?["documentId"]?.GetValue<Guid>() ?? throw new OfflineArchiveException("The export names no root.");
+        // An archive may carry several selected roots (ADR 1136); `root` remains the primary anchor for older
+        // archives, and every anchor's subtree is the snapshot this merge replaces (the primary keys the bookkeeping).
+        var anchors = manifest["roots"] is JsonArray rootRows
+            ? rootRows.OfType<JsonObject>()
+                .Select(r => r["documentId"]?.GetValue<Guid>() ?? System.Guid.Empty)
+                .Where(id => id != System.Guid.Empty)
+                .Distinct()
+                .ToList()
+            : [];
+        if (anchors.Count == 0)
+        {
+            anchors.Add(manifest["root"]?["documentId"]?.GetValue<Guid>() ?? throw new OfflineArchiveException("The export names no root."));
+        }
+
+        var anchor = anchors[0];
 
         // The write-back preparation (ADR 1230): the export's origin joins the copy; tags and capabilities are merged
         // with the row files below so a refresh updates them with the documents they describe.
@@ -132,13 +146,13 @@ public sealed class ArchiveMerger
         }
 
         var exported = (await LinesAsync(export, "tree/documents.jsonl", cancellationToken)).ToDictionary(Id);
-        var subtree = Subtree(anchor, exported.Values);
+        var subtree = anchors.SelectMany(each => Subtree(each, exported.Values)).ToHashSet();
         var brought = (await LinesAsync(export, "tree/referenced.jsonl", cancellationToken)).Select(r => Guid(r, "documentId"))
             .Where(id => exported.ContainsKey(id) && !subtree.Contains(id)).ToHashSet();
         var snapshot = subtree.Union(brought).ToHashSet();
 
-        // What the copy held beneath the anchor and the export no longer has: deleted, moved away, or not readable.
-        foreach (var gone in Subtree(anchor, _documents.Values).Where(id => !subtree.Contains(id)).ToList())
+        // What the copy held beneath the selected roots and the export no longer has: deleted, moved away, or not readable.
+        foreach (var gone in anchors.SelectMany(each => Subtree(each, _documents.Values)).Where(id => !subtree.Contains(id)).Distinct().ToList())
         {
             Remove(gone);
         }

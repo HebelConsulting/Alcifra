@@ -332,7 +332,11 @@ public sealed class RepositoryExporter
                 .Select(m => new { m.GroupId, m.UserId })
                 .ToListAsync(cancellationToken);
 
-        var root = roots[0];
+        // In the REQUESTED order: the first is the primary anchor (it names the cover), and every anchor is listed
+        // in the manifest so a reader knows all roots of a multi-root archive (ADR 1136).
+        var rootsById = roots.ToDictionary(r => r.Id);
+        var anchors = requested.Select(id => rootsById[id]).ToList();
+        var root = anchors[0];
         var tenant = await _dbContext.Tenants.SingleAsync(t => t.Id == root.TenantId, cancellationToken);
 
         // 9. Write the archive.
@@ -663,6 +667,7 @@ public sealed class RepositoryExporter
             sealedIndexDataChatAndAnnotations = audience?.Seal is not null,
             source = new { tenantId = tenant.Id, tenantName = tenant.Name },
             root = new { documentId = root.Id, name = root.Name },
+            roots = anchors.Select(a => new { documentId = a.Id, name = a.Name }),
             filters = new
             {
                 documentDateFrom = filters.DocumentDateFrom?.ToString("yyyy-MM-dd"),
