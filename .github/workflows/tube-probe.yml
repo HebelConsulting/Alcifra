@@ -9,7 +9,7 @@ name: Tube probe
 
 on:
   schedule:
-    - cron: "41 6 * * 1"   # Mondays, after the demo's 04:00 UTC reset window
+    - cron: "41 6 * * 1"   # Mondays, after the demo's 22:45 UTC reset
   workflow_dispatch:
 
 permissions:

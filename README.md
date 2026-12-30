@@ -34,7 +34,7 @@ A live instance is running at **<https://demo.alcifra.dev>** — log in and expl
 
 These are deliberately trivial, publicly posted credentials on a throwaway demo that wipes itself nightly — they are demo furniture, not an example of how the product handles secrets.
 
-It resets to a clean, known state every night, so feel free to create, upload, workflow, and delete anything. The user manual, in English and German, is one click away at [demo.alcifra.dev/download/manual/](https://demo.alcifra.dev/download/manual/).
+It resets to a clean, known state every night at 22:45 UTC (23:45 CET / 00:45 CEST), so feel free to create, upload, workflow, and delete anything. The user manual, in English and German, is one click away at [demo.alcifra.dev/download/manual/](https://demo.alcifra.dev/download/manual/).
 
 > **This demo is not a deployment.** The kiosk above runs in Development with development certificates, a published password and a nightly wipe — it is furniture for exploring, and nothing about it describes how the product is deployed.
 >

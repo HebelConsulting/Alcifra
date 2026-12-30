@@ -176,15 +176,16 @@ public sealed class ActionLog
     /// letting it into the percentile would make an outage look like slowness — the report counts failures
     /// separately, where they carry more weight than any percentile.
     /// </remarks>
-    public TimeSpan? P95(string action, DateTimeOffset? since = null, string? kind = null) => Percentile(action, 0.95, since, kind);
+    public TimeSpan? P95(string action, DateTimeOffset? since = null, string? kind = null, Func<ActionSample, bool>? where = null) =>
+        Percentile(action, 0.95, since, kind, where);
 
     public TimeSpan? Median(string action, DateTimeOffset? since = null, string? kind = null) => Percentile(action, 0.50, since, kind);
 
-    private TimeSpan? Percentile(string action, double quantile, DateTimeOffset? since, string? kind)
+    private TimeSpan? Percentile(string action, double quantile, DateTimeOffset? since, string? kind, Func<ActionSample, bool>? where = null)
     {
         var durations = Samples
             .Where(s => s.Action == action && !s.Failed && !s.Canceled && (since is null || s.StartedAt >= since)
-                && (kind is null || s.Kind == kind))
+                && (kind is null || s.Kind == kind) && (where is null || where(s)))
             .Select(s => s.Duration)
             .OrderBy(d => d)
             .ToList();
@@ -202,6 +203,11 @@ public sealed class ActionLog
 
     public IReadOnlyList<string> Actions(string? kind = null) =>
         [.. Samples.Where(s => kind is null || s.Kind == kind).Select(s => s.Action).Distinct().Order()];
+
+    /// <summary>How many completed attempts at one action satisfy an optional filter (e.g. calm samples).</summary>
+    public int Count(string action, DateTimeOffset? since = null, string? kind = null, Func<ActionSample, bool>? where = null) =>
+        Samples.Count(s => s.Action == action && !s.Failed && !s.Canceled && (since is null || s.StartedAt >= since)
+            && (kind is null || s.Kind == kind) && (where is null || where(s)));
 
     public int Failures(DateTimeOffset? since = null) =>
         Samples.Count(s => s.Failed && (since is null || s.StartedAt >= since));

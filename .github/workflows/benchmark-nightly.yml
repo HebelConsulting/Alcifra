@@ -13,23 +13,30 @@
 # docs/deploy/macos-runners.md carries the pmset wake rule. caffeinate holds it awake for the run itself (a laptop
 # takes Maintenance sleep with no user activity — the release workflows carry the same guard).
 #
+# THREE QUIET ATTEMPTS A NIGHT (ADR 1284, 2026-12-30): the kiosk resets at 22:45 UTC (moved from 04:00 UTC), and
+# the benchmark tries the three calm stretches of the shared OpenVZ host in order — a at 23:15, b at 03:40, c at
+# 06:00 UTC. Each attempt commits its own record; attempt b/c runs ONLY when the previous one was INVALID for
+# host contention, so a clean PASS or a real product FAIL stops the night. The pressure log's 15 quietest blocks
+# are 23:15–23:45, 03:45–04:30 and 06:00–06:45; 05:00–05:15 is the worst (§ docs/benchmark/next-night.md).
+#
 # A night whose Mac slept through the dispatch is a GAP in the history, never a run at office hours:
-# benchmark-kiosk.sh --require-night-window refuses to start outside 04:15–06:30 UTC (after the 04:00 UTC reset),
-# and that refusal FAILS this job — a skipped night is a finding, not a silence. A degraded (1) or invalid (3) run
-# is committed too (its evidence is the point) and then fails the job, so a red nightly run means "the demo
-# degraded or the measurement was not valid", while the numbers are already recorded.
+# benchmark-kiosk.sh --require-night-window refuses to start outside the attempt's start window, and that refusal
+# FAILS this job — a skipped attempt is a finding, not a silence. A degraded (1) or invalid (3) run is committed
+# too (its evidence is the point) and then fails the job, so a red run means "the demo degraded or the measurement
+# was not valid", while the numbers are already recorded.
 name: Benchmark nightly
 
 on:
   schedule:
-    # 04:30 UTC is AFTER the kiosk's 04:00 UTC reset (#2815, ADR 1187): the run must start on the freshly seeded
-    # data, not on yesterday's visitor uploads and a previous rehearsal's leftovers. Off the hour on purpose:
-    # GitHub's scheduler queues on the hour.
-    - cron: '30 4 * * *'
-  # A REHEARSAL: run by hand against the live kiosk outside the post-reset window (the guard exists so a scheduled
-  # job that woke late does not load the public demo in office hours — an explicit dispatch IS the decision to do
-  # so). An explicit label keeps the entry from masquerading as a night; without one the dispatch behaves exactly
-  # like the schedule.
+    # Three attempts at the calmest stretches of the host — see the header and ADR 1284. Off the hour on purpose:
+    # GitHub's scheduler queues on the hour. Attempt b must start by 03:46 so steady60 ends before 04:30.
+    - cron: '15 23 * * *'   # attempt a
+    - cron: '40 3 * * *'    # attempt b (only after a host-INVALID a)
+    - cron: '0 6 * * *'     # attempt c (only after a host-INVALID b)
+  # A REHEARSAL: run by hand against the live kiosk outside the scheduled attempt windows (the guard exists so a
+  # scheduled job that woke late does not load the public demo in office hours — an explicit dispatch IS the
+  # decision to do so). An explicit label keeps the entry from masquerading as a night; without one the dispatch
+  # behaves like a rehearsal on today's date.
   workflow_dispatch:
     inputs:
       label:
@@ -37,10 +44,14 @@ on:
         required: false
         default: ""
       rehearsal:
-        description: "Skip the 04:15-06:30 UTC post-reset window guard (a manual run in office hours)"
+        description: "Skip the attempt start-window guard (a manual run outside the quiet windows)"
         type: boolean
         required: false
         default: false
+      attempt:
+        description: "Attempt a/b/c for a manual non-rehearsal run; leave empty for a rehearsal"
+        required: false
+        default: ""
 
 permissions:
   contents: write   # the night's own commit
@@ -54,26 +65,96 @@ jobs:
     # Private repository only, like every scheduled job here (the public mirror has no kiosk to load).
     if: ${{ vars.REPO_ROLE == 'private' }}
     runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macos"]') }}
-    # INSIDE the 04:15–06:30 UTC post-reset window (#2815): 110 minutes from the 04:30Z schedule ends by ~06:20
-    # UTC, after the 04:00 reset has finished and before the working day. The previous 150 outlived the old night
-    # window and was the only thing that ended the silent 2026-12-08 night.
+    # One attempt is ~45 min; 110 minutes covers c starting 06:00 and ending ~06:50 with log capture and commit.
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Resolve the attempt and gate retries
+        id: attempt
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            hour=$((10#$(date -u +%H)))
+            if [ "$hour" -ge 22 ] || [ "$hour" -lt 1 ]; then attempt=a
+            elif [ "$hour" -ge 3 ] && [ "$hour" -lt 5 ]; then attempt=b
+            elif [ "$hour" -ge 5 ] && [ "$hour" -lt 8 ]; then attempt=c
+            else echo "::error::unexpected schedule hour $hour"; exit 1; fi
+            night=$(python3 -c 'import datetime,sys; n=datetime.datetime.now(datetime.timezone.utc); n-=datetime.timedelta(days=1 if sys.argv[1] in ("b","c") else 0); print(n.strftime("%Y-%m-%d"))' "$attempt")
+            rehearsal=false
+          else
+            rehearsal="${{ inputs.rehearsal }}"
+            attempt="${{ inputs.attempt }}"
+            [ -n "$attempt" ] || attempt=rehearsal
+            night="${{ inputs.label }}"
+            [ -n "$night" ] || night="$(date +%F)"
+          fi
+          run=true
+          if [ "$rehearsal" != "true" ] && [ "$attempt" != "a" ]; then
+            state=$(python3 scripts/benchmark-attempt-state.py "docs/benchmark/runs/$night")
+            echo "attempt $attempt ($night): previous state = $state"
+            case "$state" in
+              PASS|FAIL|INVALID_OTHER)
+                echo "Skipping attempt $attempt: the night already has a judged verdict ($state)."
+                run=false ;;
+            esac
+          fi
+          echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
+          echo "night=$night" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "rehearsal=$rehearsal" >> "$GITHUB_OUTPUT"
+
+      - name: Archive the previous host-invalid attempt
+        if: ${{ steps.attempt.outputs.run == 'true' && steps.attempt.outputs.attempt != 'a' && steps.attempt.outputs.attempt != 'rehearsal' }}
+        run: |
+          set -euo pipefail
+          night="docs/benchmark/runs/${{ steps.attempt.outputs.night }}"
+          [ -d "$night" ] || exit 0
+          prev=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("attempt") or "a")' "$night/run.json" 2>/dev/null || echo a)
+          archive="$night/attempt-$prev"
+          mkdir -p "$archive"
+          shopt -s nullglob
+          for entry in "$night"/*; do
+            base="$(basename "$entry")"
+            case "$base" in attempt-*) continue ;; esac
+            mv "$entry" "$archive/$base"
+          done
+          echo "Archived the previous attempt under $archive"
+
+      - name: Wait for the 22:45 kiosk reset to finish
+        if: ${{ steps.attempt.outputs.run == 'true' && steps.attempt.outputs.attempt == 'a' && steps.attempt.outputs.rehearsal != 'true' }}
+        run: |
+          for i in $(seq 1 30); do
+            info="$(ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk 'cat /var/log/kiosk-reset.status 2>/dev/null; echo ---; stat -c %Y /var/log/kiosk-reset.status 2>/dev/null; date +%s' 2>/dev/null || true)"
+            status="$(printf '%s\n' "$info" | sed -n '1p')"
+            mtime="$(printf '%s\n' "$info" | sed -n '3p')"
+            now="$(printf '%s\n' "$info" | sed -n '4p')"
+            ok=0
+            case "$status" in *" OK "*) ok=1 ;; esac
+            if [ "$ok" = 1 ] && [ -n "$mtime" ] && [ -n "$now" ] && [ "$((now - mtime))" -lt 3600 ]; then
+              echo "reset OK: $status"
+              exit 0
+            fi
+            echo "waiting for the 22:45 reset (status: ${status:-unknown})…"
+            sleep 10
+          done
+          echo "::error::the 22:45 kiosk reset did not report OK within 5 minutes; refusing to measure a stale stack"
+          exit 1
+
       - name: Build the harness
+        if: ${{ steps.attempt.outputs.run == 'true' }}
         run: dotnet build tests/Alcifra.LoadTest -c Release
 
       # The night's exit status decides the JOB, never whether its evidence survives: a degraded or invalid run is
       # staged and committed by the steps below, and only then does the job go red with the harness's own code.
       - name: Measure the night — 30 and 60 users, mixed clients
         id: measure
+        if: ${{ steps.attempt.outputs.run == 'true' }}
         run: |
           rc=0
-          label="${{ inputs.label }}"
-          [ -n "$label" ] || label="$(date +%F)"
-          flags=()
-          if [ "${{ inputs.rehearsal }}" != "true" ]; then flags+=(--require-night-window); fi
+          label="${{ steps.attempt.outputs.night }}"
+          flags=(--attempt "${{ steps.attempt.outputs.attempt }}")
+          if [ "${{ steps.attempt.outputs.rehearsal }}" != "true" ]; then flags+=(--require-night-window); fi
           # Host/DB/container sampler (ADR 1216, #2916 T3, #2990): the 2026-12-19 night showed clustered 3 s
           # database stalls with nothing recording why. It samples every 2 s normally over a multiplexed SSH
           # master and switches to 0.5 s burst cadence on Postgres wait/lock/load spikes (docs/benchmark/sampler.md);
@@ -81,6 +162,10 @@ jobs:
           # The runner-side health probe runs outside the kiosk: several-second probes in the same window say
           # the host/edge stopped answering, while fast probes beside slow API requests point inside the app.
           mkdir -p "$RUNNER_TEMP/kiosk-logs"
+          # The harness reads these two files at verdict time to separate host stalls from product regressions
+          # (HostContentionDetector, ADR 1284); it reads them shared while the samplers are still writing.
+          export ALCIFRA_BENCH_SYSTEM_SAMPLES="$RUNNER_TEMP/kiosk-logs/samples-system.csv"
+          export ALCIFRA_BENCH_HEALTH_PROBE="$RUNNER_TEMP/kiosk-logs/health-probe.csv"
           scripts/benchmark-sampler.sh "$RUNNER_TEMP/kiosk-logs/samples-system.csv" --interval 2 &
           sampler_pid=$!
           python3 scripts/benchmark-health-probe.py "$RUNNER_TEMP/kiosk-logs/health-probe.csv" 0.5 &
@@ -95,7 +180,7 @@ jobs:
       # ADR 1141): each workflow run carries the night's raw samples as its artifact, and a locally staged
       # published run keeps its own beside the report. The verdict, the summary and run.json are committed.
       - name: Set aside the raw samples as this run's artefact
-        if: ${{ always() }}
+        if: ${{ always() && steps.attempt.outputs.run == 'true' }}
         run: |
           # The NIGHT's directory only — history already committed keeps its own files (the first recorded night has
           # its samples beside it; nothing here may sweep them out of the tree).
@@ -104,9 +189,7 @@ jobs:
           # directory was overwritten by the second — the artifact carried steady30 only. The scenario is its
           # directory's name; keep it in the file's.
           mkdir -p "$RUNNER_TEMP/benchmark-samples"
-          label="${{ inputs.label }}"
-          [ -n "$label" ] || label="$(date +%F)"
-          night="docs/benchmark/runs/$label"
+          night="docs/benchmark/runs/${{ steps.attempt.outputs.night }}"
           if [ -d "$night" ]; then
             for csv in "$night"/*/samples.csv; do
               [ -e "$csv" ] || continue
@@ -122,21 +205,21 @@ jobs:
           ls -la "$RUNNER_TEMP/benchmark-samples" 2>/dev/null || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() }}
+        if: ${{ always() && steps.attempt.outputs.run == 'true' }}
         with:
           name: benchmark-samples-${{ github.run_id }}
           path: ${{ runner.temp }}/benchmark-samples
           if-no-files-found: ignore
           retention-days: 90
 
-      # THE KIOSK'S OWN LOGS, kept while the containers still exist (#2787): the 04:00 reset destroys them (`down -v`),
+      # THE KIOSK'S OWN LOGS, kept while the containers still exist (#2787): the 22:45 UTC reset destroys them (`down -v`),
       # so the night that answered 503 Service Unavailable left the only place the reason was written nowhere. Always,
       # because a passing night tells the next investigation what normal looks like too. The database, the search
       # engine and the encryption service ride along (#2787 follow-up): the API logs alone cannot show DB-side
       # pressure — the 2026-12-14 night's readiness flaps were the app's view of a database that did not answer a
       # NEW connection in time.
       - name: Keep the kiosk's logs for the night
-        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        if: ${{ always() && steps.attempt.outputs.run == 'true' && github.ref == 'refs/heads/main' }}
         run: |
           mkdir -p "$RUNNER_TEMP/kiosk-logs"
           since="$(date -u -v-3H +%FT%TZ)"
@@ -171,7 +254,7 @@ jobs:
             echo "could not read the CRON journal" > "$RUNNER_TEMP/kiosk-logs/kiosk-cron-journal.log"
           fi
           # The database's own state at the end of the night (#3003 follow-up, 2026-12-27 analysis): the next
-          # 04:00 reset destroys the night's database, so row counts, scan counters and the autovacuum/autoanalyze
+          # 22:45 UTC reset destroys the night's database, so row counts, scan counters and the autovacuum/autoanalyze
           # timestamps — which fell inside the 2026-12-27 night, one at 05:01:23 and several in the calm minutes —
           # survive only if captured here. Read-only: one psql session on the db container.
           if ! ssh -o BatchMode=yes -o ConnectTimeout=10 kiosk \
@@ -206,7 +289,7 @@ jobs:
           ls -la "$RUNNER_TEMP/kiosk-logs"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() }}
+        if: ${{ always() && steps.attempt.outputs.run == 'true' }}
         with:
           name: kiosk-logs-${{ github.run_id }}
           path: ${{ runner.temp }}/kiosk-logs
@@ -217,7 +300,7 @@ jobs:
         # T1 (2026-12-21 analysis): a slow request summary carries ThreadPoolPendingMax/ThreadPoolThreads. The
         # 2026-12-22 night ran v0.80.1, cut before that trace, so absent fields could not be read as a clean
         # queue. Warn — never fail the night — when slow requests were logged without the pair.
-        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        if: ${{ always() && steps.attempt.outputs.run == 'true' && github.ref == 'refs/heads/main' }}
         run: |
           python3 - "$RUNNER_TEMP/kiosk-logs" <<'PY'
           import glob, json, os, sys
@@ -246,7 +329,7 @@ jobs:
 
       - name: Commit the night
         # Only main pushes the record; a dispatch from a branch measures and commits nothing (manual.yml's rule).
-        if: ${{ github.ref == 'refs/heads/main' }}
+        if: ${{ steps.attempt.outputs.run == 'true' && github.ref == 'refs/heads/main' }}
         run: |
           git config user.name "alcifra-benchmark-bot"
           git config user.email "benchmark-bot@users.noreply.github.com"
@@ -286,7 +369,7 @@ jobs:
       # The record travels as the run's artifact TOO, so a night whose push is rejected cannot be lost with the
       # runner's checkout (the 2026-12-10 and 2026-12-12 nights were recovered by hand from it, which is luck).
       - name: Keep the night's record as the run's artifact
-        if: ${{ always() }}
+        if: ${{ always() && steps.attempt.outputs.run == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-record-${{ github.run_id }}
@@ -296,7 +379,9 @@ jobs:
 
 
       - name: The night's verdict
+        if: ${{ steps.attempt.outputs.run == 'true' }}
         run: |
-          # 0 PASS · 1 the target degraded · 2 usage or the night window refused · 3 INVALID (generator saturated).
+          # 0 PASS · 1 the target degraded · 2 usage or the attempt start window refused · 3 INVALID (generator
+          # saturated or host contention; summary.json's verdictReason tells them apart).
           # Every non-zero code fails the job AFTER the evidence is committed.
           exit "${{ steps.measure.outputs.rc }}"

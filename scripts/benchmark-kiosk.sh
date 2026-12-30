@@ -13,13 +13,16 @@
 # (browser / desktop / mobile); the harness signs the native users in through the real desktop and mobile OIDC
 # registrations, so their sessions renew like the apps' do.
 #
-# THE POST-RESET WINDOW (04:15–06:30 UTC, after the kiosk's 04:00 UTC reset) is the nightly's rule (#2815, ADR
-# 1187). For the NIGHTLY run outside it, pass --require-night-window: a scheduled job whose Mac woke up late must
-# SKIP the night (a visible gap in the history) rather than start on yesterday's data or load a public demo in
-# office hours. The 04:00 reset (`reset.sh`, `down -v`) erases what the run creates and leaves a clean seed.
+# THREE QUIET ATTEMPTS A NIGHT (ADR 1284, 2026-12-30): the kiosk resets at 22:45 UTC (it used to be 04:00) and
+# the benchmark tries the calm stretches of the shared OpenVZ host in order — attempt a starts 23:15, attempt b
+# 03:40, attempt c 06:00 UTC. Each attempt is ~45 min; the workflow decides whether the previous attempt was
+# host-contended (INVALID) and only then runs the next. For a NIGHTLY run outside the attempt's window, pass
+# --require-night-window: a scheduled job whose Mac woke up late must SKIP the attempt (a visible gap in the
+# history) rather than start on stale data or load a public demo in office hours. The 22:45 reset (`reset.sh`,
+# `down -v`) erases what the run creates and leaves a clean seed before attempt a.
 #
 # Usage:
-#   scripts/benchmark-kiosk.sh [--label <name>] [--require-night-window]
+#   scripts/benchmark-kiosk.sh [--label <name>] [--attempt a|b|c|rehearsal] [--require-night-window]
 #
 # Then:  scripts/compile-benchmark.sh --run <name>
 #
@@ -30,23 +33,41 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
 label="$(date +%Y-%m-%d)"
+attempt="rehearsal"
 require_window=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --label) label="${2:?--label needs a name}"; shift 2 ;;
+    --attempt) attempt="${2:?--attempt needs a name}"; shift 2 ;;
     --require-night-window) require_window=1; shift ;;
     *) echo "benchmark-kiosk: unknown argument $1" >&2; exit 2 ;;
   esac
 done
 
+case "$attempt" in
+  a|b|c|rehearsal) ;;
+  *) echo "benchmark-kiosk: --attempt must be a, b, c or rehearsal (got '$attempt')" >&2; exit 2 ;;
+esac
+
 if [ "$require_window" = 1 ]; then
-  # UTC, because the kiosk's reset cron and its host timezone are UTC (#2815): 04:15–06:30 UTC sits after the
-  # reset has finished and before the working day.
+  # UTC, because the kiosk's reset cron and its host timezone are UTC: each attempt has its own quiet start
+  # window. The measured run spans ~45 min from start (steady30 +7…+22 min, steady60 +29…+44 min), so the
+  # ranges below keep the steady states inside the host's calm blocks from the 15-day pressure log (ADR 1284):
+  #   a 23:15  → steady 23:22–23:37 and 23:44–23:59 (calm 23:15–23:45; allow the scheduler's few minutes' delay)
+  #   b 03:40  → steady 03:47–04:02 and 04:09–04:24 (calm 03:45–04:30; must end before 04:30)
+  #   c 06:00  → steady 06:07–06:22 and 06:29–06:44 (calm 06:00–06:45)
   now_utc=$((10#$(date -u +%H%M)))
-  if [ "$now_utc" -lt 415 ] || [ "$now_utc" -gt 630 ]; then
-    # A skipped night is a gap the trend shows honestly; loading the demo at office hours is the failure this
-    # guard exists to prevent (the scheduled job can start late when its Mac was asleep).
-    echo "SKIPPED: it is $(date -u +%H:%M) UTC — outside the 04:15–06:30 post-reset window; not loading the demo." >&2
+  case "$attempt" in
+    a) lo=2310; hi=2325 ;;
+    b) lo=0335; hi=0346 ;;
+    c) lo=0555; hi=0610 ;;
+    rehearsal) lo=0; hi=2400 ;;
+    *) lo=0; hi=-1 ;;
+  esac
+  if [ "$now_utc" -lt "$lo" ] || [ "$now_utc" -gt "$hi" ]; then
+    # A skipped attempt is a gap the trend shows honestly; loading the demo at office hours is the failure this
+    # guard exists to prevent (the scheduled job can start late when its Mac is asleep).
+    echo "SKIPPED: it is $(date -u +%H:%M) UTC — outside attempt $attempt's start window; not loading the demo." >&2
     exit 2
   fi
 fi
@@ -142,14 +163,15 @@ scenarios_json="$(printf '%s\n' "${staged[@]+"${staged[@]}"}" | python3 -c 'impo
 
 # What the night was against: the installation names its build, and the date is the label.
 server_version="$(curl -fsS https://demo.alcifra.dev/api | python3 -c 'import json,sys; print(json.load(sys.stdin).get("serverVersion",""))' 2>/dev/null || true)"
-python3 - "$run_dir" "$label" "$server_version" "$scenarios_json" <<'PY'
+python3 - "$run_dir" "$label" "$server_version" "$scenarios_json" "$attempt" <<'PY'
 import json, sys
 from datetime import datetime, timezone
-run_dir, label, version, scenarios = sys.argv[1:5]
+run_dir, label, version, scenarios, attempt = sys.argv[1:6]
 json.dump(
     {"label": label, "target": "https://demo.alcifra.dev", "scenarios": json.loads(scenarios),
      "mix": {"browser": "one third", "desktop": "one third", "mobile": "one third"},
      "serverVersion": version, "publishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+     "attempt": attempt,
      "note": "load only (owner decision 2026-12-06): no resource-exhaustion run; mixed clients (2026-12-07)"},
     open(f"{run_dir}/run.json", "w"), indent=2)
 PY

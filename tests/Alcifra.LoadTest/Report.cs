@@ -13,7 +13,18 @@ public sealed record KindResult(
     int Users,
     IReadOnlyDictionary<string, TimeSpan> Baseline,
     IReadOnlyDictionary<string, TimeSpan> Steady,
-    IReadOnlyDictionary<string, int> FailuresByAction);
+    IReadOnlyDictionary<string, int> FailuresByAction,
+    /// <summary>
+    /// Per-action p95 of the calm samples — steady-state attempts that do not overlap a host-contention window.
+    /// Null on a run without host artefacts (the verdict then uses <see cref="Steady"/> as before).
+    /// </summary>
+    IReadOnlyDictionary<string, TimeSpan>? CalmSteady = null,
+    /// <summary>The number of completed calm samples per action; a tiny number is not enough to judge.</summary>
+    IReadOnlyDictionary<string, int>? CalmCounts = null)
+{
+    /// <summary>The p95 the realistic verdict is judged on.</summary>
+    public IReadOnlyDictionary<string, TimeSpan> VerdictSteady => CalmSteady ?? Steady;
+}
 
 /// <summary>What a scenario concluded, and the evidence for it (#705).</summary>
 public sealed record ScenarioResult(
@@ -51,11 +62,27 @@ public sealed record ScenarioResult(
     /// the field existed stay readable.
     /// </summary>
     DateTimeOffset? SteadyFrom = null,
-    DateTimeOffset? SteadyUntil = null)
+    DateTimeOffset? SteadyUntil = null,
+    /// <summary>
+    /// Independent host-side evidence for this scenario's steady window (#3003). Null/unavailable on a run
+    /// without sampler files (local calibration); present on every kiosk night.
+    /// </summary>
+    HostContention? HostEvidence = null)
 {
     /// <summary>The verdict as ONE word, for the JSON beside the markdown — the trend reads it rather than
     /// re-deriving the rule from percentiles in another language.</summary>
-    public string Verdict => !GeneratorValid ? "INVALID" : Report.Passed(this) ? "PASS" : "FAIL";
+    public string Verdict =>
+        !GeneratorValid ? "INVALID"
+        : Report.ProductFailed(this) ? "FAIL"
+        : Report.HostInvalid(this) ? "INVALID"
+        : "PASS";
+
+    /// <summary>Why the verdict is what it is, so the attempt workflow can retry only a host-contended run.</summary>
+    public string VerdictReason =>
+        !GeneratorValid ? "generator-saturated"
+        : Report.ProductFailed(this) ? "product-failed"
+        : Report.HostInvalid(this) ? "host-contended"
+        : "clean";
 }
 
 /// <summary>
@@ -90,28 +117,61 @@ public static class Report
     /// </summary>
     public static readonly TimeSpan MinimumIncrease = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// A baseline below this is treated as this large for the ratio test, so a flukily fast single-user sample
+    /// (open document 40 ms, one upload 250 ms) cannot manufacture a 4× ratio on sub-second jitter. The absolute
+    /// increase floor still decides anything visibly slower.
+    /// </summary>
+    public static readonly TimeSpan BaselineFloor = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>At least this many calm samples per action are needed for a calm verdict to be evidence.</summary>
+    public const int MinimumCalmSamples = 5;
+
     /// <summary>Whether an action's steady p95 is a degradation worth failing over: above the floor, more than
-    /// twice its baseline, AND at least a 500 ms absolute increase.</summary>
+    /// twice its effective baseline (floored at <see cref="BaselineFloor"/>), AND at least a 500 ms absolute increase.</summary>
     public static bool Degraded(TimeSpan baseline, TimeSpan steady) =>
         steady > RatioFloor
         && baseline > TimeSpan.Zero
-        && steady > baseline * SteadyP95Multiple
+        && steady > (baseline < BaselineFloor ? BaselineFloor : baseline) * SteadyP95Multiple
         && steady - baseline >= MinimumIncrease;
 
-    // A realistic run answers "what does a person feel?", so degradation fails it. An AGGRESSIVE run exists to
-    // drive the target to saturation on purpose: getting slower is what it was run FOR, and the only question
-    // its verdict can answer is "did it BREAK?" — so degradation stays in the table as information and only a
-    // failed action (a 5xx a client met is one), a kind with no steady samples, or an invalid generator decides
-    // the verdict (#837, ADR 1257).
-    public static bool Passed(ScenarioResult result) =>
-        result.GeneratorValid
-        && result.Failures == 0
+    /// <summary>
+    /// Whether the target itself failed: a failed action, an unmeasured kind, or (under realistic pacing) a
+    /// degradation on the calm samples. It does not depend on host contention — a product regression seen in
+    /// the calm samples is a FAIL even while the host was also stalling.
+    /// </summary>
+    public static bool ProductFailed(ScenarioResult result) =>
+        result.Failures > 0
         // A kind that produced NO steady sample never got in (its logins failed during warm-up, and warm-up
         // failures are deliberately kept out of the count above) — that is never a PASS.
-        && result.Kinds.Values.All(kind => kind.Steady.Count > 0)
-        && (result.Pacing.IsAggressive
-            || result.Kinds.Values.All(kind => kind.Steady.All(kv =>
-                !kind.Baseline.TryGetValue(kv.Key, out var baseline) || !Degraded(baseline, kv.Value))));
+        || result.Kinds.Values.Any(kind => kind.Steady.Count == 0)
+        || (!result.Pacing.IsAggressive
+            && result.Kinds.Values.Any(kind => kind.VerdictSteady.Any(kv =>
+                kind.Baseline.TryGetValue(kv.Key, out var baseline) && Degraded(baseline, kv.Value))));
+
+    /// <summary>
+    /// Whether the run is INVALID because of host contention: independent host evidence found a stall window
+    /// overlapping the steady state, or host stalls left too few calm samples to judge the target.
+    /// </summary>
+    public static bool HostInvalid(ScenarioResult result) =>
+        result.GeneratorValid
+        && result.HostEvidence is { Available: true } evidence
+        && (evidence.Contended || !HasEnoughCalmSamples(result));
+
+    private static bool HasEnoughCalmSamples(ScenarioResult result) =>
+        result.Kinds.Values.All(kind => kind.Steady.All(kv =>
+            kind.CalmSteady is not null
+            && kind.CalmSteady.ContainsKey(kv.Key)
+            && (kind.CalmCounts is null
+                || (kind.CalmCounts.TryGetValue(kv.Key, out var count) && count >= MinimumCalmSamples))));
+
+    // A realistic run answers "what does a person feel?", so degradation on the calm samples fails it, while
+    // host-contended runs are INVALID (retried by the workflow). An AGGRESSIVE run exists to drive the target to
+    // saturation on purpose: getting slower is what it was run FOR, and the only question its verdict can answer
+    // is "did it BREAK?" — so degradation stays in the table as information and only a failed action (a 5xx a
+    // client met is one), a kind with no steady samples, an invalid generator or host contention decides the
+    // verdict (#837, ADR 1257).
+    public static bool Passed(ScenarioResult result) => result.Verdict == "PASS";
 
     public static string Markdown(ScenarioResult r)
     {
@@ -137,6 +197,25 @@ public static class Report
             sb.AppendLine("> **This run is INVALID.** The generator saturated its own CPU, so rising latency here");
             sb.AppendLine("> is indistinguishable from the generator queueing on itself. Re-run on a bigger machine,");
             sb.AppendLine("> or with fewer browser users, before drawing any conclusion about the target.");
+            sb.AppendLine();
+        }
+        else if (r.VerdictReason == "host-contended")
+        {
+            // Host stalls are not the product's failure. State the evidence before any number, so the reader
+            // knows why the run is not judged against the target.
+            sb.AppendLine("> **This run is INVALID: host contention.** Independent host evidence (kiosk system");
+            sb.AppendLine($"> sampler and runner health probe) found {r.HostEvidence?.Windows.Count ?? 0} stall window(s) in the steady state");
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"> (peak load1 {r.HostEvidence?.PeakLoad1:F2}, max sampler gap {r.HostEvidence?.MaxSamplerGapSeconds:F1} s, max probe {r.HostEvidence?.MaxProbeMs:F0} ms; {r.HostEvidence?.SlowProbes ?? 0} slow probe(s)).");
+            sb.AppendLine("> The calm-state verdict passed, so this is an environment incident, not a product regression;");
+            sb.AppendLine("> the attempt workflow retries in the next quiet slot.");
+            sb.AppendLine();
+        }
+        else if (r.HostEvidence is { Contended: true })
+        {
+            sb.AppendLine("> **Host contention was observed during this run**, but the calm-state samples themselves fail");
+            sb.AppendLine("> the verdict — a product regression is judged on the calm samples, so the run is FAIL rather than");
+            sb.AppendLine("> INVALID.");
             sb.AppendLine();
         }
 
@@ -194,13 +273,16 @@ public static class Report
 
         // One table per client kind: the same logical action costs differently on a browser and on a native
         // client (one renders, the other does not), so a pooled percentile would compare two different things.
+        var showCalm = r.Kinds.Values.Any(kind => kind.CalmSteady is not null);
         foreach (var (kind, result) in r.Kinds.OrderBy(kv => Mix.Order(kv.Key)))
         {
             sb.AppendLine();
             sb.AppendLine(CultureInfo.InvariantCulture, $"## {kind} users ({result.Users})");
             sb.AppendLine();
-            sb.AppendLine("| Action | Baseline p95 | Steady p95 | Ratio | Failures | Verdict |");
-            sb.AppendLine("|---|---:|---:|---:|---:|:--|");
+            sb.AppendLine(showCalm
+                ? "| Action | Baseline p95 | Steady p95 | Calm p95 | Ratio | Failures | Verdict |"
+                : "| Action | Baseline p95 | Steady p95 | Ratio | Failures | Verdict |");
+            sb.AppendLine(showCalm ? "|---|---:|---:|---:|---:|---:|:--|" : "|---|---:|---:|---:|---:|:--|");
 
             foreach (var action in result.Baseline.Keys.Union(result.Steady.Keys).Union(result.FailuresByAction.Keys).Order())
             {
@@ -213,19 +295,40 @@ public static class Report
                 // is a healthy-looking row for an action nobody measured. It read exactly that way in calibration.
                 if (!result.Steady.TryGetValue(action, out var steady))
                 {
-                    sb.AppendLine(CultureInfo.InvariantCulture,
-                        $"| {action} | {baseline.TotalSeconds:F2} s | — | — | {failures} | no steady-state samples |");
+                    if (showCalm)
+                    {
+                        sb.AppendLine(CultureInfo.InvariantCulture,
+                            $"| {action} | {baseline.TotalSeconds:F2} s | — | — | — | {failures} | no steady-state samples |");
+                    }
+                    else
+                    {
+                        sb.AppendLine(CultureInfo.InvariantCulture,
+                            $"| {action} | {baseline.TotalSeconds:F2} s | — | — | {failures} | no steady-state samples |");
+                    }
                     continue;
                 }
 
                 if (baseline <= TimeSpan.Zero)
                 {
-                    sb.AppendLine(CultureInfo.InvariantCulture,
-                        $"| {action} | — | {steady.TotalSeconds:F2} s | — | {failures} | no baseline |");
+                    if (showCalm)
+                    {
+                        var calmText = result.CalmSteady?.TryGetValue(action, out var calmNoBase) == true
+                            ? calmNoBase.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture) + " s"
+                            : "—";
+                        sb.AppendLine(CultureInfo.InvariantCulture,
+                            $"| {action} | — | {steady.TotalSeconds:F2} s | {calmText} | — | {failures} | no baseline |");
+                    }
+                    else
+                    {
+                        sb.AppendLine(CultureInfo.InvariantCulture,
+                            $"| {action} | — | {steady.TotalSeconds:F2} s | — | {failures} | no baseline |");
+                    }
                     continue;
                 }
 
-                var ratio = steady.TotalMilliseconds / baseline.TotalMilliseconds;
+                var judgedSteady = result.VerdictSteady.TryGetValue(action, out var calm) ? calm : steady;
+                var ratio = judgedSteady.TotalMilliseconds / baseline.TotalMilliseconds;
+                var effectiveBaseline = baseline < BaselineFloor ? BaselineFloor : baseline;
 
                 // A row with FAILURES is never "ok", whatever its percentile says. A timeout is excluded from the
                 // percentile (its duration is a ceiling, not a latency), so on the first kiosk run an eight-minute
@@ -233,16 +336,23 @@ public static class Report
                 // failure is the more important fact about the row, so it wins the verdict cell.
                 var note = failed > 0
                     ? $"**{failed} failed**"
-                    : !Degraded(baseline, steady)
-                        ? (ratio > SteadyP95Multiple
-                            ? $"within noise — +{(steady - baseline).TotalMilliseconds:F0} ms is under the {MinimumIncrease.TotalMilliseconds:F0} ms increase floor"
-                            : "ok")
+                    : !Degraded(baseline, judgedSteady)
+                        ? (judgedSteady - baseline < MinimumIncrease
+                            ? $"within noise — +{(judgedSteady - baseline).TotalMilliseconds:F0} ms is under the {MinimumIncrease.TotalMilliseconds:F0} ms increase floor"
+                            : judgedSteady <= RatioFloor
+                                ? $"within noise — {judgedSteady.TotalSeconds:F2} s is under the {RatioFloor.TotalMilliseconds:F0} ms steady floor"
+                                : judgedSteady <= effectiveBaseline * SteadyP95Multiple
+                                    ? $"within noise — the {BaselineFloor.TotalMilliseconds:F0} ms baseline floor tames the ratio"
+                                    : "ok")
                         : r.Pacing.IsAggressive
                             ? "degraded — expected under aggressive pacing"
                             : "**degraded**";
 
+                var calmCell = showCalm
+                    ? $" {(result.CalmSteady?.TryGetValue(action, out var calmValue) == true ? calmValue.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture) + " s" : "—")} |"
+                    : string.Empty;
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"| {action} | {baseline.TotalSeconds:F2} s | {steady.TotalSeconds:F2} s | {ratio:F2}× | {failures} | {note} |");
+                    $"| {action} | {baseline.TotalSeconds:F2} s | {steady.TotalSeconds:F2} s |{calmCell} {ratio:F2}× | {failures} | {note} |");
             }
         }
 
@@ -251,7 +361,12 @@ public static class Report
         sb.AppendLine("target — so it stays valid across hardware and dataset changes, and there are no absolute");
         sb.AppendLine("thresholds to go stale. It does carry cold-start cost (first render, WASM boot), so an");
         sb.AppendLine(CultureInfo.InvariantCulture,
-            $"action getting *faster* under load is normal rather than suspicious.");
+            $"action getting *faster* under load is normal rather than suspicious. Baseline values below {BaselineFloor.TotalMilliseconds:F0} ms are treated as {BaselineFloor.TotalMilliseconds:F0} ms for the ratio test, so a tiny sample cannot manufacture a large ratio on noise.");
+        if (showCalm)
+        {
+            sb.AppendLine();
+            sb.AppendLine("The **Calm p95** column excludes samples overlapping a host-contention window (kiosk system sampler and runner health probe); the verdict is judged on it. A run with host contention and a passing calm verdict is INVALID and retried, while a calm-state degradation is FAIL.");
+        }
         if (r.Kinds.Values.Any(kind => kind.Baseline.ContainsKey("login")))
         {
             sb.AppendLine();

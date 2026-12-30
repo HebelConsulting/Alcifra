@@ -18,16 +18,19 @@ public class LoadTestVerdictTests
         double generatorCpu = 10,
         bool generatorValid = true,
         int warmUpFailures = 0,
-        Pacing? pacing = null) =>
+        Pacing? pacing = null,
+        Dictionary<string, TimeSpan>? calm = null,
+        Dictionary<string, int>? calmCounts = null,
+        HostContention? host = null) =>
         // One client kind — these pin the verdict RULE, which is per kind and identical for all of them.
         new("steady10", "http://target", 10, new Dictionary<string, int> { ["browser"] = 10 },
             DateTimeOffset.UtcNow, TimeSpan.FromMinutes(16),
             new Dictionary<string, KindResult>
             {
-                ["browser"] = new(10, baseline, steady, failuresByAction ?? []),
+                ["browser"] = new(10, baseline, steady, failuresByAction ?? [], calm, calmCounts),
             },
             pacing ?? Pacing.Realistic, failures, new Dictionary<string, int>(), warmUpFailures, usersAffected,
-            [], generatorCpu, generatorValid);
+            [], generatorCpu, generatorValid, HostEvidence: host);
 
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
 
@@ -80,9 +83,11 @@ public class LoadTestVerdictTests
     {
         Assert.False(Report.Degraded(Ms(280), Ms(620)));   // 2.21× but only +340 ms
         Assert.False(Report.Degraded(Ms(250), Ms(700)));   // 2.8× but +450 ms
-        Assert.True(Report.Degraded(Ms(250), Ms(750)));    // 3× and +500 ms
+        Assert.False(Report.Degraded(Ms(250), Ms(750)));   // +500 ms, but 750 ms is under twice the 500 ms baseline floor
+        Assert.True(Report.Degraded(Ms(250), Ms(1001)));   // above twice the floor and not explained by the increase alone
         Assert.False(Report.Degraded(Ms(100), Ms(450)));   // ratio 4.5× but steady under the 500 ms floor
-        Assert.True(Report.Degraded(Ms(100), Ms(600)));    // 6×, +500 ms, above the floor
+        Assert.False(Report.Degraded(Ms(100), Ms(600)));   // +500 ms, but 600 ms is under twice the 500 ms baseline floor
+        Assert.True(Report.Degraded(Ms(100), Ms(1001)));   // 10× on the raw ratio, above the floor on both axes
         Assert.False(Report.Degraded(Ms(800), Ms(1500)));  // +700 ms but ratio 1.875×
         Assert.True(Report.Degraded(Ms(800), Ms(2400)));   // 3× and +1600 ms
     }
@@ -235,5 +240,137 @@ public class LoadTestVerdictTests
             new() { ["upload"] = Ms(800) },
             new() { ["upload"] = Ms(3000) },
             pacing: custom)));
+    }
+
+    private static readonly HostContention HostStall = new(
+        true,
+        [new StallWindow(DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(-1))],
+        PeakLoad1: 19.98,
+        MaxSamplerGapSeconds: 17,
+        MaxProbeMs: 1802,
+        SlowProbes: 4);
+
+    private static readonly HostContention HostClean = new(true, []);
+
+    [Fact]
+    public void Host_contention_on_a_passing_calm_run_is_invalid_rather_than_fail()
+    {
+        // The 2026-12-30 nightly shape: the whole steady p95 breaches (burst-driven), the calm samples pass,
+        // and independent host evidence shows the stall windows. That is an environment incident, not a
+        // product failure — INVALID, so the attempt workflow retries in the next quiet slot.
+        var result = Result(
+            new() { ["search"] = Ms(800) },
+            new() { ["search"] = Ms(2400) },
+            calm: new() { ["search"] = Ms(820) },
+            calmCounts: new() { ["search"] = 20 },
+            host: HostStall);
+
+        Assert.Equal("INVALID", result.Verdict);
+        Assert.Equal("host-contended", result.VerdictReason);
+        Assert.False(Report.Passed(result));
+        var markdown = Report.Markdown(result);
+        Assert.StartsWith("# Load test — steady10 — INVALID", markdown, StringComparison.Ordinal);
+        Assert.Contains("host contention", markdown, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Calm p95", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_calm_state_degradation_fails_even_when_host_was_contended()
+    {
+        // A real product regression survives in the calm samples; a host storm must not turn it into INVALID
+        // and let it be retried away.
+        var result = Result(
+            new() { ["upload"] = Ms(800) },
+            new() { ["upload"] = Ms(4000) },
+            calm: new() { ["upload"] = Ms(2400) },
+            calmCounts: new() { ["upload"] = 20 },
+            host: HostStall);
+
+        Assert.Equal("FAIL", result.Verdict);
+        Assert.Equal("product-failed", result.VerdictReason);
+        Assert.Contains("**degraded**", Report.Markdown(result), StringComparison.Ordinal);
+        Assert.Contains("calm-state samples themselves fail", Report.Markdown(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_clean_calm_run_passes_with_host_evidence_available()
+    {
+        var result = Result(
+            new() { ["upload"] = Ms(800) },
+            new() { ["upload"] = Ms(1600) },
+            calm: new() { ["upload"] = Ms(820) },
+            calmCounts: new() { ["upload"] = 20 },
+            host: HostClean);
+
+        Assert.Equal("PASS", result.Verdict);
+        Assert.Equal("clean", result.VerdictReason);
+        Assert.True(Report.Passed(result));
+    }
+
+    [Fact]
+    public void Too_few_calm_samples_with_host_evidence_is_invalid()
+    {
+        // If a storm covers almost the whole steady state, there are not enough calm samples to judge the target.
+        var result = Result(
+            new() { ["upload"] = Ms(800) },
+            new() { ["upload"] = Ms(2400) },
+            calm: new() { ["upload"] = Ms(820) },
+            calmCounts: new() { ["upload"] = Report.MinimumCalmSamples - 1 },
+            host: HostStall);
+
+        Assert.Equal("INVALID", result.Verdict);
+        Assert.Equal("host-contended", result.VerdictReason);
+    }
+
+    [Fact]
+    public void Failed_actions_fail_even_with_a_passing_calm_state_and_host_evidence()
+    {
+        var result = Result(
+            new() { ["upload"] = Ms(800) },
+            new() { ["upload"] = Ms(1600) },
+            failures: 1,
+            calm: new() { ["upload"] = Ms(820) },
+            calmCounts: new() { ["upload"] = 20 },
+            host: HostStall);
+
+        Assert.Equal("FAIL", result.Verdict);
+        Assert.Equal("product-failed", result.VerdictReason);
+    }
+
+    [Fact]
+    public void Host_contention_detector_reads_load_gaps_and_slow_probes()
+    {
+        var dir = Directory.CreateTempSubdirectory("bench-host-");
+        try
+        {
+            var from = new DateTimeOffset(2026, 12, 30, 4, 40, 0, TimeSpan.Zero);
+            var until = from.AddMinutes(15);
+            var system = Path.Combine(dir.FullName, "samples-system.csv");
+            File.WriteAllText(system, string.Join("\n",
+                "timestamp,load1,load5,load15",
+                "2026-12-30T04:40:00Z,0.4,0.4,0.4",
+                "2026-12-30T04:42:00Z,9.5,4.0,3.0",   // load1 >= 8: stall window
+                "2026-12-30T04:45:00Z,0.4,0.4,0.4")); // 3-minute gap: second stall window
+            var probe = Path.Combine(dir.FullName, "health-probe.csv");
+            File.WriteAllText(probe, string.Join("\n",
+                "timestamp,status,elapsed_ms,error",
+                "2026-12-30T04:41:00Z,200,82.0,",
+                "2026-12-30T04:43:00Z,200,1802.0,"));
+
+            var evidence = HostContentionDetector.Read(system, probe, from, until);
+
+            Assert.True(evidence.Available);
+            Assert.True(evidence.Contended);
+            Assert.True(evidence.PeakLoad1 >= 9.5);
+            Assert.True(evidence.MaxSamplerGapSeconds >= 170);
+            Assert.True(evidence.MaxProbeMs >= 1802);
+            Assert.Equal(1, evidence.SlowProbes);
+            Assert.True(evidence.Overlaps(from.AddMinutes(2), from.AddMinutes(2).AddSeconds(5)));
+            Assert.False(evidence.Overlaps(until.AddMinutes(5), until.AddMinutes(6)));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
     }
 }

@@ -355,6 +355,20 @@ foreach (var context in contexts)
 await generatorStop.CancelAsync();
 await sampling;
 
+// Independent host-side evidence (#3003, 2026-12-30 analysis): the workflow's system sampler and health probe
+// run beside the harness and write these two files. Without them (a local calibration run) the verdict falls
+// back to the whole steady state, exactly as before.
+var hostEvidence = HostContentionDetector.ReadFromEnvironment(steadyFrom, steadyUntil);
+if (hostEvidence.Available)
+{
+    Console.WriteLine(hostEvidence.Contended
+        ? $"Host evidence: {hostEvidence.Windows.Count} stall window(s), peak load1 {hostEvidence.PeakLoad1:F2}, max sampler gap {hostEvidence.MaxSamplerGapSeconds:F1} s, max probe {hostEvidence.MaxProbeMs:F0} ms — verdict judged on calm samples"
+        : "Host evidence: no contention window in the steady state");
+}
+
+bool IsCalm(ActionSample sample) =>
+    hostEvidence.Available && !hostEvidence.Overlaps(sample.StartedAt, sample.StartedAt + sample.Duration);
+
 // ---- Verdict --------------------------------------------------------------------------------------------
 // Only actions that actually produced steady-state samples. A null p95 must NOT become a zero: that reads as
 // a fast, healthy action in the report, for something nobody measured (calibration showed exactly that for
@@ -366,7 +380,18 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         .Select(a => (Action: a, P95: log.P95(a, steadyFrom, kind)))
         .Where(x => x.P95 is not null)
         .ToDictionary(x => x.Action, x => x.P95!.Value);
-    kinds[kind] = new KindResult(mix[kind], baseline[kind], steady, log.FailuresByAction(steadyFrom, kind));
+    Dictionary<string, TimeSpan>? calm = null;
+    Dictionary<string, int>? calmCounts = null;
+    if (hostEvidence.Available)
+    {
+        calm = log.Actions(kind)
+            .Select(a => (Action: a, P95: log.P95(a, steadyFrom, kind, IsCalm)))
+            .Where(x => x.P95 is not null)
+            .ToDictionary(x => x.Action, x => x.P95!.Value);
+        calmCounts = log.Actions(kind)
+            .ToDictionary(a => a, a => log.Count(a, steadyFrom, kind, IsCalm));
+    }
+    kinds[kind] = new KindResult(mix[kind], baseline[kind], steady, log.FailuresByAction(steadyFrom, kind), calm, calmCounts);
 }
 
 var result = new ScenarioResult(
@@ -378,7 +403,8 @@ var result = new ScenarioResult(
     [.. log.Samples.Where(s => s.Failed && s.StartedAt >= steadyFrom).Select(s => $"{s.Kind} {s.Action}: {s.Error}").Distinct()],
     generator.PeakPercent, generator.RunIsValid,
     CanceledAtShutdown: log.Canceled(steadyFrom),
-    SteadyFrom: steadyFrom, SteadyUntil: steadyUntil);
+    SteadyFrom: steadyFrom, SteadyUntil: steadyUntil,
+    HostEvidence: hostEvidence.Available ? hostEvidence : null);
 
 Directory.CreateDirectory(outDir);
 var stamp = startedAt.ToString("yyyyMMdd-HHmmss");
@@ -393,8 +419,14 @@ Console.WriteLine(Report.Markdown(result));
 Console.WriteLine($"Report: {markdownPath}");
 
 // INVALID is its own exit code: a caller must not read "not 0" as "the server failed" when the truth is that
-// this machine could not answer the question.
-return !result.GeneratorValid ? 3 : Report.Passed(result) ? 0 : 1;
+// this machine (generator or host) could not answer the question. The attempt workflow reads verdictReason in
+// summary.json to retry only host-contended runs.
+return result.Verdict switch
+{
+    "PASS" => 0,
+    "FAIL" => 1,
+    _ => 3,
+};
 
 async Task IterateUntilStoppedAsync(Func<int, Task> iterate)
 {

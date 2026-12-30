@@ -5,7 +5,7 @@ name: Brand probe
 
 on:
   schedule:
-    - cron: "45 6 * * 1"   # Mondays, after the demo's 04:00 UTC reset window
+    - cron: "45 6 * * 1"   # Mondays, after the demo's 22:45 UTC reset
   workflow_dispatch:
 
 permissions:
