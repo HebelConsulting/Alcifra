@@ -242,10 +242,7 @@ public sealed partial class DocumentsClient
     public async Task<ContentAudienceInfo> ChangeSealedAudienceAsync(
         ContentAudienceInfo seen, IReadOnlyList<AudienceChange> members, string versionsHref, string name, CancellationToken cancellationToken = default)
     {
-        var preview = await GetPreviewAsync(versionsHref, cancellationToken);
-        var contentUrl = preview.DownloadUrl ?? preview.PreviewUrl
-            ?? throw new ApiActionException($"'{name}' has no content you may open, so it cannot be sealed again.");
-        var (bytes, contentType) = await ApiCore.GetContentAsync(contentUrl, cancellationToken);
+        var (bytes, contentType) = await OpenCurrentContentAsync(versionsHref, name, cancellationToken);
 
         var saved = await new ContentAudienceClient(_core).SaveAsync(seen, members, cancellationToken);
         if (saved.Certificates() is not { Count: > 0 } certificates)
@@ -255,6 +252,36 @@ public sealed partial class DocumentsClient
 
         await ResealAsync(versionsHref, saved.ETag, name, SealedDocument.Seal(bytes, contentType, certificates, name), cancellationToken);
         return saved;
+    }
+
+    /// <summary>
+    /// Re-seals the current content for its declared audience, unchanged (ADR 0983): the same seal a change of audience
+    /// performs at its end, without the audience PUT — open the current version with the caller's key, seal it to the
+    /// audience as the server answers it, and file the re-seal under the audience resource's ETag. Used when a newer
+    /// certificate (or a removed member) made the stored envelope stale; the server admits it only from an audience
+    /// manager (the owner, in a personal space).
+    /// </summary>
+    public async Task ResealForAudienceAsync(
+        ContentAudienceInfo seen, string versionsHref, string name, CancellationToken cancellationToken = default)
+    {
+        var (bytes, contentType) = await OpenCurrentContentAsync(versionsHref, name, cancellationToken);
+        if (seen.Certificates() is not { Count: > 0 } certificates)
+        {
+            throw new SealedDocumentAudienceRequiredException();
+        }
+
+        await ResealAsync(versionsHref, seen.ETag, name, SealedDocument.Seal(bytes, contentType, certificates, name), cancellationToken);
+    }
+
+    // The current version's plaintext and type, opened with the caller's key through the one content funnel — what a
+    // re-seal (changed audience or stale envelope) carries forward.
+    private async Task<(byte[] Bytes, string ContentType)> OpenCurrentContentAsync(
+        string versionsHref, string name, CancellationToken cancellationToken)
+    {
+        var preview = await GetPreviewAsync(versionsHref, cancellationToken);
+        var contentUrl = preview.DownloadUrl ?? preview.PreviewUrl
+            ?? throw new ApiActionException($"'{name}' has no content you may open, so it cannot be sealed again.");
+        return await ApiCore.GetContentAsync(contentUrl, cancellationToken);
     }
 
     /// <summary>Uploads the envelope to the pending version's presigned address, encrypting at rest where the server says so.</summary>

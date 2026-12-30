@@ -55,11 +55,12 @@ public partial class MainWindowViewModel
             var entry = found.Entry;
             if (_selectedDocumentId == documentId)
             {
-                var preview = new CiCdEntryPreviewViewModel(entry, client, SecretServices)
+                var preview = new CiCdEntryPreviewViewModel(entry, client, SecretServices, found.Store)
                 {
                     SaveFile = (name, bytes) => SaveCiCdFile?.Invoke(name, bytes) ?? Task.FromResult(false),
                 };
                 preview.Edit = EditCiCdSecretAsync;
+                preview.Reseal = ResealCiCdStoreAsync;
                 Preview.ShowCiCdEntry(preview);
             }
         }
@@ -67,6 +68,30 @@ public partial class MainWindowViewModel
             && _selectedDocumentId == documentId)
         {
             Preview.Reset(e.Message);
+        }
+    }
+
+    // Owner, 2026-12-30: once the key has opened a secret, a store whose envelopes no longer match its readers'
+    // certificates is re-sealed automatically (one PIN for every secret — the shared reseal path of ADR 0964/1084).
+    private async Task ResealCiCdStoreAsync(CiCdEntryPreviewViewModel preview)
+    {
+        if (_api is null || preview.Store is not { CanReseal: true } store)
+        {
+            return;
+        }
+
+        PasswordKeyOpener.UserAsked();
+        try
+        {
+            var outcome = await CiCd.Store.ResealAsync(store);
+            var fresh = await CiCd.GetStoreAsync(store.Links.Href("self")
+                ?? throw new InvalidOperationException($"'{store.Name}' advertised no 'self' rel (ADR 0543)."));
+            preview.ApplyReseal(fresh, outcome);
+            Status = PasswordNotices.Describe(outcome);
+        }
+        catch (Exception e) when (PasswordsTabViewModel.IsReported(e))
+        {
+            preview.ApplyResealFailure(PasswordWork.Describe(e) ?? string.Empty);
         }
     }
 

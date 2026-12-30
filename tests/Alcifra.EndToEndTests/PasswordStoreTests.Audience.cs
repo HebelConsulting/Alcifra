@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Alcifra.ApiClient;
 using Alcifra.ApiClient.PasswordStore;
 using Alcifra.Domain.Masks;
 
@@ -210,6 +211,43 @@ public sealed partial class PasswordStoreTests
         Assert.Equal(2, recipients.Count);
         Assert.Contains(recipients, r => r.Is(rig.Anna.Key));
         Assert.Contains(recipients, r => r.Is(rig.Bob.Key));
+        return 0;
+    });
+
+    // A stale envelope is re-sealed to the audience it already declares (owner, 2026-12-30): the client opens the current
+    // content with the manager's key and files the re-seal without rewriting the audience, and the inspection agrees.
+    [Fact]
+    public Task ResealForAudience_seals_a_stale_sealed_document_to_its_declared_audience() => WithEnrolmentAsync(async rig =>
+    {
+        await TestJson.Put(rig.Owner, $"/api/documents/{rig.RepoId}/acl-entries/users/{rig.Bob.Id}", new { canSee = true, canReadContent = true });
+        var documents = new Alcifra.ApiClient.DocumentsClient(Alcifra.ApiClient.ApiCore.Over(rig.Anna.Http), () => throw new InvalidOperationException("no reminders here"));
+        var childrenHref = Links(await TestJson.Get(rig.Anna.Http, $"/api/documents/{rig.RepoId}"))["children"];
+        var name = $"Board pack {Guid.NewGuid():N}";
+        var id = await documents.CreateSealedDocumentAsync(childrenHref, name, "minutes"u8.ToArray(), "text/plain", "minutes.txt",
+            [new Alcifra.ApiClient.AudienceCandidateInfo(rig.Bob.Id, null, "Bob")]);
+        var links = Links(await TestJson.Get(rig.Anna.Http, $"/api/documents/{id}"));
+
+        // Bob leaves the audience with no re-seal: the envelope still names him, so it no longer matches the audience.
+        var audiences = new Alcifra.ApiClient.ContentAudienceClient(Alcifra.ApiClient.ApiCore.Over(rig.Anna.Http));
+        var seen = await audiences.GetAsync(links["audience"]);
+        var saved = await audiences.SaveAsync(seen, [.. seen.Members.Where(m => m.UserId != rig.Bob.Id).Select(Alcifra.ApiClient.AudienceChange.Of)]);
+        Assert.False((await TestJson.Get(rig.Anna.Http, links["seal-inspection"])).GetProperty("audience").GetProperty("matches").GetBoolean());
+
+        var previousOpener = ApiClientSettings.EnvelopeOpener;
+        ApiClientSettings.EnvelopeOpener = new KeyOpener(rig.Anna.Key);
+        try
+        {
+            await documents.ResealForAudienceAsync(saved, links["versions"], name);
+        }
+        finally
+        {
+            ApiClientSettings.EnvelopeOpener = previousOpener;
+        }
+
+        var inspection = await TestJson.Get(rig.Anna.Http, links["seal-inspection"]);
+        Assert.True(inspection.GetProperty("audience").GetProperty("matches").GetBoolean());
+        Assert.Single(inspection.GetProperty("recipients").EnumerateArray());
+        Assert.Equal(2, (await TestJson.Get(rig.Anna.Http, $"/api/documents/{id}/versions")).GetProperty("versions").EnumerateArray().Count());
         return 0;
     });
 

@@ -42,6 +42,12 @@ public static class SealedDocument
     /// </summary>
     public static readonly Guid MaskId = Guid.Parse("E10E1000-E100-E100-E100-E10E10E10E50");
 
+    /// <summary>The seeded mask's name (<c>WellKnownMaskSeeder</c>), which a listing row carries.</summary>
+    public const string MaskName = "Sealed document";
+
+    /// <summary>Whether a document row's mask name is a Sealed document's.</summary>
+    public static bool Is(string? maskName) => string.Equals(maskName, MaskName, StringComparison.Ordinal);
+
     /// <summary>
     /// The name a DECRYPTED sealed document is written out under (#2312): the file name sealed with it, else
     /// <paramref name="name"/>, with the extension of what it is. Never <see cref="FileExtension"/>: the bytes are no

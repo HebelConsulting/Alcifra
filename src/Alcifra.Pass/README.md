@@ -56,6 +56,7 @@ apass cicd set GitHub Alcifra/GpgPackages --target github:owner/name --secret KE
 apass cicd apply GitHub Alcifra/GpgPackages --all-entries --all-targets --dry-run
 apass cicd audience GitHub                                     # who the store is encrypted for
 apass cicd audience GitHub --add "Anna Berger" --manager "Anna Berger"
+apass cicd reseal GitHub                                       # seal secrets again to the readers' current certificates
 ```
 
 - `--refresh` re-reads the store's tree from the installation instead of the five-minute local cache; `cicd set` drops

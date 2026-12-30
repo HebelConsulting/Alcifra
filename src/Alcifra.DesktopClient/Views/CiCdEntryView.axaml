@@ -16,6 +16,16 @@
         <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
 
+      <!-- A changed audience leaves the store's envelopes behind its current readers' certificates: re-seal with one
+           PIN opens every secret with the user's key and seals it again (ADRs 0964/1084). Read-only when this caller
+           may not edit the store, only the explanation remains. -->
+      <StackPanel IsVisible="{Binding NeedsReseal}" Spacing="6">
+        <TextBlock Text="{Binding ResealNotice}" Foreground="{DynamicResource WbWarning}" TextWrapping="Wrap" />
+        <Button Command="{Binding ResealCommand}" IsVisible="{Binding CanReseal}" HorizontalAlignment="Left" Content="{loc:Tr PwReseal}" />
+      </StackPanel>
+      <TextBlock Text="{Binding ResealStatus}" IsVisible="{Binding ResealStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Foreground="{DynamicResource WbMuted}" TextWrapping="Wrap" />
+
       <TextBlock Text="{loc:Tr CiCdTargets}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource WbMuted}" />
       <ItemsControl ItemsSource="{Binding Targets}">
         <ItemsControl.ItemTemplate>

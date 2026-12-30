@@ -27,7 +27,19 @@ public sealed class ResealCommand(ILogger<ResealCommand> logger) : AsyncCommand<
         using var session = Session.FromEnvironment(new CardOpener(), settings.Url);
         var catalog = new StoreCatalog(session);
         var store = await catalog.StoreAsync(settings.Store, cancellationToken);
+        return await ResealWorkflow.RunAsync(session, store, logger, cancellationToken);
+    }
+}
 
+/// <summary>
+/// The shared re-seal body of <c>apass reseal</c> (Password Store) and <c>apass cicd reseal</c> (CI/CD Store): the
+/// sealed-store client already re-seals both families through one path (ADR 1084), so only resolving the store differs.
+/// </summary>
+internal static class ResealWorkflow
+{
+    public static async Task<int> RunAsync(
+        Session session, Alcifra.ApiClient.PasswordStore.PasswordFolderInfo store, ILogger logger, CancellationToken cancellationToken)
+    {
         if (!store.NeedsReseal)
         {
             logger.LogInformation("{Store} is already sealed to its readers' current certificates.", store.Name);

@@ -79,6 +79,20 @@ public sealed partial class PreviewViewModel : ObservableObject
     /// </remarks>
     [ObservableProperty] private bool _contentWasEnveloped;
 
+    /// <summary>
+    /// Set by the shell: runs when content that arrived as an envelope has just been decrypted on this surface — a
+    /// Sealed document whose stored envelope no longer matches its audience re-seals itself when a manager opens it.
+    /// </summary>
+    public Func<Task>? ContentDecrypted { get; set; }
+
+    partial void OnContentWasEnvelopedChanged(bool value)
+    {
+        if (value && LastRendered is not null && ContentDecrypted is { } decrypted)
+        {
+            Services.Safe.Fire(decrypted);
+        }
+    }
+
     // Text-path line wrapping (#1317). ON by default — that is what fixes the silent clipping this pane had
     // (no wrap, no horizontal scrollbar: a long line was simply unreachable) — and EPHEMERAL per document,
     // the fullscreen toggle's lifetime (ADRs 0295/0297), reset by OnPreviewTextChanged below. The horizontal
@@ -394,6 +408,7 @@ public sealed partial class PreviewViewModel : ObservableObject
                 {
                     Reset(null);
                     Media = sealedStreamed;
+                    ContentWasEnveloped = true;
                     return;
                 }
             }
@@ -432,6 +447,7 @@ public sealed partial class PreviewViewModel : ObservableObject
                 {
                     Reset(null);
                     Media = sealedStreamed;
+                    ContentWasEnveloped = true;
                     return;
                 }
             }

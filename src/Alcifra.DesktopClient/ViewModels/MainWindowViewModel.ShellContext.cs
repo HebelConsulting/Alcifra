@@ -320,6 +320,10 @@ public sealed partial class MainWindowViewModel
             preview.Api = api;
         }
 
+        // A Sealed document opened in the workbench re-seals itself when its audience moved on (owner, 2026-12-30);
+        // an offline archive has no server to write to.
+        Preview.ContentDecrypted = api is { IsArchive: false } ? OnPreviewContentDecryptedAsync : null;
+
         EnvelopeOpener.SignedIn = api is null ? EnvelopeOpener.NoSession
             : api.IsArchive ? _ => Task.FromResult(ArchiveAudience)
             : SignedInKeys.For(api.Core).CurrentAsync;

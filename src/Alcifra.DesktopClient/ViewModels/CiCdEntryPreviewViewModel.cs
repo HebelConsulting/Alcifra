@@ -29,11 +29,15 @@ public sealed partial class CiCdEntryPreviewViewModel : ObservableObject
     private readonly PasswordEntryInfo _entry;
     private readonly CiCdStoreClient _client;
     private readonly SecretFieldServices _services;
+    private PasswordFolderInfo? _store;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
 
-    public CiCdEntryPreviewViewModel(PasswordEntryInfo entry, CiCdStoreClient client, SecretFieldServices services)
+    public CiCdEntryPreviewViewModel(PasswordEntryInfo entry, CiCdStoreClient client, SecretFieldServices services, PasswordFolderInfo? store = null)
     {
-        (_entry, _client, _services) = (entry, client, services);
+        (_entry, _client, _services, _store) = (entry, client, services, store);
+        _needsReseal = store?.NeedsReseal == true;
+        _resealUrgent = store?.UrgentReseal == true;
+        _canReseal = store?.CanReseal == true;
         var index = entry.CiCd ?? new CiCdIndexInfo([], [], [], []);
         Targets = index.Targets;
         SecretKeys = index.SecretKeys;
@@ -44,6 +48,25 @@ public sealed partial class CiCdEntryPreviewViewModel : ObservableObject
     public string Name => _entry.Name;
 
     public PasswordEntryInfo Entry => _entry;
+
+    /// <summary>The store this secret belongs to, as read with the entry; null where the preview was built without one.</summary>
+    public PasswordFolderInfo? Store => _store;
+
+    /// <summary>Whether the store's envelopes still name other certificates than its readers hold now.</summary>
+    [ObservableProperty] private bool _needsReseal;
+
+    /// <summary>Whether a revoked key can still read the store, so the notice asks for an immediate re-seal.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResealNotice))]
+    private bool _resealUrgent;
+
+    public string ResealNotice => Strings.Get(ResealUrgent ? "PwUrgentReseal" : "PwNeedsReseal");
+
+    /// <summary>Whether this caller may re-seal the store (the server advertises the <c>reseal</c> rel).</summary>
+    [ObservableProperty] private bool _canReseal;
+
+    /// <summary>What the last re-seal did (or why it could not), shown beneath the notice.</summary>
+    [ObservableProperty] private string? _resealStatus;
 
     public IReadOnlyList<string> Targets { get; }
 
@@ -75,6 +98,12 @@ public sealed partial class CiCdEntryPreviewViewModel : ObservableObject
 
     /// <summary>Set by the host: opens the editor over the opened content.</summary>
     public Func<CiCdEntryPreviewViewModel, Task>? Edit { get; set; }
+
+    /// <summary>Set by the host: re-seals the store with the user's key (one PIN for every secret).</summary>
+    public Func<CiCdEntryPreviewViewModel, Task>? Reseal { get; set; }
+
+    [RelayCommand]
+    private Task ResealAsync() => Reseal?.Invoke(this) ?? Task.CompletedTask;
 
     /// <summary>Opens the values with the key: one PIN, held by the card session.</summary>
     [RelayCommand]
@@ -109,7 +138,27 @@ public sealed partial class CiCdEntryPreviewViewModel : ObservableObject
         }
 
         IsOpened = true;
+
+        // The key has just opened this entry, so the card session is warm: if the store's envelopes no longer match its
+        // readers' certificates, re-seal it now (owner, 2026-12-30; ADR 0964/1084) rather than waiting for a manual act.
+        if (NeedsReseal && CanReseal && Reseal is { } reseal)
+        {
+            await reseal(this);
+        }
     }
+
+    /// <summary>Applies a finished re-seal's fresh store state and outcome — called by the host after the shared client ran.</summary>
+    public void ApplyReseal(PasswordFolderInfo store, PasswordResealOutcome outcome)
+    {
+        _store = store;
+        NeedsReseal = store.NeedsReseal;
+        ResealUrgent = store.UrgentReseal;
+        CanReseal = store.CanReseal;
+        ResealStatus = PasswordNotices.Describe(outcome);
+    }
+
+    /// <summary>The re-seal stopped before writing (a cancelled PIN, a refusal): say why under the notice.</summary>
+    public void ApplyResealFailure(string? reason) => ResealStatus = reason;
 
     [RelayCommand]
     private Task EditAsync() => Edit?.Invoke(this) ?? Task.CompletedTask;

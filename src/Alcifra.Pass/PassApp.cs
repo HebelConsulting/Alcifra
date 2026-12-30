@@ -120,6 +120,8 @@ public static class PassApp
                     .WithDescription("Make a secret, or replace it whole: --target, --secret, --from-file, --variable.");
                 cicd.AddCommand<CiCdAudienceCommand>("audience")
                     .WithDescription("Show or change who a CI/CD store is encrypted for, and re-seal it.");
+                cicd.AddCommand<CiCdResealCommand>("reseal")
+                    .WithDescription("Seal a CI/CD store's secrets again to its readers' current certificates.");
             });
             config.AddBranch("browser", browser =>
             {

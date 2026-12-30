@@ -93,6 +93,55 @@ public sealed class DesktopCiCdTests
         Assert.Equal("MACOS_CERT_P12_BASE64", Assert.Single(preview.Files).Name);
     }
 
+    // Owner, 2026-12-30: once the key has opened a secret, a store whose envelopes no longer match its readers'
+    // certificates is re-sealed at once — no manual re-seal click after a member enrols a new key.
+    [Fact]
+    public async Task Opening_a_secret_re_seals_a_stale_store_automatically()
+    {
+        DesktopClientOptions.ApiBaseUrl = _app.BaseUrl;
+        using var http = new HttpClient { BaseAddress = new Uri(_app.BaseUrl) };
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await Ui.GetUserTokenAsync(_app.BaseUrl));
+        var (restoreA, keyA) = await Alcifra.TestSupport.TestKeyEnrolment.EnrolKeyAsync(http, SelfHostedAppFixture.AdminEmail, $"CI key {Guid.NewGuid():N}"[..14]);
+        await using var _ = restoreA;
+
+        var repos = (await http.GetFromJsonAsync<JsonElement>("/api/repositories")).GetProperty("repositories");
+        var repo = repos.EnumerateArray().First(r => r.GetProperty("name").GetString() == "Demo Repository").GetProperty("id").GetGuid();
+        var created = await (await http.PostAsJsonAsync($"/api/documents/{repo}/children",
+            new { name = $"Pipelines {Guid.NewGuid():N}"[..18], maskId = Alcifra.Domain.Masks.WellKnownMaskIds.CiCdStore })).Content.ReadFromJsonAsync<JsonElement>();
+
+        var client = new CiCdStoreClient(ApiCore.Over(http), new KeyOpener(keyA));
+        var store = await client.GetStoreAsync((await client.ListStoresAsync()).Single(s => s.Id == created.GetProperty("id").GetGuid()).Href);
+        var entry = await client.CreateAsync(store, "Signing", new CiCdEntryContent(
+            ["github:HebelConsulting/Alcifra"], [new CiCdSecretValue("TOKEN", "hunter2"u8.ToArray(), IsFile: false)], []));
+
+        // A second key enrolled for the store's reader: the entry's envelope now lacks it, so the store needs a re-seal.
+        var (restoreB, keyB) = await Alcifra.TestSupport.TestKeyEnrolment.EnrolKeyAsync(http, SelfHostedAppFixture.AdminEmail, $"CI key {Guid.NewGuid():N}"[..14]);
+        await using var __ = restoreB;
+        var stale = await client.GetStoreAsync(store.Links.Href("self")!);
+        Assert.True(stale.NeedsReseal);
+        Assert.True(stale.CanReseal);
+
+        var preview = new CiCdEntryPreviewViewModel(entry, client,
+            new SecretFieldServices(new FakeClipboard(), _ => Task.CompletedTask, new TestShell(), new SecretScreens(_ => { })), stale);
+        preview.Reseal = async vm =>
+        {
+            var outcome = await client.Store.ResealAsync(stale);
+            vm.ApplyReseal(await client.GetStoreAsync(store.Links.Href("self")!), outcome);
+        };
+
+        await preview.OpenCommand.ExecuteAsync(null);
+
+        Assert.True(preview.IsOpened);
+        Assert.False(preview.NeedsReseal);
+        Assert.NotNull(preview.ResealStatus);
+        Assert.False((await client.GetStoreAsync(store.Links.Href("self")!)).NeedsReseal);
+
+        // The newly enrolled key opens the secret the automatic re-seal re-wrapped.
+        var withB = new CiCdStoreClient(ApiCore.Over(http), new KeyOpener(keyB));
+        var opened = await withB.OpenAsync(await withB.GetEntryAsync(entry.Links.Href("self")!));
+        Assert.Equal("hunter2", Encoding.UTF8.GetString(opened.Content.Secrets.Single().Value));
+    }
+
     // Opens an envelope the way a host's opener does: the S/MIME step, the in-memory key, the shared payload step.
     private sealed class KeyOpener(X509Certificate2 key) : IEnvelopeOpener
     {

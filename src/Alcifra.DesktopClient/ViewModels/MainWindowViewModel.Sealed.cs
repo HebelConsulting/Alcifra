@@ -133,9 +133,17 @@ public sealed partial class MainWindowViewModel
     /// <summary>The name of the item the details pane shows, for a dialog's heading.</summary>
     public string DetailDocumentName => _detailDocumentName ?? string.Empty;
 
+    private bool DetailIsSealedDocument() =>
+        SelectedItem is { IsFolder: false } selected && selected.Id == _selectedDocumentId
+        && SealedDocument.Is(selected.DocumentType);
+
     // The DOCUMENT's ETag from the read that filled the pane (ADR 0794): the audience is saved under the tag its own read
     // carried, and the re-seal under the one that save answered.
     private string? _detailDocumentETag;
+
+    // One automatic re-seal per document at a time: a preview decrypt and a native Open can both see the same stale
+    // envelope before the first re-seal finishes, and the second would be refused 412 by the first's tag move.
+    private Guid? _autoResealInFlight;
 
     /// <summary>The audience of the item the details pane shows (a Sealed document, or a store's item); null when it has none.</summary>
     public async Task<ContentAudienceInfo?> LoadDetailAudienceAsync()
@@ -234,7 +242,8 @@ public sealed partial class MainWindowViewModel
             var keys = new Services.SealKeyTrier(async cancellationToken =>
                 await ApiCore.ReadSealedAsync((await api.Documents.GetPreviewAsync(versions, cancellationToken)).DownloadUrl
                     ?? throw new ApiActionException(Strings.Get("SealLoadFailed")), cancellationToken));
-            return new SealInspectionViewModel(await new Alcifra.ApiClient.Inspection.SealInspectionClient(_api.Core).GetAsync(href), CanChangeAudience, keys);
+            var report = await new Alcifra.ApiClient.Inspection.SealInspectionClient(_api.Core).GetAsync(href);
+            return new SealInspectionViewModel(report, await MayResealDetailAsync(), keys);
         }
         catch (Exception e) when (e is ApiActionException or HttpRequestException)
         {
@@ -243,24 +252,166 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    // Shared documents: a manager with content-edit rights, nothing locked (the server's canChangeAudience). Personal
+    // spaces: the owner is the audience's manager by computation, although the audience itself cannot be edited there —
+    // the server admits the owner's re-seal, so the owner sees Re-seal and the automatic path runs for them too.
+    private async Task<bool> MayResealDetailAsync()
+    {
+        if (CanChangeAudience)
+        {
+            return true;
+        }
+
+        if (_api is null || _detailLinks?.Href("audience") is not { } href)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await new ContentAudienceClient(_api.Core).GetAsync(href) is { IsPersonal: true, IsMember: true };
+        }
+        catch (Exception e) when (e is ApiActionException or HttpRequestException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Seals the document again for its declared audience, unchanged (#2291): the inspection showed the envelope and the
-    /// audience apart. The same act as saving the audience (ADR 0983), so the caller's key opens it first.
+    /// audience apart. The caller's key opens the current content first; the audience itself is not rewritten — the
+    /// server admits a re-seal from an audience manager (ADR 0983), and the content is sealed to the certificates the
+    /// audience resource answers.
     /// </summary>
-    public async Task<bool> ResealDetailAsync()
+    public async Task<bool> ResealDetailAsync() =>
+        await LoadDetailAudienceAsync() is { } seen && await ResealDetailAsync(seen, announce: true);
+
+    private async Task<bool> ResealDetailAsync(ContentAudienceInfo seen, bool announce)
     {
-        if (await LoadDetailAudienceAsync() is not { } seen)
+        if (_api is null)
         {
             return false;
         }
 
-        if (!await SaveAudienceAsync(seen, [.. seen.Members.Select(AudienceChange.Of)]))
+        var api = _api;
+        var name = _detailDocumentName ?? string.Empty;
+        if (announce)
         {
+            Status = string.Format(Strings.Get("StSealingFile"), name);
+        }
+
+        try
+        {
+            await api.Documents.ResealForAudienceAsync(seen, DetailHref("versions"), name);
+        }
+        catch (EnvelopeStaysSealedException e)
+        {
+            if (announce)
+            {
+                ReportError(Strings.Get("StErrResealNotAudience"));
+            }
+            else
+            {
+                Services.DesktopLog.Warn(e, "The automatic re-seal of '{Document}' could not open its content", name);
+            }
+
+            return false;
+        }
+        catch (KeyPromptCancelledException)
+        {
+            if (announce)
+            {
+                Status = string.Empty;
+            }
+
+            return false;
+        }
+        catch (ApiActionException e)
+        {
+            if (announce)
+            {
+                ReportError(e.Message);
+            }
+            else
+            {
+                Services.DesktopLog.Warn(e, "The automatic re-seal of '{Document}' was refused", name);
+            }
+
+            return false;
+        }
+        catch (Exception e)
+        {
+            if (announce)
+            {
+                ReportError(string.Format(Strings.Get("StErrReseal"), name, e.Message));
+            }
+            else
+            {
+                Services.DesktopLog.Warn(e, "The automatic re-seal of '{Document}' failed", name);
+            }
+
             return false;
         }
 
+        await RefreshOpenFolderRowsAsync();
         Status = Strings.Get("SealResealed");
         return true;
+    }
+
+    // The Repositories preview decrypted something: only a Sealed document has an audience to re-seal for.
+    private Task OnPreviewContentDecryptedAsync() =>
+        _selectedDocumentId is { } documentId && DetailIsSealedDocument()
+            ? AutoResealSealedDetailAsync(documentId)
+            : Task.CompletedTask;
+
+    /// <summary>
+    /// Owner, 2026-12-30: once a Sealed document's content has just been decrypted on this device, a manager re-seals it
+    /// at once when the stored envelope no longer matches its declared audience (a member enrolled a new key, or left) —
+    /// the same rule as opening a CI/CD secret (ADR 1084). Only a manager may re-seal a Sealed document (ADR 0983); a
+    /// personal-space document's owner is its manager and is re-sealed the same way. A failure is logged, never laid
+    /// over the content the user opened; the next open or Inspect seal shows the state again.
+    /// </summary>
+    private async Task AutoResealSealedDetailAsync(Guid documentId)
+    {
+        if (_api is null || _detailLinks is not { } links
+            || links.Href("seal-inspection") is not { } inspectionHref
+            || links.Href("audience") is not { } audienceHref
+            || _autoResealInFlight == documentId)
+        {
+            return;
+        }
+
+        _autoResealInFlight = documentId;
+        try
+        {
+            var report = await new Alcifra.ApiClient.Inspection.SealInspectionClient(_api.Core).GetAsync(inspectionHref);
+            if (_selectedDocumentId != documentId || !ReferenceEquals(_detailLinks, links) || report.Audience is not { Matches: false })
+            {
+                return;
+            }
+
+            var seen = await new ContentAudienceClient(_api.Core).GetAsync(audienceHref);
+            if (_selectedDocumentId != documentId || !ReferenceEquals(_detailLinks, links)
+                || !(CanChangeAudience || (seen.IsPersonal && seen.IsMember)))
+            {
+                return;
+            }
+
+            Services.DesktopLog.Info(
+                "Re-sealing document {DocumentId} automatically: its envelope no longer matches its declared audience", documentId);
+            await ResealDetailAsync(seen, announce: false);
+        }
+        catch (Exception e) when (e is ApiActionException or HttpRequestException or OperationCanceledException or EnvelopeNotOpenedException)
+        {
+            Services.DesktopLog.Warn(e, "The automatic re-seal of document {DocumentId} did not finish", documentId);
+        }
+        finally
+        {
+            if (_autoResealInFlight == documentId)
+            {
+                _autoResealInFlight = null;
+            }
+        }
     }
 
     /// <summary>
