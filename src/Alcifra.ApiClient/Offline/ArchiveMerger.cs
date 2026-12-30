@@ -56,6 +56,7 @@ public sealed class ArchiveMerger
         ("tree/document-tags.jsonl", "documentId"),
         (SyncMetadata.TagsPath, "documentId"),
         (SyncMetadata.CapabilitiesPath, "documentId"),
+        (SyncMetadata.CreateKindsPath, "documentId"),
     ];
 
     private readonly string _directory;

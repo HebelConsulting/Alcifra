@@ -9131,6 +9131,24 @@ Se envió a través de {0}, como {1}.</value>
   <data name="OfflinePendingDiscarded" xml:space="preserve">
     <value>Lote pendiente de {0} descartado.</value>
   </data>
+  <data name="OfflinePendingApply" xml:space="preserve">
+    <value>Aplicar lote</value>
+  </data>
+  <data name="OfflinePendingApplied" xml:space="preserve">
+    <value>Aplicadas {0} entradas pendientes.</value>
+  </data>
+  <data name="OfflinePendingAlreadyApplied" xml:space="preserve">
+    <value>El lote pendiente ya se aplicó aquí.</value>
+  </data>
+  <data name="OfflinePendingNeedsResolution" xml:space="preserve">
+    <value>{0} entradas pendientes necesitan una resolución antes de aplicarse.</value>
+  </data>
+  <data name="OfflineStageToDesktop" xml:space="preserve">
+    <value>Enviar al escritorio</value>
+  </data>
+  <data name="OfflineStagedToDesktop" xml:space="preserve">
+    <value>Preparado para el escritorio: resuélvelo y aplícalo en la pestaña Lotes pendientes.</value>
+  </data>
   <data name="OfflineCopySavedAt" xml:space="preserve">
     <value>Guardado {0}</value>
   </data>

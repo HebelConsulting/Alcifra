@@ -9131,6 +9131,24 @@
   <data name="OfflinePendingDiscarded" xml:space="preserve">
     <value>Batch in sospeso di {0} scartato.</value>
   </data>
+  <data name="OfflinePendingApply" xml:space="preserve">
+    <value>Applica batch</value>
+  </data>
+  <data name="OfflinePendingApplied" xml:space="preserve">
+    <value>Applicate {0} voci in sospeso.</value>
+  </data>
+  <data name="OfflinePendingAlreadyApplied" xml:space="preserve">
+    <value>Il batch in sospeso è già stato applicato qui.</value>
+  </data>
+  <data name="OfflinePendingNeedsResolution" xml:space="preserve">
+    <value>{0} voci in sospeso richiedono una risoluzione prima di essere applicate.</value>
+  </data>
+  <data name="OfflineStageToDesktop" xml:space="preserve">
+    <value>Invia al desktop</value>
+  </data>
+  <data name="OfflineStagedToDesktop" xml:space="preserve">
+    <value>Messo a disposizione per il desktop: risolvilo e applicalo nella scheda Batch in sospeso.</value>
+  </data>
   <data name="OfflineCopySavedAt" xml:space="preserve">
     <value>Salvato {0}</value>
   </data>

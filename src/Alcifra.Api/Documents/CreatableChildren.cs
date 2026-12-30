@@ -76,6 +76,9 @@ public class CreatableChild
     /// </summary>
     public List<string> RequiredFields { get; set; } = [];
 
+    /// <summary>The mask version a create of this kind would use (its current version id), when the server knows it.</summary>
+    public Guid? MaskVersionId { get; set; }
+
     /// <summary>What to draw for this entry — the mask's icon token, or null for the shape default.</summary>
     /// <remarks>
     /// So a menu entry wears the same glyph the thing will wear once it exists. Without it the menu says
@@ -242,6 +245,7 @@ public static class CreatableChildren
             Href = $"/api/documents/{documentId}/{path}",
             Method = "POST",
             MaskHref = $"/api/masks/{maskId}",
+            MaskVersionId = rules.CurrentVersionIdOf(maskId),
             RequiredFields = [.. rules.RequiredFieldsOf(maskId)],
             FolderMask = LegacySlugs.GetValueOrDefault(maskId),
             Prompt = prompt,

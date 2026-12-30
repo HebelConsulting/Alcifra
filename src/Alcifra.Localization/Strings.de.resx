@@ -9131,6 +9131,24 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="OfflinePendingDiscarded" xml:space="preserve">
     <value>Ausstehender Stapel von {0} verworfen.</value>
   </data>
+  <data name="OfflinePendingApply" xml:space="preserve">
+    <value>Stapel anwenden</value>
+  </data>
+  <data name="OfflinePendingApplied" xml:space="preserve">
+    <value>{0} ausstehende(r) Eintrag/Einträge angewendet.</value>
+  </data>
+  <data name="OfflinePendingAlreadyApplied" xml:space="preserve">
+    <value>Der ausstehende Stapel wurde hier bereits angewendet.</value>
+  </data>
+  <data name="OfflinePendingNeedsResolution" xml:space="preserve">
+    <value>{0} ausstehende(r) Eintrag/Einträge müssen vor dem Anwenden aufgelöst werden.</value>
+  </data>
+  <data name="OfflineStageToDesktop" xml:space="preserve">
+    <value>An Desktop senden</value>
+  </data>
+  <data name="OfflineStagedToDesktop" xml:space="preserve">
+    <value>Für den Desktop bereitgestellt – im Reiter „Ausstehende Stapel“ auflösen und anwenden.</value>
+  </data>
   <data name="OfflineCopySavedAt" xml:space="preserve">
     <value>Gespeichert {0}</value>
   </data>

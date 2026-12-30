@@ -108,6 +108,9 @@ public sealed partial class DocumentsClient
                 e.TryGetProperty("maskHref", out var mh) && mh.ValueKind == JsonValueKind.String ? mh.GetString() : null,
                 e.TryGetProperty("requiredFields", out var rf) && rf.ValueKind == JsonValueKind.Array
                     ? [.. rf.EnumerateArray().Select(f => f.GetString() ?? string.Empty)]
+                    : null,
+                e.TryGetProperty("maskVersionId", out var mv) && mv.ValueKind == JsonValueKind.String && mv.TryGetGuid(out var versionId)
+                    ? versionId
                     : null))]
             : [];
 }

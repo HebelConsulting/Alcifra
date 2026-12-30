@@ -190,6 +190,7 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
         };
         StampCreator(row);
         _rows[DocumentsPath].Add(row);
+        AddFields(id, payload.Fields);
     }
 
     private void NewDocument(SyncJournalEntry entry)
@@ -212,11 +213,36 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
         };
         StampCreator(row);
         _rows[DocumentsPath].Add(row);
+        AddFields(id, payload.Fields);
         if (hasContent)
         {
             AddVersionRow(entry, id, entry.Target.VersionId ?? DeterministicId(entry, "version"), 1,
                 payload.Sha256!, payload.FileExtension ?? Path.GetExtension(payload.Name), payload.DocumentDate,
                 payload.DocumentTime, entry.AuthoredAt);
+        }
+    }
+
+    private void AddFields(Guid documentId, IReadOnlyList<OfflineFieldValue>? fields)
+    {
+        if (fields is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var rows = _rows[IndexDataPath];
+        foreach (var field in fields)
+        {
+            rows.RemoveAll(r => GuidOf(r, "documentId") == documentId && GuidOf(r, "fieldDefinitionId") == field.FieldDefinitionId);
+            for (var ordinal = 0; ordinal < field.Values.Count; ordinal++)
+            {
+                rows.Add(new JsonObject
+                {
+                    ["documentId"] = documentId,
+                    ["fieldDefinitionId"] = field.FieldDefinitionId,
+                    ["value"] = field.Values[ordinal],
+                    ["ordinal"] = ordinal,
+                });
+            }
         }
     }
 
@@ -358,6 +384,11 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
             ["mentions"] = MentionsOf(payload.Body),
             ["createdAt"] = entry.AuthoredAt,
         };
+        if (payload.EditedAt is { } editedAt)
+        {
+            row["editedAt"] = editedAt;
+        }
+
         StampCreator(row);
         _rows[ChatPath].Add(row);
     }
@@ -372,6 +403,7 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
         var payload = Payload<ChatMessagePayload>(entry);
         row["body"] = payload.Body;
         row["mentions"] = MentionsOf(payload.Body);
+        row["editedAt"] = entry.AuthoredAt;
     }
 
     private void TagChanged(SyncJournalEntry entry, bool add)

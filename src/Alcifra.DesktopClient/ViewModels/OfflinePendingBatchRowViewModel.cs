@@ -26,11 +26,35 @@ public sealed partial class OfflinePendingBatchRowViewModel : ObservableObject
         _owner = owner;
         InspectCommand = new AsyncRelayCommand(() => _owner.TogglePendingEntriesAsync(this));
         DiscardCommand = new AsyncRelayCommand(() => _owner.DiscardPendingBatchAsync(this));
+        ApplyCommand = new AsyncRelayCommand(() => _owner.ApplyPendingBatchAsync(this));
     }
 
     public OfflinePendingBatchSummary Summary { get; }
 
     public ObservableCollection<OfflinePendingEntryRowViewModel> Entries { get; } = [];
+
+    /// <summary>Entries the apply attempt left conflicted or refused, each resolvable through the shared resolver.</summary>
+    public ObservableCollection<OfflinePendingConflictRowViewModel> Conflicts { get; } = [];
+
+    public bool HasConflicts => Conflicts.Count > 0;
+
+    /// <summary>The materialised working store for this pending batch, once opened in this dialog session.</summary>
+    internal OfflinePendingBatchSession? Session { get; set; }
+
+    internal void SetChanges(OfflineChangeList list)
+    {
+        Conflicts.Clear();
+        foreach (var row in list.Rows.Where(r => r.State is "conflicted" or "refused"))
+        {
+            Conflicts.Add(new OfflinePendingConflictRowViewModel(row, this, _owner));
+        }
+
+        OnPropertyChanged(nameof(HasConflicts));
+    }
+
+    public IReadOnlyList<OfflineFolderOption> Folders => _owner.Folders;
+
+    public bool MergeToolAvailable => !string.IsNullOrWhiteSpace(_owner.MergeToolCommand);
 
     /// <summary>The full batch id (the idempotency key that created/resumed the batch).</summary>
     public string BatchKey => Summary.BatchId.ToString();
@@ -100,6 +124,8 @@ public sealed partial class OfflinePendingBatchRowViewModel : ObservableObject
     public ICommand InspectCommand { get; }
 
     public ICommand DiscardCommand { get; }
+
+    public ICommand ApplyCommand { get; }
 
     internal void ClearEntriesError()
     {
@@ -214,6 +240,134 @@ public sealed class OfflinePendingEntryRowViewModel
     private static string FirstTargetId(SyncJournalTarget target) =>
         (target.DocumentId ?? target.ParentId ?? target.VersionId ?? target.AnnotationId
             ?? target.ChatMessageId ?? target.FieldDefinitionId ?? target.ReferenceId)?.ToString() ?? string.Empty;
+}
+
+/// <summary>One conflicted or refused entry of a staged pending batch after a desktop apply attempt.</summary>
+public sealed partial class OfflinePendingConflictRowViewModel : ObservableObject
+{
+    private readonly OfflinePendingBatchRowViewModel _batch;
+    private readonly OfflineSyncViewModel _owner;
+
+    public OfflinePendingConflictRowViewModel(OfflineChangeRow row, OfflinePendingBatchRowViewModel batch, OfflineSyncViewModel owner)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(owner);
+        Row = row;
+        _batch = batch;
+        _owner = owner;
+        _mergedValueText = row.Conflict?.Values is { } values ? string.Join('\n', values) : string.Empty;
+        KeepServerCommand = new AsyncRelayCommand(() => _owner.ResolvePendingAsync(batch, s => s.KeepServerAsync(Row.Entry.IdempotencyKey)));
+        KeepLocalCommand = new AsyncRelayCommand(() => Conflict is { } conflict
+            ? _owner.ResolvePendingAsync(batch, s => s.KeepLocalAsync(Row.Entry.IdempotencyKey, conflict))
+            : Task.CompletedTask);
+        KeepBothCommand = new AsyncRelayCommand(() => Conflict is { } conflict
+            ? _owner.ResolvePendingAsync(batch, s => s.KeepBothAsync(Row.Entry.IdempotencyKey, conflict))
+            : Task.CompletedTask);
+        EditMergedCommand = new AsyncRelayCommand(() => Conflict is { Kind: "indexField" } conflict
+            ? _owner.ResolvePendingAsync(batch, s => s.EditMergedIndexFieldAsync(Row.Entry.IdempotencyKey, conflict, SplitValues(MergedValueText)))
+            : Task.CompletedTask);
+        FileDuplicateAsNewCommand = new AsyncRelayCommand(() => Conflict is { Kind: "content" } conflict
+            ? _owner.ResolvePendingAsync(batch, s => s.FileDuplicateAsNewAsync(Row.Entry.IdempotencyKey, conflict))
+            : Task.CompletedTask);
+        MergeToolCommand = new AsyncRelayCommand(() => _owner.MergePendingWithToolAsync(batch, this));
+        RetargetCommand = new AsyncRelayCommand(RetargetAsync);
+        RetargetVersionAsNewDocumentCommand = new AsyncRelayCommand(RetargetVersionAsNewDocumentAsync);
+        DiscardCommand = new AsyncRelayCommand(() => _owner.ResolvePendingAsync(batch, s => s.KeepServerAsync(Row.Entry.IdempotencyKey)));
+    }
+
+    public OfflineChangeRow Row { get; }
+
+    public SyncJournalEntry Entry => Row.Entry;
+
+    public OfflineSyncConflict? Conflict => Row.Conflict;
+
+    public string TargetName => Row.TargetName;
+
+    public string OldValue => Row.OldValue ?? string.Empty;
+
+    public string NewValue => Row.NewValue ?? string.Empty;
+
+    public string State => Row.State;
+
+    public string OperationLabel => Strings.Get($"OfflineOp{Row.Entry.Operation}");
+
+    public string StateLabel => Strings.Get($"OfflineState_{Row.State}");
+
+    public string ErrorText => Row.ErrorCode is { Length: > 0 } code
+        ? (Row.ErrorDetail is { Length: > 0 } detail ? detail : ApiErrorText.For(code))
+        : Row.Conflict is { } conflict ? OfflineConflictText(conflict) : string.Empty;
+
+    public bool CanKeepLocal => Conflict is not null && Row.Entry.Operation is not SyncOperationKind.NewDocument;
+
+    public bool CanKeepBoth => Conflict is not null && Row.Entry.Operation is SyncOperationKind.AnnotationUpdated or SyncOperationKind.NewVersion or SyncOperationKind.NewDocument;
+
+    public bool CanEditMerged => Conflict is { Kind: "indexField" } && Row.Entry.Operation == SyncOperationKind.IndexFieldSet;
+
+    public bool CanFileDuplicateAsNew => Conflict is { Kind: "content" } && Row.Entry.Operation is SyncOperationKind.NewDocument or SyncOperationKind.NewVersion;
+
+    public bool CanRetarget => Row.Entry.Operation is SyncOperationKind.NewDocument or SyncOperationKind.NewFolder
+        && Row.State is "conflicted" or "refused";
+
+    public bool CanRetargetVersion => Row.Entry.Operation == SyncOperationKind.NewVersion
+        && Row.State is "conflicted" or "refused";
+
+    public bool CanUseMergeTool => _batch.MergeToolAvailable && Conflict is { Kind: "version" }
+        && Row.Entry.Operation == SyncOperationKind.NewVersion;
+
+    public IReadOnlyList<OfflineFolderOption> Folders => _batch.Folders;
+
+    [ObservableProperty] private string _mergedValueText;
+    [ObservableProperty] private OfflineFolderOption? _selectedRetargetFolder;
+
+    public ICommand KeepServerCommand { get; }
+    public ICommand KeepLocalCommand { get; }
+    public ICommand KeepBothCommand { get; }
+    public ICommand EditMergedCommand { get; }
+    public ICommand FileDuplicateAsNewCommand { get; }
+    public ICommand MergeToolCommand { get; }
+    public ICommand RetargetCommand { get; }
+    public ICommand RetargetVersionAsNewDocumentCommand { get; }
+    public ICommand DiscardCommand { get; }
+
+    private async Task RetargetAsync()
+    {
+        if (SelectedRetargetFolder is not { } folder)
+        {
+            _owner.SetPendingError(Strings.Get("OfflineChooseFolder"));
+            return;
+        }
+
+        await _owner.ResolvePendingAsync(_batch, s => s.RetargetAsync(Row.Entry.IdempotencyKey, folder.Id));
+    }
+
+    private async Task RetargetVersionAsNewDocumentAsync()
+    {
+        if (SelectedRetargetFolder is not { } folder)
+        {
+            _owner.SetPendingError(Strings.Get("OfflineChooseFolder"));
+            return;
+        }
+
+        var name = string.IsNullOrWhiteSpace(TargetName) ? "Offline version" : TargetName;
+        await _owner.ResolvePendingAsync(_batch, s => s.RetargetVersionAsNewDocumentAsync(Row.Entry.IdempotencyKey, folder.Id, name));
+    }
+
+    private static IReadOnlyList<string> SplitValues(string text) =>
+        [.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+    private static string OfflineConflictText(OfflineSyncConflict conflict) => conflict.Kind switch
+    {
+        "indexField" => string.Format(Strings.Get("OfflineConflictIndexField"), string.Join(", ", conflict.Values ?? [])),
+        "annotation" => string.Format(Strings.Get("OfflineConflictAnnotation"), conflict.Text ?? string.Empty),
+        "chat" => Strings.Get("OfflineConflictChat"),
+        "tag" => string.Format(Strings.Get("OfflineConflictTag"), conflict.Tag ?? string.Empty),
+        "reference" => Strings.Get("OfflineConflictReference"),
+        "document" => string.Format(Strings.Get("OfflineConflictDocument"), conflict.Name ?? string.Empty),
+        "version" => Strings.Get("OfflineConflictVersion"),
+        "content" => Strings.Get("OfflineConflictContent"),
+        _ => conflict.Kind,
+    };
 }
 
 /// <summary>The localized labels for the journal's operation kinds in the sync dialog.</summary>

@@ -258,6 +258,42 @@ public sealed class OfflineEditSessionTests
     }
 
     [Fact]
+    public async Task Typed_folders_and_typed_cards_keep_their_fields_and_structured_payload()
+    {
+        var (store, session, directory) = await OpenAsync();
+        try
+        {
+            var folderOutcome = await session.CreateFolderAsync(RootId, "Case folder", MaskVersionId,
+                [new OfflineFieldValue(FieldId, ["N-1"])]);
+            var folderEntry = Assert.Single(folderOutcome.Changed);
+            var folderPayload = SyncJournal.PayloadOf<NewFolderPayload>(folderEntry);
+            Assert.Equal(MaskVersionId, folderPayload.MaskVersionId);
+            Assert.Equal(["N-1"], folderPayload.Fields!.Single().Values);
+            var folderId = folderEntry.Target.DocumentId!.Value;
+
+            const string card = """{"givenName":"Ada","familyName":"Lovelace"}""";
+            var cardOutcome = await session.CreateTypedCardAsync(folderId, "contact", "Ada Lovelace", card);
+            var cardEntry = Assert.Single(cardOutcome.Changed);
+            var cardPayload = SyncJournal.PayloadOf<NewDocumentPayload>(cardEntry);
+            Assert.Equal("contact", cardPayload.TypedCardKind);
+            Assert.Equal(card, cardPayload.TypedCardJson);
+            Assert.Equal(SyncOperationKind.NewDocument, cardEntry.Operation);
+
+            await Assert.ThrowsAsync<OfflineEditException>(() =>
+                session.CreateTypedCardAsync(folderId, "folder", "Not a card", card));
+
+            var snapshot = await session.SnapshotAsync();
+            var archive = await OfflineArchive.OpenAsync(snapshot);
+            Assert.Equal(["N-1"], archive.Fields(folderId).Single(f => f.Name == "Case number").Values);
+            Assert.Equal("Ada Lovelace", archive.Document(cardEntry.Target.DocumentId!.Value)!.Name);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Capabilities_refuse_and_repeated_edits_coalesce_to_the_latest_value()
     {
         var (store, session, directory) = await OpenAsync();
@@ -396,6 +432,14 @@ public sealed class OfflineEditSessionTests
             Assert.DoesNotContain(journal, e => e.Operation == SyncOperationKind.ChatMessageEdited && e.Target.ChatMessageId == localId);
             var addedEntry = journal.Single(e => e.Operation == SyncOperationKind.ChatMessageAdded && e.Target.ChatMessageId == localId);
             Assert.Equal("Local message edited", SyncJournal.PayloadOf<ChatMessagePayload>(addedEntry).Body);
+
+            var archive = await OfflineArchive.OpenAsync(await session.SnapshotAsync());
+            var edited = Assert.Single(archive.Chat(DocId), m => m.Id == MessageId);
+            Assert.Equal("Edited again", edited.Body);
+            Assert.NotNull(edited.EditedAt);
+            var localEdited = Assert.Single(archive.Chat(DocId), m => m.Id == localId);
+            Assert.Equal("Local message edited", localEdited.Body);
+            Assert.NotNull(localEdited.EditedAt);
         }
         finally
         {

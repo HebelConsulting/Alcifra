@@ -143,6 +143,9 @@ public partial class ServiceWriteScopeTests
         // Offline write-back slice 4's shared create door: creates a NEW document/folder (no prior state for a
         // precondition); the online create-child endpoint and OfflineSyncBatchService's per-item transaction both call it.
         ["DocumentChildCreationOperation.cs"] = CalleeOfAContract,
+        // Offline write-back's typed-card create (mobile #532): creates a NEW contact/appointment through the shared
+        // composer and finalizer; OfflineSyncItemApplier calls it inside the batch's per-item transaction.
+        ["TypedCardCreationOperation.cs"] = CalleeOfAContract,
         // Incremental source-exporter sync (ADR 1242): the same per-item batch transaction and signed batch lifecycle;
         // the appliers, executor and result helper only run inside OfflineSyncBatchService.ApplyAsync's request.
         ["IncrementalMigrationApplier.cs"] = "SYNC SESSION STATE. " + CalleeOfAContract,

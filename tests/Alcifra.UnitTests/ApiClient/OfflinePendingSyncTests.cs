@@ -213,6 +213,50 @@ public sealed class OfflinePendingSyncTests : ApiClientSettingsTest
         Assert.Equal([("DELETE", "/api/custom/batches/42")], handler.Requests.Select(r => (r.Method.Method, r.Uri.AbsolutePath)));
     }
 
+    [Fact]
+    public async Task Pending_batch_session_materialises_the_fragment_and_discards_once_nothing_remains()
+    {
+        var directory = Directory.CreateTempSubdirectory("pending-session-").FullName;
+        try
+        {
+            var documentId = Guid.NewGuid();
+            var journal = new List<SyncJournalEntry>();
+            var entry = SyncJournal.Next(journal, Guid.NewGuid(), SyncOperationKind.Rename,
+                new SyncJournalTarget(DocumentId: documentId),
+                new SyncJournalBase(DocumentEtag: "\"etag\""), new RenamePayload("New name"));
+            var batchId = Guid.CreateVersion7();
+            var now = DateTimeOffset.UtcNow;
+            var state = new OfflinePendingBatchState(batchId, Guid.NewGuid(), Guid.NewGuid(), "Phone", new string('a', 64),
+                now, now, now.AddDays(30),
+                [new OfflinePendingEntryState(1, entry.IdempotencyKey, (int)SyncOperationKind.Rename, true, entry.Hash ?? string.Empty, SyncJournal.SerializeEntry(entry))],
+                [], "/api/custom/batches/42");
+            var handler = new FakeHandler(request => (request.Method.Method, request.RequestUri!.AbsolutePath) switch
+            {
+                ("DELETE", "/api/custom/batches/42") => new HttpResponseMessage(HttpStatusCode.NoContent),
+                _ => FakeHandler.Json("{}", HttpStatusCode.NotFound),
+            });
+            var core = Core(handler);
+            var pending = new OfflinePendingSyncClient(core);
+            var session = await OfflinePendingBatchSession.OpenAsync(pending, state, directory);
+
+            var rows = await session.ListAsync();
+            var row = Assert.Single(rows.Rows);
+            Assert.Equal("New name", row.NewValue);
+            Assert.Equal("pending", row.State);
+
+            await session.KeepServerAsync(entry.IdempotencyKey);
+            Assert.Empty((await session.ListAsync()).Rows);
+
+            var applied = await session.ApplyAsync(new TestOfflineSigningKey(null!, Guid.NewGuid()), core);
+            Assert.True(applied.Completed);
+            Assert.Equal([("DELETE", "/api/custom/batches/42")], handler.Requests.Select(r => (r.Method.Method, r.Uri.AbsolutePath)));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static ApiCore Core(FakeHandler handler) =>
         ApiCore.Over(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
 }

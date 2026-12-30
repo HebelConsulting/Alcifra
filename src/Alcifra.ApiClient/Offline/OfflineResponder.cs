@@ -164,6 +164,26 @@ public sealed partial class OfflineResponder(OfflineArchive initialArchive, bool
                     links = new[] { Link("self", $"/offline/documents/{mdef}/mask-definition") },
                 })
                 : NotFound(),
+            ["offline", "masks", var maskVersion] => Guid.TryParse(maskVersion, out var mv) && archive.CreateKindFields(mv) is { } kindFields
+                ? Json(new
+                {
+                    fields = kindFields.Select(f => new
+                    {
+                        id = f.Id,
+                        name = f.Name,
+                        dataType = f.DataType,
+                        isRequired = f.IsRequired,
+                        isList = f.IsList,
+                        requiresMailRouting = f.RequiresMailRouting,
+                        classifierOwned = f.ClassifierOwned,
+                        formatPattern = f.FormatPattern,
+                        maxTextLength = f.MaxTextLength,
+                        minValue = f.MinValue,
+                        maxValue = f.MaxValue,
+                    }),
+                    links = new[] { Link("self", $"/offline/masks/{mv}") },
+                })
+                : NotFound(),
             ["offline", "documents", var id, "index-data"] => Guid.TryParse(id, out var x) && archive.Document(x) is not null
                 ? Json(new { fields = archive.Fields(x).Select(field => new { fieldName = field.Name, values = field.Values, dataType = field.DataType }) })
                 : NotFound(),
@@ -191,6 +211,9 @@ public sealed partial class OfflineResponder(OfflineArchive initialArchive, bool
                         body = m.Body,
                         authorName = m.Author,
                         createdAt = m.CreatedAt,
+                        kind = m.Kind,
+                        editedAt = m.EditedAt,
+                        canEdit = CanEditMessage(m),
                         mentions = m.Mentions.Select(x => new { userId = x.UserId, displayName = x.DisplayName }),
                     }),
                     links = new[] { Link("self", $"/offline/documents/{c}/chat") },
@@ -694,6 +717,7 @@ public sealed partial class OfflineResponder(OfflineArchive initialArchive, bool
             canManagePermissions = false,
             canCreateChildren = editable && capability?.CanCreateSubItems == true,
             canEditContent = editable && capability?.CanEditContent == true,
+            admits = editable ? archive.CreateKinds(d.Id).Select(kind => Admit(d.Id, kind)).ToArray() : [],
             links = Links(d, folder),
         };
     }
@@ -765,8 +789,37 @@ public sealed partial class OfflineResponder(OfflineArchive initialArchive, bool
         id = d.Id,
         name = d.Name,
         contentsSortOrder = 1,
+        admits = editable ? archive.CreateKinds(d.Id).Select(kind => Admit(d.Id, kind)).ToArray() : [],
         links = Links(d, archive.IsFolder(d.Id)),
     };
+
+    // One admitted kind in the server's admits shape (core #673): the offline copy mints its own href and mask
+    // definition address, and the New form reads the mask fields from that address.
+    private object Admit(Guid folderId, OfflineArchive.ArchivedCreateKind kind)
+    {
+        var path = kind.Prompt switch
+        {
+            "contact" => "contacts",
+            "appointment" => "appointments",
+            "note" => "notes",
+            _ => "children",
+        };
+        return new
+        {
+            maskId = kind.MaskId,
+            maskVersionId = kind.MaskVersionId,
+            name = kind.Name,
+            folder = kind.Folder,
+            href = $"/offline/documents/{folderId}/{path}",
+            folderMask = kind.FolderMask,
+            prompt = kind.Prompt,
+            icon = kind.Icon,
+            nameValuesHref = (string?)null,
+            nameValuesAreMultiple = false,
+            maskHref = kind.MaskVersionId is { } versionId ? $"/offline/masks/{versionId}" : null,
+            requiredFields = kind.RequiredFields,
+        };
+    }
 
     private object Version(OfflineArchive.ArchivedVersion v)
     {

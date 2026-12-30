@@ -57,9 +57,15 @@ public sealed partial class OfflineEditSession
         return await CapabilityAsync(documentId, journal, cancellationToken);
     }
 
-    public async Task<OfflineEditOutcome> CreateFolderAsync(
+    public Task<OfflineEditOutcome> CreateFolderAsync(
         Guid parentId, string name, Guid? maskVersionId = null, Guid? proposedId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CreateFolderAsync(parentId, name, maskVersionId, fields: null, proposedId, cancellationToken);
+
+    /// <summary>Creates a folder, with the mask's required field values for a typed folder (mobile #532).</summary>
+    public async Task<OfflineEditOutcome> CreateFolderAsync(
+        Guid parentId, string name, Guid? maskVersionId, IReadOnlyList<OfflineFieldValue>? fields,
+        Guid? proposedId = null, CancellationToken cancellationToken = default)
     {
         RequireName(name);
         var journal = await _store.ReadJournalAsync(cancellationToken);
@@ -67,7 +73,40 @@ public sealed partial class OfflineEditSession
         Require(capability, c => c.CanCreateSubItems, "create folders in");
         var id = proposedId is { } given && given != Guid.Empty ? given : Guid.CreateVersion7();
         var edit = SyncJournalEditEntry.Create(Guid.NewGuid(), SyncOperationKind.NewFolder,
-            new SyncJournalTarget(DocumentId: id, ParentId: parentId), null, new NewFolderPayload(name.Trim(), maskVersionId),
+            new SyncJournalTarget(DocumentId: id, ParentId: parentId), null,
+            new NewFolderPayload(name.Trim(), maskVersionId, fields is { Count: > 0 } ? fields : null),
+            authoredAt: DateTimeOffset.UtcNow);
+        var updated = await _store.EditJournalAsync(additions: [edit], cancellationToken: cancellationToken);
+        return Outcome(updated, edit);
+    }
+
+    /// <summary>
+    /// Creates a contact or an appointment offline through its dedicated form (mobile #532): the card travels as the
+    /// structured payload and the server creates the entry through the same vCard/iCalendar composer as online.
+    /// </summary>
+    public async Task<OfflineEditOutcome> CreateTypedCardAsync(
+        Guid parentId, string prompt, string name, string cardJson, Guid? maskVersionId = null,
+        IReadOnlyList<OfflineFieldValue>? fields = null, Guid? proposedId = null, CancellationToken cancellationToken = default)
+    {
+        if (prompt is not ("contact" or "appointment"))
+        {
+            throw new OfflineEditException($"'{prompt}' is not a typed card kind.");
+        }
+
+        RequireName(name);
+        if (string.IsNullOrWhiteSpace(cardJson))
+        {
+            throw new OfflineEditException("A typed card needs its structured content.");
+        }
+
+        var journal = await _store.ReadJournalAsync(cancellationToken);
+        var capability = await CapabilityAsync(parentId, journal, cancellationToken);
+        Require(capability, c => c.CanCreateSubItems, "create entries in");
+        var id = proposedId is { } given && given != Guid.Empty ? given : Guid.CreateVersion7();
+        var edit = SyncJournalEditEntry.Create(Guid.NewGuid(), SyncOperationKind.NewDocument,
+            new SyncJournalTarget(DocumentId: id, ParentId: parentId), null,
+            new NewDocumentPayload(name.Trim(), maskVersionId, Fields: fields is { Count: > 0 } ? fields : null,
+                TypedCardKind: prompt, TypedCardJson: cardJson),
             authoredAt: DateTimeOffset.UtcNow);
         var updated = await _store.EditJournalAsync(additions: [edit], cancellationToken: cancellationToken);
         return Outcome(updated, edit);

@@ -61,6 +61,7 @@ public static class ModuleApiServices
         services.AddScoped<Alcifra.Api.OfflineSync.MigrationOperationApplier>();
         services.AddScoped<Alcifra.Api.OfflineSync.IncrementalEntityApplier>();
         services.AddScoped<Alcifra.Api.OfflineSync.IncrementalMigrationApplier>();
+        services.AddScoped<Alcifra.Api.Documents.TypedCardCreationOperation>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncItemApplier>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncItemExecutor>();
         services.AddScoped<Alcifra.Api.OfflineSync.OfflineSyncBatchService>();

@@ -32,6 +32,18 @@ public sealed partial class OfflineResponder
         };
     }
 
+    // A user post is editable offline when it is this reader's own: created by the export's caller, or forged by
+    // this device's overlay journal (an authorless row, ADR 1230). A system entry is never editable (core ADR 1251).
+    private bool CanEditMessage(OfflineArchive.ArchivedMessage message)
+    {
+        if (!editable || message.Kind != 0 || message.CreatedByUserId is not { } creator)
+        {
+            return false;
+        }
+
+        return creator == Guid.Empty || (archive.Source?.UserId is { } caller && creator == caller);
+    }
+
     private object[] Links(OfflineArchive.ArchivedDocument d, bool folder)
     {
         var self = $"/offline/documents/{d.Id}";

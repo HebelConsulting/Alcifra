@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Alcifra.ApiClient;
@@ -19,16 +20,19 @@ public sealed class OfflinePendingBatchesTabTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("pending-batches-tab-").FullName;
     private readonly string _settingsPath = OfflineSyncDeviceSettingsFile.FilePath;
+    private readonly string? _previousPendingRoot = OfflineSyncViewModel.PendingStoreRoot;
     private readonly HttpClient? _previousAuthenticated = ApiCore.Authenticated;
 
     public OfflinePendingBatchesTabTests()
     {
         OfflineSyncDeviceSettingsFile.FilePath = Path.Combine(_directory, "offline-sync-settings.json");
+        OfflineSyncViewModel.PendingStoreRoot = Path.Combine(_directory, "pending");
     }
 
     public void Dispose()
     {
         OfflineSyncDeviceSettingsFile.FilePath = _settingsPath;
+        OfflineSyncViewModel.PendingStoreRoot = _previousPendingRoot;
         ApiCore.Authenticated = _previousAuthenticated;
         Directory.Delete(_directory, recursive: true);
     }
@@ -210,6 +214,62 @@ public sealed class OfflinePendingBatchesTabTests : IDisposable
         var refreshed = Assert.Single(vm.PendingBatches);
         Assert.Equal("Tablet", refreshed.DeviceNameText);
         Assert.False(vm.HasNoPendingBatches);
+    }
+
+    [Fact]
+    public async Task Applying_a_pending_batch_discards_it_once_nothing_remains()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var batchId = Guid.CreateVersion7();
+        var directory = Path.Combine(OfflineSyncViewModel.PendingStoreRoot!, batchId.ToString("N"));
+        await OfflineWorkingStore.CreateOrReuseAsync(new MinimalExport(), directory, "Pending batch");
+        var handler = new PendingHandler
+        {
+            Answer = request => (request.Method.Method, request.RequestUri!.AbsolutePath) switch
+            {
+                ("GET", "/api") => Json("""{"links":[{"rel":"offlineSyncPendingBatches","href":"/api/offline-sync/pending-batches"}]}"""),
+                ("GET", "/api/offline-sync/pending-batches") => Json(JsonSerializer.Serialize(new
+                {
+                    batches = new object[] { SummaryJson(batchId, "Phone", new string('a', 64), now, 1, 1, 0) },
+                    links = Array.Empty<object>(),
+                })),
+                ("GET", var path) when path == $"/api/offline-sync/pending-batches/{batchId}" => Json(JsonSerializer.Serialize(new
+                {
+                    batchId,
+                    journalId = Guid.NewGuid(),
+                    deviceId = Guid.NewGuid(),
+                    deviceName = "Phone",
+                    entriesHash = new string('a', 64),
+                    createdAt = now,
+                    updatedAt = now,
+                    expiresAt = now.AddDays(30),
+                    entries = Array.Empty<object>(),
+                    blobs = Array.Empty<object>(),
+                    links = new[] { new { rel = "self", href = $"/api/offline-sync/pending-batches/{batchId}", method = "GET" } },
+                })),
+                ("DELETE", var path) when path == $"/api/offline-sync/pending-batches/{batchId}" => new HttpResponseMessage(HttpStatusCode.NoContent),
+                _ => Json("{}", HttpStatusCode.NotFound),
+            },
+        };
+        var vm = await CreateVmAsync(handler);
+        vm.SigningKeyProvider = (_, _) => Task.FromResult<IOfflineSigningKey>(new UnusedSigningKey());
+        await vm.LoadPendingAsync();
+        var row = Assert.Single(vm.PendingBatches);
+
+        await ((IAsyncRelayCommand)row.ApplyCommand).ExecuteAsync(null);
+
+        Assert.Empty(vm.PendingBatches);
+        Assert.False(vm.PendingHasError);
+        Assert.Contains("already applied", vm.PendingStatusText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(handler.Requests, r => r.Method == HttpMethod.Delete && r.Path == $"/api/offline-sync/pending-batches/{batchId}");
+    }
+
+    private sealed class UnusedSigningKey : IOfflineSigningKey
+    {
+        public X509Certificate2 Certificate => null!;
+        public Guid DeviceId { get; } = Guid.NewGuid();
+        public Task<byte[]> SignAsync(OfflineSignatureAlgorithm algorithm, byte[] data, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No signing is expected here.");
     }
 
     [Fact]

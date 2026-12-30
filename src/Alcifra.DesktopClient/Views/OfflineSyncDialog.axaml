@@ -127,8 +127,10 @@
                                                     <TextBlock Text="{Binding DeviceNameText}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                     <TextBlock Text="{Binding StateLabel}" VerticalAlignment="Center" />
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Content="{loc:Tr OfflinePendingDiscard}"
-                                                        Command="{Binding DiscardCommand}" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                    <Button Content="{loc:Tr OfflinePendingApply}" Command="{Binding ApplyCommand}" />
+                                                    <Button Content="{loc:Tr OfflinePendingDiscard}" Command="{Binding DiscardCommand}" />
+                                                </StackPanel>
                                             </Grid>
                                             <WrapPanel Orientation="Horizontal">
                                                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,14,0"
@@ -195,6 +197,48 @@
                                                                 <TextBlock Grid.Column="3" Text="{Binding UnresolvedText}" />
                                                                 <TextBlock Grid.Column="4" Text="{Binding StateLabel}" TextTrimming="CharacterEllipsis" />
                                                             </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                            <StackPanel Spacing="5" IsVisible="{Binding HasConflicts}">
+                                                <TextBlock Text="{loc:Tr OfflineTabConflicts}" FontWeight="SemiBold" />
+                                                <ItemsControl ItemsSource="{Binding Conflicts}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:OfflinePendingConflictRowViewModel">
+                                                            <Border BorderBrush="{DynamicResource WbBorder}" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,8">
+                                                                <StackPanel Spacing="5">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <TextBlock Text="{Binding OperationLabel}" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="·" />
+                                                                        <TextBlock Text="{Binding TargetName}" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{Binding StateLabel}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <Button Content="{loc:Tr OfflineKeepLocal}" Command="{Binding KeepLocalCommand}" IsVisible="{Binding CanKeepLocal}" />
+                                                                        <Button Content="{loc:Tr OfflineKeepServer}" Command="{Binding KeepServerCommand}" />
+                                                                        <Button Content="{loc:Tr OfflineKeepBoth}" Command="{Binding KeepBothCommand}" IsVisible="{Binding CanKeepBoth}" />
+                                                                        <Button Content="{loc:Tr OfflineFileAsNew}" Command="{Binding FileDuplicateAsNewCommand}" IsVisible="{Binding CanFileDuplicateAsNew}" />
+                                                                        <Button Content="{loc:Tr OfflineMergeTool}" Command="{Binding MergeToolCommand}" IsVisible="{Binding CanUseMergeTool}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding CanEditMerged}">
+                                                                        <TextBox Text="{Binding MergedValueText, Mode=TwoWay}" AcceptsReturn="True" Width="360" Height="70" Watermark="{loc:Tr OfflineEditMergedHint}" />
+                                                                        <Button Content="{loc:Tr OfflineEditMerged}" Command="{Binding EditMergedCommand}" VerticalAlignment="Top" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding CanRetarget}">
+                                                                        <TextBlock Text="{loc:Tr OfflineRetargetFolder}" VerticalAlignment="Center" />
+                                                                        <ComboBox ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedRetargetFolder, Mode=TwoWay}" Width="260" />
+                                                                        <Button Content="{loc:Tr OfflineRetarget}" Command="{Binding RetargetCommand}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding CanRetargetVersion}">
+                                                                        <TextBlock Text="{loc:Tr OfflineRetargetFolder}" VerticalAlignment="Center" />
+                                                                        <ComboBox ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedRetargetFolder, Mode=TwoWay}" Width="260" />
+                                                                        <Button Content="{loc:Tr OfflineRetarget}" Command="{Binding RetargetVersionAsNewDocumentCommand}" />
+                                                                    </StackPanel>
+                                                                    <Button Content="{loc:Tr OfflineDiscard}" Command="{Binding DiscardCommand}" HorizontalAlignment="Left" />
+                                                                </StackPanel>
+                                                            </Border>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>

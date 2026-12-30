@@ -238,6 +238,95 @@ public partial class CertificateEnrolmentTests
     }
 
     [Fact]
+    public async Task Typed_folders_and_typed_contacts_created_offline_apply_their_fields_and_card()
+    {
+        using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Environment.SetEnvironmentVariable(VerifyKeyVariable, vendorKey.ExportSubjectPublicKeyInfoPem());
+        Environment.SetEnvironmentVariable(LicensesVariable, "1");
+        try
+        {
+            var rig = await RigAsync(vendorKey);
+            await _factory.GrantTenantAdminAsync(rig.AdminEmail);
+            var (signingKey, _) = await EnrollOfflineSigningAsync(rig);
+            var sync = new OfflineSyncClient(ApiCore.Over(rig.Admin));
+
+            var mask = await TestJson.Post(rig.Admin, "/api/masks", new
+            {
+                name = $"Case {Guid.NewGuid():N}"[..24],
+                fields = new object[] { new { name = "Case number", dataType = 0, isRequired = true, isList = false } },
+            });
+            var maskId = mask.GetProperty("id").GetGuid();
+            using (var scope = _factory.Services.CreateScope())
+            {
+                scope.ServiceProvider.GetRequiredService<CurrentTenantAccessor>().TenantId = rig.TenantId;
+                var db = scope.ServiceProvider.GetRequiredService<AlcifraDbContext>();
+                // The API creates tenant masks as item masks; a folder mask with a required field is what a typed
+                // folder create has to carry offline.
+                (await db.Masks.SingleAsync(m => m.Id == maskId)).IsFolderMask = true;
+                await db.SaveChangesAsync();
+            }
+
+            var maskVersionId = await CurrentMaskVersionIdAsync(rig.TenantId, maskId);
+            var fieldId = mask.GetProperty("fields")[0].GetProperty("id").GetGuid();
+
+            var proposedFolder = Guid.CreateVersion7();
+            var now = DateTimeOffset.UtcNow;
+            var folderEntries = new List<SyncJournalEntry>
+            {
+                SyncJournal.Next([], Guid.NewGuid(), SyncOperationKind.NewFolder,
+                    new SyncJournalTarget(DocumentId: proposedFolder, ParentId: rig.RepoId), null,
+                    new NewFolderPayload("Typed offline folder", maskVersionId, [new OfflineFieldValue(fieldId, ["C-7"])]),
+                    authoredAt: now),
+            };
+            var folderBatch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), folderEntries);
+            var (folderState, _) = await sync.CreateOrResumeAsync(folderBatch, []);
+            var folderApplied = await sync.ApplyAsync(folderState);
+            Assert.Equal(1, folderApplied.AppliedCount);
+            Assert.Equal(0, folderApplied.RefusedCount);
+            Assert.Equal("completed", folderApplied.Status);
+            Assert.Equal(proposedFolder, folderApplied.Entries.Single().DocumentId);
+            var stored = (await TestJson.Get(rig.Admin, $"/api/documents/{proposedFolder}/index-data")).GetProperty("fields")
+                .EnumerateArray().Single(f => f.GetProperty("fieldDefinitionId").GetGuid() == fieldId);
+            Assert.Equal(["C-7"], stored.GetProperty("values").EnumerateArray().Select(v => v.GetString()));
+            Assert.Equal(maskId, (await TestJson.Get(rig.Admin, $"/api/documents/{proposedFolder}/mask")).GetProperty("maskId").GetGuid());
+
+            var personalId = (await TestJson.Post(rig.Admin, "/api/me/personal-repository", new { })).GetProperty("id").GetGuid();
+            var addressbookId = (await TestJson.Get(rig.Admin, $"/api/documents/{personalId}/children"))
+                .GetProperty("children").EnumerateArray()
+                .Single(c => c.GetProperty("name").GetString() == "My Addressbook").GetProperty("id").GetGuid();
+            var proposedContact = Guid.CreateVersion7();
+            const string card = """{"givenName":"Ada","familyName":"Lovelace","note":"written on the road","emails":[{"value":"ada@example.org","type":"work"}]}""";
+            var contactEntries = new List<SyncJournalEntry>
+            {
+                SyncJournal.Next([], Guid.NewGuid(), SyncOperationKind.NewDocument,
+                    new SyncJournalTarget(DocumentId: proposedContact, ParentId: addressbookId), null,
+                    new NewDocumentPayload("Ada Lovelace", TypedCardKind: "contact", TypedCardJson: card), authoredAt: now.AddSeconds(1)),
+            };
+            var contactBatch = await new OfflineBatchSigner(signingKey).SignAsync(Guid.NewGuid(), contactEntries);
+            var (contactState, _) = await sync.CreateOrResumeAsync(contactBatch, []);
+            var contactApplied = await sync.ApplyAsync(contactState);
+            Assert.Equal("completed", contactApplied.Status);
+            Assert.Equal(1, contactApplied.AppliedCount);
+            Assert.Equal(0, contactApplied.RefusedCount);
+            Assert.Equal(proposedContact, contactApplied.Entries.Single().DocumentId);
+            var contact = await TestJson.Get(rig.Admin, $"/api/documents/{proposedContact}");
+            Assert.Equal("Ada Lovelace", contact.GetProperty("name").GetString());
+            Assert.Equal("Contact", (await TestJson.Get(rig.Admin, $"/api/documents/{proposedContact}/mask")).GetProperty("name").GetString());
+            var contactCard = await TestJson.Get(rig.Admin, $"/api/documents/{proposedContact}/contact-card");
+            Assert.Equal("Lovelace", contactCard.GetProperty("familyName").GetString());
+            Assert.Equal("written on the road", contactCard.GetProperty("note").GetString());
+            Assert.Equal("ada@example.org", contactCard.GetProperty("emails")[0].GetProperty("value").GetString());
+            var versions = await VersionsAsync(rig, proposedContact);
+            Assert.Equal(".vcf", Assert.Single(versions).GetProperty("fileExtension").GetString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LicensesVariable, null);
+            Environment.SetEnvironmentVariable(VerifyKeyVariable, null);
+        }
+    }
+
+    [Fact]
     public async Task Duplicate_content_and_new_version_base_conflicts_are_item_wise_and_re_evaluate()
     {
         using var vendorKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);

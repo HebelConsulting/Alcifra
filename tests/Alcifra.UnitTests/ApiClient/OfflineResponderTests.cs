@@ -317,6 +317,101 @@ public sealed class OfflineResponderTests
     }
 
     [Fact]
+    public async Task Create_kinds_and_chat_editing_are_answered_online_equivalents()
+    {
+        var caller = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var maskId = Guid.NewGuid();
+        var maskVersion = Guid.NewGuid();
+        var requiredField = Guid.NewGuid();
+        var ownMessage = Guid.NewGuid();
+        var otherMessage = Guid.NewGuid();
+        var systemMessage = Guid.NewGuid();
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Entry(string path, string text) { using var w = new StreamWriter(zip.CreateEntry(path).Open()); w.Write(text); }
+
+            Entry("manifest.json", JsonSerializer.Serialize(new { formatVersion = 2, root = new { documentId = Root, name = "Archive" } }));
+            Entry("sync/source.json", JsonSerializer.Serialize(new { apiRoot = "https://api.test", tenantId = Guid.NewGuid(), userId = caller }));
+            Entry("masks/masks.json", JsonSerializer.Serialize(new[]
+            {
+                new { maskId, version = new { maskVersionId = maskVersion, name = "Case", versionNumber = 1 }, fields = new[] { new { fieldDefinitionId = requiredField, name = "Case number", dataType = 0 } } },
+            }));
+            Entry("principals/principals.json", JsonSerializer.Serialize(new
+            {
+                users = new[] { new { id = caller, displayName = "Me" }, new { id = other, displayName = "Other" } },
+                serviceAccounts = Array.Empty<object>(),
+                groups = Array.Empty<object>(),
+            }));
+            Entry("tree/documents.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = Root, name = "Archive" }),
+                JsonSerializer.Serialize(new { id = Document, parentId = Root, name = "Case", maskVersionId = maskVersion })));
+            Entry("sync/capabilities.jsonl", JsonSerializer.Serialize(new { documentId = Root, canSee = true, canCreateSubItems = true }));
+            Entry("sync/create-kinds.jsonl", JsonSerializer.Serialize(new
+            {
+                documentId = Root,
+                kinds = new[]
+                {
+                    new
+                    {
+                        maskId,
+                        maskVersionId = maskVersion,
+                        name = "Case",
+                        folder = true,
+                        prompt = "name",
+                        folderMask = "folder",
+                        requiredFields = new[] { "Case number" },
+                        fields = new[]
+                        {
+                            new
+                            {
+                                id = requiredField,
+                                name = "Case number",
+                                dataType = "Text",
+                                isRequired = true,
+                                isList = false,
+                                formatPattern = (string?)null,
+                                maxTextLength = (int?)null,
+                                minValue = (string?)null,
+                                maxValue = (string?)null,
+                            },
+                        },
+                    },
+                },
+            }));
+            Entry("tree/chat.jsonl", string.Join('\n',
+                JsonSerializer.Serialize(new { id = ownMessage, documentId = Document, body = "mine", authorName = "Me", createdAt = "2026-01-01T00:00:00Z", createdByUserId = caller, editedAt = "2026-01-01T01:00:00Z" }),
+                JsonSerializer.Serialize(new { id = otherMessage, documentId = Document, body = "theirs", authorName = "Other", createdAt = "2026-01-01T00:01:00Z", createdByUserId = other, editedAt = (DateTimeOffset?)null }),
+                JsonSerializer.Serialize(new { id = systemMessage, documentId = Document, body = "system", authorName = "Me", createdAt = "2026-01-01T00:02:00Z", createdByUserId = caller, kind = 1 })));
+        }
+
+        using var client = new HttpClient(new OfflineResponder(await OfflineArchive.OpenAsync(new ZipArchiveStorage(buffer.ToArray())), editable: true))
+        {
+            BaseAddress = new Uri(OfflineAddress.Root),
+        };
+
+        var root = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{Root}");
+        var admitted = Assert.Single(root.GetProperty("admits").EnumerateArray());
+        Assert.Equal(maskId, admitted.GetProperty("maskId").GetGuid());
+        Assert.Equal(maskVersion, admitted.GetProperty("maskVersionId").GetGuid());
+        Assert.Equal($"/offline/masks/{maskVersion}", admitted.GetProperty("maskHref").GetString());
+        Assert.Equal(["Case number"], admitted.GetProperty("requiredFields").EnumerateArray().Select(f => f.GetString()).ToList());
+
+        var definition = await client.GetFromJsonAsync<JsonElement>($"offline/masks/{maskVersion}");
+        var field = Assert.Single(definition.GetProperty("fields").EnumerateArray());
+        Assert.Equal(requiredField, field.GetProperty("id").GetGuid());
+        Assert.True(field.GetProperty("isRequired").GetBoolean());
+
+        var chat = await client.GetFromJsonAsync<JsonElement>($"offline/documents/{Document}/chat");
+        var messages = chat.GetProperty("messages").EnumerateArray().ToDictionary(m => m.GetProperty("id").GetGuid());
+        Assert.True(messages[ownMessage].GetProperty("canEdit").GetBoolean());
+        Assert.Equal(DateTimeOffset.Parse("2026-01-01T01:00:00Z"), messages[ownMessage].GetProperty("editedAt").GetDateTimeOffset());
+        Assert.False(messages[otherMessage].GetProperty("canEdit").GetBoolean());
+        Assert.False(messages[systemMessage].GetProperty("canEdit").GetBoolean());
+    }
+
+    [Fact]
     public async Task Message_Object_documents_stay_out_of_offline_browse_search_and_child_counts()
     {
         var folder = Guid.NewGuid();

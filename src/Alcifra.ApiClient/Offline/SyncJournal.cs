@@ -146,7 +146,10 @@ public sealed record SyncJournalBase(
     string? Sha256 = null,
     string? ItemFingerprint = null);
 
-public sealed record NewFolderPayload(string Name, Guid? MaskVersionId = null);
+/// <summary>One field's complete values in an offline-created typed folder or card (mobile #532).</summary>
+public sealed record OfflineFieldValue(Guid FieldDefinitionId, IReadOnlyList<string> Values);
+
+public sealed record NewFolderPayload(string Name, Guid? MaskVersionId = null, IReadOnlyList<OfflineFieldValue>? Fields = null);
 
 public sealed record NewDocumentPayload(
     string Name,
@@ -158,7 +161,10 @@ public sealed record NewDocumentPayload(
     TimeOnly? DocumentTime = null,
     bool AllowDuplicate = false,
     bool Note = false,
-    string? NoteUuid = null);
+    string? NoteUuid = null,
+    IReadOnlyList<OfflineFieldValue>? Fields = null,
+    string? TypedCardKind = null,
+    string? TypedCardJson = null);
 
 public sealed record NewVersionPayload(
     string Sha256,
@@ -223,7 +229,7 @@ public sealed record AnnotationPayload(
     string Color,
     AnnotationTextStylePayload? TextStyle = null);
 
-public sealed record ChatMessagePayload(string Body, Guid? ParentMessageId = null);
+public sealed record ChatMessagePayload(string Body, Guid? ParentMessageId = null, DateTimeOffset? EditedAt = null);
 
 public sealed record IndexFieldPayload(IReadOnlyList<string> Values);
 

@@ -27,6 +27,7 @@ internal static class SealedRows
         ("tree/referenced.jsonl", "documentId"),
         (SyncMetadata.TagsPath, "documentId"),
         (SyncMetadata.CapabilitiesPath, "documentId"),
+        (SyncMetadata.CreateKindsPath, "documentId"),
     ];
 
     public static async Task<IArchiveStorage> OverAsync(IArchiveStorage layout, IReadOnlyList<(List<Guid> Subtree, byte[] Opened)> parts,

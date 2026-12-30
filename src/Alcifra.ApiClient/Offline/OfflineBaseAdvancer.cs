@@ -125,6 +125,7 @@ internal static class OfflineBaseAdvancer
                     var payload = Payload<NewFolderPayload>(entry);
                     var id = documentId ?? entry.Target.DocumentId ?? Guid.CreateVersion7();
                     Upsert(docs, id, row => SetDocument(row, id, entry.Target.ParentId, payload.Name, payload.MaskVersionId, 0, entry.AuthoredAt, author));
+                    ApplyFields(files, id, payload.Fields);
                     InheritCapability(capabilities, entry.Target.ParentId, id);
                     SetTag(tags, id, result.Etag, null, null);
                     break;
@@ -136,6 +137,7 @@ internal static class OfflineBaseAdvancer
                     var hasContent = payload.Sha256 is { Length: > 0 };
                     Upsert(docs, id, row => SetDocument(row, id, entry.Target.ParentId, payload.Name, payload.MaskVersionId,
                         hasContent ? 1 : 0, entry.AuthoredAt, author));
+                    ApplyFields(files, id, payload.Fields);
                     InheritCapability(capabilities, entry.Target.ParentId, id);
                     if (hasContent)
                     {
@@ -285,6 +287,11 @@ internal static class OfflineBaseAdvancer
                         row["body"] = payload.Body;
                         row["mentions"] = new JsonArray();
                         row["createdAt"] = entry.AuthoredAt;
+                        if (payload.EditedAt is { } editedAt)
+                        {
+                            row["editedAt"] = editedAt;
+                        }
+
                         StampCreator(row, author);
                     });
                     break;
@@ -293,6 +300,7 @@ internal static class OfflineBaseAdvancer
                 if (files["tree/chat.jsonl"].FirstOrDefault(r => GuidOf(r, "id") == entry.Target.ChatMessageId) is { } message)
                 {
                     message["body"] = Payload<ChatMessagePayload>(entry).Body;
+                    message["editedAt"] = entry.AuthoredAt;
                 }
 
                 break;
@@ -408,6 +416,30 @@ internal static class OfflineBaseAdvancer
         row["createdAt"] = createdAt;
         row["etag"] = etag;
         StampCreator(row, author);
+    }
+
+    private static void ApplyFields(Dictionary<string, List<JsonObject>> files, Guid documentId, IReadOnlyList<OfflineFieldValue>? fields)
+    {
+        if (fields is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var rows = files["tree/index-data.jsonl"];
+        foreach (var field in fields)
+        {
+            rows.RemoveAll(r => GuidOf(r, "documentId") == documentId && GuidOf(r, "fieldDefinitionId") == field.FieldDefinitionId);
+            for (var ordinal = 0; ordinal < field.Values.Count; ordinal++)
+            {
+                rows.Add(new JsonObject
+                {
+                    ["documentId"] = documentId,
+                    ["fieldDefinitionId"] = field.FieldDefinitionId,
+                    ["value"] = field.Values[ordinal],
+                    ["ordinal"] = ordinal,
+                });
+            }
+        }
     }
 
     private static void InheritCapability(List<JsonObject> capabilities, Guid? parentId, Guid documentId)

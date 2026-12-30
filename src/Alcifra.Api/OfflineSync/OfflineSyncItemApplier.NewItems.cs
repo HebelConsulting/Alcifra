@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Alcifra.Api.Controllers;
 using Alcifra.Api.Documents;
@@ -12,9 +13,12 @@ using Alcifra.Presentation;
 namespace Alcifra.Api.OfflineSync;
 
 // New documents created offline (ADR 1230 slice 4, mobile #532): a plain document or versioned folder from a
-// staged blob, and a Note under the Note mask with the correlation fields a notes client expects.
+// staged blob, a Note under the Note mask with the correlation fields a notes client expects, and a contact or an
+// appointment from its structured card through the same composer the online forms use.
 public sealed partial class OfflineSyncItemApplier
 {
+    private static readonly JsonSerializerOptions CardJson = new(JsonSerializerDefaults.Web);
+
     private async Task<OfflineSyncItemOutcome> NewDocumentAsync(
         SyncJournalEntry entry, SyncJournalTarget target, AuditOfflineOrigin origin,
         OfflineSyncBlobContext blobs, CancellationToken cancellationToken)
@@ -33,6 +37,44 @@ public sealed partial class OfflineSyncItemApplier
         if (!(await access.GetCallerRightsAsync(parentId, cancellationToken)).CanCreateSubItems)
         {
             return Refused(new DocumentAccessDeniedException("create children in"));
+        }
+
+        if (payload.TypedCardKind is { Length: > 0 } cardKind)
+        {
+            if (!string.IsNullOrWhiteSpace(payload.Sha256))
+            {
+                return Refused(InvalidEntry, "A typed card entry carries its structured card, not a staged blob.");
+            }
+
+            if (string.IsNullOrWhiteSpace(payload.TypedCardJson))
+            {
+                return Refused(InvalidEntry, "A typed card entry needs its structured card payload.");
+            }
+
+            try
+            {
+                if (cardKind == "contact")
+                {
+                    var card = JsonSerializer.Deserialize<DocumentContactCardController.ContactCardResource>(payload.TypedCardJson, CardJson)
+                        ?? throw new JsonException("empty contact card");
+                    var made = await typedCards.CreateContactAsync(parentId, card, proposedDocument, origin, cancellationToken);
+                    return Applied(made.DocumentId, made.VersionId, made.ConcurrencyToken.ToString());
+                }
+
+                if (cardKind == "appointment")
+                {
+                    var card = JsonSerializer.Deserialize<DocumentAppointmentController.AppointmentResource>(payload.TypedCardJson, CardJson)
+                        ?? throw new JsonException("empty appointment card");
+                    var made = await typedCards.CreateAppointmentAsync(parentId, card, proposedDocument, origin, cancellationToken);
+                    return Applied(made.DocumentId, made.VersionId, made.ConcurrencyToken.ToString());
+                }
+
+                return Refused(InvalidEntry, $"The typed card kind '{cardKind}' is not supported.");
+            }
+            catch (JsonException exception)
+            {
+                return Refused(InvalidEntry, $"The typed card payload is not valid: {exception.Message}");
+            }
         }
 
         string? sha = null;

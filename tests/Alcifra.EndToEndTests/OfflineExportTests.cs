@@ -108,6 +108,19 @@ public class OfflineExportTests
         Assert.True(style.GetProperty("bold").GetBoolean());
         Assert.Equal(JsonValueKind.String, row.GetProperty("updatedAt").ValueKind);
         Assert.False(string.IsNullOrWhiteSpace(row.GetProperty("etag").GetString()));
+
+        // Offline write-back (#532): the caller is recorded so the copy recognises their own chat messages, and
+        // each folder carries what the server would let it create, with the mask versions the New form reads.
+        var who = await TestJson.Get(s.Admin, "/api/diagnostics/whoami");
+        using (var sourceReader = new StreamReader(offline.GetEntry("sync/source.json")!.Open()))
+        {
+            var source = JsonDocument.Parse(sourceReader.ReadToEnd()).RootElement;
+            Assert.Equal(who.GetProperty("userId").GetGuid(), source.GetProperty("userId").GetGuid());
+        }
+
+        var folderKinds = Assert.Single(Lines(offline, "sync/create-kinds.jsonl"), k => k.GetProperty("documentId").GetGuid() == s.FolderId);
+        Assert.Contains(folderKinds.GetProperty("kinds").EnumerateArray(), k =>
+            k.GetProperty("name").GetString() == "Folder" && k.GetProperty("maskVersionId").ValueKind == JsonValueKind.String);
     }
 
     [Fact]

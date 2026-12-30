@@ -46,7 +46,9 @@ public sealed record CreatableChild(Guid MaskId, string Name, bool Folder, strin
     string? MaskHref = null,
     // The fields the mask requires at creation (#2216): empty means a name suffices; null means a server from before the
     // entry said so, which a client then asks the definition.
-    IReadOnlyList<string>? RequiredFields = null);
+    IReadOnlyList<string>? RequiredFields = null,
+    // The mask version the kind creates under when the server (or an offline export) names it; null when unstated.
+    Guid? MaskVersionId = null);
 
 /// <summary>
 /// Whether the caller can decrypt a row of encrypted content (ADR 0983), as the listing's <c>encryptedForCaller</c> says.

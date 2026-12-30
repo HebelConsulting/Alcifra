@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Alcifra.Api.Hypermedia;
+using Alcifra.ApiClient.Offline;
 using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
@@ -37,7 +38,9 @@ internal static class OfflineSyncPreparation
         IReadOnlyDictionary<Guid, EffectiveRights> rights,
         IReadOnlyList<MaskVersion> maskVersions,
         OfflineSealedMetadata? sealedMetadata,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? userId = null,
+        IReadOnlyList<OfflineCreateKindRow>? createKinds = null)
     {
         var exportedByDocument = exportedVersions.GroupBy(v => v.DocumentId)
             .ToDictionary(g => g.Key, g => g.OrderBy(v => v.VersionNumber ?? 0).ToList());
@@ -93,19 +96,29 @@ internal static class OfflineSyncPreparation
         }).ToList();
 
         await WriteRawAsync(archive, SourcePath,
-            JsonSerializer.Serialize(new { apiRoot, tenantId, exportedAt }, Json), cancellationToken);
+            JsonSerializer.Serialize(new { apiRoot, tenantId, exportedAt, userId }, Json), cancellationToken);
 
         var tags = Lines(tagRows);
         var capabilities = Lines(capabilityRows);
+        var createKindLines = createKinds is { Count: > 0 } ? Lines(createKinds) : null;
         if (sealedMetadata is null)
         {
             await WriteRawAsync(archive, TagsPath, tags, cancellationToken);
             await WriteRawAsync(archive, CapabilitiesPath, capabilities, cancellationToken);
+            if (createKindLines is not null)
+            {
+                await WriteRawAsync(archive, SyncMetadata.CreateKindsPath, createKindLines, cancellationToken);
+            }
         }
         else
         {
             sealedMetadata.StoreHidden(TagsPath, tags);
             sealedMetadata.StoreHidden(CapabilitiesPath, capabilities);
+            if (createKindLines is not null)
+            {
+                // Mask and field names are content-naming metadata (ADR 1215): they travel inside the sealed part.
+                sealedMetadata.StoreHidden(SyncMetadata.CreateKindsPath, createKindLines);
+            }
         }
 
         await WriteRawAsync(archive, JournalPath, string.Empty, cancellationToken);

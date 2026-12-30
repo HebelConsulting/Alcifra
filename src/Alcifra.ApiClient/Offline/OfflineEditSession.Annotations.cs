@@ -174,7 +174,7 @@ public sealed partial class OfflineEditSession
             var addedPayload = SyncJournal.PayloadOf<ChatMessagePayload>(pendingAdded);
             var replacement = SyncJournalEditEntry.Create(Guid.NewGuid(), SyncOperationKind.ChatMessageAdded,
                 pendingAdded.Target, pendingAdded.Base ?? new SyncJournalBase(ItemFingerprint: OfflineSyncFingerprint.Absent),
-                new ChatMessagePayload(body, addedPayload.ParentMessageId), authoredAt: DateTimeOffset.UtcNow);
+                new ChatMessagePayload(body, addedPayload.ParentMessageId, DateTimeOffset.UtcNow), authoredAt: DateTimeOffset.UtcNow);
             var updated = await _store.EditJournalAsync(
                 replacements: new Dictionary<Guid, SyncJournalEditEntry> { [pendingAdded.IdempotencyKey] = replacement },
                 cancellationToken: cancellationToken);

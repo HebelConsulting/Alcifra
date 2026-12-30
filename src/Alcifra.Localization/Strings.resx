@@ -9131,6 +9131,24 @@ It was submitted through {0}, as {1}.</value>
   <data name="OfflinePendingDiscarded" xml:space="preserve">
     <value>Pending batch from {0} discarded.</value>
   </data>
+  <data name="OfflinePendingApply" xml:space="preserve">
+    <value>Apply batch</value>
+  </data>
+  <data name="OfflinePendingApplied" xml:space="preserve">
+    <value>Applied {0} pending entry(ies).</value>
+  </data>
+  <data name="OfflinePendingAlreadyApplied" xml:space="preserve">
+    <value>The pending batch was already applied here.</value>
+  </data>
+  <data name="OfflinePendingNeedsResolution" xml:space="preserve">
+    <value>{0} pending entry(ies) need a resolution before they can be applied.</value>
+  </data>
+  <data name="OfflineStageToDesktop" xml:space="preserve">
+    <value>Send to desktop</value>
+  </data>
+  <data name="OfflineStagedToDesktop" xml:space="preserve">
+    <value>Staged for the desktop — resolve and apply it in the desktop’s Pending batches tab.</value>
+  </data>
   <data name="OfflineCopySavedAt" xml:space="preserve">
     <value>Saved {0}</value>
   </data>

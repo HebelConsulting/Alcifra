@@ -60,7 +60,8 @@ public sealed partial class OfflineSyncItemApplier(
     DocumentChildCreationOperation childCreation,
     DocumentVersionFilingOperation versions,
     DocumentRenameOperation renames,
-    DocumentMoveOperation moves)
+    DocumentMoveOperation moves,
+    TypedCardCreationOperation typedCards)
 {
     public const string BaseStateRequired = "OFFLINE_SYNC_BASE_STATE_REQUIRED";
     public const string InvalidEntry = "OFFLINE_SYNC_INVALID_ENTRY";
@@ -678,8 +679,15 @@ public sealed partial class OfflineSyncItemApplier(
             return payloadRefusal!;
         }
 
+        var fields = payload.Fields is { Count: > 0 } values
+            ? values.Select(f => new DocumentMetadataController.SetFieldValueGroup
+            {
+                FieldDefinitionId = f.FieldDefinitionId,
+                Values = [.. f.Values],
+            }).ToList()
+            : null;
         var created = await childCreation.CreateAsync(new DocumentChildCreateInput(
-            parentId, payload.Name, MaskVersionId: payload.MaskVersionId, ProposedId: proposedDocument), origin, cancellationToken);
+            parentId, payload.Name, MaskVersionId: payload.MaskVersionId, Fields: fields, ProposedId: proposedDocument), origin, cancellationToken);
         return Applied(created.DocumentId, null, created.ConcurrencyToken.ToString());
     }
 

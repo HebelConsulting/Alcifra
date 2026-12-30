@@ -9,6 +9,7 @@ using Alcifra.Application.Abstractions;
 using Alcifra.Domain.Documents;
 using Alcifra.Domain.Masks;
 using Alcifra.Domain.Workflow;
+using Alcifra.Infrastructure.Masks;
 using Alcifra.Infrastructure.Persistence;
 
 namespace Alcifra.Api.Documents;
@@ -34,6 +35,7 @@ public sealed class RepositoryExporter
     private readonly ILogger _logger;
     private readonly Alcifra.Infrastructure.Modules.ModuleOfflineSectionSource? _moduleSections;
     private readonly IDocumentPreviewService? _previews;
+    private readonly IMaskContainmentProvider? _containment;
 
     public RepositoryExporter(
         AlcifraDbContext dbContext,
@@ -44,13 +46,16 @@ public sealed class RepositoryExporter
         Alcifra.Infrastructure.Modules.ModuleOfflineSectionSource? moduleSections = null,
         // Preview sidecars (#2785, ADR 1205): asked only for an offline export that opts in. Null in construction
         // sites that never export previews; injection supplies the real service.
-        IDocumentPreviewService? previews = null)
+        IDocumentPreviewService? previews = null,
+        // Offline write-back (ADR 1230, mobile #532): what each exported folder admits, for the New form offline.
+        IMaskContainmentProvider? containment = null)
     {
         _dbContext = dbContext;
         _objectStorage = objectStorage;
         _logger = logger ?? (ILogger)NullLogger.Instance;
         _moduleSections = moduleSections;
         _previews = previews;
+        _containment = containment;
     }
 
     // Writes the export archive to the supplied stream. The root must be an existing, active document of the
@@ -266,13 +271,15 @@ public sealed class RepositoryExporter
             .Where(t => included.Contains(t.DocumentId))
             .ToListAsync(cancellationToken);
 
-        // 7. Referenced mask definitions — every distinct MaskVersion an included document pins.
-        var maskVersionIds = includedDocuments.Select(d => d.MaskVersionId).Distinct().ToList();
-        var maskVersions = await _dbContext.MaskVersions.Where(m => maskVersionIds.Contains(m.Id)).ToListAsync(cancellationToken);
+        // 7. Referenced mask definitions — every distinct MaskVersion an included document pins, plus (for an
+        // offline export) the current versions of every mask an included folder admits, so the copy can create them.
+        var maskData = await OfflineExportMasks.LoadAsync(_dbContext, _containment, includedDocuments,
+            offlineExport: audience is { ApiRoot: { Length: > 0 } }, cancellationToken);
+        var maskVersions = maskData.MaskVersions;
         var maskIds = maskVersions.Select(m => m.MaskId).Distinct().ToList();
         var masks = await _dbContext.Masks.Where(m => maskIds.Contains(m.Id)).ToListAsync(cancellationToken);
-        var fieldDefinitions = await _dbContext.FieldDefinitions.Where(f => maskVersionIds.Contains(f.MaskVersionId)).ToListAsync(cancellationToken);
-        var fieldsByMaskVersion = fieldDefinitions.GroupBy(f => f.MaskVersionId).ToDictionary(g => g.Key, g => g.ToList());
+        var fieldsByMaskVersion = maskData.FieldsByMaskVersion;
+        var createKindRows = maskData.CreateKinds;
 
         // 8. Referenced principals — the union of every CreatedBy across the exported documents/versions/comments.
         var referencedUserIds = new HashSet<Guid>();
@@ -481,6 +488,7 @@ public sealed class RepositoryExporter
             createdByUserId = c.CreatedByUserId,
             createdByServiceAccountId = c.CreatedByServiceAccountId,
             createdAt = c.CreatedAt,
+            editedAt = c.EditedAt,
         }).ToList();
 
         // The annotations as the export carries them, built once: on a tenant that seals index data and chat they ride
@@ -708,7 +716,7 @@ public sealed class RepositoryExporter
         if (audience is { ApiRoot: { Length: > 0 } apiRoot })
         {
             await OfflineSyncPreparation.WriteAsync(archive, apiRoot, tenant.Id, exportedAt, includedDocuments,
-                exportedVersions, versions, rights, maskVersions, sealedMetadata, cancellationToken);
+                exportedVersions, versions, rights, maskVersions, sealedMetadata, cancellationToken, audience.UserId, createKindRows);
         }
 
         if (audience?.Seal is { } seal)

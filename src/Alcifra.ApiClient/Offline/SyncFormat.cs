@@ -29,6 +29,9 @@ public sealed record SyncSource
     public Guid? TenantId { get; init; }
 
     public DateTimeOffset? ExportedAt { get; init; }
+
+    /// <summary>The caller the export was made for (ADR 1230): lets an offline copy recognise the reader's own chat messages.</summary>
+    public Guid? UserId { get; init; }
 }
 
 /// <summary>One exported version's hash, as the base snapshot recorded it (ADR 0961, ADR 1230).</summary>
@@ -97,6 +100,7 @@ public sealed record SyncMetadata(
     public const string TagsPath = "sync/tags.jsonl";
     public const string CapabilitiesPath = "sync/capabilities.jsonl";
     public const string JournalPath = "sync/journal.jsonl";
+    public const string CreateKindsPath = "sync/create-kinds.jsonl";
 
     private Dictionary<Guid, SyncTag>? _tagsById;
     private Dictionary<Guid, SyncCapability>? _capabilitiesById;
