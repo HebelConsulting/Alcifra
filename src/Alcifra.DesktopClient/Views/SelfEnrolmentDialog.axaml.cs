@@ -235,7 +235,10 @@ public partial class SelfEnrolmentDialog : Window
                 CardCertificateUse.OfflineSigning => Strings.Get("EnrolPurposeOfflineSigning"),
                 CardCertificateUse.Reader => Strings.Get("EnrolPurposeReader"),
                 _ => string.Empty,
-            });
+            })
+        {
+            KeyAlgorithm = Alcifra.Presentation.CertificateKeyType.Describe(one.Certificate),
+        };
     }
 
     private static string DeviceText(CardCertificates.Found one)

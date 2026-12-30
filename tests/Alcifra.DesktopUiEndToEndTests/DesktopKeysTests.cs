@@ -42,6 +42,27 @@ public class DesktopKeysTests
     }
 
     [Fact]
+    public void A_key_row_shows_purpose_algorithm_subject_and_device()
+    {
+        var signing = new EnrolledCertificatesClient.Enrolled(
+            "YubiKey PIV #40123757", "ADC336", DateTimeOffset.UtcNow.AddYears(1), true, "attested", "Yubico Attestation Root 1", "40123757")
+        {
+            Purpose = "offlineSigning",
+            Subject = "CN=Florian Hebel",
+            KeyAlgorithm = "EC P-256",
+            DeviceName = "Florians-MacBook-M4-Pro",
+        };
+
+        var row = KeysDialog.KeyRowModelFor(signing);
+
+        Assert.Equal("CN=Florian Hebel", row.Subject);
+        Assert.Contains("Offline-signing key", row.Summary);
+        Assert.Contains("EC P-256", row.Summary);
+        Assert.Contains("Florians-MacBook-M4-Pro", row.Device);
+        Assert.Contains("attested", row.Status);
+    }
+
+    [Fact]
     public void Enrolment_is_offered_only_on_the_callers_own_list_when_an_offer_exists()
     {
         var offer = new ProfileClient.SelfEnrolment("core", "Certificates", true, "/api/certificates", "certificatePem", "label");

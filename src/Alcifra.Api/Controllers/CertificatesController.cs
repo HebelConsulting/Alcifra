@@ -71,6 +71,12 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         public Guid? DeviceId { get; set; }
 
         public string? DeviceName { get; set; }
+
+        /// <summary>The key's algorithm and size, e.g. <c>RSA 2048</c> or <c>EC P-256</c>.</summary>
+        public string? KeyAlgorithm { get; set; }
+
+        /// <summary>The certificate's subject, as the token's certificate shows it.</summary>
+        public string? Subject { get; set; }
     }
 
     /// <summary>A revocation (#2278): one of the reasons, or "other" with a text of its own.</summary>
@@ -308,6 +314,8 @@ public class CertificatesController(CertificateEnrolment enrolment, CertificateR
         Purpose = Domain.Certificates.CertificatePurposes.Name(row.Purpose),
         DeviceId = row.DeviceId,
         DeviceName = row.DeviceName,
+        KeyAlgorithm = row.KeyAlgorithm,
+        Subject = row.Subject,
         // A revoked key offers no revoke: the rel says what the caller may do here, now (ADR 0543).
         // The row's own attestation report (#2620): what proves it and what the reader answer says, for every row.
         Links = row.RevokedAt is null && mayRevoke(row.HolderUserId)

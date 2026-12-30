@@ -185,9 +185,6 @@ public sealed record KeyTestCertificate(
     string ThumbprintSha256,
     bool Tested)
 {
-    /// <summary>id-X25519 (RFC 8410 §4), the algorithm identifier an X25519 certificate carries.</summary>
-    private const string X25519Oid = "1.3.101.110";
-
     /// <summary>Describes <paramref name="certificate"/> the way the report prints it.</summary>
     public static KeyTestCertificate From(string label, X509Certificate2 certificate, bool tested) => new(
         label,
@@ -204,53 +201,7 @@ public sealed record KeyTestCertificate(
         Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
 
     /// <summary>The key's type and size, e.g. <c>RSA 2048</c>, <c>EC P-256</c> or <c>X25519</c>; the algorithm's OID when none of those.</summary>
-    public static string KeyTypeOf(X509Certificate2 certificate)
-    {
-        try
-        {
-            using var rsa = certificate.GetRSAPublicKey();
-            if (rsa is not null)
-            {
-                return $"RSA {rsa.KeySize}";
-            }
-
-            using var dsa = certificate.GetECDsaPublicKey();
-            if (dsa is not null)
-            {
-                return $"EC {CurveName(dsa.ExportParameters(false).Curve, dsa.KeySize)}";
-            }
-
-            using var dh = certificate.GetECDiffieHellmanPublicKey();
-            if (dh is not null)
-            {
-                return $"EC {CurveName(dh.ExportParameters(false).Curve, dh.KeySize)}";
-            }
-        }
-        catch (CryptographicException)
-        {
-            // A key the runtime cannot load (an X25519 certificate, say) is still named by its OID below.
-        }
-
-        // X25519 (RFC 8410) is the key a PIV key's firmware 5.7+ generates in slot 9D (#1905, ADR 1120): no platform
-        // getter loads it, and the report must not call the key it is testing "unknown".
-        if (string.Equals(certificate.PublicKey.Oid.Value, X25519Oid, StringComparison.Ordinal))
-        {
-            return "X25519";
-        }
-
-        var oid = certificate.PublicKey.Oid;
-        return $"{oid.FriendlyName ?? "unknown"} ({oid.Value})";
-    }
-
-    private static string CurveName(ECCurve curve, int keySize) =>
-        curve.Oid?.FriendlyName switch
-        {
-            "nistP256" or "ECDSA_P256" or "ECDH_P256" => "P-256",
-            "nistP384" or "ECDSA_P384" or "ECDH_P384" => "P-384",
-            "nistP521" or "ECDSA_P521" or "ECDH_P521" => "P-521",
-            { Length: > 0 } named => named,
-            _ => curve.Oid?.Value ?? $"{keySize} bit",
-        };
+    public static string KeyTypeOf(X509Certificate2 certificate) => Alcifra.Presentation.CertificateKeyType.Describe(certificate);
 }
 
 /// <summary>

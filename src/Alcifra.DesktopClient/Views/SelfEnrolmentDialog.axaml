@@ -32,14 +32,7 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="views:EnrolTokenRow">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="2">
-                            <StackPanel Grid.Column="0" Spacing="2">
-                                <TextBlock Text="{Binding Subject}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding PurposeLabel}" FontSize="12" Foreground="{DynamicResource WbMuted}" IsVisible="{Binding HasPurpose}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding Device}" FontSize="12" Foreground="{DynamicResource WbMuted}"
-                                           TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding Concern}" FontSize="12" TextWrapping="Wrap"
-                                           IsVisible="{Binding HasConcern}" Foreground="#b45309" />
-                            </StackPanel>
+                            <views:KeyRow Grid.Column="0" DataContext="{Binding KeyRow}" />
                             <Panel Grid.Column="1" VerticalAlignment="Center" IsVisible="{Binding IsEnrolled}">
                                 <i:Icon Value="mdi-check-circle" FontSize="16" Foreground="#2E7D32"
                                         ToolTip.Tip="{loc:Tr EnrolAlreadyEnrolledTip}" />

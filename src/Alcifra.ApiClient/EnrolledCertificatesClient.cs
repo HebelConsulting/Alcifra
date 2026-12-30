@@ -49,6 +49,12 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
 
         public string? DeviceName { get; init; }
 
+        /// <summary>The key's algorithm and size, e.g. <c>RSA 2048</c> or <c>EC P-256</c>; null from an older installation.</summary>
+        public string? KeyAlgorithm { get; init; }
+
+        /// <summary>The certificate's subject; null from an older installation.</summary>
+        public string? Subject { get; init; }
+
         /// <summary>Whether this certificate is an envelope reader, not an offline-signing key.</summary>
         public bool IsReader => Purpose.Length == 0 || string.Equals(Purpose, "reader", StringComparison.OrdinalIgnoreCase);
     }
@@ -168,6 +174,8 @@ public sealed class EnrolledCertificatesClient(ApiCore core)
             Purpose = Text("purpose") ?? "reader",
             DeviceId = GuidOf("deviceId"),
             DeviceName = Text("deviceName"),
+            KeyAlgorithm = Text("keyAlgorithm"),
+            Subject = Text("subject"),
         };
     }
 }

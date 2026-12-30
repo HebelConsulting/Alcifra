@@ -25,8 +25,20 @@ public sealed record EnrolTokenRow(
     CardCertificateUse Use = CardCertificateUse.Reader,
     string? PurposeLabel = null)
 {
+    /// <summary>The key's algorithm and size, e.g. <c>EC P-256</c> or <c>RSA 2048</c>.</summary>
+    public string? KeyAlgorithm { get; init; }
+
     /// <summary>Whether this row enrols as an offline-signing key rather than a reader certificate.</summary>
     public bool IsOfflineSigning => Use == CardCertificateUse.OfflineSigning;
+
+    /// <summary>The row's shared display data.</summary>
+    public KeyRowModel KeyRow => new(
+        Subject,
+        null,
+        string.IsNullOrEmpty(KeyAlgorithm) ? PurposeLabel : $"{PurposeLabel} · {KeyAlgorithm}",
+        Device,
+        Concern,
+        Concern.Length > 0);
 
     public bool HasPurpose => PurposeLabel is { Length: > 0 };
 

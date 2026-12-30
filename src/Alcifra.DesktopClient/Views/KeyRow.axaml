@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Alcifra.DesktopClient.Views"
+             x:Class="Alcifra.DesktopClient.Views.KeyRow"
+             x:DataType="views:KeyRowModel">
+    <!-- One key's information: title, certificate subject, purpose and algorithm, device, and state/warning.
+         Shared by the enrolment token list and the My keys list. -->
+    <StackPanel Spacing="2">
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Subject}" FontSize="12" Foreground="{DynamicResource WbMuted}" TextWrapping="Wrap"
+                   IsVisible="{Binding HasSubject}" />
+        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource WbMuted}" TextWrapping="Wrap"
+                   IsVisible="{Binding HasSummary}" />
+        <TextBlock Text="{Binding Device}" FontSize="12" Foreground="{DynamicResource WbMuted}" TextWrapping="Wrap"
+                   IsVisible="{Binding HasDevice}" />
+        <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{DynamicResource WbMuted}" TextWrapping="Wrap"
+                   IsVisible="{Binding HasStatusMuted}" />
+        <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{DynamicResource WbWarning}" TextWrapping="Wrap"
+                   IsVisible="{Binding HasStatusWarning}" />
+    </StackPanel>
+</UserControl>

@@ -58,7 +58,8 @@ public sealed class CertificateEnrolment(
         bool Usable, string? FailsPolicy, string Attestation = "notAttested", string? AttestationRoot = null, string? DeviceSerial = null,
         string? Issuer = null, string? SubjectKeyIdentifier = null, string? HolderName = null, string? HolderEmail = null,
         string? RevocationReason = null, Guid HolderUserId = default, int? UserAuthType = null, int? AuthTimeoutSeconds = null,
-        CertificatePurpose Purpose = CertificatePurpose.Reader, Guid? DeviceId = null, string? DeviceName = null);
+        CertificatePurpose Purpose = CertificatePurpose.Reader, Guid? DeviceId = null, string? DeviceName = null,
+        string? KeyAlgorithm = null, string? Subject = null);
 
     private Guid TenantId => tenant.TenantId ?? throw new InvalidOperationException("Certificate enrolment needs a current tenant.");
 
@@ -200,7 +201,9 @@ public sealed class CertificateEnrolment(
                 attestations.GetValueOrDefault(r.DocumentId)?.AuthTimeoutSeconds,
                 r.Purpose,
                 r.DeviceId,
-                r.DeviceName))];
+                r.DeviceName,
+                KeyAlgorithmOf(r.CertificatePem),
+                SubjectOf(r.CertificatePem)))];
     }
 
     // What a person reads as the attestation's author: the root's name for a hardware certificate; App Attest for a
@@ -261,6 +264,32 @@ public sealed class CertificateEnrolment(
         {
             using var certificate = X509Certificate2.CreateFromPem(certificatePem);
             return certificate.Issuer;
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    private static string? KeyAlgorithmOf(string certificatePem)
+    {
+        try
+        {
+            using var certificate = X509Certificate2.CreateFromPem(certificatePem);
+            return Alcifra.Presentation.CertificateKeyType.Describe(certificate);
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    private static string? SubjectOf(string certificatePem)
+    {
+        try
+        {
+            using var certificate = X509Certificate2.CreateFromPem(certificatePem);
+            return certificate.Subject;
         }
         catch (CryptographicException)
         {

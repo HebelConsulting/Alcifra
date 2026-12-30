@@ -60,12 +60,6 @@ public partial class KeysDialog : Window
         StatusText.Text = keys.Count == 0 ? Strings.Get("KeysNone") : string.Empty;
         foreach (var key in keys)
         {
-            var text = new StackPanel { Spacing = 2 };
-            text.Children.Add(new TextBlock { Text = key.Label, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-            var state = new TextBlock { Text = Describe(key), FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-            state.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable(key.Usable ? "WbMuted" : "WbWarning"));
-            text.Children.Add(state);
-
             var row = new DockPanel { LastChildFill = true };
             if (key.RevokeHref is { } revoke)
             {
@@ -75,7 +69,7 @@ public partial class KeysDialog : Window
                 row.Children.Add(button);
             }
 
-            row.Children.Add(text);
+            row.Children.Add(new KeyRow { DataContext = KeyRowModelFor(key) });
             KeysPanel.Children.Add(row);
         }
     }
@@ -124,6 +118,27 @@ public partial class KeysDialog : Window
             await LoadAsync();
             StatusText.Text = Strings.Get("StKeyRevoked");
         }
+    }
+
+    /// <summary>A key's display data for the shared row component.</summary>
+    internal static KeyRowModel KeyRowModelFor(EnrolledCertificatesClient.Enrolled key)
+    {
+        var summaryParts = new List<string> { Strings.Get(key.IsReader ? "EnrolPurposeReader" : "EnrolPurposeOfflineSigning") };
+        if (key.KeyAlgorithm is { Length: > 0 } algorithm)
+        {
+            summaryParts.Add(algorithm);
+        }
+
+        var device = !key.IsReader && key.DeviceName is { Length: > 0 } name
+            ? $"{Strings.Get("CardDevice")}: {name}"
+            : null;
+        return new KeyRowModel(
+            key.Label,
+            key.Subject,
+            string.Join(" · ", summaryParts),
+            device,
+            Describe(key),
+            StatusIsWarning: key.RevokedAt is not null || !key.Usable);
     }
 
     /// <summary>A key's state, or when and why it was revoked.</summary>

@@ -19,6 +19,15 @@
         <div class="sa-enrolled-certificate wb-enrolled-key mt-1">
             <div class="wb-enrolled-key-text">
                 <MudText Typo="Typo.body2"><b>@key.Label</b></MudText>
+                @if (key.Subject is { Length: > 0 } subject)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@subject</MudText>
+                }
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@Summary(key)</MudText>
+                @if (Device(key) is { Length: > 0 } device)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@device</MudText>
+                }
                 <MudText Typo="Typo.caption" Class="@(key.Usable ? "mud-text-secondary" : "mud-warning-text")">@Describe(key)</MudText>
             </div>
             @if (key.Links?.FirstOrDefault(l => l.Rel == "revoke")?.Href is { } revoke)
@@ -98,8 +107,29 @@
         return state;
     }
 
+    private static string Summary(KeyDto key)
+    {
+        var isReader = string.IsNullOrEmpty(key.Purpose) || string.Equals(key.Purpose, "reader", StringComparison.OrdinalIgnoreCase);
+        var parts = new List<string> { Strings.Get(isReader ? "EnrolPurposeReader" : "EnrolPurposeOfflineSigning") };
+        if (key.KeyAlgorithm is { Length: > 0 } algorithm)
+        {
+            parts.Add(algorithm);
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    private static string? Device(KeyDto key)
+    {
+        var isReader = string.IsNullOrEmpty(key.Purpose) || string.Equals(key.Purpose, "reader", StringComparison.OrdinalIgnoreCase);
+        return !isReader && key.DeviceName is { Length: > 0 } device
+            ? $"{Strings.Get("CardDevice")}: {device}"
+            : null;
+    }
+
     private sealed record KeyDto(
         string Label, bool Usable, string? Attestation, string? AttestationRoot, string? DeviceSerial,
         int? UserAuthType, int? AuthTimeoutSeconds,
-        DateTimeOffset? RevokedAt, string? RevocationReason, List<Alcifra.Client.Hypermedia.LinkResponse>? Links);
+        DateTimeOffset? RevokedAt, string? RevocationReason, List<Alcifra.Client.Hypermedia.LinkResponse>? Links,
+        string? Purpose = null, string? DeviceName = null, string? KeyAlgorithm = null, string? Subject = null);
 }
