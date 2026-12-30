@@ -281,7 +281,7 @@ public sealed partial class MaskFieldEditViewModel : ObservableObject
             ValidationHint = definition.ValidationHint,
         };
         field._originalValues = [.. values];
-        var loaded = IndexFieldEdit.Load(field.Editor, definition.DataType, values, SessionTimeZone.Current);
+        var loaded = IndexFieldEdit.Load(field.Editor, definition.DataType, values, SessionTimeZone.Current, definition.Name);
         (field.TextValue, field.DateValue, field.TimeValue, field.BoolValue) = (loaded.Text, loaded.Date, loaded.Time, loaded.Flag);
         return field;
     }

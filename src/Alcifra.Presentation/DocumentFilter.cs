@@ -501,7 +501,7 @@ public static class DocumentFilterText
                 case DocumentFilterField.VersionFileSize:
                     if (!DocumentSize.TryParse(value, out _))
                     {
-                        throw new FormatException($"{FieldName(field)} takes a size (B, KB, MB or GB), not '{value}'.");
+                        throw new FormatException($"{FieldName(field)} takes a size (B, KB, MB, GB or TB), not '{value}'.");
                     }
 
                     break;

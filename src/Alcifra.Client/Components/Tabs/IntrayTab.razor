@@ -176,7 +176,7 @@
                                      Icon="@Icons.Material.Filled.WorkspacePremium" Class="ma-0">@Strings.Get("SignedBadge")</MudChip>
                         </MudTooltip>
                     }
-                    <span class="mud-text-secondary" style="font-size:.8em;">@Alcifra.Client.Services.ByteSize.Format(item.Size)</span>
+                    <span class="mud-text-secondary" style="font-size:.8em;">@Alcifra.Presentation.HumanFileSize.Format(item.Size)</span>
                     <div @onclick:stopPropagation="true">
                         <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" AnchorOrigin="Origin.BottomLeft">
                             <MudMenuItem Icon="@Icons.Material.Filled.DriveFileMove" OnClick="() => FileIntrayItemAsync(item)">@Strings.Get("IntrayFileToFolder")</MudMenuItem>

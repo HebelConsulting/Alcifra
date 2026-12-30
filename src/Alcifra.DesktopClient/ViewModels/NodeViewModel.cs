@@ -172,14 +172,7 @@ public sealed class NodeViewModel
 
     /// <summary>Who filed the current version, falling back to who created the document (#768).</summary>
     public string CreatedBy { get; init; } = string.Empty;
-    public string SizeText => SizeBytes switch
-    {
-        null => "",
-        < 1024 => $"{SizeBytes} B",
-        < 1024 * 1024 => $"{SizeBytes / 1024.0:0.#} KB",
-        < 1024L * 1024 * 1024 => $"{SizeBytes / (1024.0 * 1024):0.#} MB",
-        _ => $"{SizeBytes / (1024.0 * 1024 * 1024):0.#} GB",
-    };
+    public string SizeText => HumanFileSize.Format(SizeBytes);
 
     // Count of confirmed versions (ADR "Compare-versions gating + default") — gates the "Compare versions"
     // action, which needs >= 2 to have anything to diff. From the listing; 0 for a reference row (its listing

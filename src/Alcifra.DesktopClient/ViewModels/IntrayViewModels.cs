@@ -51,14 +51,7 @@ public sealed partial class IntrayItemViewModel : ObservableObject
     // A person icon for another user's item, a group icon for a group item, else a file.
     public string IconValue => GroupId is not null ? "mdi-account-group-outline" : UserId is not null ? "mdi-account-outline" : "mdi-file-document-outline";
 
-    public string SizeText => FormatSize(Size);
-
-    internal static string FormatSize(long bytes) => bytes switch
-    {
-        >= 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):0.#} MB",
-        >= 1024 => $"{bytes / 1024.0:0.#} KB",
-        _ => $"{bytes} B",
-    };
+    public string SizeText => HumanFileSize.Format(Size);
 }
 
 // A choice in the admin intray user-picker (ADR 0532) — a user's intray to open, or (null id) "My intray".
@@ -78,7 +71,7 @@ public sealed partial class LocalFileViewModel : ObservableObject
 
     public string DisplayName => HasMask ? Name : $"[{Name}]";
 
-    public string SizeText => IntrayItemViewModel.FormatSize(Size);
+    public string SizeText => HumanFileSize.Format(Size);
 }
 
 /// <summary>

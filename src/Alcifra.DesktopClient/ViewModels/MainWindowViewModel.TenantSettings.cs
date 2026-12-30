@@ -198,12 +198,12 @@ public sealed partial class MainWindowViewModel
         {
             // Soft-quota indicator (ADR "Storage soft-quota warnings") — matches the server's 80%/95% thresholds.
             var pct = (int)(s.StorageUsedBytes * 100 / quota);
-            TenantStorageUsage = $"Used: {FormatBytes(s.StorageUsedBytes)} of {FormatBytes(quota)} ({pct}%)";
+            TenantStorageUsage = $"Used: {HumanFileSize.Format(s.StorageUsedBytes)} of {HumanFileSize.Format(quota)} ({pct}%)";
             TenantStorageWarning = pct >= 95 ? "Almost full" : pct >= 80 ? "Approaching quota" : "";
         }
         else
         {
-            TenantStorageUsage = "Used: " + FormatBytes(s.StorageUsedBytes) + " (no limit)";
+            TenantStorageUsage = "Used: " + HumanFileSize.Format(s.StorageUsedBytes) + " (no limit)";
             TenantStorageWarning = string.Empty;
         }
         TenantIncompleteUploadCleanupDays = s.IncompleteUploadCleanupDays;
@@ -218,11 +218,6 @@ public sealed partial class MainWindowViewModel
         TenantStatus = s.Status;
         TenantCreated = s.CreatedAt.InZone(SessionTimeZone.Current).DateTime.ToString("yyyy-MM-dd HH:mm");
     }
-
-    // Bytes → a human "N.N MB" / "N.N GB" for the storage-usage line (ADR "Per-tenant storage quota").
-    private static string FormatBytes(long bytes) => bytes >= 1L << 30
-        ? $"{bytes / (double)(1L << 30):0.##} GB"
-        : $"{bytes / (double)(1L << 20):0.##} MB";
 
     // The read-only webhook-delivery health line (ADR "Audit webhook delivery retry/backoff"); empty when no
     // webhook is configured.

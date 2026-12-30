@@ -31,15 +31,23 @@ public record FieldGroup
     public string? OriginAt(int index) => index < Origins.Count ? Origins[index] : null;
 
     /// <summary>The extractor's reading beside value <paramref name="index"/> (ADR 1183), or null.</summary>
-    public string? MachineValueAt(int index) => Alcifra.Presentation.IndexOrigins.MachineValueAt(MachineValues, index);
+    public string? MachineValueAt(int index) =>
+        Alcifra.Presentation.IndexOrigins.MachineValueAt(MachineValues, index) is { } value
+            ? Alcifra.Presentation.IndexFieldDisplay.Format(FieldName, DataType, value, SessionTimeZone.Current)
+            : null;
 
     /// <summary>The one reading the EDITOR's label badge names (ADR 1183), or null.</summary>
-    public string? MachineValue => Alcifra.Presentation.IndexOrigins.FieldMachineValue(MachineValues);
+    public string? MachineValue =>
+        Alcifra.Presentation.IndexOrigins.FieldMachineValue(MachineValues) is { } value
+            ? Alcifra.Presentation.IndexFieldDisplay.Format(FieldName, DataType, value, SessionTimeZone.Current)
+            : null;
 
     /// <summary>The display of ONE value, type-aware exactly as <see cref="Display"/> is — what the pane renders
     /// per value when it shows a badge per value (ADR 1169).</summary>
     public string ValueDisplay(int index) =>
-        index < Values.Count ? (DataType == "DateTime" ? Alcifra.Presentation.IndexInstant.Display(Values[index], SessionTimeZone.Current) : Values[index]) : string.Empty;
+        index < Values.Count
+            ? Alcifra.Presentation.IndexFieldDisplay.Format(FieldName, DataType, Values[index], SessionTimeZone.Current)
+            : string.Empty;
 
     /// <summary>The field-level badge for the EDITOR's label: any edited value wins, because the overwrite
     /// warning is the one a person must see; else any extracted value; else none.</summary>
@@ -50,7 +58,7 @@ public record FieldGroup
 
     /// <summary>The values as the pane SHOWS them — type-aware, matching the desktop's rendering (ADR 0511).</summary>
     public string Display => string.Join(", ", Values.Select(v =>
-        DataType == "DateTime" ? Alcifra.Presentation.IndexInstant.Display(v, SessionTimeZone.Current) : v));
+        Alcifra.Presentation.IndexFieldDisplay.Format(FieldName, DataType, v, SessionTimeZone.Current)));
 
     /// <summary>A Url field's values render as LINKS (ADR 0763) — the read row swaps the text for anchors.</summary>
     public bool IsUrl => DataType == "Url";

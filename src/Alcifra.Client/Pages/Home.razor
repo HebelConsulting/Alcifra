@@ -664,7 +664,7 @@
                                     <div class="wb-list-row" @onclick="() => DownloadArchiveEntryAsync(entry)" style="cursor:pointer;" title="@Strings.Get("Download")">
                                         <MudIcon Icon="@Icons.Material.Filled.InsertDriveFile" Size="Size.Small" />
                                         <span style="flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">@entry.Path</span>
-                                        <span class="mud-text-secondary" style="font-size:0.8em;">@ByteSize.Format(entry.Size)</span>
+                                        <span class="mud-text-secondary" style="font-size:0.8em;">@Alcifra.Presentation.HumanFileSize.Format(entry.Size)</span>
                                     </div>
                                 }
                             }

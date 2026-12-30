@@ -106,7 +106,9 @@ public sealed partial class IndexFieldViewModel
                     new IndexValueOriginViewModel(
                         value,
                         index < field.Origins.Count ? field.Origins[index] : null,
-                        Alcifra.Presentation.IndexOrigins.MachineValueAt(field.MachineValues, index))).ToList()
+                        Alcifra.Presentation.IndexOrigins.MachineValueAt(field.MachineValues, index) is { } machine
+                            ? Alcifra.Presentation.IndexFieldDisplay.Format(field.FieldName, field.DataType, machine, SessionTimeZone.Current)
+                            : null)).ToList()
                 : [],
             IsToggle = field.DataType == "Toggle",
             ToggleOn = field.DataType == "Toggle" && field.Values.Contains("true"),
@@ -122,11 +124,12 @@ public sealed partial class IndexFieldViewModel
         };
     }
 
-    /// <summary>The values as the pane SHOWS them — a DateTime is a wire instant shown as the local wall
-    /// clock; the single rendering rule lives here so the joined row and the badged rows cannot disagree.</summary>
+    /// <summary>The values as the pane SHOWS them — the shared index-field rule (<see cref="Alcifra.Presentation.IndexFieldDisplay"/>),
+    /// so a DateTime is a local wall clock, a byte-sized Number reads through the file-size ladder, and the joined
+    /// row and the badged rows cannot disagree.</summary>
     private static List<string> Displays(Alcifra.ApiClient.DocumentsClient.IndexField field) =>
         field.Values.Select(v =>
-            field.DataType == "DateTime" ? Alcifra.Presentation.IndexInstant.Display(v, SessionTimeZone.Current) : v).ToList();
+            Alcifra.Presentation.IndexFieldDisplay.Format(field.FieldName, field.DataType, v, SessionTimeZone.Current)).ToList();
 }
 
 /// <summary>One value of a plain-text field, drawn with its provenance badge (ADR 1169): a green check where

@@ -16,6 +16,7 @@ public class DocumentSizeTests
     [InlineData("1.5 MB", 1572864L)]
     [InlineData("1MB", 1048576L)]
     [InlineData("2 GB", 2147483648L)]
+    [InlineData("1.5 TB", 1649267441664L)]
     public void A_size_parses_to_its_byte_count(string text, long bytes)
     {
         Assert.True(DocumentSize.TryParse(text, out var parsed), $"'{text}' should parse");

@@ -132,8 +132,8 @@ public class DocumentFilterTextTests
     }
 
     [Theory]
-    [InlineData("versionFileSize = huge", "takes a size (B, KB, MB or GB)")]
-    [InlineData("versionFileSize > 10 parsecs", "takes a size (B, KB, MB or GB)")]
+    [InlineData("versionFileSize = huge", "takes a size (B, KB, MB, GB or TB)")]
+    [InlineData("versionFileSize > 10 parsecs", "takes a size (B, KB, MB, GB or TB)")]
     [InlineData("versionFileSize ~ 1 MB", "'~' applies to text fields")]
     public void A_bad_file_size_is_refused_with_its_reason(string text, string reason)
     {

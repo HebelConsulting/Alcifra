@@ -53,13 +53,14 @@ public static class IndexFieldEdit
     };
 
     /// <summary>What the editor shows of the stored values. A read-only field is readable, not raw: a DateTime shows
-    /// its wall clock in <paramref name="zone"/> instead of the ISO wire string.</summary>
-    public static IndexFieldValue Load(IndexFieldEditor editor, string dataType, IReadOnlyList<string> values, TimeZoneInfo zone)
+    /// its wall clock in <paramref name="zone"/> instead of the ISO wire string, and a byte-sized Number field through
+    /// the file-size ladder (<see cref="IndexFieldDisplay"/>).</summary>
+    public static IndexFieldValue Load(IndexFieldEditor editor, string dataType, IReadOnlyList<string> values, TimeZoneInfo zone, string? fieldName = null)
     {
         var first = values.Count > 0 ? values[0] : null;
         return editor switch
         {
-            IndexFieldEditor.ReadOnly => new(string.Join(", ", values.Select(v => dataType == "DateTime" ? IndexInstant.Display(v, zone) : v))),
+            IndexFieldEditor.ReadOnly => new(string.Join(", ", values.Select(v => IndexFieldDisplay.Format(fieldName ?? string.Empty, dataType, v, zone)))),
             IndexFieldEditor.Lines => new(string.Join("\n", values)),
             IndexFieldEditor.Date => new(string.Empty, System.DateTime.TryParse(first, out var day) ? day.Date : null),
             IndexFieldEditor.DateTime => IndexInstant.Split(first, zone) is var (date, time) ? new(string.Empty, date, time) : new(string.Empty),

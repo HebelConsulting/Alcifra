@@ -233,7 +233,7 @@ public sealed class EditField
             ValidationHint = f.ValidationHint,
         };
         field._originalValues = [.. values];
-        var loaded = Alcifra.Presentation.IndexFieldEdit.Load(field.Editor, f.DataType, values, SessionTimeZone.Current);
+        var loaded = Alcifra.Presentation.IndexFieldEdit.Load(field.Editor, f.DataType, values, SessionTimeZone.Current, f.Name);
         (field.TextValue, field.DateValue, field.TimeValue, field.BoolValue) = (loaded.Text, loaded.Date, loaded.Time, loaded.Flag);
         return field;
     }
