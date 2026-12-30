@@ -43,6 +43,7 @@ public partial class Home
     // Selecting a folder (tree click or drilling into a folder row) lists its contents in the middle pane.
     private async Task SelectFolderAsync(BrowseNode? folder)
     {
+        CancelPendingRowClick();
         _treeDrawerOpen = false; // phone: navigating a folder closes the tree drawer (no-op on desktop)
         // The Intray / Check-out launcher nodes under Personal switch to their bottom tab (ADR "GUI-tree Personal
         // space grouping"); the personal-root node itself browses like any repository (falls through).
@@ -132,11 +133,15 @@ public partial class Home
             && _folderContents.FirstOrDefault(n => n.Id == wasSelected.Id && n.IsReference == wasSelected.IsReference) is { } stillListed)
         {
             _selectedNode = stillListed;
-            await LoadDetailForAsync(stillListed);
+            // LoadDetailForAsync already reloads the comment thread; the folder subscription is independent
+            // of the detail reads, so it runs beside them instead of after them.
             if (stillListed.IsFolder)
             {
-                await LoadFolderSubscriptionAsync(stillListed);
-                await LoadCommentsAsync(stillListed);
+                await Task.WhenAll(LoadDetailForAsync(stillListed), LoadFolderSubscriptionAsync(stillListed));
+            }
+            else
+            {
+                await LoadDetailForAsync(stillListed);
             }
             return;
         }
@@ -271,15 +276,16 @@ public partial class Home
         }
 
         _selectedNode = folder;
-        await LoadDetailForAsync(folder);
-        await LoadFolderSubscriptionAsync(folder);
-        await LoadCommentsAsync(folder);
+        // LoadDetailForAsync loads the comment thread at its end (it was loaded twice here before — one GET
+        // /chat on every folder selection); the subscription is independent of the detail reads.
+        await Task.WhenAll(LoadDetailForAsync(folder), LoadFolderSubscriptionAsync(folder));
     }
 
     /// <summary>Nothing is selected any more: the detail pane falls back to the open folder (ADR 0703).</summary>
     /// <remarks>Esc, or a click on the list's empty area. Before this a selection could be made but never unmade.</remarks>
     private async Task ClearListSelectionAsync()
     {
+        CancelPendingRowClick();
         if (Detail.IsEditing)
         {
             // Esc while editing means "cancel the edit" (ADR 0550), not "change the subject".
@@ -353,6 +359,15 @@ public partial class Home
             return;
         }
 
+        // Desktop: a folder or expandable/zip row opens on double-click, and the browser fires click, click,
+        // dblclick — apply the selection NOW (so a ribbon action acts on the clicked row) and delay only its
+        // detail load, so the double-click cancels that chain (Home.RowClickGrace).
+        if (OpensOnDoubleClick(node))
+        {
+            SelectRowThenDeferDetail(node);
+            return;
+        }
+
         await SelectRowAsync(node);
     }
 
@@ -390,6 +405,7 @@ public partial class Home
     // On a childless document it's a no-op — the single click already selected it.
     private async Task OnRowDoubleClickAsync(BrowseNode node)
     {
+        CancelPendingRowClick();
         if (node.HasVersions && node.FileExtension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
         {
             await EnterArchiveAsync(node);
@@ -448,6 +464,14 @@ public partial class Home
     // document detail so the index/preview panes fall back to their placeholder.
     private async Task SelectContentFolderAsync(BrowseNode folder)
     {
+        CancelPendingRowClick();
+        // A double click fires click, click, dblclick: the first click already started describing this folder.
+        // The second click would reset the token and repeat the whole detail chain for the same subject.
+        if (_selectedNode is { } already && already.Id == folder.Id && _detailLoadingFor == folder.Id)
+        {
+            return;
+        }
+
         ClearDetail();
         _selectionEpoch++;
 
@@ -472,6 +496,12 @@ public partial class Home
 
     private async Task SelectItemAsync(BrowseNode item)
     {
+        CancelPendingRowClick();
+        if (_selectedNode is { } already && already.Id == item.Id && _detailLoadingFor == item.Id)
+        {
+            return;
+        }
+
         ClearDetail();
         _selectionEpoch++;
         _selectedItem = item;
@@ -479,11 +509,31 @@ public partial class Home
         await LoadDetailForAsync(item);
     }
 
+    // The subject whose detail load is in flight, so a double-click's second click event does not restart the
+    // same chain over the subject the first click is already describing.
+    private Guid? _detailLoadingFor;
+
     // Fills the detail pane for whatever it is describing — a document row, a folder row, or the open folder.
     // ONE loader for all three, because they now render one pane (issue #408). The READS live in DetailLoader
     // (ADR 0558); what stays here is only what is coupled to rendering, plus the token that says whether this
     // load is still the wanted one (#784).
     private async Task LoadDetailForAsync(BrowseNode item)
+    {
+        _detailLoadingFor = item.Id;
+        try
+        {
+            await LoadDetailCoreAsync(item);
+        }
+        finally
+        {
+            if (_detailLoadingFor == item.Id)
+            {
+                _detailLoadingFor = null;
+            }
+        }
+    }
+
+    private async Task LoadDetailCoreAsync(BrowseNode item)
     {
         var token = DetailLoad.Begin();
         Detail.Node = item;

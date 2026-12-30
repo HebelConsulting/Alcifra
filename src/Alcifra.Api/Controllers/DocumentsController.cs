@@ -42,6 +42,7 @@ public class DocumentsController : ControllerBase
     private readonly ICurrentUserAccessor _currentUserAccessor;
     private readonly IDocumentIndexQueue _queue;
     private readonly DocumentSummaryRowBuilder _summaryRows;
+    private readonly Documents.DocumentDetailPanelReader _panelReader;
 
     public DocumentsController(
         AlcifraDbContext dbContext,
@@ -61,9 +62,11 @@ public class DocumentsController : ControllerBase
         Audience.ContentAudience audience,
         Documents.Operations.DocumentRenameOperation renameOperation,
         Documents.Operations.DocumentMoveOperation moveOperation,
-        DocumentSummaryRowBuilder summaryRows)
+        DocumentSummaryRowBuilder summaryRows,
+        Documents.DocumentDetailPanelReader panelReader)
     {
         _summaryRows = summaryRows;
+        _panelReader = panelReader;
         _renameOperation = renameOperation;
         _moveOperation = moveOperation;
         _moduleReports = moduleReports;
@@ -220,6 +223,11 @@ public class DocumentsController : ControllerBase
         /// <summary>The pick-then-act surfaces active modules offer on this document (ABI 0.20, ADR 0786).
         /// Rendered from hypermedia alone, so the clients need no knowledge of any module.</summary>
         public List<Documents.ModuleActionResource> ModuleActions { get; set; } = [];
+
+        /// <summary>The detail pane's companion reads, embedded only for <c>?include=panel</c> and only for a
+        /// caller who may read content — absent otherwise, which the client reads as "follow the rels".</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Documents.DocumentDetailPanelResource? Panel { get; set; }
     }
 
     public class RetentionInfo
@@ -254,7 +262,7 @@ public class DocumentsController : ControllerBase
         string? LatestConfirmedObjectKey, DateTimeOffset CreatedAt, Guid? CurrentVersionId);
 
     [HttpGet]
-    public async Task<IActionResult> Get(Guid documentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Get(Guid documentId, [FromQuery] string? include, CancellationToken cancellationToken)
     {
         var document = await LoadForGetAsync(documentId, cancellationToken);
 
@@ -353,6 +361,12 @@ public class DocumentsController : ControllerBase
             }
         }
 
+        var wantsPanel = include?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains("panel", StringComparer.OrdinalIgnoreCase) == true;
+        var panel = wantsPanel && rights.CanReadContent
+            ? await _panelReader.ReadAsync(documentId, document.MaskVersionId, Url, cancellationToken)
+            : null;
+
         return Ok(new DocumentResource
         {
             Id = documentId,
@@ -375,6 +389,7 @@ public class DocumentsController : ControllerBase
             MachineStatuses = [.. await _machineStatuses.EvaluateAsync(documentId, maskId, DateTimeOffset.UtcNow, cancellationToken)],
             ModuleActions = [.. await _moduleActions.EvaluateAsync(documentId, maskId, DateTimeOffset.UtcNow, cancellationToken)],
             Links = links,
+            Panel = panel,
         });
     }
 

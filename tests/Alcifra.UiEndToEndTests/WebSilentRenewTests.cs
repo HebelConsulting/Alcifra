@@ -105,7 +105,9 @@ public class WebSilentRenewTests
         page.Request += (_, r) => { if (r.Url.Contains("/connect/")) connect.Add(r.Url); };
 
         var intercepted = 0;
-        await page.RouteAsync("**/api/duplicates*", async route =>
+        // The upload's combined start (duplicate probe + child + pending version + presign) is the first request
+        // the upload makes; returning 401 once proves it is retried after the in-place renewal.
+        await page.RouteAsync("**/api/documents/*/uploads", async route =>
         {
             if (Interlocked.Increment(ref intercepted) == 1)
             {
@@ -156,7 +158,7 @@ public class WebSilentRenewTests
 
         await Expect(list).ToContainTextAsync(name, new() { Timeout = 60000 });
 
-        Assert.True(intercepted >= 2, $"the 401 was not retried (duplicate probe seen {intercepted} time(s))");
+        Assert.True(intercepted >= 2, $"the 401 was not retried (upload start seen {intercepted} time(s))");
         Assert.True(finalizeIntercepted >= 2, $"the finalize 401 was not retried (seen {finalizeIntercepted} time(s))");
         Assert.Equal("kept", await page.EvaluateAsync<string?>("() => window.__alcifraRenewalMarker"));
         Assert.Contains(connect, u => u.Contains("/connect/authorize") && u.Contains("prompt=none"));

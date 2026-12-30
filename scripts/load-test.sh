@@ -7,10 +7,11 @@
 # benchmark on the owner's Mac measures the published 30/60 populations (ADR 1141, scripts/benchmark-kiosk.sh) —
 # but it records a measurement, it does not gate a change.
 #
-# POST-RESET WINDOW DISCIPLINE. Run against the kiosk after the 04:00 UTC reset, roughly 04:15-06:30 UTC (#2815):
-# degradation then reaches few visitors, the run starts on clean seed data, and everything it creates — uploads,
-# sessions — is erased by the next 04:00 reset (`reset.sh`, `down -v`), so the cleanup is free and already
-# guaranteed. Running at noon means loading a public demo in front of whoever happens to be looking at it.
+# POST-RESET WINDOW DISCIPLINE. Run against the kiosk after the 22:45 UTC reset, in a quiet attempt window
+# (23:15–23:45, 03:40–04:15 or 06:00–06:30 UTC; ADR 1284): degradation then reaches few visitors, the run starts
+# on clean seed data, and everything it creates — uploads, sessions — is erased by the next nightly reset
+# (`reset.sh`, `down -v`), so the cleanup is free and already guaranteed. Running at noon means loading a public
+# demo in front of whoever happens to be looking at it.
 #
 # THE TARGET GUARD. This script refuses any target but the kiosk unless --i-know-what-im-doing is passed. A
 # mistyped host must not load-test somebody else's server: a wrong URL here is not a failed command, it is
@@ -125,10 +126,16 @@ else
 fi
 
 NOW_UTC=$((10#$(date -u +%H%M)))
-if [ "$NOW_UTC" -lt 415 ] || [ "$NOW_UTC" -gt 630 ]; then
+quiet=0
+if { [ "$NOW_UTC" -ge 2315 ] && [ "$NOW_UTC" -le 2345 ]; } \
+  || { [ "$NOW_UTC" -ge 340 ] && [ "$NOW_UTC" -le 415 ]; } \
+  || { [ "$NOW_UTC" -ge 600 ] && [ "$NOW_UTC" -le 630 ]; }; then
+  quiet=1
+fi
+if [ "$quiet" -eq 0 ]; then
   # A warning, not a refusal: the discipline is a judgement about who is watching, and only the person running
   # it knows. Silence here would let the habit erode without anyone deciding to erode it.
-  echo "NOTE: it is $(date -u +%H:%M) UTC — outside the 04:15-06:30 post-reset window this run is meant for." >&2
+  echo "NOTE: it is $(date -u +%H:%M) UTC — outside the quiet windows (23:15-23:45, 03:40-04:15, 06:00-06:30) this run is meant for." >&2
   echo "      Visitors will feel this, and the seed may carry yesterday's data." >&2
 fi
 

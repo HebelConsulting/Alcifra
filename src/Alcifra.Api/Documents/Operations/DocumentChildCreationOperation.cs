@@ -29,6 +29,17 @@ public sealed record DocumentChildCreateInput(
 public sealed record DocumentChildCreateResult(
     Guid DocumentId, string Name, bool Existing, bool IdReassigned, Guid ConcurrencyToken);
 
+/// <summary>A validated, unsaved child ready for <see cref="DocumentChildCreationOperation.PersistAsync"/>.</summary>
+internal sealed record PreparedChild(
+    Document? Child,
+    Guid TenantId,
+    Guid? ParentPersonalRootOwnerId,
+    Guid FolderMaskId,
+    Guid? ParentScope,
+    bool IdReassigned,
+    bool Existing,
+    string ExistingName);
+
 /// <summary>
 /// The shared child-document/folder creation operation (ADR 1230 slice 4): the online
 /// <c>POST …/children</c> and offline write-back both validate masks, containment, rights and identity, write
@@ -56,6 +67,21 @@ public sealed class DocumentChildCreationOperation(
 
     public async Task<DocumentChildCreateResult> CreateAsync(
         DocumentChildCreateInput input, AuditOfflineOrigin? origin, CancellationToken cancellationToken)
+    {
+        var prepared = await PrepareAsync(input, cancellationToken);
+        if (prepared.Existing)
+        {
+            return new DocumentChildCreateResult(prepared.Child!.Id, prepared.ExistingName, Existing: true, IdReassigned: false, Guid.Empty);
+        }
+
+        return await PersistAsync(prepared, input, origin, stage: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Validates a child create and builds the entity without writing it; shared by the online create and the
+    /// combined upload start so both enforce the same masks, containment and rights.
+    /// </summary>
+    internal async Task<PreparedChild> PrepareAsync(DocumentChildCreateInput input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var parent = await dbContext.Documents
@@ -176,6 +202,7 @@ public sealed class DocumentChildCreationOperation(
         // without one). A new child inherits that scope — BreaksInheritance is false and it has no ACL of its own —
         // so carry it across the saves below for the listing row the controller returns (#3107).
         var parentScopeKnown = AclScopeLookup.TryGetCached(dbContext, input.ParentId, out var parentScope);
+        Guid? inheritedScope = parentScopeKnown ? parentScope : null;
 
         var (createdByUserId, createdByServiceAccountId) = access.GetCallerIdentity();
 
@@ -192,7 +219,9 @@ public sealed class DocumentChildCreationOperation(
             id = CallerDocumentIds.For(parent.TenantId, slug);
             if (await dbContext.Documents.Where(d => d.Id == id).Select(d => d.Name).SingleOrDefaultAsync(cancellationToken) is { } existingName)
             {
-                return new DocumentChildCreateResult(id, existingName, Existing: true, IdReassigned: false, Guid.Empty);
+                return new PreparedChild(
+                    new Document { Id = id, Name = existingName }, parent.TenantId, parent.PersonalRootOwnerId,
+                    folderMaskId, ParentScope: null, IdReassigned: false, Existing: true, ExistingName: existingName);
             }
         }
         else if (input.ProposedId is { } proposed && proposed != Guid.Empty)
@@ -223,6 +252,22 @@ public sealed class DocumentChildCreationOperation(
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
+        return new PreparedChild(child, parent.TenantId, parent.PersonalRootOwnerId, folderMaskId, inheritedScope, idReassigned, Existing: false, ExistingName: input.Name);
+    }
+
+    /// <summary>
+    /// Persists a prepared child and its side effects in ONE transaction, optionally letting a caller stage a
+    /// companion row (the pending version of a combined upload start) in the same save.
+    /// </summary>
+    internal async Task<DocumentChildCreateResult> PersistAsync(
+        PreparedChild prepared,
+        DocumentChildCreateInput input,
+        AuditOfflineOrigin? origin,
+        Func<Document, CancellationToken, Task>? stage,
+        CancellationToken cancellationToken)
+    {
+        var child = prepared.Child ?? throw new InvalidOperationException("A prepared child with no entity cannot be persisted.");
+
         // ONE transaction for one user action (ADR 0794): the document, the search-index outbox row and the
         // audit event commit together instead of three separate commits (post-2026-12-29 rehearsal analysis,
         // #3110). Owned only when nothing is already in flight — an offline write-back batch or module context
@@ -233,14 +278,19 @@ public sealed class DocumentChildCreationOperation(
         await using var transaction = ownedTransaction;
 
         dbContext.Documents.Add(child);
-        if (ContentAudience.DeclaredBy(folderMaskId) is not null)
+        if (ContentAudience.DeclaredBy(prepared.FolderMaskId) is not null)
         {
-            await audience.SeedForNewAsync(child.Id, parent.TenantId, input.ParentId, parent.PersonalRootOwnerId, createdByUserId, cancellationToken);
+            await audience.SeedForNewAsync(child.Id, prepared.TenantId, input.ParentId, prepared.ParentPersonalRootOwnerId, child.CreatedByUserId, cancellationToken);
         }
 
         if (input.Fields is { Count: > 0 } fields)
         {
             await indexData.ApplyAsync(child, fields, confirmDuplicateClaims: false, cancellationToken);
+        }
+
+        if (stage is not null)
+        {
+            await stage(child, cancellationToken);
         }
 
         try
@@ -264,11 +314,11 @@ public sealed class DocumentChildCreationOperation(
             await ownedTransaction.CommitAsync(cancellationToken);
         }
 
-        if (parentScopeKnown)
+        if (prepared.ParentScope is { } inheritedScope)
         {
-            AclScopeLookup.Prime(dbContext, child.Id, parentScope);
+            AclScopeLookup.Prime(dbContext, child.Id, inheritedScope);
         }
 
-        return new DocumentChildCreateResult(child.Id, child.Name, Existing: false, IdReassigned: idReassigned, child.ConcurrencyToken);
+        return new DocumentChildCreateResult(child.Id, child.Name, Existing: false, IdReassigned: prepared.IdReassigned, child.ConcurrencyToken);
     }
 }

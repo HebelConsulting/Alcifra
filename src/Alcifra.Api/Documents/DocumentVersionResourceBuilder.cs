@@ -54,6 +54,25 @@ public sealed class DocumentVersionResourceBuilder(
     // to the DOCUMENT (the mask is assigned on the document, not per version). Cached per builder, which is scoped.
     private readonly Dictionary<Guid, Guid?> _maskIds = [];
 
+    /// <summary>
+    /// The document's name for a version resource, tolerating a soft-deleted document (the recycle bin's
+    /// versions) — and reading the tracked entity when the finalizer already loaded and saved it.
+    /// </summary>
+    public async Task<string> DocumentNameAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        if (dbContext.ChangeTracker.Entries<Document>()
+            .FirstOrDefault(e => e.State == EntityState.Unchanged && e.Entity.Id == documentId) is { } tracked)
+        {
+            return tracked.Entity.Name;
+        }
+
+        return await dbContext.Documents
+            .IgnoreQueryFilters(["SoftDeleteFilter"])
+            .Where(d => d.Id == documentId)
+            .Select(d => d.Name)
+            .SingleAsync(cancellationToken);
+    }
+
     private async Task<Guid?> MaskIdAsync(Guid documentId, CancellationToken cancellationToken)
     {
         if (_maskIds.TryGetValue(documentId, out var known))

@@ -297,7 +297,7 @@ public class LookupCacheReadPathTests(ITestOutputHelper output)
         await using var db = scenario.NewContext(tenant, cache);
         var (controller, _, _) = BuildControllers(db, tenant, user, scenario);
         using var trace = RequestPhaseTrace.BeginScope();
-        var result = await controller.Get(scenario.FolderId, CancellationToken.None);
+        var result = await controller.Get(scenario.FolderId, null, CancellationToken.None);
         var body = Assert.IsType<DocumentsController.DocumentResource>(Assert.IsType<OkObjectResult>(result).Value);
         Assert.Equal("Folder", body.Name);
         Assert.False(body.OnLegalHold);
@@ -391,7 +391,7 @@ public class LookupCacheReadPathTests(ITestOutputHelper output)
             db, access, containment, tenant, user, [], davKinds, encryptedFor, NullLogger<DocumentSummaryRowBuilder>.Instance);
         var documents = new DocumentsController(
             db, access, user, NoOpDocumentIndexQueue.Instance, NoOpAuditRecorder.Instance, legalHold, systemRights,
-            tenant, null!, links, machineStatuses, moduleActions, moduleReports, null!, audience, null!, null!, summaryRows);
+            tenant, null!, links, machineStatuses, moduleActions, moduleReports, null!, audience, null!, null!, summaryRows, null!);
         Attach(documents, urlFactory);
 
         var children = new DocumentChildrenController(

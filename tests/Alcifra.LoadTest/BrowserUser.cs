@@ -28,6 +28,7 @@ public sealed class BrowserUser(
     Pacing pacing, int accountIndex, string repositoryName, string? evidenceDir = null, bool uploadOnly = false)
 {
     private IPage? _page;
+    private bool _uploadFolderOpen;
     private readonly Random _think = new(user * 7919);
     private string _lastStep = "login";
 
@@ -324,21 +325,41 @@ public sealed class BrowserUser(
         {
             await ThinkAsync(pauseToken);
 
-            await TimeAsync("upload", async trace =>
+            var folderName = LoadFolder.BrowserFolderName(accountIndex);
+            if (!_uploadFolderOpen)
             {
-                await SetCorrelationAsync(page, trace, "upload");
-                await OpenRepositoryRootAsync(page, trace);
-
-                // Open the browser-uploads container, then THIS account's own small folder (#2815, ADR 1201).
+                // Open the browser-uploads container, then THIS account's own small folder (#2815, ADR 1201),
+                // OUTSIDE the upload timing: the upload action is meant to measure the upload itself, while
+                // opening the folder is the browse path the other actions already measure — and adding it as
+                // its own action would gate a one-sample baseline against a loaded navigation. In the upload-only
+                // calibration the harness then stays in the folder; in the mixed pass the browse/search actions
+                // leave it, so the next upload navigates before its timer starts.
+                //
                 // The navigation is a DOUBLE CLICK: a single click on a list row only SELECTS it and never
                 // drills in (Home.Navigation.OnRowClickAsync), so the 2026-12-17 run's click left the folder
                 // closed and put every browser upload into the repository root — which grew to 355 rows and
                 // made open repository walk eight pages again. Each wait below keys on a marker document that
                 // exists ONLY in the folder being opened, so it cannot be satisfied by the previous listing.
-                await OpenFolderRowAsync(page, LoadFolder.BrowserContainerName, LoadFolder.ContainerMarkerStem, trace, "container_");
-                var folderName = LoadFolder.BrowserFolderName(accountIndex);
-                await OpenFolderRowAsync(page, folderName, LoadFolder.BrowserMarkerStem(accountIndex), trace, "folder_");
+                try
+                {
+                    _lastStep = $"upload: open the account's upload folder '{folderName}'";
+                    await OpenRepositoryRootAsync(page);
+                    await OpenFolderRowAsync(page, LoadFolder.BrowserContainerName, LoadFolder.ContainerMarkerStem);
+                    await OpenFolderRowAsync(page, folderName, LoadFolder.BrowserMarkerStem(accountIndex));
+                    _uploadFolderOpen = true;
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    // A navigation failure prevents the upload, so record it as a failed upload rather than
+                    // letting it escape the loop unrecorded.
+                    await TimeAsync("upload", _ => Task.FromException(exception), cancellationToken);
+                    return;
+                }
+            }
 
+            await TimeAsync("upload", async trace =>
+            {
+                await SetCorrelationAsync(page, trace, "upload");
                 var chooser = await StepAsync($"upload: open the file chooser in '{folderName}'", async () =>
                     await page.RunAndWaitForFileChooserAsync(async () =>
                         await page.Locator(".wb-ribbon [aria-label='Upload']").First.ClickAsync(new() { Timeout = ClickTimeoutMs })));
@@ -389,7 +410,7 @@ public sealed class BrowserUser(
                         MimeType = "text/plain",
                         // Small on purpose: this measures the round trip — presign, PUT, finalize, classify,
                         // re-list — not the network's throughput, and a night window should not leave a gigabyte
-                        // behind for the 04:00 reset to clear.
+                        // behind for the nightly reset to clear.
                         Buffer = System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"),
                     });
                     trace.Mark("set_files");
@@ -488,6 +509,7 @@ public sealed class BrowserUser(
     // heading, and `.First` then depends on DOM order and the previous selection.
     private async Task OpenRepositoryRootAsync(IPage page, ActionTrace? trace = null)
     {
+        _uploadFolderOpen = false;
         await StepAsync("open repository: select the Repositories tab", () =>
             page.Locator(".wb-tab[aria-label='Repositories']").First.ClickAsync(new() { Timeout = ClickTimeoutMs }));
         trace?.Mark("tab");
@@ -560,8 +582,9 @@ public sealed class BrowserUser(
             .Filter(new() { Has = page.Locator(".wb-cname", new() { HasTextRegex = Exact(name) }) })
             .First;
 
-    // Recognizes the browser's own upload round-trip calls (#2916 T2): create document, presign (create the
-    // pending version), the direct object-store PUT, finalize, and the list refresh that shows the new row.
+    // Recognizes the browser's own upload round-trip calls (#2916 T2): the combined start (duplicate probe +
+    // child + pending version + presign), the direct object-store PUT, finalize, and the list refresh that
+    // shows the new row. The older separate create/presign rules stay so an older server still splits.
     private static string? UploadPhaseOf(string method, string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
@@ -572,6 +595,7 @@ public sealed class BrowserUser(
         var path = uri.AbsolutePath;
         return method switch
         {
+            "POST" when path.EndsWith("/uploads", StringComparison.OrdinalIgnoreCase) => "upload_start",
             "POST" when path.EndsWith("/children", StringComparison.OrdinalIgnoreCase) => "create_document",
             "POST" when path.Contains("/versions", StringComparison.OrdinalIgnoreCase) => "presign",
             "PUT" when !path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)

@@ -6,7 +6,7 @@
 #   scripts/probe-tube-demo.sh [https://tube.demo.alcifra.dev]
 #
 # Video ids are discovered through the API, never typed: the demo's nightly reset changes them. Run outside the reset
-# window (04:00 UTC). Exit 1 on the first finding, named on stderr; the findings file carries them for the workflow.
+# window (22:45 UTC, ADR 1284). Exit 1 on the first finding, named on stderr; the findings file carries them for the workflow.
 set -euo pipefail
 HOST=${1:-https://tube.demo.alcifra.dev}
 MIN_VERSION=7.2.0

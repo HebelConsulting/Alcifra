@@ -218,6 +218,7 @@ public class PostPutRowReturnTests
         ["Upload handshake"] =
         [
             "CheckoutsController.UploadWorkingCopy",
+            "DocumentUploadsController.Start",
             "DocumentVersionsController.CreateVersion",
             "IntrayController.CopyFromDocument",
             "IntrayController.Upload",

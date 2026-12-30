@@ -86,6 +86,10 @@ public sealed class DocumentResourceLinks
         {
             new("self", url.Action(nameof(DocumentsController.Get), "Documents", new { documentId })!, "GET"),
             new("children", url.Action(nameof(DocumentChildrenController.ListChildren), "DocumentChildren", new { documentId })!, "GET"),
+            // The combined upload handshake for a new document in this folder (duplicate probe + child +
+            // Pending version + presigned PUT in one request). Unconditional like children: the endpoint
+            // enforces rights and containment itself, and the browser follows this rel rather than composing it.
+            new("uploads", url.Action(nameof(DocumentUploadsController.Start), "DocumentUploads", new { documentId })!, "POST"),
             new("ancestors", url.Action(nameof(DocumentsController.ListAncestors), "Documents", new { documentId })!, "GET"),
             new("mask", url.Action(nameof(DocumentMetadataController.GetMask), "DocumentMetadata", new { documentId })!, "GET"),
             new("index-data", url.Action(nameof(DocumentMetadataController.GetIndexData), "DocumentMetadata", new { documentId })!, "GET"),

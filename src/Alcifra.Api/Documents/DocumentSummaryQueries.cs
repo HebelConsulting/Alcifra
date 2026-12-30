@@ -154,35 +154,49 @@ internal static class DocumentSummaryQueries
         PrimeFacts(db, documents);
         var ids = documents.Select(d => d.Id).ToList();
 
-        var versionRows = await (
-                from v in db.DocumentVersions
-                where ids.Contains(v.DocumentId)
-                join user in db.Users on v.CreatedByUserId equals (Guid?)user.Id into users
-                from creator in users.DefaultIfEmpty()
-                select new
-                {
-                    v.Id,
-                    v.DocumentId,
-                    v.VersionNumber,
-                    v.Status,
-                    v.CreatedAt,
-                    v.DocumentDate,
-                    v.DocumentTime,
-                    v.SizeBytes,
-                    v.CreatedByUserId,
-                    v.ObjectKey,
-                    CreatedByName = creator != null ? creator.DisplayName : null,
-                })
+        // The version query carries no Users join (#3003 follow-up: a listing page joined Users once per version
+        // row, though the row only shows the CURRENT version's creator). Read the version columns without the
+        // join; the creator name comes from the document's own base row when it is the same person (the common
+        // case — an upload's document and version share a creator), and only the remaining distinct creator ids
+        // are looked up in one small batch.
+        var versionRows = await db.DocumentVersions
+            .Where(v => ids.Contains(v.DocumentId))
+            .Select(v => new
+            {
+                v.Id,
+                v.DocumentId,
+                v.VersionNumber,
+                v.Status,
+                v.CreatedAt,
+                v.DocumentDate,
+                v.DocumentTime,
+                v.SizeBytes,
+                v.CreatedByUserId,
+                v.ObjectKey,
+            })
             .ToListAsync(cancellationToken);
         var versions = versionRows
             .Select(v => new VersionLite(
                 v.Id, v.DocumentId, v.VersionNumber, v.Status, v.CreatedAt, v.DocumentDate, v.DocumentTime,
-                v.SizeBytes, v.CreatedByUserId, v.ObjectKey, v.CreatedByName))
+                v.SizeBytes, v.CreatedByUserId, v.ObjectKey, null))
             .ToList();
         var versionsByDocument = versions.GroupBy(v => v.DocumentId).ToDictionary(g => g.Key, g => g.ToList());
         var currentByDocument = documents.ToDictionary(
             d => d.Id,
             d => PickCurrent(d.CurrentVersionId, versionsByDocument.GetValueOrDefault(d.Id)));
+
+        var creatorIdsToResolve = documents
+            .Select(d => (Document: d, Current: currentByDocument.GetValueOrDefault(d.Id)))
+            .Where(x => x.Current?.CreatedByUserId is { } creatorId && creatorId != x.Document.CreatedByUserId)
+            .Select(x => x.Current!.CreatedByUserId!.Value)
+            .Distinct()
+            .ToList();
+        var creatorNames = creatorIdsToResolve.Count == 0
+            ? []
+            : await db.Users
+                .Where(u => creatorIdsToResolve.Contains(u.Id))
+                .Select(u => new { u.Id, u.DisplayName })
+                .ToDictionaryAsync(u => u.Id, u => u.DisplayName, cancellationToken);
 
         var facts = await LoadSummaryFactsAsync(db, ids, cancellationToken);
         var parents = await PersonalKindRule.ParentsAsync(
@@ -194,6 +208,18 @@ internal static class DocumentSummaryQueries
         foreach (var document in documents)
         {
             var current = currentByDocument.GetValueOrDefault(document.Id);
+            if (current is not null)
+            {
+                current = current with
+                {
+                    CreatedByName = current.CreatedByUserId is { } creatorId
+                        ? (creatorId == document.CreatedByUserId
+                            ? document.CreatedByName
+                            : creatorNames.GetValueOrDefault(creatorId))
+                        : null,
+                };
+            }
+
             var versionCount = versionsByDocument.GetValueOrDefault(document.Id)?.Count(v => v.Status == DocumentVersionStatus.Confirmed) ?? 0;
             var createdByName = current?.CreatedByUserId is not null
                 ? current.CreatedByName

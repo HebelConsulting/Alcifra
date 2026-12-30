@@ -42,6 +42,7 @@ public class DocumentMetadataController : ControllerBase
     private readonly Concurrency.DocumentVerbs _documents;
     private readonly Documents.MaskChangeRehousing _rehousing;
     private readonly DocumentSummaryRowBuilder _summaryRows;
+    private readonly Documents.DocumentMetadataReader _metadataReader;
 
     public DocumentMetadataController(
         IWormLockService wormLock,
@@ -56,9 +57,11 @@ public class DocumentMetadataController : ControllerBase
         Documents.OcrLanguageWriter ocrLanguages,
         Concurrency.DocumentVerbs documents,
         Documents.MaskChangeRehousing rehousing,
-        DocumentSummaryRowBuilder summaryRows)
+        DocumentSummaryRowBuilder summaryRows,
+        Documents.DocumentMetadataReader metadataReader)
     {
         _summaryRows = summaryRows;
+        _metadataReader = metadataReader;
         _wormLock = wormLock;
         _dbContext = dbContext;
         _access = access;
@@ -121,7 +124,13 @@ public class DocumentMetadataController : ControllerBase
             return Forbid();
         }
 
-        return Ok(await BuildMaskResourceAsync(documentId, document.MaskVersionId, cancellationToken));
+        var read = await _metadataReader.ReadMaskAsync(documentId, document.MaskVersionId, cancellationToken);
+        if (read.ConcurrencyToken is { } token)
+        {
+            SetETag(token);
+        }
+
+        return Ok(read.Resource);
     }
 
     // Standing convention: every GET action gets a companion HEAD action — a separate action, not
@@ -199,9 +208,14 @@ public class DocumentMetadataController : ControllerBase
         await _wormLock.ReconcileAsync(documentId, cancellationToken); // the mask's retention may now apply
         await _audit.RecordAsync(AuditActions.DocumentMaskAssigned, "Document", documentId, document.Name, $"Mask set to '{mask.Name}'", cancellationToken: cancellationToken);
 
-        var resource = await BuildMaskResourceAsync(documentId, mask.VersionId, cancellationToken);
-        resource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
-        return Ok(resource);
+        var read = await _metadataReader.ReadMaskAsync(documentId, mask.VersionId, cancellationToken);
+        if (read.ConcurrencyToken is { } token)
+        {
+            SetETag(token);
+        }
+
+        read.Resource.Row = await _summaryRows.BuildSingleAsync(documentId, cancellationToken);
+        return Ok(read.Resource);
     }
 
     public class SetContentsSortOrderRequest
@@ -383,53 +397,6 @@ public class DocumentMetadataController : ControllerBase
         public List<string> Languages { get; set; } = [];
     }
 
-    private async Task<MaskAssignmentResource> BuildMaskResourceAsync(Guid documentId, Guid? maskVersionId, CancellationToken cancellationToken)
-    {
-        // The token the caller sends back as If-Match (#1083). Emitted HERE because every read and every
-        // write's response funnels through this builder — put on the individual returns, it would be the
-        // sixth site somebody forgets. SetETag was dead code until now.
-        if (await _dbContext.Documents.Where(d => d.Id == documentId)
-                .Select(d => (Guid?)d.ConcurrencyToken).SingleOrDefaultAsync(cancellationToken) is { } token)
-        {
-            SetETag(token);
-        }
-
-        var resource = new MaskAssignmentResource
-        {
-            Links = [new Link("self", $"/api/documents/{documentId}/mask", "GET")],
-        };
-
-        if (maskVersionId is not { } id)
-        {
-            return resource;
-        }
-
-        var version = await _dbContext.MaskVersions
-            .Where(v => v.Id == id)
-            .Select(v => new { v.MaskId, v.Name, v.VersionNumber })
-            .SingleAsync(cancellationToken);
-
-        resource.Choices = await Documents.MaskChoiceList.ForAsync(_dbContext, documentId, version.MaskId, cancellationToken);
-
-        resource.MaskId = version.MaskId;
-        resource.MaskVersionId = id;
-        resource.Name = version.Name;
-        resource.VersionNumber = version.VersionNumber;
-
-        // The mask DEFINITION — where this assignment's field definitions live, and therefore what an index
-        // editor needs before it can offer a single box (#729, ADR 0688).
-        //
-        // Advertised here because this is the only place that knows which mask a document wears. Both clients
-        // used to answer it by looking the id up in the mask CATALOGUE and following that row's `self`, which
-        // works for every mask the catalogue carries — and the catalogue is filtered to the freely-assignable
-        // ones (#671), so a typed folder (Mailbox, Calendar, Addressbook, a repository) had no row, no address,
-        // and its editor opened with no fields at all. A missing rel means "not available" (ADR 0543); the
-        // absence here meant "not addressable", which is a different thing and was never true.
-        resource.Links.Add(new Link("definition", $"/api/masks/{version.MaskId}", "GET"));
-
-        return resource;
-    }
-
     public class FieldValueGroup
     {
         public Guid FieldDefinitionId { get; set; }
@@ -513,7 +480,13 @@ public class DocumentMetadataController : ControllerBase
             return Forbid();
         }
 
-        return Ok(await BuildIndexDataResourceAsync(documentId, cancellationToken));
+        var read = await _metadataReader.ReadIndexDataAsync(documentId, cancellationToken);
+        if (read.ConcurrencyToken is { } token)
+        {
+            SetETag(token);
+        }
+
+        return Ok(read.Resource);
     }
 
     // Standing convention: every GET action gets a companion HEAD action — a separate action, not
@@ -560,136 +533,13 @@ public class DocumentMetadataController : ControllerBase
     {
         await _indexDataOperation.ReplaceAsync(documentId, request.Fields, request.ConfirmDuplicateClaims,
             Concurrency.ConcurrencyHeaders.IfMatch(Request), origin: null, cancellationToken);
-        return Ok(await BuildIndexDataResourceAsync(documentId, cancellationToken));
-    }
-
-    // An unset Toggle is disabled, not absent (ADR 1047), so it has a row where the mask places it, with no values.
-    private async Task InsertUnsetTogglesAsync(Guid documentId, List<FieldValueGroup> fields, Dictionary<Guid, int> positions, CancellationToken cancellationToken)
-    {
-        var toggles = await _dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"])
-            .Where(d => d.Id == documentId)
-            .Join(_dbContext.FieldDefinitions, d => d.MaskVersionId, f => f.MaskVersionId, (d, f) => f)
-            .Where(f => f.DataType == Domain.Masks.FieldDataType.Toggle && !f.IsList)
-            .OrderBy(f => f.SortOrder)
-            .Select(f => new { f.Id, f.Name, f.SortOrder })
-            .ToListAsync(cancellationToken);
-        foreach (var toggle in toggles.Where(t => !positions.ContainsKey(t.Id)))
-        {
-            var after = fields.FindIndex(f => positions[f.FieldDefinitionId] > toggle.SortOrder);
-            fields.Insert(after < 0 ? fields.Count : after, new FieldValueGroup
-            {
-                FieldDefinitionId = toggle.Id,
-                FieldName = toggle.Name,
-                DataType = nameof(Domain.Masks.FieldDataType.Toggle),
-            });
-            positions[toggle.Id] = toggle.SortOrder;
-        }
-    }
-
-    private async Task<IndexDataResource> BuildIndexDataResourceAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        // The token the caller sends back as If-Match (#1083). Emitted HERE because every read and every
-        // write's response funnels through this builder — put on the individual returns, it would be the
-        // sixth site somebody forgets. SetETag was dead code until now.
-        if (await _dbContext.Documents.Where(d => d.Id == documentId)
-                .Select(d => (Guid?)d.ConcurrencyToken).SingleOrDefaultAsync(cancellationToken) is { } token)
+        var read = await _metadataReader.ReadIndexDataAsync(documentId, cancellationToken);
+        if (read.ConcurrencyToken is { } token)
         {
             SetETag(token);
         }
 
-        var maskId = await _dbContext.Documents.Where(d => d.Id == documentId)
-            .Join(_dbContext.MaskVersions, d => d.MaskVersionId, v => (Guid?)v.Id, (_, v) => (Guid?)v.MaskId)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        // FIELD position first (ADR 0761 — the pane shows fields in the mask's display order), then Ordinal
-        // within a list field, tie-broken on Id (#703): the tie-break is what gives a STABLE order to rows
-        // written before ordinals existed, which all share 0 — arbitrary, but no longer different each read.
-        var rows = await _dbContext.FieldValues
-            .Where(v => v.DocumentId == documentId)
-            .Join(_dbContext.FieldDefinitions, v => v.FieldDefinitionId, f => f.Id, (v, f) => new { f.Id, f.Name, f.DataType, f.SortOrder, v.Value, v.Ordinal, v.SetByMachine, v.MachineValue, ValueId = v.Id })
-            .OrderBy(r => r.SortOrder).ThenBy(r => r.Ordinal).ThenBy(r => r.ValueId)
-            .ToListAsync(cancellationToken);
-
-        var fields = rows
-            .GroupBy(r => new { r.Id, r.Name, r.DataType })
-            .Select(g =>
-            {
-                // Only a field a content refresher can overwrite carries a badge (#2880): ordinary and seeded
-                // masks serve null origins and null readings, which every client renders without a badge.
-                var tracked = IndexOriginPolicy.Tracks(maskId, g.Key.Name);
-                return new FieldValueGroup
-                {
-                    FieldDefinitionId = g.Key.Id,
-                    FieldName = g.Key.Name,
-                    DataType = g.Key.DataType.ToString(),
-                    Values = g.Select(r => r.Value).ToList(),
-                    Origins = g.Select(r => tracked ? OriginOf(r.SetByMachine) : null).ToList(),
-                    MachineValues = g.Select(r => tracked ? r.MachineValue : null).ToList(),
-                };
-            })
-            .ToList();
-
-        await InsertUnsetTogglesAsync(documentId, fields, rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First().SortOrder), cancellationToken);
-        await ResolveDocumentReferencesAsync(fields, cancellationToken);
-
-        return new IndexDataResource
-        {
-            Fields = fields,
-            Links = [new Link("self", $"/api/documents/{documentId}/index-data", "GET")],
-        };
-    }
-
-    private static string? OriginOf(bool? setByMachine) => setByMachine switch
-    {
-        true => "extracted",
-        false => "edited",
-        _ => null,
-    };
-
-    /// <summary>Fills in <see cref="FieldValueGroup.Targets"/> for every DocumentReference field.</summary>
-    /// <remarks>
-    /// Two batched queries for the whole resource, not two per value: the names in one read, the rights in
-    /// one <c>GetCallerRightsForManyAsync</c> — which prices a page at roughly what a single document used to
-    /// (#858), and is what makes resolving-on-read affordable at all.
-    /// </remarks>
-    private async Task ResolveDocumentReferencesAsync(List<FieldValueGroup> fields, CancellationToken cancellationToken)
-    {
-        var groups = fields.Where(f => f.DataType == nameof(FieldDataType.DocumentReference)).ToList();
-        if (groups.Count == 0)
-        {
-            return;
-        }
-
-        var ids = groups.SelectMany(g => g.Values)
-            .Select(v => Guid.TryParse(v, out var id) ? id : (Guid?)null)
-            .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();
-
-        // The tenant and soft-delete filters do the first half of the work: a target that was purged, or is
-        // in the recycle bin, simply does not come back and therefore resolves to unavailable.
-        var names = await _dbContext.Documents.Where(d => ids.Contains(d.Id))
-            .Select(d => new { d.Id, d.Name }).ToDictionaryAsync(d => d.Id, d => d.Name, cancellationToken);
-        var rights = await _access.GetCallerRightsForManyAsync(names.Keys.ToList(), cancellationToken);
-
-        foreach (var group in groups)
-        {
-            group.Targets = group.Values.Select(value =>
-            {
-                var target = new DocumentReferenceTarget();
-                if (!Guid.TryParse(value, out var id))
-                {
-                    return target;   // not an id at all — shape is enforced on write, but a read must not throw
-                }
-
-                target.Id = id;
-                if (names.TryGetValue(id, out var name) && rights.TryGetValue(id, out var right) && right.CanSee)
-                {
-                    target.Name = name;
-                    target.Links = [new Link("document", $"/api/documents/{id}", "GET")];
-                }
-
-                return target;
-            }).ToList();
-        }
+        return Ok(read.Resource);
     }
 
     private void SetETag(Guid concurrencyToken)

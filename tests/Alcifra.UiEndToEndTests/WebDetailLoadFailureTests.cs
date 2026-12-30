@@ -5,10 +5,11 @@ namespace Alcifra.UiEndToEndTests;
 
 // A failed call during a detail load must not degrade the pane silently (#816).
 //
-// The loader makes about eight sequential requests for the selected document. Any one of them failing threw
-// to a catch that swallowed it and returned "nothing loaded" — so `_downloadUrl` stayed null with nothing
-// scheduled to set it again, and Download, the preview, the workflow transitions and the tags were gone for
-// that selection with no error shown. Reselecting was the only way back, and nothing on screen said so.
+// The loader reads the document together with its detail panel (mask, index data, tags, subscription and
+// versions) in ONE request. That request failing threw to a catch that swallowed it and returned "nothing
+// loaded" — so `_downloadUrl` stayed null with nothing scheduled to set it again, and Download, the preview,
+// the workflow transitions and the tags were gone for that selection with no error shown. Reselecting was the
+// only way back, and nothing on screen said so.
 //
 // It lived for a year as a FLAKY TEST: #816 recorded WebDownloadTests failing twice under load, once in CI on
 // an IMAP-only diff, each time with the Download button never leaving its disabled state until the timeout
@@ -36,9 +37,9 @@ public class WebDetailLoadFailureTests
         await Expect(row).ToBeVisibleAsync();
 
         // Let the FOLDER's own detail load finish before injecting anything. Opening a folder selects it, and
-        // selecting loads its details — so a /versions call for a different document is still in the air while
-        // the row below is already visible. Aborting "the first call" then hit the folder's load about 1 run
-        // in 5, and DetailLoader correctly DISCARDS a superseded result rather than painting it (ADR 0559),
+        // selecting loads its details — so a /include=panel call for a different document is still in the air
+        // while the row below is already visible. Aborting "the first call" then hit the folder's load about 1
+        // run in 5, and DetailLoader correctly DISCARDS a superseded result rather than painting it (ADR 0559),
         // so no message appeared and the test waited 30 s for something that was never going to happen.
         //
         // The product was right every time. The test was racing an overlap it had not waited for.
@@ -47,7 +48,7 @@ public class WebDetailLoadFailureTests
         // Fail exactly ONE call of the detail load, the way a transient blip under contention does — then let
         // every later call through, so what this measures is the client's handling and not a broken server.
         var aborted = 0;
-        await page.RouteAsync("**/versions*", async route =>
+        await page.RouteAsync("**/api/documents/*include=panel*", async route =>
         {
             if (aborted++ == 0)
             {
@@ -71,7 +72,7 @@ public class WebDetailLoadFailureTests
             await Task.Delay(50);
         }
 
-        Assert.True(aborted > 0, "the versions call was never intercepted, so no failure was injected and this proved nothing");
+        Assert.True(aborted > 0, "the detail panel call was never intercepted, so no failure was injected and this proved nothing");
 
         await Expect(page.GetByText("could not be loaded")).ToBeVisibleAsync();
 

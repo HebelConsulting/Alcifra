@@ -45,6 +45,7 @@ public partial class AuditCoverageRatchetTests
         ["DocumentAnnotationsController.cs"] = "AUDITED ELSEWHERE: AnnotationOperation (the shared operation both this controller and offline write-back use) records Annotation.Added/Edited/Removed with optional offline origin.",
         ["DocumentChatController.cs"] = "AUDITED ELSEWHERE: ChatMessageOperation (shared by this controller and offline write-back) records Chat.MessagePosted with optional offline origin.",
         ["DocumentTagsController.cs"] = "AUDITED ELSEWHERE: DocumentTagsOperation (shared by this controller and offline write-back) records Document.TagsUpdated with optional offline origin.",
+        ["DocumentUploadsController.cs"] = "AUDITED ELSEWHERE: DocumentChildCreationOperation (the shared child/document creation path) records Document.Created in the same transaction.",
         ["BookmarksController.cs"] = "AUDITED ELSEWHERE: its one write is BookmarkFiles.EnsurePersonalAsync, which records it.",
         ["BrandController.cs"] = "A per-user palette choice is a display preference, like the calendar colour — not an audit event. Assigning the tenant's brand itself is the administrative act, and the alcifra command performs it (ADR 1103).",
         ["CertificatesController.cs"] = "AUDITED ELSEWHERE: at CertificateEnrolment, the one door an enrolment passes through, recorded after the commit as Certificate.Enrolled (ADR 0936).",

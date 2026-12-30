@@ -1011,10 +1011,23 @@
     // and a bulk drop must not spend a resolve per file (ADR 0557). Hrefs are stable, so the memos live for
     // the page.
     private readonly Dictionary<Guid, string> _childrenHrefByFolder = [];
+    private readonly Dictionary<Guid, string> _uploadsHrefByFolder = [];
     private readonly Dictionary<Guid, string> _versionsHrefByDoc = [];
 
     private async Task<string> MemoisedRelAsync(Dictionary<Guid, string> memo, Guid id, string rel) =>
         memo.TryGetValue(id, out var href) ? href : memo[id] = await Browse.FetchRelAsync(id, rel);
+
+    // A rel that an older server may not advertise yet — null instead of throwing, so a caller can fall back.
+    private async Task<string?> TryMemoisedRelAsync(Dictionary<Guid, string> memo, Guid id, string rel)
+    {
+        if (memo.TryGetValue(id, out var href))
+        {
+            return href;
+        }
+
+        var doc = await Browse.FetchAsync(id);
+        return Links.Href(doc?.Links, rel) is { } found ? memo[id] = found : null;
+    }
     private List<BrowseNode> _folderContents = [];
 
     // The contents pane component, so the shell can drop its ephemeral header ordering when the listing's

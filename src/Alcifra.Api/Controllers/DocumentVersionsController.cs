@@ -73,8 +73,12 @@ public partial class DocumentVersionsController : ControllerBase
         Documents.DocumentSummaryRowBuilder summaryRows,
         PasswordStores.PasswordEntryVersions sealedVersions,
         PasswordStores.PasswordSelfHostGuard selfHostGuard,
-        IModuleMaskDeclarations maskDeclarations)
+        IModuleMaskDeclarations maskDeclarations,
+        Documents.DocumentVersionListReader versionListReader,
+        Documents.DocumentVersionStarter versionStarter)
     {
+        _versionListReader = versionListReader;
+        _versionStarter = versionStarter;
         _sealedVersions = sealedVersions;
         _selfHostGuard = selfHostGuard;
         _maskDeclarations = maskDeclarations;
@@ -123,6 +127,8 @@ public partial class DocumentVersionsController : ControllerBase
     private readonly PasswordStores.PasswordEntryVersions _sealedVersions;
     private readonly PasswordStores.PasswordSelfHostGuard _selfHostGuard;
     private readonly IModuleMaskDeclarations _maskDeclarations;
+    private readonly Documents.DocumentVersionListReader _versionListReader;
+    private readonly Documents.DocumentVersionStarter _versionStarter;
 
     // Plain mutable classes, not records — System.Xml.Serialization.XmlSerializer (ADR "JSON/XML content
     // negotiation") needs a parameterless constructor and settable properties.
@@ -198,80 +204,9 @@ public partial class DocumentVersionsController : ControllerBase
         await EnsureNotFrozenAsync(documentId, cancellationToken);
         _access.EnsureNotCheckedOutByOther(document.CheckedOutByUserId);
 
-        // The object key carries the file extension so the stored blob keeps the correct type (ADR "Object key
-        // file extension"). It comes from the request's FileExtension (the client now sends the extension
-        // separately, since Document.Name no longer holds it — ADR "Extension off Document.Name"); for callers
-        // that still put the extension in the name, it falls back to the name's extension.
-        var fileExtension = string.IsNullOrWhiteSpace(request?.FileExtension)
-            ? Path.GetExtension(document.Name)
-            : request.FileExtension;
-        // Filing date (ADR 0520): a supplied FiledAt drives BOTH the object-key year (tenants/{t}/{filingYear}/…)
-        // and CreatedAt, so an import honours the original filing date (e.g. 2003); omitted → now. Backdating (a
-        // filing date before today) is an import concern and requires CanImport.
-        var now = DateTimeOffset.UtcNow;
-        var filedAt = now;
-        if (!string.IsNullOrWhiteSpace(request?.FiledAt))
-        {
-            if (!DateTimeOffset.TryParse(request.FiledAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out filedAt))
-            {
-                throw new InvalidFilingDateException($"'{request.FiledAt}' is not a valid filing date/time.");
-            }
-
-            if (filedAt.UtcDateTime.Date < now.UtcDateTime.Date && !await HasImportRightAsync(cancellationToken))
-            {
-                throw new FilingDateBackdatingRequiresImportRightException();
-            }
-        }
-
-        // The key groups by the document's storage folder (ADR 0530), bucketed by the VERSION's filing year (ADR
-        // 0520) — versions of one year share a folder; the new version's id is the leaf. A backdated filing date
-        // (needs CanImport) therefore also drives the bucket year, matching the version's CreatedAt.
-        var versionId = Guid.NewGuid();
-        // A mask with a content segment of its own (a module's, ABI 1.18; the core's sealed Password Entry, ADR 0964)
-        // keeps its versions there whichever path files them, so the storage door knows them by their key.
-        var objectKey = await Alcifra.Infrastructure.Modules.ContentSegmentKeys.ContentKeyAsync(
-            _dbContext, _maskDeclarations, document.TenantId, document.MaskVersionId,
-            document.StorageFolderId, versionId, filedAt, fileExtension, cancellationToken);
-        var uploadUrl = await _objectStorageClient.GetPresignedUploadUrlAsync(objectKey, PresignedUrlExpiry, cancellationToken);
-
-        // Client-side at-rest encryption (ADR 0818/B2): on a gated tenant the response tells the client to
-        // encrypt before the presigned PUT and hands it the current KEK. The gate answers per object key,
-        // so this is exactly the population whose SERVER-side writes the decorator already encrypts.
-        Alcifra.Infrastructure.Storage.AtRestKeyService.ClientKek? clientKek = null;
-        if (_atRestKeys.Enabled && await _atRestKeys.GatedAsync(objectKey, cancellationToken))
-        {
-            clientKek = await _atRestKeys.ClientKekAsync(cancellationToken);
-        }
-
-        var (createdByUserId, createdByServiceAccountId) = GetCallerIdentity();
-        var createdAt = filedAt;
-
-        // Issuing date: the client-supplied date, else the filing date (CreatedAt) by default.
-        DateOnly documentDate;
-        if (string.IsNullOrWhiteSpace(request?.DocumentDate))
-        {
-            documentDate = DateOnly.FromDateTime(createdAt.UtcDateTime);
-        }
-        else if (!DateOnly.TryParse(request.DocumentDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out documentDate))
-        {
-            throw new InvalidDocumentDateException($"'{request.DocumentDate}' is not a valid date (expected yyyy-MM-dd).");
-        }
-
-        var version = new DocumentVersion
-        {
-            Id = versionId,
-            TenantId = document.TenantId,
-            DocumentId = documentId,
-            Status = DocumentVersionStatus.Pending,
-            ObjectKey = objectKey,
-            CreatedByUserId = createdByUserId,
-            CreatedByServiceAccountId = createdByServiceAccountId,
-            CreatedAt = createdAt,
-            DocumentDate = documentDate,
-            Comment = string.IsNullOrWhiteSpace(request?.Comment) ? null : request.Comment.Trim(),
-        };
-
-        _dbContext.DocumentVersions.Add(version);
+        var started = await _versionStarter.PrepareAsync(
+            new DocumentVersionStartInput(documentId, document.TenantId, document.Name, document.StorageFolderId, document.MaskVersionId, request),
+            cancellationToken);
 
         // TRANSLATING, not a bare save: a single-version mask refuses a second version here (#1466, ADR 0848),
         // and the refusal is an InvalidOperationException subclass like every other DbContext invariant — so
@@ -279,20 +214,13 @@ public partial class DocumentVersionsController : ControllerBase
         // E2E test asserting 409 was what said so.
         await _dbContext.SaveTranslatingContainmentAsync(cancellationToken);
 
-        return CreatedAtAction(nameof(Get), new { documentId, versionId = version.Id }, new CreateVersionResponse
+        return CreatedAtAction(nameof(Get), new { documentId, versionId = started.Version.Id }, new CreateVersionResponse
         {
-            Id = version.Id,
-            ObjectKey = version.ObjectKey,
-            UploadUrl = uploadUrl,
-            Encryption = clientKek is null ? null : new UploadEncryption
-            {
-                KekGeneration = clientKek.KekGeneration,
-                PublicKeyPem = clientKek.PublicKeyPem,
-                OaepHash = clientKek.OaepHash,
-                Type = clientKek.Type,
-                WrappingCertificatePem = clientKek.WrappingCertificatePem,
-            },
-            Links = [new Link("self", $"/api/documents/{documentId}/versions/{version.Id}", "GET")],
+            Id = started.Version.Id,
+            ObjectKey = started.Version.ObjectKey,
+            UploadUrl = started.UploadUrl,
+            Encryption = started.Encryption,
+            Links = [new Link("self", $"/api/documents/{documentId}/versions/{started.Version.Id}", "GET")],
         });
     }
 
@@ -318,93 +246,13 @@ public partial class DocumentVersionsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(Guid documentId, [FromQuery] string? cursor, [FromQuery] int? limit, CancellationToken cancellationToken)
     {
-        // Reads serve soft-deleted (recycle-bin) documents too (ADR "Recycle bin tab") — the detail pane's
-        // preview needs a deleted item's versions; auth still applies, mutations keep the filter.
-        var docInfo = await _dbContext.Documents.IgnoreQueryFilters(["SoftDeleteFilter"])
-            .Where(d => d.Id == documentId)
-            .Select(d => new { d.CurrentVersionId })
-            .SingleOrDefaultAsync(cancellationToken);
-        if (docInfo is null)
+        var read = await _versionListReader.ReadAsync(documentId, Url, cursor, limit, cancellationToken);
+        return read.Status switch
         {
-            return NotFound();
-        }
-
-        var rights = await GetCallerRightsAsync(documentId, cancellationToken);
-        if (!rights.CanReadContent)
-        {
-            return Forbid();
-        }
-
-        var pageSize = PageSize.Resolve(limit);
-
-        var query = _dbContext.DocumentVersions.Where(v => v.DocumentId == documentId);
-
-        // Workflow status-gating (ADR "Workflow status-gating"): hide gated versions (in a workflow, not yet
-        // Released) from a caller without CanEditContent, unless they're that version's assigned reviewer — so
-        // the latest *visible* version becomes their effective "current" one. EF Core null semantics make
-        // `AssignedToUserId != uid` true for a resolved (null-assignee) gated version, hiding those too; a
-        // caller with no user id (ServiceAccount) is never a reviewer, so every gated version is hidden.
-        if (!rights.CanEditContent)
-        {
-            var uid = _currentUserAccessor.UserId;
-            query = uid is { } reviewerId
-                ? query.Where(v => !_dbContext.WorkflowStates.Any(w => w.DocumentVersionId == v.Id && w.Status != WorkflowStatus.Released && w.AssignedToUserId != reviewerId))
-                : query.Where(v => !_dbContext.WorkflowStates.Any(w => w.DocumentVersionId == v.Id && w.Status != WorkflowStatus.Released));
-        }
-
-        // The caller-aware current version: the pinned version if set + visible, else the caller's latest visible
-        // confirmed version (gating already applied to `query`) — issue #265.
-        var current = await CurrentVersion.ResolveAsync(query, documentId, docInfo.CurrentVersionId, cancellationToken);
-
-        if (Cursor.TryDecode(cursor, out var cursorCreatedAt, out var cursorId))
-        {
-            query = query.Where(v => v.CreatedAt > cursorCreatedAt || (v.CreatedAt == cursorCreatedAt && v.Id > cursorId));
-        }
-
-        var fetched = await query
-            .OrderBy(v => v.CreatedAt).ThenBy(v => v.Id)
-            .Take(pageSize + 1)
-            .Select(v => new VersionRow(v.Id, v.DocumentId, v.Status, v.VersionNumber, v.ObjectKey, v.Sha256Hash, v.CreatedAt, v.DocumentDate, v.DocumentTime, v.CreatedByUserId, v.CreatedByServiceAccountId, v.OcrLanguages, v.Comment, v.SystemComment, v.OcrVerdict, v.IsSigned, SizeBytes: v.SizeBytes))
-            .ToListAsync(cancellationToken);
-
-        var (page, hasMore) = Cursor.Split(fetched, pageSize);
-
-        var links = new List<Link>
-        {
-            new("self", Url.Action(nameof(List), new { documentId, cursor, limit = pageSize })!, "GET"),
+            DocumentVersionListStatus.NotFound => NotFound(),
+            DocumentVersionListStatus.Forbidden => Forbid(),
+            _ => Ok(read.Resource),
         };
-
-        // Comparing two of these versions — the client appends ?from=&to= to this advertised address.
-        // WITHHELD where that endpoint refuses, exactly as `text-layout` is: a comparison IS both versions'
-        // plain text (#1485, ADR 0861; ADRs 0857/0543). A sealed document has no served text at all: its words
-        // are inside the envelope (ADR 0975), so the comparison would be two empty sides reported as "no
-        // differences" — the worst available answer.
-        if (!await _strictEnvelopes.RefusesPlaintextDoorsAsync(cancellationToken)
-            && !await _versionResources.ServesContentAsEnvelopeAsync(documentId, cancellationToken))
-        {
-            links.Add(new Link("compare", $"/api/documents/{documentId}/versions/compare", "GET"));
-        }
-
-        if (hasMore)
-        {
-            var nextCursor = Cursor.Encode(page[^1].CreatedAt, page[^1].Id);
-            links.Add(new Link("next", Url.Action(nameof(List), new { documentId, cursor = nextCursor, limit = pageSize })!, "GET"));
-        }
-
-        var documentName = await LoadDocumentNameAsync(documentId, cancellationToken);
-        var versions = new List<DocumentVersionResource>(page.Count);
-        foreach (var row in page)
-        {
-            versions.Add(await _versionResources.BuildAsync(row, documentName, cancellationToken));
-        }
-
-        return Ok(new DocumentVersionListResource
-        {
-            Versions = versions,
-            Links = links,
-            CurrentVersionId = current?.Id,
-            CurrentVersionNumber = current?.VersionNumber,
-        });
     }
 
     // Standing convention: every GET action gets a companion HEAD action — a separate action, not
@@ -954,21 +802,8 @@ public partial class DocumentVersionsController : ControllerBase
     // Safe for the mutating callers too (Finalize/Restore/SetDocumentDate): those keep the filter on the
     // document itself, so by the time they get here the document is not deleted and this resolves the same
     // row. Only "SoftDeleteFilter" is named, so tenant isolation stays enforced.
-    private async Task<string> LoadDocumentNameAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        // The finalizer already loaded and saved this document tracked; read its name rather than asking again.
-        if (_dbContext.ChangeTracker.Entries<Document>()
-            .FirstOrDefault(e => e.State == EntityState.Unchanged && e.Entity.Id == documentId) is { } tracked)
-        {
-            return tracked.Entity.Name;
-        }
-
-        return await _dbContext.Documents
-            .IgnoreQueryFilters(["SoftDeleteFilter"])
-            .Where(d => d.Id == documentId)
-            .Select(d => d.Name)
-            .SingleAsync(cancellationToken);
-    }
+    private Task<string> LoadDocumentNameAsync(Guid documentId, CancellationToken cancellationToken) =>
+        _versionResources.DocumentNameAsync(documentId, cancellationToken);
 
 
     // The display name of a version's creator (exactly one of the two ids is set — see the CreatedBy CHECK).

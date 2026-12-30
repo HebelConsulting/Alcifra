@@ -27,6 +27,13 @@ public static class DocumentPipelineRegistration
         services.AddScoped<TypedItemWriter>();
         // The listing-row projection shared by the children listing and the finalize response (ADR 1276).
         services.AddScoped<DocumentSummaryRowBuilder>();
+        // The detail pane's companion reads: mask/index-data builders, the versions list, and their panel.
+        services.AddScoped<DocumentMetadataReader>();
+        services.AddScoped<DocumentVersionListReader>();
+        services.AddScoped<DocumentDetailPanelReader>();
+        services.AddScoped<DocumentVersionStarter>();
+        services.AddScoped<DuplicateDocumentFinder>();
+        services.AddScoped<Alcifra.Api.Documents.Operations.DocumentUploadStartOperation>();
         // The typed-entry row a contact or appointment collection lists (ADR 1280).
         services.AddScoped<TypedEntryRowBuilder>();
         // The intray listing row shared by the listing and the intray object operations (ADR 1280).

@@ -319,10 +319,6 @@ public partial class ConcurrencyContractRatchetTests
         ["DocumentExternalLinksController.cs:Document"] =
             "Reads only: writes ExternalLink rows — and carries the precondition on the LINK, which is the "
             + "entity a caller is actually editing. The document is read for existence, rights and its name.",
-        ["DocumentVersionsController.cs:WorkflowState"] =
-            "Reads only: reads the state to answer whether a version is workflow-GATED, and to project a "
-            + "status onto the listing. Every write it makes is to the document and its versions, which go "
-            + "through DocumentVerbs.",
         ["UsersController.cs:WorkflowState"] =
             "Reads only: one join, projecting a user's open workflow load onto the listing.",
         ["DocumentsController.cs:User"] =

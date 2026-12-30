@@ -38,7 +38,7 @@ public sealed class UploadConflictResolver
     /// <summary>The upload the caller should perform, or null when the user cancelled or it cannot proceed.</summary>
     /// <param name="childrenHref">The target folder's children address — used to read the siblings and, for the
     /// rename choice, to create the new document. Passed in so this class composes nothing (ADR 0543).</param>
-    public async Task<ResolvedUpload?> ResolveAsync(string childrenHref, string fileName, string stem, string extension)
+    public async Task<ResolvedUpload?> ResolveAsync(string childrenHref, string fileName, string stem, string extension, bool allowDuplicate = false)
     {
         // The existing row comes from the folder's own listing, so the address a new version is posted to arrives
         // with it (ADRs 0555/0557) — no second lookup, and nothing rebuilt from an id.
@@ -64,11 +64,11 @@ public sealed class UploadConflictResolver
         }
 
         return choice.Action == "version"
-            ? await AsNewVersionAsync(existing, fileName, extension, choice.Comment)
-            : await AsNewDocumentAsync(childrenHref, fileName, extension, choice);
+            ? await AsNewVersionAsync(existing, fileName, extension, choice.Comment, allowDuplicate)
+            : await AsNewDocumentAsync(childrenHref, fileName, extension, choice, allowDuplicate);
     }
 
-    private async Task<ResolvedUpload?> AsNewVersionAsync(DocumentSummary? existing, string fileName, string extension, string comment)
+    private async Task<ResolvedUpload?> AsNewVersionAsync(DocumentSummary? existing, string fileName, string extension, string comment, bool allowDuplicate)
     {
         if (existing is null)
         {
@@ -94,10 +94,10 @@ public sealed class UploadConflictResolver
         }
 
         var version = await response.Content.ReadFromJsonAsync<CreateVersionResponse>();
-        return new ResolvedUpload(existing.Id, version!.Id, version.UploadUrl, comment, Links.Href(version.Links, "self"), version.Encryption);
+        return new ResolvedUpload(existing.Id, version!.Id, version.UploadUrl, comment, Links.Href(version.Links, "self"), version.Encryption, allowDuplicate);
     }
 
-    private async Task<ResolvedUpload?> AsNewDocumentAsync(string childrenHref, string fileName, string extension, Dialogs.NameConflictDialog.NameConflictChoice choice)
+    private async Task<ResolvedUpload?> AsNewDocumentAsync(string childrenHref, string fileName, string extension, Dialogs.NameConflictDialog.NameConflictChoice choice, bool allowDuplicate)
     {
         var created = await _http.PostAsJsonAsync(childrenHref, new { name = choice.NewName });
         if (created.StatusCode == HttpStatusCode.Conflict)
@@ -128,7 +128,7 @@ public sealed class UploadConflictResolver
         }
 
         var body = await version.Content.ReadFromJsonAsync<CreateVersionResponse>();
-        return new ResolvedUpload(document!.Id, body!.Id, body.UploadUrl, choice.Comment, Links.Href(body.Links, "self"), body.Encryption);
+        return new ResolvedUpload(document!.Id, body!.Id, body.UploadUrl, choice.Comment, Links.Href(body.Links, "self"), body.Encryption, allowDuplicate);
     }
 
     // The create-version response: id + the presigned PUT the caller uploads to. Its own copy rather than a
@@ -163,4 +163,4 @@ public sealed class UploadConflictResolver
 
 /// <summary>Where the bytes should go, the filing comment to set once they are there, and the created
 /// version's own advertised address — the finalize PUT's target (ADR 0543).</summary>
-public sealed record ResolvedUpload(Guid DocumentId, Guid VersionId, string UploadUrl, string? Comment, string? FinalizeHref = null, UploadEncryptionInfo? Encryption = null);
+public sealed record ResolvedUpload(Guid DocumentId, Guid VersionId, string UploadUrl, string? Comment, string? FinalizeHref = null, UploadEncryptionInfo? Encryption = null, bool AllowDuplicate = false);

@@ -67,7 +67,8 @@ public sealed class DetailLoader(
                 return DetailLoadResult.Nothing;
             }
 
-            var document = await http.GetFromJsonAsync<DocumentDetailResponse>(detailSelfHref);
+            var panelHref = detailSelfHref.Contains('?') ? $"{detailSelfHref}&include=panel" : $"{detailSelfHref}?include=panel";
+            var document = await http.GetFromJsonAsync<DocumentDetailResponse>(panelHref);
             if (Superseded(token))
             {
                 return DetailLoadResult.Nothing;
@@ -89,19 +90,58 @@ public sealed class DetailLoader(
             detail.ModuleActions = document?.ModuleActions ?? [];
             detail.MaskId = null;
 
-            // mask + index-data come from the ROW's own rels — the listing advertises them, so no second fetch.
-            detail.ApplyMask(await http.GetFromJsonAsync<MaskResponse>(RowOrDetailHref(item, "mask")));
+            // The server answers the mask, index data, tags, subscription and versions together with the
+            // document when asked for the detail panel — ONE request instead of six (the benchmark's calm
+            // 15 minutes carried hundreds of thousands of those requests). An older server or an offline
+            // archive returns no panel; then the per-rel reads keep the pane working exactly as before.
+            MaskResponse? mask;
+            IndexDataResponse? index;
+            TagsResponse? tagged;
+            VersionListResponse? versions;
+            if (document?.Panel is { } panel)
+            {
+                await catalogs.EnsureSensitivityAsync();
+                mask = panel.Mask;
+                index = panel.IndexData;
+                tagged = new TagsResponse { Tags = panel.Tags };
+                detail.Subscribed = panel.Subscribed;
+                versions = panel.Versions;
+            }
+            else
+            {
+                // After the document, these six reads are independent of one another (the mask and index-data
+                // even come from the row's own rels): issue them together rather than as a chain of six round
+                // trips (#3003 follow-up — every folder open runs this pane, and ten thousand detail requests
+                // in a nightly showed how much the chain cost). The token still guards every assignment after
+                // they complete.
+                var maskTask = http.GetFromJsonAsync<MaskResponse>(RowOrDetailHref(item, "mask"));
+                var indexTask = http.GetFromJsonAsync<IndexDataResponse>(RowOrDetailHref(item, "index-data"));
+                var tagsTask = http.GetFromJsonAsync<TagsResponse>(DetailHref("tags"));
+                var sensitivityTask = catalogs.EnsureSensitivityAsync();
+                var subscriptionTask = actions.IsSubscribedAsync(DetailHref("subscription"));
+                var versionsTask = http.GetFromJsonAsync<VersionListResponse>(DetailHref("versions"));
+                await Task.WhenAll(maskTask, indexTask, tagsTask, sensitivityTask, subscriptionTask, versionsTask);
+                if (Superseded(token))
+                {
+                    return DetailLoadResult.Nothing;
+                }
 
-            var index = await http.GetFromJsonAsync<IndexDataResponse>(RowOrDetailHref(item, "index-data"));
+                mask = await maskTask;
+                index = await indexTask;
+                tagged = await tagsTask;
+                detail.Subscribed = await subscriptionTask;
+                versions = await versionsTask;
+            }
+
             if (Superseded(token))
             {
                 return DetailLoadResult.Nothing;
             }
 
+            // mask + index-data come from the ROW's own rels — the listing advertises them, so no second fetch.
+            detail.ApplyMask(mask);
             detail.IndexData = index?.Fields ?? [];
-
-            // Free-form tags (ADR "Document tags") — advertised on the resource, not on a listing row.
-            detail.Tags = (await http.GetFromJsonAsync<TagsResponse>(DetailHref("tags")))?.Tags ?? [];
+            detail.Tags = tagged?.Tags ?? [];
             detail.Retention = document?.Retention;
             detail.SensitivityId = document?.SensitivityLabelId;
             detail.SensitivityName = document?.SensitivityLabelName ?? "";
@@ -121,16 +161,6 @@ public sealed class DetailLoader(
             // Captured from the resource's own rel (ADR 0543/0546) — the external-links dialog takes the href
             // rather than composing one, and its absence simply means the affordance isn't offered.
             detail.ExternalLinksHref = Links.Href(document?.Links, "external-links");
-            await catalogs.EnsureSensitivityAsync();
-
-            // Whether the current user follows this document (ADR "Document subscriptions").
-            detail.Subscribed = await actions.IsSubscribedAsync(DetailHref("subscription"));
-
-            var versions = await http.GetFromJsonAsync<VersionListResponse>(DetailHref("versions"));
-            if (Superseded(token))
-            {
-                return DetailLoadResult.Nothing;
-            }
 
             var confirmed = versions?.Versions?.Where(v => v.Status == "Confirmed").ToList() ?? [];
             var latest = VersionListResponse.PickCurrent(confirmed, versions?.CurrentVersionId);

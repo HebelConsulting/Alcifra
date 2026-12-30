@@ -5,7 +5,9 @@ namespace Alcifra.Api.Errors.Exceptions.Documents;
 /// as data (the same extension-member pattern as #703), so a script reads what the interactive clients already showed —
 /// never by parsing the sentence.
 /// </summary>
-public sealed class DuplicateContentException(IReadOnlyList<(Guid Id, string Name)> candidates)
+public sealed class DuplicateContentException(
+    IReadOnlyList<(Guid Id, string Name)> candidates,
+    IReadOnlyDictionary<Guid, string>? paths = null)
     : ApiException(
         "DUPLICATE_CONTENT",
         409,
@@ -13,7 +15,7 @@ public sealed class DuplicateContentException(IReadOnlyList<(Guid Id, string Nam
         "File it anyway by sending the duplicate decision as allow.",
         new Dictionary<string, object?>
         {
-            ["duplicates"] = candidates.Select(c => new { id = c.Id, name = c.Name }).ToList(),
+            ["duplicates"] = candidates.Select(c => new { id = c.Id, name = c.Name, path = paths?.GetValueOrDefault(c.Id) }).ToList(),
         })
 {
     /// <summary>The existing documents whose latest confirmed version is byte-identical to the arriving content.</summary>

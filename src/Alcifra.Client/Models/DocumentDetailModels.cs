@@ -191,6 +191,25 @@ public record DocumentDetailResponse
     /// <summary>The modules' pick-then-act actions on this document (ADR 0786; ABI 1.8 for reveal-once) — what
     /// the detail pane renders as buttons, matching the desktop (#1628).</summary>
     public List<ModuleActionDto> ModuleActions { get; set; } = [];
+
+    /// <summary>The detail pane's companion reads, embedded when the client asks
+    /// <c>?include=panel</c> (server-side); null on an older server or an offline archive, where the loader
+    /// follows the per-resource rels instead.</summary>
+    public DocumentDetailPanelDto? Panel { get; set; }
+}
+
+/// <summary>Mask, index data, tags, subscription and versions in one detail read.</summary>
+public record DocumentDetailPanelDto
+{
+    public MaskResponse? Mask { get; set; }
+
+    public IndexDataResponse? IndexData { get; set; }
+
+    public List<string> Tags { get; set; } = [];
+
+    public bool Subscribed { get; set; }
+
+    public VersionListResponse? Versions { get; set; }
 }
 
 /// <summary>One module action as the document resource advertises it: options to pick from, and where to commit.</summary>

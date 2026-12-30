@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -39,7 +40,8 @@ public partial class Home
     // decision 2026-12-09, AlcifraPrivate#2710): encrypted delivery means a post-quantum composite envelope the
     // browser has no primitive for, so the drop is REFUSED with EncryptionError, naming the clients that file.
     public record UploadTarget(string DocumentId, string VersionId, string UploadUrl, string? Comment = null,
-        string? FinalizeHref = null, Services.UploadEncryptionInfo? Encryption = null, string? EncryptionError = null);
+        string? FinalizeHref = null, Services.UploadEncryptionInfo? Encryption = null, string? EncryptionError = null,
+        bool AllowDuplicate = false);
 
     private sealed class FinalizeUploadResponse
     {
@@ -139,53 +141,219 @@ public partial class Home
     private record DuplicateDto { public Guid Id { get; set; } public string Name { get; set; } = string.Empty; public string Path { get; set; } = string.Empty; }
 
     [JSInvokable]
-    public async Task<UploadTarget?> CreateUploadTargetAsync(string folderId, string fileName)
+    public async Task<UploadTarget?> CreateUploadTargetAsync(string folderId, string fileName, string hash, string? headerText = null)
     {
         try
         {
+            var folderGuid = Guid.Parse(folderId);
             // Document.Name is the bare stem; the extension goes on the version's object key via fileExtension
             // (ADR "Extension off Document.Name, derived from the object key").
             var stem = System.IO.Path.GetFileNameWithoutExtension(fileName);
             var extension = System.IO.Path.GetExtension(fileName);
 
-            // JS hands over the drop target as a bare id, once per FILE — resolved via the sanctioned fetch
-            // and memoised (ADR 0557: one read, many follows).
-            var childrenHref = await MemoisedRelAsync(_childrenHrefByFolder, Guid.Parse(folderId), "children");
-            var create = await Http.PostAsJsonAsync(childrenHref, new { name = stem });
-            if (create.StatusCode == HttpStatusCode.Conflict)
+            // The folder's combined upload handshake (duplicate probe + child + Pending version + presigned PUT):
+            // ONE request where there used to be a probe, a child create and a version create. The rel is resolved
+            // from the folder resource once per folder (ADR 0543/0557). An older server that does not advertise
+            // the rel yet (a rolling update) keeps the legacy probe + create + version path.
+            var uploadsHref = await TryMemoisedRelAsync(_uploadsHrefByFolder, folderGuid, "uploads");
+            if (uploadsHref is null)
             {
-                // Taken: ask what was meant rather than warning and dropping the file, which made a drag-and-drop
-                // look like it had done nothing (UploadConflictResolver owns the decision — ADR 0558).
-                return await UploadConflicts.ResolveAsync(childrenHref, fileName, stem, extension) is { } r
-                    ? new UploadTarget(r.DocumentId.ToString(), r.VersionId.ToString(), r.UploadUrl, r.Comment, r.FinalizeHref,
-                        r.Encryption, r.Encryption is null ? null : Strings.Get("WebUploadEncrypts"))
+                return await CreateUploadTargetLegacyAsync(folderId, folderGuid, fileName, hash, headerText, stem, extension);
+            }
+
+            var entryId = Alcifra.Presentation.MessageIdHeader.Extract(headerText);
+
+            Task<HttpResponseMessage> PostStartAsync(bool allowDuplicate) =>
+                Http.PostAsJsonAsync(uploadsHref, new
+                {
+                    name = stem,
+                    fileExtension = extension,
+                    sha256Hash = hash,
+                    entryId,
+                    allowDuplicate,
+                });
+
+            var allowDuplicate = false;
+            HttpResponseMessage response;
+            while (true)
+            {
+                response = await PostStartAsync(allowDuplicate);
+                if (response.StatusCode != HttpStatusCode.Conflict)
+                {
+                    break;
+                }
+
+                var problem = await ReadProblemAsync(response);
+                response.Dispose();
+                var errorCode = problem?.RootElement.TryGetProperty("errorCode", out var code) == true
+                    ? code.GetString()
                     : null;
+
+                if (errorCode == "DUPLICATE_CONTENT")
+                {
+                    var parameters = new DialogParameters
+                    {
+                        ["FileName"] = fileName,
+                        ["Duplicates"] = ParseDuplicateCandidates(problem),
+                        ["AllowReference"] = true,
+                    };
+                    var result = await (await DialogService.ShowAsync<Dialogs.DuplicateUploadDialog>(
+                        Strings.Get("DupDlgTitle"), parameters,
+                        new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })).Result;
+                    if (result is not { Canceled: false } || result.Data is not Dialogs.DuplicateUploadDialog.DuplicateUploadChoice choice)
+                    {
+                        return null;
+                    }
+
+                    if (choice.Action == "reference")
+                    {
+                        var refResp = await Http.PostAsJsonAsync(await Browse.FetchRelAsync(folderGuid, "references"), new { targetId = choice.TargetId });
+                        if (refResp.IsSuccessStatusCode)
+                        {
+                            _uploadNeedsRelist = true;
+                            Snackbar.Add(string.Format(Strings.Get("StReferencedInstead"), fileName), Severity.Success);
+                        }
+                        else if (refResp.StatusCode == HttpStatusCode.Conflict)
+                        {
+                            Snackbar.Add(Strings.Get("StReferenceExists"), Severity.Warning);
+                        }
+                        else
+                        {
+                            Snackbar.Add(Strings.Get("StErrCreateReference"), Severity.Error);
+                        }
+
+                        return null;
+                    }
+
+                    if (choice.Action != "file")
+                    {
+                        return null;
+                    }
+
+                    allowDuplicate = true;
+                    continue;
+                }
+
+                if (errorCode == "DOCUMENT_NAME_CONFLICT")
+                {
+                    var childrenHref = await MemoisedRelAsync(_childrenHrefByFolder, folderGuid, "children");
+                    return await UploadConflicts.ResolveAsync(childrenHref, fileName, stem, extension, allowDuplicate) is { } r
+                        ? new UploadTarget(r.DocumentId.ToString(), r.VersionId.ToString(), r.UploadUrl, r.Comment, r.FinalizeHref,
+                            r.Encryption, r.Encryption is null ? null : Strings.Get("WebUploadEncrypts"), r.AllowDuplicate || allowDuplicate)
+                        : null;
+                }
+
+                // A conflict code this client does not know: let the generic failure report it.
+                throw new HttpRequestException($"Upload start refused with status {(int)HttpStatusCode.Conflict}.");
             }
-            if (create.StatusCode == HttpStatusCode.Forbidden)
+
+            using (response)
             {
-                Snackbar.Add(string.Format(Strings.Get("StUploadNoPermission"), fileName), Severity.Warning);
-                return null;
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    Snackbar.Add(string.Format(Strings.Get("StUploadNoPermission"), fileName), Severity.Warning);
+                    return null;
+                }
+
+                response.EnsureSuccessStatusCode();
+                var started = await response.Content.ReadFromJsonAsync<StartUploadResponse>();
+                var finalizeHref = Links.Href(started!.Links, "self")
+                    ?? throw new InvalidOperationException("The started upload advertised no 'self' rel (ADR 0543).");
+                return new UploadTarget(
+                    started.DocumentId.ToString(), started.VersionId.ToString(), started.UploadUrl,
+                    FinalizeHref: finalizeHref, Encryption: started.Encryption,
+                    EncryptionError: started.Encryption is null ? null : Strings.Get("WebUploadEncrypts"),
+                    AllowDuplicate: allowDuplicate);
             }
-            create.EnsureSuccessStatusCode();
-            var created = await create.Content.ReadFromJsonAsync<DocumentSummary>();
-
-            // The create response IS the new document, and it advertises its versions collection; the version
-            // it creates advertises its own address, which is where the finalize PUT goes (ADR 0543, #416).
-            var versionsHref = Links.Href(created!.Links, "versions")
-                ?? throw new InvalidOperationException("The created document advertised no 'versions' rel (ADR 0543).");
-            var versionResponse = await Http.PostAsJsonAsync(versionsHref, new { fileExtension = extension });
-            versionResponse.EnsureSuccessStatusCode();
-            var version = await versionResponse.Content.ReadFromJsonAsync<CreateVersionResponse>();
-
-            return new UploadTarget(created.Id.ToString(), version!.Id.ToString(), version.UploadUrl,
-                FinalizeHref: Links.Href(version.Links, "self"), Encryption: version.Encryption,
-                EncryptionError: version.Encryption is null ? null : Strings.Get("WebUploadEncrypts"));
         }
         catch (Exception)
         {
             Snackbar.Add(string.Format(Strings.Get("StUploadNotStarted"), fileName), Severity.Error);
             return null;
         }
+    }
+
+    // The pre-handshake path, kept for a server that does not advertise the `uploads` rel yet: ask the duplicate
+    // probe, create the child, create its Pending version and presign — three requests instead of one.
+    private async Task<UploadTarget?> CreateUploadTargetLegacyAsync(
+        string folderId, Guid folderGuid, string fileName, string hash, string? headerText, string stem, string extension)
+    {
+        var decision = await PrepareUploadAsync(folderId, hash, fileName, headerText, null);
+        if (decision != "file" && decision != "file-anyway")
+        {
+            return null;
+        }
+
+        var allowDuplicate = decision == "file-anyway";
+        var childrenHref = await MemoisedRelAsync(_childrenHrefByFolder, folderGuid, "children");
+        using var create = await Http.PostAsJsonAsync(childrenHref, new { name = stem });
+        if (create.StatusCode == HttpStatusCode.Conflict)
+        {
+            return await UploadConflicts.ResolveAsync(childrenHref, fileName, stem, extension, allowDuplicate) is { } r
+                ? new UploadTarget(r.DocumentId.ToString(), r.VersionId.ToString(), r.UploadUrl, r.Comment, r.FinalizeHref,
+                    r.Encryption, r.Encryption is null ? null : Strings.Get("WebUploadEncrypts"), r.AllowDuplicate || allowDuplicate)
+                : null;
+        }
+
+        if (create.StatusCode == HttpStatusCode.Forbidden)
+        {
+            Snackbar.Add(string.Format(Strings.Get("StUploadNoPermission"), fileName), Severity.Warning);
+            return null;
+        }
+
+        create.EnsureSuccessStatusCode();
+        var created = await create.Content.ReadFromJsonAsync<DocumentSummary>();
+        var versionsHref = Links.Href(created!.Links, "versions")
+            ?? throw new InvalidOperationException("The created document advertised no 'versions' rel (ADR 0543).");
+        using var versionResponse = await Http.PostAsJsonAsync(versionsHref, new { fileExtension = extension });
+        versionResponse.EnsureSuccessStatusCode();
+        var version = await versionResponse.Content.ReadFromJsonAsync<CreateVersionResponse>();
+        return new UploadTarget(created.Id.ToString(), version!.Id.ToString(), version.UploadUrl,
+            FinalizeHref: Links.Href(version.Links, "self"), Encryption: version.Encryption,
+            EncryptionError: version.Encryption is null ? null : Strings.Get("WebUploadEncrypts"),
+            AllowDuplicate: allowDuplicate);
+    }
+
+    private sealed record StartUploadResponse
+    {
+        public Guid DocumentId { get; set; }
+        public Guid VersionId { get; set; }
+        public string UploadUrl { get; set; } = string.Empty;
+        public Services.UploadEncryptionInfo? Encryption { get; set; }
+        public List<LinkResponse> Links { get; set; } = [];
+    }
+
+    private static async Task<JsonDocument?> ReadProblemAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static List<(Guid Id, string Name, string Path)> ParseDuplicateCandidates(JsonDocument? problem)
+    {
+        var list = new List<(Guid, string, string)>();
+        if (problem?.RootElement.TryGetProperty("duplicates", out var arr) != true || arr.ValueKind != JsonValueKind.Array)
+        {
+            return list;
+        }
+
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (item.TryGetProperty("id", out var idProp) && idProp.TryGetGuid(out var id))
+            {
+                var name = item.TryGetProperty("name", out var nameProp) && nameProp.GetString() is { } n ? n : string.Empty;
+                var path = item.TryGetProperty("path", out var pathProp) && pathProp.GetString() is { } p ? p : string.Empty;
+                list.Add((id, name, path));
+            }
+        }
+
+        return list;
     }
 
     [JSInvokable]
@@ -502,6 +670,17 @@ public partial class Home
                     {
                         _folderContents.Add(node);
                     }
+                }
+
+                // A click might have selected the row while its finalize was still in flight; the detail loaded
+                // then described the previous version. Reload the selected row now that its row (and latest
+                // version) is final, so the pane does not stay on the old content.
+                if (_selectedItem is { } selected && rows.Any(r => r.Id == selected.Id)
+                    && _folderContents.FirstOrDefault(n => n.Id == selected.Id && !n.IsReference) is { } refreshed)
+                {
+                    CancelPendingRowClick();
+                    _detailLoadingFor = null;
+                    await SelectItemAsync(refreshed);
                 }
             }
             else
