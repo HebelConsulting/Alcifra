@@ -24,6 +24,9 @@ public sealed class OfflineSyncBaseState
 
     public SyncMetadata Metadata { get; }
 
+    /// <summary>The storage this state reads (the opened readable base snapshot).</summary>
+    internal IArchiveStorage Storage => _storage;
+
     public static async Task<OfflineSyncBaseState> OpenAsync(IArchiveStorage storage, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(storage);

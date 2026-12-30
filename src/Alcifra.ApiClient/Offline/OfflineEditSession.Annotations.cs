@@ -658,7 +658,7 @@ public sealed partial class OfflineEditSession
             .Select(r => Str(r, "tag")).OfType<string>().Where(t => t.Length > 0)];
 
     private async Task<HashSet<string>> BaseTagsAsync(Guid documentId, CancellationToken cancellationToken) =>
-        [.. (await ReadRowsAsync(_store.Base, OfflineExportFiles.DocumentTagsPath, cancellationToken))
+        [.. (await ReadRowsAsync(_baseState.Storage, OfflineExportFiles.DocumentTagsPath, cancellationToken))
             .Where(r => GuidOf(r, "documentId") == documentId)
             .Select(r => Str(r, "tag")).OfType<string>().Where(t => t.Length > 0)];
 

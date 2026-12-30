@@ -39,6 +39,9 @@ public sealed partial class OfflineWorkingStore
     private readonly Func<string, byte[], CancellationToken, Task<byte[]>> _open;
     private readonly Func<string, string, byte[], byte[]>? _copySealed;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private long _baseLayoutVersion;
+    private long _baseAdvancesVersion;
+    private const string BaseAdvancesState = "base-advances";
 
     private sealed record StoreMetadata(int FormatVersion, string Kind, string Name, DateTimeOffset CreatedAt, Guid JournalId = default);
 
@@ -65,6 +68,22 @@ public sealed partial class OfflineWorkingStore
 
     /// <summary>The immutable export snapshot the local edits were made against.</summary>
     public IArchiveStorage Base => new DirectoryArchiveStorage(Path.Combine(_directory, BasePrefix), OpenFor(BasePrefix));
+
+    /// <summary>
+    /// Resolves the base as the editor and the sync coordinator read it: the plain base snapshot, or the host's
+    /// in-memory overlay when the base carries sealed parts that must be opened only in memory (core ADR 0931, ADR 1215).
+    /// </summary>
+    public Task<IArchiveStorage> ReadableBaseAsync(CancellationToken cancellationToken = default) =>
+        ReadableBaseProvider is { } provider ? provider(cancellationToken) : Task.FromResult(Base);
+
+    /// <summary>Set by the phone cache so editing/sync see its opened sealed parts and applied base advances.</summary>
+    internal Func<CancellationToken, Task<IArchiveStorage>>? ReadableBaseProvider { get; set; }
+
+    /// <summary>Changes when the raw base layout is replaced (a promotion or a base file write).</summary>
+    internal long BaseLayoutVersion => Interlocked.Read(ref _baseLayoutVersion);
+
+    /// <summary>Changes when entries are appended to the base advance log.</summary>
+    internal long BaseAdvancesVersion => Interlocked.Read(ref _baseAdvancesVersion);
 
     /// <summary>Whether an online refresh has created a separate current-server snapshot.</summary>
     public bool HasServerCurrent => File.Exists(Path.Combine(_directory, ServerCurrentPrefix, "manifest.json"));
@@ -462,6 +481,15 @@ public sealed partial class OfflineWorkingStore
             {
                 Directory.Delete(currentDirectory, recursive: true);
             }
+
+            var advances = FullPath($"sync/{BaseAdvancesState}");
+            if (File.Exists(advances))
+            {
+                File.Delete(advances);
+            }
+
+            Interlocked.Increment(ref _baseLayoutVersion);
+            Interlocked.Increment(ref _baseAdvancesVersion);
         }
         finally
         {
@@ -576,17 +604,92 @@ public sealed partial class OfflineWorkingStore
 
     // ---- sync coordinator helpers (ADR 1230 client UI) ------------------------------------------------
 
-    /// <summary>Reads one base-snapshot file (plaintext, through the store's open callback).</summary>
+    /// <summary>Reads one base-snapshot file (plaintext, through the readable base the host resolves).</summary>
     internal async Task<byte[]?> ReadBaseFileAsync(string path, CancellationToken cancellationToken = default)
     {
+        var storage = await ReadableBaseAsync(cancellationToken);
+        return await storage.ReadAsync(path, cancellationToken);
+    }
+
+    /// <summary>Whether the base snapshot carries sealed parts (an export's sealed part or sealed module sections).</summary>
+    internal async Task<bool> HasSealedBaseAsync(CancellationToken cancellationToken = default)
+    {
+        var sealedDirectory = Path.Combine(_directory, BasePrefix, "sealed");
+        if (Directory.Exists(sealedDirectory) && Directory.EnumerateFiles(sealedDirectory, "*.p7m").Any())
+        {
+            return true;
+        }
+
+        var sectionsPath = FullPath($"{BasePrefix}/tree/module-sections.jsonl");
+        if (!File.Exists(sectionsPath))
+        {
+            return false;
+        }
+
+        var bytes = await ReadSealedAsync($"{BasePrefix}/tree/module-sections.jsonl", cancellationToken);
+        return bytes is not null && Array.Exists(
+            System.Text.Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            line => IsSealedModuleSection(line));
+    }
+
+    private static bool IsSealedModuleSection(string line)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(line);
+            return json.RootElement.TryGetProperty("sealed", out var sealedEntry)
+                && sealedEntry.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The base advances recorded after applied sync batches, in order (empty when none).</summary>
+    internal async Task<IReadOnlyList<OfflineBaseAdvance>> ReadBaseAdvancesAsync(CancellationToken cancellationToken = default)
+    {
+        var bytes = await ReadSyncStateAsync(BaseAdvancesState, cancellationToken);
+        return ParseBaseAdvances(bytes);
+    }
+
+    /// <summary>Appends applied sync batches to the base advance log (the sealed-base path: the export's sealed part is never rewritten).</summary>
+    internal async Task AppendBaseAdvancesAsync(IReadOnlyList<OfflineBaseAdvance> advances, CancellationToken cancellationToken = default)
+    {
+        if (advances.Count == 0)
+        {
+            return;
+        }
+
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            return await ReadSealedAsync($"{BasePrefix}/{path}", cancellationToken);
+            var all = new List<OfflineBaseAdvance>(ParseBaseAdvances(await ReadSyncStateCoreAsync(BaseAdvancesState, cancellationToken)));
+            all.AddRange(advances);
+            WriteSealed($"sync/{BaseAdvancesState}", JsonSerializer.SerializeToUtf8Bytes(all, SyncJson.Options));
         }
         finally
         {
             _gate.Release();
+        }
+
+        Interlocked.Increment(ref _baseAdvancesVersion);
+    }
+
+    private static IReadOnlyList<OfflineBaseAdvance> ParseBaseAdvances(byte[]? bytes)
+    {
+        if (bytes is null || bytes.Length == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<OfflineBaseAdvance>>(bytes, SyncJson.Options) ?? [];
+        }
+        catch (JsonException exception)
+        {
+            throw new OfflineWorkingStoreException("The base advance log is not valid JSON.", exception);
         }
     }
 
@@ -597,6 +700,7 @@ public sealed partial class OfflineWorkingStore
         try
         {
             WriteSealed($"{BasePrefix}/{path}", bytes);
+            Interlocked.Increment(ref _baseLayoutVersion);
         }
         finally
         {
@@ -652,12 +756,24 @@ public sealed partial class OfflineWorkingStore
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            return await ReadSealedAsync($"sync/{name}", cancellationToken);
+            return await ReadSyncStateCoreAsync(name, cancellationToken);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private async Task<byte[]?> ReadSyncStateCoreAsync(string name, CancellationToken cancellationToken)
+    {
+        var full = FullPath($"sync/{name}");
+        if (!File.Exists(full))
+        {
+            return null;
+        }
+
+        var bytes = await File.ReadAllBytesAsync(full, cancellationToken);
+        return await _open($"sync/{name}", bytes, cancellationToken);
     }
 
     /// <summary>Writes a sealed auxiliary sync document atomically.</summary>

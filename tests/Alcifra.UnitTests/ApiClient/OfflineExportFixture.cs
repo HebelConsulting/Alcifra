@@ -338,6 +338,195 @@ internal static class TestExports
         return buffer.ToArray();
     }
 
+    /// <summary>The facts a strict cache export carries for one document, so a test can assert the opened rows.</summary>
+    public sealed record StrictCacheExport(
+        byte[] Bytes, Guid FolderId, Guid DocumentId, Guid FieldDefinitionId, Guid MaskVersionId, Guid VersionId,
+        Guid AnnotationId, Guid ChatId, string Sha256);
+
+    /// <summary>
+    /// A strict/sealed cache export as the server writes it after ADR 1215 and ADR 1230: the plaintext rows keep only
+    /// structural fields, and the sealed part carries every full file, the hidden tag/capability rows and the
+    /// document tags. Content travels plaintext here (the sealed-content door is tested elsewhere).
+    /// </summary>
+    public static StrictCacheExport StrictCache(Guid folderId, Guid documentId, X509Certificate2 sealTo,
+        string name = "Deal", string fieldValue = "sealed value", string chat = "sealed chat",
+        string annotationText = "sealed note", string tag = "sealed-tag", string maskName = "Contract",
+        string fieldName = "Amount", string labelName = "Internal", string comment = "sealed comment",
+        string principalName = "Anna Example")
+    {
+        var maskId = Guid.NewGuid();
+        var maskVersionId = Guid.NewGuid();
+        var fieldId = Guid.NewGuid();
+        var versionId = Guid.NewGuid();
+        var annotationId = Guid.NewGuid();
+        var chatId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var content = Encoding.UTF8.GetBytes("strict content");
+        var sha = Convert.ToHexStringLower(SHA256.HashData(content));
+        var now = new DateTimeOffset(2026, 12, 30, 8, 0, 0, TimeSpan.Zero);
+
+        var documentsFull = string.Join('\n',
+            JsonSerializer.Serialize(new { id = folderId, parentId = (Guid?)null, name = "Contracts", createdAt = now }),
+            JsonSerializer.Serialize(new { id = documentId, parentId = (Guid?)folderId, name = name, maskVersionId = (Guid?)maskVersionId, versionCount = 1, createdAt = now }));
+        var documentsRedacted = string.Join('\n',
+            JsonSerializer.Serialize(new { id = folderId, parentId = (Guid?)null, name = string.Empty, createdAt = now }),
+            JsonSerializer.Serialize(new { id = documentId, parentId = (Guid?)folderId, name = string.Empty, maskVersionId = (Guid?)maskVersionId, versionCount = 1, createdAt = now }));
+        var versionsFull = JsonSerializer.Serialize(new
+        {
+            id = versionId,
+            documentId,
+            versionNumber = 1,
+            documentDate = "2026-12-30",
+            filedAt = now,
+            sha256 = sha,
+            fileExtension = ".txt",
+            comment,
+            blobRef = sha,
+        });
+        var versionsRedacted = JsonSerializer.Serialize(new
+        {
+            id = versionId,
+            documentId,
+            versionNumber = 1,
+            documentDate = "2026-12-30",
+            filedAt = now,
+            sha256 = sha,
+            fileExtension = ".txt",
+            comment = (string?)null,
+            blobRef = sha,
+        });
+        var masksFull = JsonSerializer.Serialize(new object[]
+        {
+            new
+            {
+                maskId, wellKnown = false,
+                version = new { maskVersionId, name = maskName, versionNumber = 1 },
+                fields = new[] { new { fieldDefinitionId = fieldId, name = fieldName, dataType = 0, isRequired = false, isList = false } },
+            },
+        });
+        var masksRedacted = JsonSerializer.Serialize(new object[]
+        {
+            new
+            {
+                maskId, wellKnown = false,
+                version = new { maskVersionId, name = string.Empty, versionNumber = 1 },
+                fields = new[] { new { fieldDefinitionId = fieldId, name = string.Empty, dataType = 0, isRequired = false, isList = false } },
+            },
+        });
+        var principalsFull = JsonSerializer.Serialize(new
+        {
+            users = new[] { new { id = userId, email = "anna@example.test", displayName = principalName, isActive = true } },
+            serviceAccounts = Array.Empty<object>(),
+            groups = Array.Empty<object>(),
+            memberships = Array.Empty<object>(),
+        });
+        var principalsRedacted = JsonSerializer.Serialize(new
+        {
+            users = new[] { new { id = userId, email = string.Empty, displayName = string.Empty, isActive = true } },
+            serviceAccounts = Array.Empty<object>(),
+            groups = Array.Empty<object>(),
+            memberships = Array.Empty<object>(),
+        });
+        var labelsFull = JsonSerializer.Serialize(new[] { new { name = labelName, rank = 1, color = "#FF0000", watermark = false } });
+        var labelsRedacted = JsonSerializer.Serialize(new[] { new { name = string.Empty, rank = 1, color = "#FF0000", watermark = false } });
+        var manifestFull = JsonSerializer.Serialize(new
+        {
+            formatVersion = 2,
+            offline = true,
+            exportedAt = now,
+            source = new { tenantId = Guid.NewGuid(), tenantName = "Tenant" },
+            root = new { documentId, name },
+            roots = new[] { new { documentId, name } },
+        });
+        var manifestRedacted = JsonSerializer.Serialize(new
+        {
+            formatVersion = 2,
+            offline = true,
+            exportedAt = now,
+            source = new { tenantId = Guid.NewGuid(), tenantName = "Tenant" },
+            root = new { documentId, name = string.Empty },
+            roots = new[] { new { documentId, name = string.Empty } },
+        });
+        var indexRows = JsonSerializer.Serialize(new { documentId, fieldDefinitionId = fieldId, value = fieldValue, ordinal = 0 });
+        var chatRows = JsonSerializer.Serialize(new { id = chatId, documentId, body = chat, createdAt = now });
+        var annotationRows = JsonSerializer.Serialize(new
+        {
+            id = annotationId,
+            documentId,
+            documentVersionId = versionId,
+            pageIndex = 0,
+            kind = 0,
+            positionX = 0.1,
+            positionY = 0.1,
+            text = annotationText,
+            color = "#FFEB3B",
+            createdAt = now,
+        });
+        var documentTags = JsonSerializer.Serialize(new { documentId, tag });
+        var tags = string.Join('\n',
+            JsonSerializer.Serialize(new { documentId = folderId, etag = "\"etag-folder\"", currentVersionId = (Guid?)null, versions = Array.Empty<object>() }),
+            JsonSerializer.Serialize(new { documentId, etag = "\"etag-doc\"", currentVersionId = (Guid?)versionId, versions = new[] { new { id = versionId, versionNumber = 1, sha256 = sha } } }));
+        var capabilitiesRow = (Guid id) => JsonSerializer.Serialize(new
+        {
+            documentId = id,
+            canSee = true,
+            canReadContent = true,
+            canEditContent = true,
+            canEditIndexData = true,
+            canAnnotate = true,
+            canDelete = true,
+            canMove = true,
+            canCreateSubItems = true,
+            canCreateChildren = true,
+            canManagePermissions = false,
+        });
+        var capabilities = string.Join('\n', capabilitiesRow(folderId), capabilitiesRow(documentId));
+        var sealedFiles = new Dictionary<string, string>
+        {
+            ["manifest.json"] = manifestFull,
+            ["masks/masks.json"] = masksFull,
+            ["principals/principals.json"] = principalsFull,
+            ["labels/labels.json"] = labelsFull,
+            ["tree/documents.jsonl"] = documentsFull,
+            ["tree/versions.jsonl"] = versionsFull,
+            ["tree/references.jsonl"] = string.Empty,
+            ["tree/index-data.jsonl"] = indexRows,
+            ["tree/chat.jsonl"] = chatRows,
+            ["tree/annotations.jsonl"] = annotationRows,
+            ["tree/document-tags.jsonl"] = documentTags,
+            ["sync/tags.jsonl"] = tags,
+            ["sync/capabilities.jsonl"] = capabilities,
+        };
+
+        using var output = new MemoryStream();
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Write(string path, string text)
+            {
+                using var stream = zip.CreateEntry(path).Open();
+                stream.Write(Encoding.UTF8.GetBytes(text));
+            }
+
+            Write("manifest.json", manifestRedacted);
+            Write("masks/masks.json", masksRedacted);
+            Write("principals/principals.json", principalsRedacted);
+            Write("labels/labels.json", labelsRedacted);
+            Write("tree/documents.jsonl", documentsRedacted);
+            Write("tree/versions.jsonl", versionsRedacted);
+            Write("tree/references.jsonl", string.Empty);
+            Write("sync/journal.jsonl", string.Empty);
+            using (var blob = zip.CreateEntry($"blobs/{sha}").Open())
+            {
+                blob.Write(content);
+            }
+
+            using var sealedStream = zip.CreateEntry("tree/sealed.p7m").Open();
+            sealedStream.Write(Envelope(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(sealedFiles)), "application/json", sealTo));
+        }
+
+        return new StrictCacheExport(output.ToArray(), folderId, documentId, fieldId, maskVersionId, versionId, annotationId, chatId, sha);
+    }
+
     // The server's S/MIME shape: a message whose enveloped part holds the payload, sealed to one certificate.
     private static byte[] Envelope(byte[] payload, string contentType, X509Certificate2 to)
     {

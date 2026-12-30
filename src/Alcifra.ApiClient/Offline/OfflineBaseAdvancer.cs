@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 
 namespace Alcifra.ApiClient.Offline;
 
+/// <summary>One applied sync entry and its server result, kept in a sealed base's advance log.</summary>
+public sealed record OfflineBaseAdvance(SyncJournalEntry Entry, OfflineSyncEntryState Result, OfflineSnapshotAuthor? Author);
+
 /// <summary>
 /// Advances a working store's immutable base snapshot after a sync batch applied some entries (ADR 1230 lifecycle):
 /// the applied rows are written into <c>base/</c>, the document ETag/version tags follow the server's answers, applied
@@ -30,15 +33,31 @@ internal static class OfflineBaseAdvancer
             return;
         }
 
+        var ordered = applied.OrderBy(a => a.Entry.Sequence).ToList();
+        if (store.ReadableBaseProvider is not null && await store.HasSealedBaseAsync(cancellationToken))
+        {
+            // A sealed export's opened rows are never written to disk (core ADR 0931): keep the applied operations
+            // as a sealed advance log the host re-applies in memory over the opened sealed part on every base read.
+            foreach (var (entry, _) in ordered)
+            {
+                await CopyBlobsAsync(store, entry, cancellationToken);
+            }
+
+            await store.AppendBaseAdvancesAsync(
+                [.. ordered.Select(a => new OfflineBaseAdvance(a.Entry, a.Result, author))], cancellationToken);
+            return;
+        }
+
         var files = new Dictionary<string, List<JsonObject>>(StringComparer.Ordinal);
         foreach (var path in RowFiles)
         {
             files[path] = await ReadRowsAsync(store, path, cancellationToken);
         }
 
-        foreach (var (entry, result) in applied.OrderBy(a => a.Entry.Sequence))
+        foreach (var (entry, result) in ordered)
         {
-            await ApplyAsync(store, entry, result, files, author, cancellationToken);
+            await CopyBlobsAsync(store, entry, cancellationToken);
+            Apply(entry, result, files, author);
         }
 
         foreach (var path in RowFiles)
@@ -47,9 +66,52 @@ internal static class OfflineBaseAdvancer
         }
     }
 
-    private static async Task ApplyAsync(
-        OfflineWorkingStore store, SyncJournalEntry entry, OfflineSyncEntryState result,
-        Dictionary<string, List<JsonObject>> files, OfflineSnapshotAuthor? author, CancellationToken cancellationToken)
+    /// <summary>
+    /// Applies a sealed base's advance log in memory over <paramref name="storage"/> (the opened sealed snapshot): the
+    /// same typed transform the normal base advance performs, returned as a read-only overlay storage.
+    /// </summary>
+    public static async Task<IArchiveStorage> OverlayAsync(
+        IArchiveStorage storage, IReadOnlyList<OfflineBaseAdvance> advances, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(storage);
+        ArgumentNullException.ThrowIfNull(advances);
+        if (advances.Count == 0)
+        {
+            return storage;
+        }
+
+        var files = new Dictionary<string, List<JsonObject>>(StringComparer.Ordinal);
+        foreach (var path in RowFiles)
+        {
+            files[path] = ParseRows(await storage.ReadAsync(path, cancellationToken));
+        }
+
+        foreach (var advance in advances)
+        {
+            Apply(advance.Entry, advance.Result, files, advance.Author);
+        }
+
+        var overlay = RowFiles.ToDictionary(path => path, path => ToBytes(files[path]), StringComparer.Ordinal);
+        return new RowsOverlay(storage, overlay);
+    }
+
+    private static async Task CopyBlobsAsync(OfflineWorkingStore store, SyncJournalEntry entry, CancellationToken cancellationToken)
+    {
+        var sha = entry.Operation switch
+        {
+            SyncOperationKind.NewDocument => SyncJournal.PayloadOf<NewDocumentPayload>(entry).Sha256,
+            SyncOperationKind.NewVersion => SyncJournal.PayloadOf<NewVersionPayload>(entry).Sha256,
+            _ => null,
+        };
+        if (sha is { Length: > 0 })
+        {
+            await CopyBlobAsync(store, sha, cancellationToken);
+        }
+    }
+
+    private static void Apply(
+        SyncJournalEntry entry, OfflineSyncEntryState result,
+        Dictionary<string, List<JsonObject>> files, OfflineSnapshotAuthor? author)
     {
         var docs = files["tree/documents.jsonl"];
         var versions = files["tree/versions.jsonl"];
@@ -80,7 +142,6 @@ internal static class OfflineBaseAdvancer
                         var versionId = result.ServerEntityId ?? entry.Target.VersionId ?? Guid.CreateVersion7();
                         Upsert(versions, versionId, row => SetVersion(row, versionId, id, 1, payload.Sha256!, payload.FileExtension ?? string.Empty,
                             payload.DocumentDate, payload.DocumentTime, entry.AuthoredAt, author));
-                        await CopyBlobAsync(store, payload.Sha256!, cancellationToken);
                         SetTag(tags, id, result.Etag, versionId, new[] { (versionId, 1, payload.Sha256!) });
                     }
                     else
@@ -102,7 +163,6 @@ internal static class OfflineBaseAdvancer
                     var number = versions.Where(v => GuidOf(v, "documentId") == docId).Select(v => Int(v, "versionNumber")).DefaultIfEmpty(0).Max() + 1;
                     Upsert(versions, versionId, row => SetVersion(row, versionId, docId, number, sha, payload.FileExtension,
                         payload.DocumentDate, payload.DocumentTime, entry.AuthoredAt, author));
-                    await CopyBlobAsync(store, sha, cancellationToken);
                     var existing = tags.FirstOrDefault(t => GuidOf(t, "documentId") == docId);
                     var taggedVersions = existing?["versions"] is JsonArray array
                         ? array.OfType<JsonObject>().ToList()
@@ -451,10 +511,13 @@ internal static class OfflineBaseAdvancer
         row.TryGetPropertyValue(name, out var node) && node is JsonValue value
         && value.TryGetValue<DateTimeOffset>(out var parsed) ? parsed : fallback;
 
-    private static async Task<List<JsonObject>> ReadRowsAsync(OfflineWorkingStore store, string path, CancellationToken cancellationToken)
+    private static async Task<List<JsonObject>> ReadRowsAsync(OfflineWorkingStore store, string path, CancellationToken cancellationToken) =>
+        ParseRows(await store.ReadBaseFileAsync(path, cancellationToken));
+
+    private static List<JsonObject> ParseRows(byte[]? bytes)
     {
         var rows = new List<JsonObject>();
-        if (await store.ReadBaseFileAsync(path, cancellationToken) is not { Length: > 0 } bytes)
+        if (bytes is not { Length: > 0 })
         {
             return rows;
         }
@@ -469,6 +532,16 @@ internal static class OfflineBaseAdvancer
         }
 
         return rows;
+    }
+
+    private sealed class RowsOverlay(IArchiveStorage storage, IReadOnlyDictionary<string, byte[]> files) : IArchiveStorage
+    {
+        public Task<byte[]?> ReadAsync(string path, CancellationToken cancellationToken = default) =>
+            files.TryGetValue(path, out var bytes) ? Task.FromResult<byte[]?>(bytes) : storage.ReadAsync(path, cancellationToken);
+
+        public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default) =>
+            [.. (await storage.ListAsync(prefix, cancellationToken)).Concat(files.Keys)
+                .Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
     private static byte[] ToBytes(List<JsonObject> rows)

@@ -38,13 +38,14 @@ public sealed class OfflineChangeList
         }
 
         var snapshot = await OfflineWorkingSnapshot.OpenAsync(store, null, cancellationToken);
+        var baseStorage = await store.ReadableBaseAsync(cancellationToken);
         var overlay = new ArchiveRows(await ReadRowsAsync(snapshot, "tree/documents.jsonl", cancellationToken));
-        var baseDocs = new ArchiveRows(await ReadRowsAsync(store.Base, "tree/documents.jsonl", cancellationToken));
-        var baseFields = await ReadRowsAsync(store.Base, "tree/index-data.jsonl", cancellationToken);
-        var baseAnnotations = await ReadRowsAsync(store.Base, "tree/annotations.jsonl", cancellationToken);
-        var baseChat = await ReadRowsAsync(store.Base, "tree/chat.jsonl", cancellationToken);
-        var baseReferences = await ReadRowsAsync(store.Base, "tree/references.jsonl", cancellationToken);
-        var fieldNames = await FieldNamesAsync(store.Base, cancellationToken);
+        var baseDocs = new ArchiveRows(await ReadRowsAsync(baseStorage, "tree/documents.jsonl", cancellationToken));
+        var baseFields = await ReadRowsAsync(baseStorage, "tree/index-data.jsonl", cancellationToken);
+        var baseAnnotations = await ReadRowsAsync(baseStorage, "tree/annotations.jsonl", cancellationToken);
+        var baseChat = await ReadRowsAsync(baseStorage, "tree/chat.jsonl", cancellationToken);
+        var baseReferences = await ReadRowsAsync(baseStorage, "tree/references.jsonl", cancellationToken);
+        var fieldNames = await FieldNamesAsync(baseStorage, cancellationToken);
 
         var rows = new List<OfflineChangeRow>();
         foreach (var entry in journal.OrderBy(e => e.Sequence))

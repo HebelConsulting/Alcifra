@@ -42,7 +42,7 @@ public sealed partial class OfflineEditSession
         OfflineWorkingStore store, OfflineSnapshotAuthor? author = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var baseState = await OfflineSyncBaseState.OpenAsync(store.Base, cancellationToken);
+        var baseState = await OfflineSyncBaseState.OpenAsync(await store.ReadableBaseAsync(cancellationToken), cancellationToken);
         return new OfflineEditSession(store, baseState, author);
     }
 

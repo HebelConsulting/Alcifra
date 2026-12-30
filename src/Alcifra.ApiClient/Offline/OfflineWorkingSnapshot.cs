@@ -30,15 +30,17 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
 
     private readonly OfflineWorkingStore _store;
     private readonly OfflineSnapshotAuthor? _author;
+    private readonly IArchiveStorage _base;
     private readonly Dictionary<string, List<JsonObject>> _rows = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]> _overlay = new(StringComparer.Ordinal);
     private JsonObject? _principals;
 
     private OfflineWorkingSnapshot(OfflineWorkingStore store, OfflineSnapshotAuthor? author,
-        IReadOnlyList<SyncJournalEntry> journal)
+        IReadOnlyList<SyncJournalEntry> journal, IArchiveStorage baseStorage)
     {
         _store = store;
         _author = author;
+        _base = baseStorage;
         Journal = journal;
     }
 
@@ -51,7 +53,8 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
     {
         ArgumentNullException.ThrowIfNull(store);
         var journal = await store.ReadJournalAsync(cancellationToken);
-        var snapshot = new OfflineWorkingSnapshot(store, author, journal);
+        var baseStorage = await store.ReadableBaseAsync(cancellationToken);
+        var snapshot = new OfflineWorkingSnapshot(store, author, journal, baseStorage);
         await snapshot.LoadBaseAsync(cancellationToken);
         snapshot.Apply(journal);
         return snapshot;
@@ -61,10 +64,10 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
     {
         foreach (var path in RowFiles)
         {
-            _rows[path] = await ReadRowsAsync(_store.Base, path, cancellationToken);
+            _rows[path] = await ReadRowsAsync(_base, path, cancellationToken);
         }
 
-        if (await _store.Base.ReadAsync(PrincipalsPath, cancellationToken) is { } principalsBytes)
+        if (await _base.ReadAsync(PrincipalsPath, cancellationToken) is { } principalsBytes)
         {
             _principals = JsonNode.Parse(principalsBytes) as JsonObject;
         }
@@ -563,12 +566,12 @@ public sealed partial class OfflineWorkingSnapshot : IArchiveStorage
             }
         }
 
-        return _overlay.TryGetValue(path, out var bytes) ? bytes : await _store.Base.ReadAsync(path, cancellationToken);
+        return _overlay.TryGetValue(path, out var bytes) ? bytes : await _base.ReadAsync(path, cancellationToken);
     }
 
     public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken = default)
     {
-        var paths = new HashSet<string>(await _store.Base.ListAsync(prefix, cancellationToken), StringComparer.Ordinal);
+        var paths = new HashSet<string>(await _base.ListAsync(prefix, cancellationToken), StringComparer.Ordinal);
         foreach (var path in _overlay.Keys.Where(p => p.StartsWith(prefix, StringComparison.Ordinal)))
         {
             paths.Add(path);

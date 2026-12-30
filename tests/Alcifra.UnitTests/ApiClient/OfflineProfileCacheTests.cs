@@ -149,6 +149,164 @@ public sealed class OfflineProfileCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task A_strict_cache_export_shows_its_named_rows_and_edits_them_in_memory()
+    {
+        var certificate = Certificate(_key);
+        var ids = TestExports.StrictCache(Folder, Doc, certificate);
+        var cache = Cache();
+        cache.EnsureKeys([certificate]);
+        await cache.KeepAsync(new KeptItem(Export: ids.Bytes, Anchor: ids.DocumentId));
+
+        var archive = await cache.ArchiveAsync();
+        Assert.Equal("Contracts", archive.Document(Folder)!.Name);
+        Assert.Equal("Deal", archive.Document(Doc)!.Name);
+        Assert.Equal("Contract", archive.MaskName(archive.Document(Doc)!));
+        Assert.Contains(archive.Fields(Doc), f => f.Name == "Amount" && f.Values.SequenceEqual(new[] { "sealed value" }));
+        Assert.Contains("sealed-tag", archive.Tags(Doc));
+        Assert.Contains(archive.Chat(Doc), m => m.Body == "sealed chat");
+        Assert.Contains(archive.Annotations(ids.VersionId), a => a.Text == "sealed note");
+        var principals = Encoding.UTF8.GetString((await archive.Storage.ReadAsync("principals/principals.json"))!);
+        Assert.Contains("Anna Example", principals);
+        var masks = Encoding.UTF8.GetString((await archive.Storage.ReadAsync("masks/masks.json"))!);
+        Assert.Contains("Contract", masks);
+        var labels = Encoding.UTF8.GetString((await archive.Storage.ReadAsync("labels/labels.json"))!);
+        Assert.Contains("Internal", labels);
+
+        await cache.WithEditSessionAsync(editor => editor.SaveDetailAsync(Doc, "Deal revised",
+            [new OfflineIndexFieldEdit(ids.FieldDefinitionId, ["edited value"])], ["sealed-tag", "new-tag"]));
+        await cache.WithEditSessionAsync(editor => editor.AddChatMessageAsync(Doc, "offline reply"));
+
+        var edited = await cache.WorkingArchiveAsync();
+        Assert.Equal("Deal revised", edited.Document(Doc)!.Name);
+        Assert.Contains(edited.Fields(Doc), f => f.Name == "Amount" && f.Values.SequenceEqual(new[] { "edited value" }));
+        Assert.Contains("sealed-tag", edited.Tags(Doc));
+        Assert.Contains("new-tag", edited.Tags(Doc));
+        Assert.Contains(edited.Chat(Doc), m => m.Body == "sealed chat");
+        Assert.Contains(edited.Chat(Doc), m => m.Body == "offline reply");
+    }
+
+    [Fact]
+    public async Task A_sync_applied_to_a_strict_cache_is_kept_in_the_base_advance_log_and_never_written_as_opened_rows()
+    {
+        var certificate = Certificate(_key);
+        var ids = TestExports.StrictCache(Folder, Doc, certificate);
+        var cache = Cache();
+        cache.EnsureKeys([certificate]);
+        await cache.KeepAsync(new KeptItem(Export: ids.Bytes, Anchor: ids.DocumentId));
+        await cache.WithEditSessionAsync(editor => editor.RenameAsync(Doc, "Deal revised"));
+
+        var sync = await cache.OpenSyncSessionAsync();
+        var store = sync.Store;
+        var changes = await cache.WithKeyAsync(() => sync.ListChangesAsync());
+        var row = Assert.Single(changes.Rows);
+        var author = new OfflineSnapshotAuthor(Guid.NewGuid(), "Anna Example");
+        var applied = new OfflineSyncEntryState(row.Entry.Sequence, row.Entry.IdempotencyKey, (int)row.Entry.Operation,
+            "applied", null, null, Doc, null, "\"etag-2\"", DateTimeOffset.UtcNow);
+        await cache.WithKeyAsync(async () =>
+        {
+            await OfflineBaseAdvancer.AdvanceAsync(store, [(row.Entry, applied)], author);
+            await store.CompactJournalAsync([row.Entry.IdempotencyKey]);
+            await store.ClearServerCurrentAsync();
+            return 0;
+        });
+
+        // The export's sealed part is still kept as it arrived; the applied rename lives only in the sealed advance log.
+        var rawDocuments = Encoding.UTF8.GetString((await cache.WithKeyAsync(() => store.Base.ReadAsync("tree/documents.jsonl")))!);
+        Assert.DoesNotContain("Deal revised", rawDocuments);
+        Assert.DoesNotContain("\"name\":\"Deal\"", rawDocuments);
+        Assert.Contains("\"name\":\"\"", rawDocuments);
+        foreach (var hidden in new[] { "tree/index-data.jsonl", "tree/chat.jsonl", "tree/document-tags.jsonl", "sync/tags.jsonl", "sync/capabilities.jsonl" })
+        {
+            var bytes = await cache.WithKeyAsync(() => store.Base.ReadAsync(hidden));
+            Assert.True(bytes is null || bytes.Length == 0, $"{hidden} must stay without opened rows in the raw base");
+        }
+        Assert.True(File.Exists(Path.Combine(_directory, "store", "base", "sealed", $"{ids.DocumentId:N}.p7m")));
+        Assert.True(File.Exists(Path.Combine(_directory, "store", "sync", "base-advances")));
+
+        var readable = await cache.WithKeyAsync(() => store.ReadableBaseAsync());
+        var state = await OfflineSyncBaseState.OpenAsync(readable);
+        Assert.Equal("\"etag-2\"", state.DocumentEtag(Doc));
+        Assert.True(state.Metadata.CapabilityFor(Doc)!.CanEditIndexData);
+
+        // A second edit after the advance is measured against the advanced base, and a second batch appends to the log.
+        await cache.WithEditSessionAsync(editor => editor.SetIndexFieldAsync(Doc, ids.FieldDefinitionId, ["edited value"]));
+        await cache.WithEditSessionAsync(editor => editor.SetTagsAsync(Doc, ["sealed-tag", "added-tag"]));
+        var secondChanges = await cache.WithKeyAsync(() => sync.ListChangesAsync());
+        Assert.Equal(2, secondChanges.Rows.Count);
+        Assert.Equal("sealed value", secondChanges.Rows.Single(r => r.Entry.Operation == SyncOperationKind.IndexFieldSet).OldValue);
+        await cache.WithKeyAsync(async () =>
+        {
+            await OfflineBaseAdvancer.AdvanceAsync(store,
+                [.. secondChanges.Rows.Select(r => (r.Entry, new OfflineSyncEntryState(r.Entry.Sequence, r.Entry.IdempotencyKey,
+                    (int)r.Entry.Operation, "applied", null, null, Doc, null, "\"etag-3\"", DateTimeOffset.UtcNow)))], author);
+            await store.CompactJournalAsync([.. secondChanges.Rows.Select(r => r.Entry.IdempotencyKey)]);
+            await store.ClearServerCurrentAsync();
+            return 0;
+        });
+
+        var reopened = Cache();
+        reopened.EnsureKeys([certificate]);
+        var archive = await reopened.ArchiveAsync();
+        Assert.Equal("Deal revised", archive.Document(Doc)!.Name);
+        Assert.Contains(archive.Fields(Doc), f => f.Name == "Amount" && f.Values.SequenceEqual(new[] { "edited value" }));
+        Assert.Contains("sealed-tag", archive.Tags(Doc));
+        Assert.Contains("added-tag", archive.Tags(Doc));
+        var afterSecond = await OfflineSyncBaseState.OpenAsync(await cache.WithKeyAsync(() => store.ReadableBaseAsync()));
+        Assert.Equal("\"etag-3\"", afterSecond.DocumentEtag(Doc));
+    }
+
+    [Fact]
+    public async Task A_strict_base_advance_applies_a_new_folder_document_and_delete_from_the_sealed_log()
+    {
+        var certificate = Certificate(_key);
+        var ids = TestExports.StrictCache(Folder, Doc, certificate);
+        var cache = Cache();
+        cache.EnsureKeys([certificate]);
+        await cache.KeepAsync(new KeptItem(Export: ids.Bytes, Anchor: ids.DocumentId));
+
+        var folderEntry = (await cache.WithEditSessionAsync(editor => editor.CreateFolderAsync(Folder, "New folder"))).Changed.Single();
+        var newFolderId = folderEntry.Target.DocumentId!.Value;
+        var docEntry = (await cache.WithEditSessionAsync(editor => editor.CreateDocumentAsync(
+            newFolderId, "Road note.txt", Encoding.UTF8.GetBytes("road bytes"), ".txt"))).Changed.Single();
+        var newDocId = docEntry.Target.DocumentId!.Value;
+        var newVersionId = docEntry.Target.VersionId!.Value;
+        var deleteEntry = (await cache.WithEditSessionAsync(editor => editor.DeleteAsync(Doc))).Changed.Single();
+
+        var sync = await cache.OpenSyncSessionAsync();
+        var store = sync.Store;
+        var changes = await cache.WithKeyAsync(() => sync.ListChangesAsync());
+        Assert.Equal(3, changes.Rows.Count);
+        var author = new OfflineSnapshotAuthor(Guid.NewGuid(), "Anna Example");
+        OfflineSyncEntryState Result(SyncJournalEntry entry, Guid? documentId, Guid? serverEntityId, string? etag) =>
+            new(entry.Sequence, entry.IdempotencyKey, (int)entry.Operation, "applied", null, null, documentId, serverEntityId, etag, DateTimeOffset.UtcNow);
+        await cache.WithKeyAsync(async () =>
+        {
+            await OfflineBaseAdvancer.AdvanceAsync(store,
+            [
+                (folderEntry, Result(folderEntry, newFolderId, null, "\"etag-new-folder\"")),
+                (docEntry, Result(docEntry, newDocId, newVersionId, "\"etag-new-doc\"")),
+                (deleteEntry, Result(deleteEntry, Doc, null, null)),
+            ], author);
+            await store.CompactJournalAsync([folderEntry.IdempotencyKey, docEntry.IdempotencyKey, deleteEntry.IdempotencyKey]);
+            await store.ClearServerCurrentAsync();
+            return 0;
+        });
+
+        var reopened = Cache();
+        reopened.EnsureKeys([certificate]);
+        var archive = await reopened.ArchiveAsync();
+        Assert.Null(archive.Document(Doc));
+        Assert.Equal("New folder", archive.Document(newFolderId)!.Name);
+        Assert.Equal("Road note.txt", archive.Document(newDocId)!.Name);
+        Assert.Contains(archive.Versions(newDocId), v => v.Id == newVersionId);
+
+        // The inherited capability makes the new folder editable against the advanced sealed base.
+        await reopened.WithEditSessionAsync(editor => editor.RenameAsync(newFolderId, "New folder renamed"));
+        var after = await reopened.WorkingArchiveAsync();
+        Assert.Equal("New folder renamed", after.Document(newFolderId)!.Name);
+    }
+
+    [Fact]
     public async Task In_document_mode_every_content_read_asks_for_the_card()
     {
         var cache = Cache();

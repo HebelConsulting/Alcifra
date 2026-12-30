@@ -59,6 +59,12 @@ public sealed partial class OfflineCache
     private OfflineWorkingStore? _store;
     private byte[]? _privateKey;
     private byte[]? _openingKey;   // document mode: held while the index files are read, then forgotten
+    private readonly SemaphoreSlim _baseViewGate = new(1, 1);
+    private IArchiveStorage? _sealedBaseOverlay;
+    private long _sealedBaseLayoutVersion = -1;
+    private IArchiveStorage? _readableBaseView;
+    private long _readableBaseAdvancesVersion = -1;
+    private long _readableBaseLayoutVersion = -1;
 
     /// <param name="openWithCard">Opens CMS envelopes with the user's card, all in one dialog (asks for it and its PIN).</param>
     /// <param name="oneUpdate">Runs an update as one request for the PIN; none: each opening asks on its own.</param>
@@ -287,6 +293,7 @@ public sealed partial class OfflineCache
         File.WriteAllBytes(PublicKeyPath, publicKey);
         File.WriteAllBytes(PrivateKeyPath, OfflineStoreCrypto.SealKeyToCertificates(privateKey, certificates));
         _store = null;
+        ClearBaseView();
         if (Directory.Exists(LegacyLayoutDirectory))
         {
             Directory.Delete(LegacyLayoutDirectory, recursive: true);
@@ -323,7 +330,17 @@ public sealed partial class OfflineCache
         }
 
         _privateKey = null;
+        ClearBaseView();
         _locked?.Invoke();   // the session's PIN goes with it (core ADR 0931)
+    }
+
+    private void ClearBaseView()
+    {
+        _sealedBaseOverlay = null;
+        _sealedBaseLayoutVersion = -1;
+        _readableBaseView = null;
+        _readableBaseAdvancesVersion = -1;
+        _readableBaseLayoutVersion = -1;
     }
 
     /// <summary>
@@ -352,18 +369,18 @@ public sealed partial class OfflineCache
         if (journal.Count > 0)
         {
             var snapshot = await OfflineWorkingSnapshot.OpenAsync(store, author, cancellationToken);
-            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, snapshot, fromBase: true, cancellationToken), cancellationToken);
+            return await OfflineArchive.OpenAsync(snapshot, cancellationToken);
         }
 
         if (File.Exists(Path.Combine(LayoutDirectory, "manifest.json")))
         {
             var layout = new DirectoryArchiveStorage(LayoutDirectory, OpenAsync);
-            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, layout, fromBase: false, cancellationToken), cancellationToken);
+            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, layout, cancellationToken), cancellationToken);
         }
 
         if (File.Exists(Path.Combine(BaseDirectory, "manifest.json")))
         {
-            return await OfflineArchive.OpenAsync(await WithSealedRowsAsync(store, store.Base, fromBase: true, cancellationToken), cancellationToken);
+            return await OfflineArchive.OpenAsync(await ReadableBaseAsync(store, cancellationToken), cancellationToken);
         }
 
         return await OfflineArchive.OpenAsync(new DirectoryArchiveStorage(LayoutDirectory, OpenAsync), cancellationToken);
@@ -393,17 +410,25 @@ public sealed partial class OfflineCache
 
     // Opening the copy opens every kept sealed part with the key, in ONE action (one PIN, owner decision 2026-10-15), into
     // memory only; their rows join the copy's plain ones, a later export's rows replacing an earlier one's.
-    private async Task<IArchiveStorage> WithSealedRowsAsync(OfflineWorkingStore store, IArchiveStorage layout, bool fromBase, CancellationToken cancellationToken)
+    private async Task<IArchiveStorage> WithSealedRowsAsync(OfflineWorkingStore store, IArchiveStorage layout, CancellationToken cancellationToken)
     {
         var state = await ReadStateAsync(store, cancellationToken) ?? new CacheState();
+        var sealedPaths = (await layout.ListAsync("sealed/", cancellationToken))
+            .Where(path => path.EndsWith(".p7m", StringComparison.OrdinalIgnoreCase))
+            .Select(path => (Path: path, Anchor: Guid.TryParse(Path.GetFileNameWithoutExtension(path), out var id) ? id : Guid.Empty))
+            .Where(p => p.Anchor != Guid.Empty)
+            .OrderBy(p => state.SealedParts.TryGetValue(p.Anchor, out var entry) ? entry.Order : long.MaxValue)
+            .ThenBy(p => p.Path, StringComparer.Ordinal)
+            .ToList();
         var parts = new List<(SealedPartEntry Entry, byte[] Cms)>();
-        foreach (var (anchor, entry) in state.SealedParts.OrderBy(p => p.Value.Order))
+        foreach (var (path, anchor) in sealedPaths)
         {
-            if (File.Exists(SealedPartPath(anchor, fromBase)))
+            if (await layout.ReadAsync(path, cancellationToken) is { } kept)
             {
-                var prefix = fromBase ? "base" : ServerCurrentPrefix;
-                var kept = await OpenStoreAsync($"{prefix}/sealed/{anchor:N}.p7m",
-                    await File.ReadAllBytesAsync(SealedPartPath(anchor, fromBase), cancellationToken), cancellationToken);
+                // The state's subtree is a hint for older sealed parts that carried only the content rows; the
+                // opened part's own full files decide what it covers. A part the state no longer names still
+                // overlays a base snapshot that kept it (the export as it arrived).
+                var entry = state.SealedParts.TryGetValue(anchor, out var known) ? known : new SealedPartEntry(0, []);
                 parts.Add((entry, SmimeEnvelope.Cms(kept)));
             }
         }
@@ -451,6 +476,41 @@ public sealed partial class OfflineCache
             [.. parts.Select((p, i) => (p.Entry.Subtree, SmimeEnvelope.Payload(opened[i]).Bytes))], openedFiles, cancellationToken);
     }
 
+    // The base as editing and sync read it (ADR 1230, ADR 1215): the plain base snapshot plus the opened sealed parts
+    // and sealed module sections in memory, then the sealed advance log re-applied on top. Cached while the key is
+    // open; an export's sealed part is never rewritten, even after a sync applies entries.
+    private async Task<IArchiveStorage> ReadableBaseAsync(OfflineWorkingStore store, CancellationToken cancellationToken)
+    {
+        await _baseViewGate.WaitAsync(cancellationToken);
+        try
+        {
+            var layoutVersion = store.BaseLayoutVersion;
+            if (_sealedBaseOverlay is null || _sealedBaseLayoutVersion != layoutVersion)
+            {
+                _sealedBaseOverlay = await WithSealedRowsAsync(store, store.Base, cancellationToken);
+                _sealedBaseLayoutVersion = layoutVersion;
+                _readableBaseView = null;
+            }
+
+            var advancesVersion = store.BaseAdvancesVersion;
+            if (_readableBaseView is null || _readableBaseAdvancesVersion != advancesVersion || _readableBaseLayoutVersion != layoutVersion)
+            {
+                var advances = await store.ReadBaseAdvancesAsync(cancellationToken);
+                _readableBaseView = advances.Count == 0
+                    ? _sealedBaseOverlay
+                    : await OfflineBaseAdvancer.OverlayAsync(_sealedBaseOverlay, advances, cancellationToken);
+                _readableBaseAdvancesVersion = advancesVersion;
+                _readableBaseLayoutVersion = layoutVersion;
+            }
+
+            return _readableBaseView;
+        }
+        finally
+        {
+            _baseViewGate.Release();
+        }
+    }
+
     private async Task<T> InOneUpdateAsync<T>(Func<Task<T>> work)
     {
         T result = default!;
@@ -488,6 +548,7 @@ public sealed partial class OfflineCache
         {
             CryptographicOperations.ZeroMemory(_openingKey);
             _openingKey = null;
+            ClearBaseView();   // document mode: the opened sealed rows go with the key (core ADR 0931)
         }
     }
 
@@ -644,6 +705,7 @@ public sealed partial class OfflineCache
         _store = File.Exists(metadata)
             ? await OfflineWorkingStore.OpenAsync(StoreDirectory, SealStore, OpenStoreAsync, cancellationToken, ResealForCopy)
             : await OfflineWorkingStore.CreateEmptyAsync(StoreDirectory, Name, SealStore, OpenStoreAsync, cancellationToken, ResealForCopy);
+        _store.ReadableBaseProvider = ct => ReadableBaseAsync(_store, ct);
         return _store;
     }
 
