@@ -59,7 +59,7 @@ public class DesktopKeysTests
         Assert.Contains("Offline-signing key", row.Summary);
         Assert.Contains("EC P-256", row.Summary);
         Assert.Contains("Florians-MacBook-M4-Pro", row.Device);
-        Assert.Contains("attested", row.Status);
+        Assert.Contains("Yubico Attestation Root 1", row.Status);
     }
 
     [Fact]
