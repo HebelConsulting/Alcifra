@@ -229,6 +229,8 @@ deps:
   # Daily-reset CronJob (phase 5) — wipes tenant data then restarts the app to re-migrate + re-seed.
   reset:
     enabled: false
+    schedule: "0 1 * * *"   # daily 01:00 UTC
+    kubectlImage: rancher/kubectl:v1.31.0
 
 # Postgres role bootstrap against an EXTERNAL managed database (ADR 0677, the AWS install) — the same
 # db-init.sql the in-cluster path runs with deps.postgres, pointed at a managed host with the master
@@ -240,8 +242,6 @@ dbInit:
     host: ""
     database: "alcifra"
     adminSecret: ""
-    schedule: "0 1 * * *"   # daily 01:00 UTC
-    kubectlImage: rancher/kubectl:v1.31.0
 
 # Scheduled offsite backups (ADR 1155): Postgres + every object bucket + (opt-in) an OpenBao raft snapshot, written
 # to a SECOND S3 endpoint nightly, and VERIFIED each night by restoring the fresh dump into a throwaway database and

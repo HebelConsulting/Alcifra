@@ -1,0 +1,106 @@
+# Benchmark-cell values overlay: the full in-cluster Helm stack on the on-demand k3s VM on the NUC
+# (tools/nuc-bench/bench-vm.sh, docs/deploy/bench-vm.md). Like values-kiosk.yaml it deploys every dependency
+# in-cluster, but at `bench.hebel.dev` with the two API replicas a normal Helm install runs, so the benchmark
+# exercises the chart the way it ships rather than a one-replica demo.
+#
+#   helm upgrade --install alcifra charts/alcifra -n alcifra --create-namespace -f charts/alcifra/values-bench.yaml
+#
+# Not the public kiosk: its records and its published trend stay on the kiosk (demo.alcifra.dev).
+
+replicaCount: 2
+
+autoscaling:
+  enabled: false
+
+# One node: a PDB would block a drain that is never going to spread the pods anyway.
+podDisruptionBudget:
+  enabled: false
+
+# In-cluster dependencies (phases 1-3 of ADR 0485). The app auto-wires to their Services (see _helpers.tpl).
+deps:
+  tika:
+    enabled: true
+  gotenberg:
+    enabled: true
+  ocr:
+    enabled: true
+  valkey:
+    enabled: true
+  postgres:
+    enabled: true
+  seaweedfs:
+    enabled: true
+  opensearch:
+    enabled: true
+  openbao:
+    enabled: true
+  # The kiosk's daily reset, triggered by hand before each benchmark window rather than by the clock (the VM is
+  # stopped most of the day): `kubectl create job -n alcifra --from=cronjob/alcifra-reset reset-now`.
+  reset:
+    enabled: true
+    schedule: "45 22 * * *"
+
+# Traefik is k3s's bundled ingress controller; cert-manager issues the Let's Encrypt certificate through it.
+# The sticky cookie keeps a replica's SignalR negotiate and its hub upgrade on the same pod.
+ingress:
+  enabled: true
+  className: traefik
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+  hosts:
+    - host: bench.hebel.dev
+      paths:
+        - path: /
+          pathType: Prefix
+    - host: s3.bench.hebel.dev
+      backend: seaweedfs
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: alcifra-bench-tls
+      hosts:
+        - bench.hebel.dev
+        - s3.bench.hebel.dev
+
+certManager:
+  clusterIssuer:
+    enabled: true
+    email: "support@alcifra.com"
+
+# Development, as the kiosk overlay: it runs the demo seed and lets the app boot without the production
+# readiness refusal on a throwaway cell. The benchmark tenant itself is seeded by tools/kiosk/benchmark-seed.sh.
+config:
+  aspnetCoreEnvironment: Development
+  app:
+    baseUrl: "https://bench.hebel.dev"
+    applyMigrationsAtStartup: false
+  database:
+    # Two API pods at 35 connections each plus the migration Job, OpenBao and the bootstrap roles stay inside
+    # the in-cluster Postgres's default max_connections=100 (the same budget the chart's values.yaml documents).
+    maxPoolSize: 35
+  objectStorage:
+    publicServiceUrl: "https://s3.bench.hebel.dev"
+
+# The migrate hook Job runs the schema before the two replicas roll (the recommended production path) — the
+# kiosk disables it because a single replica may migrate at startup. On an UPGRADE the provisioning-hook
+# StatefulSets restart (the chart's helper says so): db-init first resets the DB role passwords to their
+# bootstrap seeds, and the in-cluster OpenBao then re-rotates the static roles — a few seconds after its HTTP
+# health already answers 200. The migrate Job therefore retries until OpenBao has finished provisioning
+# (found on the benchmark VM, 2026-12-31: the default backoffLimit 1 failed with 28P01 in that window).
+migrationJob:
+  enabled: true
+  backoffLimit: 6
+
+extraEnv:
+  - name: App__ProxyBaseUrl
+    value: "https://bench.hebel.dev"
+  - name: Demo__Tenant__Name
+    value: "Demo"
+  - name: Demo__Administrator__Email
+    value: "admin@bench.hebel.dev"
+  - name: Demo__Administrator__DisplayName
+    value: "Demo Admin"
+  - name: Demo__Administrator__Password
+    value: "SimplDemo2026!"

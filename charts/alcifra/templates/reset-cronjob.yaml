@@ -57,6 +57,10 @@ spec:
             app.kubernetes.io/component: reset
         spec:
           serviceAccountName: {{ include "alcifra.fullname" . }}-reset
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           restartPolicy: Never
           initContainers:
             - name: wipe-db
@@ -109,13 +113,38 @@ spec:
               args:
                 - curl -s -X DELETE "http://{{ include "alcifra.fullname" . }}-opensearch:9200/documents*" || true; echo "search wiped"
             {{- end }}
+            # The schema must be back BEFORE the app pods roll: with migrationJob.enabled the app does not
+            # migrate at startup (applyMigrationsAtStartup: false), so a bare rollout restart crash-looped on
+            # "relation Tenants does not exist" (found on the benchmark VM, 2026-12-31). Run the app image's
+            # own idempotent --migrate mode — a no-op for a kiosk overlay that migrates at startup anyway.
+            - name: migrate
+              image: {{ include "alcifra.image" . | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: ["--migrate"]
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              env:
+                {{- include "alcifra.appConfigEnv" (merge (dict "poolOverride" 5) .) | nindent 16 }}
+                {{- with .Values.extraEnv }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
+              {{- if .Values.existingSecret }}
+              envFrom:
+                - secretRef:
+                    name: {{ .Values.existingSecret }}
+              {{- end }}
           containers:
             - name: restart-app
               image: {{ .Values.deps.reset.kubectlImage | quote }}
-              command: ["/bin/sh", "-c"]
+              # The pinned image is kubectl from scratch: its entrypoint is /bin/kubectl and it has no /bin/sh
+              # (a `sh -c` command failed on the benchmark VM with `exec: "/bin/sh": stat /bin/sh: no such file
+              # or directory`, 2026-12-31). Run kubectl directly: roll the app so it re-migrates the wiped
+              # schema + re-seeds the demo tenant on boot.
+              command: ["/bin/kubectl"]
               args:
-                - |
-                  # Roll the app so it re-migrates the wiped schema + re-seeds the demo tenant on boot.
-                  kubectl rollout restart deployment/{{ include "alcifra.fullname" . }}
-                  echo "app restarted"
+                - "-n"
+                - {{ .Release.Namespace | quote }}
+                - "rollout"
+                - "restart"
+                - "deployment/{{ include "alcifra.fullname" . }}"
 {{- end }}

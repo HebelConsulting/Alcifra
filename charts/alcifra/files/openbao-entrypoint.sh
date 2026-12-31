@@ -17,6 +17,9 @@ PG_HOST="${PG_HOST:-postgres}"
 # interrupted migration leaves the old state and any previous pebbledb untouched and retries on the next start.
 STORAGE="/openbao"
 MIGRATED="$STORAGE/.pebbledb-migrated"
+# OpenBao 2.7's plugin auto-download (openbao.hcl) expands the plugin directory at startup and refuses to
+# start if it is missing — a fresh PVC has only /openbao itself (found on the benchmark VM, 2026-12-31).
+mkdir -p "$STORAGE/plugins"
 if [ -d "$STORAGE/file" ] && [ ! -f "$MIGRATED" ]; then
   if [ ! -d "$STORAGE/pebbledb" ]; then
     echo 'migrating OpenBao storage from file to pebbledb (one-time)...'
