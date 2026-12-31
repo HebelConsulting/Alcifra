@@ -69,6 +69,30 @@ public sealed partial class ChartFreshInstallTests
         Assert.True(server > mkdir, "the plugin directory must be created before the server starts");
     }
 
+    [Fact]
+    public void The_chart_db_init_and_the_openbao_entrypoint_agree_on_the_alcifra_vault_bootstrap_password()
+    {
+        if (PrivateRepositoryGate.RepoRoot() is not { } root)
+        {
+            return;
+        }
+
+        // The OpenBao entrypoint reconnects as alcifra_vault with this literal on every start after db-init has
+        // reset the role to it. If either side changes alone, the provisioning loop retries 28P01 forever and
+        // the static roles are never re-rotated (#3140).
+        var sql = File.ReadAllText(Path.Combine(root, "scripts", "db-init.sql"));
+        var entrypoint = File.ReadAllText(
+            Path.Combine(root, "charts", "alcifra", "files", "openbao-entrypoint.sh"));
+
+        Assert.Contains("ALTER ROLE alcifra_vault PASSWORD 'alcifra_vault_bootstrap';", sql, StringComparison.Ordinal);
+        Assert.Contains(
+            "username=alcifra_vault password=alcifra_vault_bootstrap", entrypoint, StringComparison.Ordinal);
+
+        // And the fallback that keeps a valid rotated root (#3140): a verify-only write of the existing config
+        // must stay beside the bootstrap write, or the entrypoint loops 28P01 after an upgrade.
+        Assert.Contains("verify_connection=true", entrypoint, StringComparison.Ordinal);
+    }
+
     // The deps.reset mapping in values.yaml: its body is the lines indented deeper than `reset:`.
     [GeneratedRegex(@"(?m)^  reset:\r?\n(?<body>(?:^ {4,}.*\r?\n)+)")]
     private static partial Regex ResetBlock();

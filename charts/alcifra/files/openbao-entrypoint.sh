@@ -85,13 +85,24 @@ bao kv put secret/alcifra/objectstorage accessKey="${S3_ACCESS_KEY:-storageadmin
 bao kv put secret/alcifra/smtp user="${SMTP_USER:-}" password="${SMTP_PASSWORD:-}"
 bao kv put secret/alcifra/bootstrap clientSecret="${BOOTSTRAP_CLIENT_SECRET:-dev-bootstrap-secret}"
 
-# Postgres credential engine — connects as alcifra_vault (created by db-init). Retry until that role exists.
+# Postgres credential engine — connects as alcifra_vault (created by db-init). Two states are both healthy and
+# the provisioning must survive either: a fresh database (or one db-init reset to the bootstrap seeds) accepts the
+# seed, while a database whose rotated password OpenBao still holds — a plain pod restart, or an upgrade whose
+# pod raced the old one's last provisioning — accepts only the STORED credential. A failed write is rolled back
+# by OpenBao (the stored config is untouched), so trying the seed first is safe: on a rotated database it fails
+# verification and the fallback probe (same config, stored credential, verify only) succeeds. Found on the NUC
+# cell (#3140): after a helm upgrade the new pod wrote the seed against a root the dying old pod had just
+# rotated, and looped on 28P01 forever while the stored credential was completely valid.
 bao secrets enable database 2>/dev/null || true
-until bao write database/config/alcifra \
-  plugin_name=postgresql-database-plugin \
-  allowed_roles=alcifra,alcifra-owner,alcifra-runtime \
-  connection_url="postgresql://{{username}}:{{password}}@${PG_HOST}:5432/alcifra?sslmode=${PG_SSLMODE:-disable}" \
-  username=alcifra_vault password=alcifra_vault_bootstrap 2>/dev/null; do
+db_config_with_bootstrap() {
+  bao write database/config/alcifra \
+    plugin_name=postgresql-database-plugin \
+    allowed_roles=alcifra,alcifra-owner,alcifra-runtime \
+    connection_url="postgresql://{{username}}:{{password}}@${PG_HOST}:5432/alcifra?sslmode=${PG_SSLMODE:-disable}" \
+    username=alcifra_vault password=alcifra_vault_bootstrap
+}
+until db_config_with_bootstrap >/dev/null 2>&1 \
+  || bao write database/config/alcifra plugin_name=postgresql-database-plugin verify_connection=true >/dev/null 2>&1; do
   echo 'waiting for the alcifra_vault role (db-init)...'; sleep 2;
 done
 bao write -force database/rotate-root/alcifra

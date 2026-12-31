@@ -48,9 +48,21 @@ if [ -z "$version" ]; then
   [ -n "$version" ] || { say "FAILED: --version not given and the latest public release could not be read"; exit 2; }
 fi
 
+# The generator runs ON THIS MACHINE and the cell takes 45 minutes unattended, so an idle Mac sleeps in the
+# middle of a scenario. On the first cell run (2026-12-31) macOS slept 208 s during steady60's warm-up and 24 s
+# inside its steady window (pmset: "Entering Sleep state due to 'Maintenance Sleep'"); on wake every native
+# client's first requests failed with "An error occurred while sending the request" (52 warm-up failures) and
+# a 23 s hole sat in the steady samples. Hold an idle-sleep assertion for the script's lifetime (#3140).
+caffeinate_pid=""
+if command -v caffeinate >/dev/null 2>&1; then
+  caffeinate -dimsu -w "$$" &
+  caffeinate_pid=$!
+fi
+
 seed_dir=""
 cleanup() {
   local rc=$?
+  if [ -n "$caffeinate_pid" ]; then kill "$caffeinate_pid" 2>/dev/null || true; fi
   if [ -n "$seed_dir" ]; then rm -rf "$seed_dir"; fi
   if [ "$keep" = 1 ]; then
     say "leaving the cell running (--keep-running): tools/nuc-bench/bench-vm.sh stop stops it and resumes the pool"
@@ -62,10 +74,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
+ssh_cell() {
+  ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      -o LogLevel=ERROR -J "${BENCH_PVE_HOST:-pve}" -i "${BENCH_SSH_KEY:-$HOME/.ssh/id_ed25519}" \
+      "${BENCH_SSH_USER:-rocky}@${BENCH_IP4:-10.0.10.61}" "$@"
+}
+
 say "== cell $label: version $version, users [$users], target $target"
 say "stage start: pause runner pool, start VM 230"
 "$repo_root/tools/nuc-bench/bench-vm.sh" start >> "$progress" 2>&1 || { say "FAILED during start"; exit 2; }
 say "stage done: start (VM up)"
+
+# A just-booted VM restarts the previous release's containers before the upgrade runs: wait for its running pods
+# to be Ready (the old OpenBao re-provisions, API pods recover) so the helm upgrade does not run db-init over a pod
+# still mid-provisioning — the #3140 race. A fresh cluster has no pods yet; a cell already running returns at once.
+say "stage start: wait for the cell stack to settle after boot"
+ssh_cell 'set -e
+  pods=$(kubectl -n alcifra get pods --field-selector=status.phase=Running -o name 2>/dev/null || true)
+  if [ -n "$pods" ]; then
+    kubectl -n alcifra wait --for=condition=Ready $pods --timeout=300s >/dev/null 2>&1 \
+      || echo "WARNING: not every running pod became Ready within 300s; continuing with the deploy"
+  fi' >> "$progress" 2>&1 || true
+say "stage done: settle"
 
 say "stage start: deploy chart $version"
 "$repo_root/tools/nuc-bench/bench-vm.sh" deploy "$version" >> "$progress" 2>&1 || { say "FAILED during deploy"; exit 2; }
@@ -81,17 +111,11 @@ for _ in $(seq 1 120); do
 done
 if [ "$ready" != 1 ]; then
   say "FAILED: $target/health/ready did not answer 200 with a trusted certificate in 10 minutes"
-  say "  (owner inputs: bench.hebel.dev + s3.bench.hebel.dev -> 2a02:169:3c28:a::61, ports 80/443 open — docs/deploy/bench-vm.md)"
+  say "  (owner inputs: bench.hebel.dev + s3.bench.hebel.dev -> 2a02:169:3c28:a::3d, ports 80/443 open — docs/deploy/bench-vm.md)"
   say "  (inside the VM: kubectl -n alcifra get certificate,pods)"
   exit 2
 fi
 say "stage done: ready"
-
-ssh_cell() {
-  ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-      -o LogLevel=ERROR -J "${BENCH_PVE_HOST:-pve}" -i "${BENCH_SSH_KEY:-$HOME/.ssh/id_ed25519}" \
-      "${BENCH_SSH_USER:-rocky}@${BENCH_IP4:-10.0.10.61}" "$@"
-}
 
 say "stage start: reset to clean seed data"
 ssh_cell 'set -e
@@ -105,6 +129,26 @@ for _ in $(seq 1 60); do
   sleep 5
 done
 say "stage done: reset"
+
+# kubelet rotates a container's log at 10 MiB and `kubectl logs --since` reads only the current file. A
+# Debug-level (Development) run of 45 minutes fills that, so collecting at the end left only the last minute
+# (first cell run, 2026-12-31). Follow the API pods into files on the VM from before the seed and the scenarios
+# until collection; they cover the whole run regardless of rotation.
+say "stage start: stream API pod logs"
+ssh_cell 'set -e
+  rm -rf "$HOME/cell-logs"; mkdir -p "$HOME/cell-logs"; : > "$HOME/cell-logs/pids"
+  for p in $(kubectl -n alcifra get pods -l app.kubernetes.io/component=api -o name | sed "s|^pod/||"); do
+    nohup kubectl -n alcifra logs -f --timestamps "$p" > "$HOME/cell-logs/$p.log" 2>&1 &
+    echo $! >> "$HOME/cell-logs/pids"
+  done
+  echo "streaming $(wc -l < "$HOME/cell-logs/pids") API pod(s)"' >> "$progress" 2>&1 \
+  || { say "FAILED: could not start streaming the API pod logs"; exit 2; }
+streamed="$(ssh_cell 'wc -l < "$HOME/cell-logs/pids"' 2>/dev/null | tr -d '[:space:]')"
+if [ -z "$streamed" ] || [ "$streamed" -eq 0 ]; then
+  say "FAILED: no API pod was found to stream logs from"
+  exit 2
+fi
+say "stage done: stream API pod logs ($streamed pod(s))"
 
 # The Benchmark tenant (ADR 1202) uses the kiosk's seed script unchanged; its inputs come from the chart:
 # the platform administrator's bootstrap secret is the in-cluster OpenBao default (Development cell).
@@ -154,7 +198,12 @@ say "stage start: collect logs"
 mkdir -p "$out/logs"
 ssh_cell 'kubectl -n alcifra get pods -o wide; echo; kubectl -n alcifra get certificate; echo; free -m; uptime' \
   > "$out/logs/cluster.txt" 2>&1 || true
+ssh_cell 'for pid in $(cat "$HOME/cell-logs/pids" 2>/dev/null); do kill "$pid" 2>/dev/null || true; done; sleep 1; true' \
+  >/dev/null 2>&1 || true
+ssh_cell 'tar -C "$HOME/cell-logs" -cf - --exclude=pids .' 2>/dev/null | tar -C "$out/logs" -xf - 2>/dev/null || true
 for pod in $(ssh_cell 'kubectl -n alcifra get pods -o name 2>/dev/null' | sed 's|^pod/||'); do
+  # The API pods were streamed whole; do not replace their files with the rotated tail.
+  if [ -s "$out/logs/$pod.log" ]; then continue; fi
   ssh_cell "kubectl -n alcifra logs $pod --timestamps --since=2h" > "$out/logs/$pod.log" 2>&1 || true
 done
 say "stage done: logs ($(ls "$out/logs" | wc -l | tr -d ' ') files)"

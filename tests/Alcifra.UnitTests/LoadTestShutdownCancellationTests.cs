@@ -56,6 +56,20 @@ public sealed class LoadTestShutdownCancellationTests
     }
 
     [Fact]
+    public async Task A_failed_action_carries_the_inner_causes_beside_the_outer_line()
+    {
+        var log = new ActionLog();
+        var failure = new HttpRequestException(
+            "An error occurred while sending the request.", new IOException("Connection reset by peer"));
+
+        var sample = await log.TimeAsync("search", "desktop", 4, () => Task.FromException(failure));
+
+        Assert.True(sample.Failed);
+        Assert.Contains("An error occurred while sending the request.", sample.Error);
+        Assert.Contains("Connection reset by peer", sample.Error);
+    }
+
+    [Fact]
     public async Task A_cancellation_the_harness_did_not_trigger_is_still_a_failure()
     {
         var log = new ActionLog();

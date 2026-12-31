@@ -154,9 +154,7 @@ public sealed class ActionLog
         }
         catch (Exception failure)
         {
-            // First line only: a Playwright timeout's message is a whole call log, and a report wants the
-            // failure's identity, not its transcript.
-            error = failure.Message.Split('\n')[0].Trim();
+            error = DescribeFailure(failure);
         }
 
         stopwatch.Stop();
@@ -168,6 +166,26 @@ public sealed class ActionLog
         }
 
         return sample;
+    }
+
+    // The first line of the failure and of up to two inner exceptions. A Playwright timeout's message is a whole
+    // call log, and a report wants the failure's identity, not its transcript — but an HttpClient refusal is
+    // usually just "An error occurred while sending the request." while the inner exception names the socket,
+    // DNS or TLS cause the analysis needs (52 warm-up failures on the 2026-12-31 cell run could not be told
+    // apart from that generic outer line).
+    private static string DescribeFailure(Exception failure)
+    {
+        var parts = new List<string>();
+        for (Exception? current = failure; current is not null && parts.Count < 3; current = current.InnerException)
+        {
+            var line = current.Message.Split('\n')[0].Trim();
+            if (line.Length > 0 && !parts.Contains(line))
+            {
+                parts.Add(line);
+            }
+        }
+
+        return string.Join(" -> ", parts);
     }
 
     /// <summary>The p95 of the completed attempts at one action, or null when there are none.</summary>
