@@ -6480,6 +6480,12 @@
   <data name="MobStoreManage" xml:space="preserve">
     <value>Im Store verwalten oder kündigen</value>
   </data>
+  <data name="MobStorePrivacy" xml:space="preserve">
+    <value>Datenschutzerklärung</value>
+  </data>
+  <data name="MobStoreTerms" xml:space="preserve">
+    <value>Nutzungsbedingungen (EULA)</value>
+  </data>
   <data name="MobStorePending" xml:space="preserve">
     <value>Der Kauf ist ausstehend: Er gilt, sobald der Store ihn bestätigt.</value>
   </data>

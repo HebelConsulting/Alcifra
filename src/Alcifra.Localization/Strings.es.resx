@@ -6480,6 +6480,12 @@
   <data name="MobStoreManage" xml:space="preserve">
     <value>Gestionar o cancelar en la tienda</value>
   </data>
+  <data name="MobStorePrivacy" xml:space="preserve">
+    <value>Política de privacidad</value>
+  </data>
+  <data name="MobStoreTerms" xml:space="preserve">
+    <value>Términos de uso (EULA)</value>
+  </data>
   <data name="MobStorePending" xml:space="preserve">
     <value>La compra está pendiente: se aplica en cuanto la tienda la confirme.</value>
   </data>

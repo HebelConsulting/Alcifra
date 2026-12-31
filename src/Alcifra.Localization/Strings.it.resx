@@ -6480,6 +6480,12 @@
   <data name="MobStoreManage" xml:space="preserve">
     <value>Gestisci o disdici nello store</value>
   </data>
+  <data name="MobStorePrivacy" xml:space="preserve">
+    <value>Informativa sulla privacy</value>
+  </data>
+  <data name="MobStoreTerms" xml:space="preserve">
+    <value>Termini di utilizzo (EULA)</value>
+  </data>
   <data name="MobStorePending" xml:space="preserve">
     <value>L'acquisto è in sospeso: vale non appena lo store lo conferma.</value>
   </data>
