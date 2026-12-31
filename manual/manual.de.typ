@@ -2882,17 +2882,18 @@ Browser bedienen. Nur deshalb kann ein Dokument wie dieses veröffentlicht und n
 #pagebreak()
 = Anhang — der Benchmark unter Last <benchmark>
 
-#product wird mit einem Benchmark veröffentlicht: wie sich die öffentliche Demo-Installation unter der Last
+#product wird mit einem Benchmark veröffentlicht: wie sich eine Produktionsinstallation unter der Last
 gleichzeitig arbeitender Personen verhält — je ein Drittel im Browser, im Desktop-Client und auf dem Telefon. Die
-Messung läuft jede Nacht im ruhigen Fenster der Installation, hält ihre Befunde fest, und der Bericht wächst mit ihr;
-die folgenden Seiten sind dieser Bericht, aus den Daten der Läufe erzeugt statt von Hand geschrieben. Die Website
-veröffentlicht dasselbe Dokument als Entwicklerseite, und `docs/benchmark` im Repository trägt die Methode, die
-Aufzeichnungen je Nacht und die Rohproben eines lokal erzeugten Laufs.
+Messung läuft in einem eigenen Fenster auf einer isolierten Benchmark-Zelle — dem vollständigen In-Cluster-Stack des
+Helm-Charts — und ihr Bericht hält fest, was sie findet; die folgenden Seiten sind dieser Bericht, aus den Daten der
+Läufe erzeugt statt von Hand geschrieben. Die Website veröffentlicht dasselbe Dokument als Entwicklerseite, und
+`docs/benchmark` im Repository trägt die Methode, die Aufzeichnungen je Lauf und die Rohproben eines lokal erzeugten
+Laufs.
 
-Der Bericht beantwortet eine einzige, enge Frage — ob die Demo langsamer wird — und bewusst keine weite: Er ist keine
-Kapazitätsgrenze, kein Versprechen für eine andere Maschine und keine Aussage über das Verhalten unter Sättigung. Das
-steht auf seinen eigenen Seiten, und sie zeigen den Verlauf über die aufgezeichneten Nächte neben den Zahlen der
-letzten Nacht.
+Der Bericht beantwortet eine einzige, enge Frage — ob die Installation langsamer wird — und bewusst keine weite: Er
+ist keine Kapazitätsgrenze, kein Versprechen für eine andere Maschine und keine Aussage über das Verhalten unter
+Sättigung. Das steht auf seinen eigenen Seiten, und sie zeigen den Verlauf über die aufgezeichneten Läufe neben den
+Zahlen des letzten Laufs.
 
 #let benchmark-pages = int(read("/manual/benchmark/alcifra-benchmark.pdf.pages").trim())
 #for page in range(1, benchmark-pages + 1) [

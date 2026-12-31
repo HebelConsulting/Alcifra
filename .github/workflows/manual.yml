@@ -204,7 +204,18 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I scripts/site-bundle.py attach-developers --dir "$RUNNER_TEMP/site-bundle" \
-            --pdf manual/benchmark/alcifra-benchmark.pdf --id benchmark --title "The public demo under load" \
+            --pdf manual/benchmark/alcifra-benchmark.pdf --id benchmark --title "A production installation under load" \
+            --sections manual/benchmark/alcifra-benchmark.pdf.sections.json
+          python3 -I scripts/site-bundle.py validate "$RUNNER_TEMP/site-bundle.zip"
+
+      # The benchmark report is committed under manual/benchmark, so the bundle built where the manual is not
+      # built attaches it exactly as the canonical manual job does (without this step the v0.88.0 public release
+      # bundle carried no developers/benchmark.pdf and www.alcifra.com answered 404 for it).
+      - name: Attach the benchmark report
+        run: |
+          set -euo pipefail
+          python3 -I scripts/site-bundle.py attach-developers --dir "$RUNNER_TEMP/site-bundle" \
+            --pdf manual/benchmark/alcifra-benchmark.pdf --id benchmark --title "A production installation under load" \
             --sections manual/benchmark/alcifra-benchmark.pdf.sections.json
           python3 -I scripts/site-bundle.py validate "$RUNNER_TEMP/site-bundle.zip"
 

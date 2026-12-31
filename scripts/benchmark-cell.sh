@@ -217,7 +217,12 @@ json.dump({"label": label, "target": target, "cell": "nuc-k3s-helm", "serverVers
            "scenarios": json.loads(scenarios),
            "mix": {"browser": "one third", "desktop": "one third", "mobile": "one third"},
            "publishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-           "note": "on-demand k3s + Helm cell (docs/deploy/bench-vm.md); not the published kiosk trend"},
+           "note": "on-demand k3s + Helm cell (docs/deploy/bench-vm.md); recorded separately from the kiosk nightly trend",
+           "installation": {
+               "hardware": "12 vCPU \u00b7 48 GiB RAM \u00b7 80 GiB disk (Proxmox VM on the NUC)",
+               "runtime": "Rocky Linux 10.3 \u00b7 k3s v1.35.7+k3s1 \u00b7 Helm chart; the Alcifra image with two application instances",
+               "services": "PostgreSQL, OpenSearch, S3-compatible object storage, Gotenberg, Tika, OCR, Valkey, OpenBao",
+           }},
           open(f"{out}/run.json", "w"), indent=2)
 PY
 
