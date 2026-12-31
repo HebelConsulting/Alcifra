@@ -104,6 +104,13 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "rehearsal=$rehearsal" >> "$GITHUB_OUTPUT"
 
+      # Check the start window BEFORE archiving the previous attempt (#3135): on night 2026-12-30 attempt c
+      # moved attempt b into attempt-b/ and only then found it was 06:20 UTC, outside its 05:55-06:10 window,
+      # leaving the night with no top-level record. A refused start now changes nothing.
+      - name: Check the attempt start window
+        if: ${{ steps.attempt.outputs.run == 'true' && steps.attempt.outputs.rehearsal != 'true' }}
+        run: scripts/benchmark-kiosk.sh --attempt "${{ steps.attempt.outputs.attempt }}" --require-night-window --check-window
+
       - name: Archive the previous host-invalid attempt
         if: ${{ steps.attempt.outputs.run == 'true' && steps.attempt.outputs.attempt != 'a' && steps.attempt.outputs.attempt != 'rehearsal' }}
         run: |

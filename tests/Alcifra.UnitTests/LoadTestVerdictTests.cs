@@ -320,6 +320,10 @@ public class LoadTestVerdictTests
 
         Assert.Equal("INVALID", result.Verdict);
         Assert.Equal("host-contended", result.VerdictReason);
+        // The report must not claim a calm verdict it never had samples for (2026-12-31 v0.88.0 rehearsal).
+        var markdown = Report.Markdown(result);
+        Assert.Contains("too few calm samples", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("calm-state verdict passed", markdown, StringComparison.Ordinal);
     }
 
     [Fact]

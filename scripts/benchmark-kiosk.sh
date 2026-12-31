@@ -35,11 +35,16 @@ cd "$repo_root"
 label="$(date +%Y-%m-%d)"
 attempt="rehearsal"
 require_window=0
+check_window=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --label) label="${2:?--label needs a name}"; shift 2 ;;
     --attempt) attempt="${2:?--attempt needs a name}"; shift 2 ;;
     --require-night-window) require_window=1; shift ;;
+    # Preflight only: judge the start window and exit (0 inside it, 2 outside), touching nothing else — the
+    # workflow runs this BEFORE archiving the previous attempt, so a refused start leaves the night's record in
+    # place (night 2026-12-30, #3135).
+    --check-window) check_window=1; shift ;;
     *) echo "benchmark-kiosk: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -70,6 +75,11 @@ if [ "$require_window" = 1 ]; then
     echo "SKIPPED: it is $(date -u +%H:%M) UTC — outside attempt $attempt's start window; not loading the demo." >&2
     exit 2
   fi
+fi
+
+if [ "$check_window" = 1 ]; then
+  echo "Inside attempt $attempt's start window at $(date -u +%H:%M) UTC."
+  exit 0
 fi
 
 # THE DEDICATED BENCHMARK TENANT (ADR 1202): the nightly never loads the public Demo tenant. The tenant's

@@ -158,7 +158,7 @@ public static class Report
         && result.HostEvidence is { Available: true } evidence
         && (evidence.Contended || !HasEnoughCalmSamples(result));
 
-    private static bool HasEnoughCalmSamples(ScenarioResult result) =>
+    public static bool HasEnoughCalmSamples(ScenarioResult result) =>
         result.Kinds.Values.All(kind => kind.Steady.All(kv =>
             kind.CalmSteady is not null
             && kind.CalmSteady.ContainsKey(kv.Key)
@@ -207,7 +207,11 @@ public static class Report
             sb.AppendLine($"> sampler and runner health probe) found {r.HostEvidence?.Windows.Count ?? 0} stall window(s) in the steady state");
             sb.AppendLine(CultureInfo.InvariantCulture,
                 $"> (peak load1 {r.HostEvidence?.PeakLoad1:F2}, max sampler gap {r.HostEvidence?.MaxSamplerGapSeconds:F1} s, max probe {r.HostEvidence?.MaxProbeMs:F0} ms; {r.HostEvidence?.SlowProbes ?? 0} slow probe(s)).");
-            sb.AppendLine("> The calm-state verdict passed, so this is an environment incident, not a product regression;");
+            // Say what was actually judged: host windows can cover the whole steady state, and then there is no
+            // calm sample to pass judgement on (seen on the 2026-12-31 v0.88.0 rehearsal).
+            sb.AppendLine(HasEnoughCalmSamples(r)
+                ? "> The calm-state verdict passed, so this is an environment incident, not a product regression;"
+                : "> Host stalls left too few calm samples to judge the target, so this is an environment incident, not a product regression;");
             sb.AppendLine("> the attempt workflow retries in the next quiet slot.");
             sb.AppendLine();
         }
