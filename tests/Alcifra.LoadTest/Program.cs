@@ -513,12 +513,13 @@ ApiUser ApiUserFor(string kind, ActionLog actionLog, int user, string mail, int 
     var uploadFolderHref = loadFolders.NativeUploadHrefs.TryGetValue(accountNumber, out var href)
         ? href
         : throw new InvalidOperationException($"No native upload folder was prepared for account {accountNumber}.");
+    loadFolders.NativeUploadStartHrefs.TryGetValue(accountNumber, out var uploadStartHref);
     return kind switch
     {
         "desktop" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri,
-            actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
+            actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly, uploadStartHref),
         "mobile" => new ApiUser(app.BaseUrl, Alcifra.Presentation.WireNames.MobileClientId, Alcifra.Presentation.WireNames.MobileRedirectUri,
-            actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
+            actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly, uploadStartHref),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
     };
 }

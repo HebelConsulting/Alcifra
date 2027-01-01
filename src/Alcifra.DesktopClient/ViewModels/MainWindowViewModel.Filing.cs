@@ -43,7 +43,7 @@ public sealed partial class MainWindowViewModel
         // question the drop target and the menu entry were gated on. It is also the backstop for the path
         // neither of those covers — a drop on the EMPTY list area falls back to the open folder, which with
         // `Personal` open is the first level that refuses it (#634).
-        if (folderLinks?.Href("children") is not { } childrenHref)
+        if (folderLinks is null || folderLinks.Href("children") is not { } childrenHref)
         {
             ReportError(Strings.Get("StErrUploadNotHere"));
             return;
@@ -108,7 +108,7 @@ public sealed partial class MainWindowViewModel
                     }
                 }
 
-                var result = await _api.Documents.UploadFileWithRowAsync(childrenHref, file.Name, bytes, allowDuplicate: allowDuplicate);
+                var result = await _api.Documents.UploadFileWithRowAsync(childrenHref, file.Name, bytes, allowDuplicate: allowDuplicate, uploadsHref: folderLinks.Href("uploads"));
                 uploaded++;
                 if (result.Row is { } row)
                 {
@@ -264,7 +264,7 @@ public sealed partial class MainWindowViewModel
                 }
                 else
                 {
-                    var uploaded = await _api.Documents.UploadFileWithRowAsync(await TargetHrefAsync(result, "children"), file.Name, bytes, result.Comment, allowDuplicate: allowDuplicate);
+                    var uploaded = await _api.Documents.UploadFileWithRowAsync(await TargetHrefAsync(result, "children"), file.Name, bytes, result.Comment, allowDuplicate: allowDuplicate, uploadsHref: result.TargetLinks?.Href("uploads"));
                     if (uploaded.Row is { } row)
                     {
                         uploadedRows.Add(row);

@@ -22,7 +22,7 @@ namespace Alcifra.LoadTest;
 /// </remarks>
 public sealed class ApiUser(
     string baseUrl, string clientId, string redirectUri, ActionLog log, string kind, int user, string email,
-    string password, Pacing pacing, string uploadFolderHref, bool uploadOnly = false)
+    string password, Pacing pacing, string uploadFolderHref, bool uploadOnly = false, string? uploadStartHref = null)
 {
     private readonly Random _think = new(user * 7919);
     private DocumentsClient? _documents;
@@ -154,7 +154,7 @@ public sealed class ApiUser(
                 // does not re-list the folder (2026-12-28 analysis).
                 await documents.UploadFileWithRowAsync(uploadFolderHref, $"load-{Guid.NewGuid():N}.txt",
                     System.Text.Encoding.UTF8.GetBytes($"load test {DateTimeOffset.UtcNow:O}"), cancellationToken: cancellationToken,
-                    trace: trace.Record);
+                    trace: trace.Record, uploadsHref: uploadStartHref);
                 trace.Mark("returned");
             });
         }

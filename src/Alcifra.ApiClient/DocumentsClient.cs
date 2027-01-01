@@ -573,14 +573,20 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     /// <param name="maskId">The mask the new document is given once filed (a picker filing a thumbnail, #2214), through its
     /// own <c>mask</c> rel: a create names only a folder's mask, and finalize classifies an item first. Null keeps finalize's
     /// classification, as before.</param>
-    public async Task<Guid> UploadFileAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null) =>
-        (await UploadFileWithRowAsync(childrenHref, fileName, bytes, comment, cancellationToken, maskId, requireDuplicateConfirmation, allowDuplicate, trace)).Id;
+    public async Task<Guid> UploadFileAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null, string? uploadsHref = null) =>
+        (await UploadFileWithRowAsync(childrenHref, fileName, bytes, comment, cancellationToken, maskId, requireDuplicateConfirmation, allowDuplicate, trace, uploadsHref)).Id;
 
     /// <summary>
     /// Uploads a file and returns the finished listing row the finalize response carries, where the server sent
     /// one, so the caller can insert or replace it in its folder instead of re-listing the folder.
     /// </summary>
-    public async Task<UploadedDocument> UploadFileWithRowAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null)
+    /// <remarks>
+    /// When the caller knows the folder's <c>uploads</c> rel (a listing row or the folder resource advertises
+    /// it, ADR 1285), the upload starts in ONE request (<c>upload_start</c>: child + Pending version + presigned
+    /// PUT, ADR 1285). A caller that holds only the <c>children</c> href, or asks for a mask assignment after
+    /// finalize, keeps the legacy create → create-version chain.
+    /// </remarks>
+    public async Task<UploadedDocument> UploadFileWithRowAsync(string childrenHref, string fileName, byte[] bytes, string? comment = null, CancellationToken cancellationToken = default, Guid? maskId = null, bool? requireDuplicateConfirmation = null, bool? allowDuplicate = null, Action<string, TimeSpan>? trace = null, string? uploadsHref = null)
     {
         var phase = Stopwatch.StartNew();
         void Mark(string name) { if (trace is null) return; trace(name, phase.Elapsed); phase.Restart(); }
@@ -590,45 +596,80 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         var name = Path.GetFileNameWithoutExtension(fileName);
         var extension = Path.GetExtension(fileName);
 
-        using var createResponse = await _core.Http.PostAsJsonAsync(childrenHref, new { name }, cancellationToken);
-        if (createResponse.StatusCode == HttpStatusCode.Conflict)
+        Guid documentId;
+        string uploadUrl;
+        string finalizeHref;
+        JsonElement encryptionSource;
+        JsonElement? created = null;
+        if (uploadsHref is { Length: > 0 } && maskId is null)
         {
-            throw new DocumentNameTakenException(fileName);
-        }
+            using var startResponse = await _core.Http.PostAsJsonAsync(
+                uploadsHref,
+                new { name, fileExtension = extension, allowDuplicate = allowDuplicate ?? false },
+                cancellationToken);
+            if (startResponse.StatusCode == HttpStatusCode.Conflict)
+            {
+                throw new DocumentNameTakenException(fileName);
+            }
 
-        if (createResponse.StatusCode == HttpStatusCode.Forbidden)
+            if (startResponse.StatusCode == HttpStatusCode.Forbidden)
+            {
+                throw new ApiActionException($"'{fileName}': you don't have permission to upload here.");
+            }
+
+            startResponse.EnsureSuccessStatusCode();
+            var started = await startResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            documentId = started.GetProperty("documentId").GetGuid();
+            uploadUrl = started.GetProperty("uploadUrl").GetString()!;
+            finalizeHref = ApiCore.RequireRel(started, "self", "The started upload");
+            encryptionSource = started;
+            Mark("upload_start");
+        }
+        else
         {
-            throw new ApiActionException($"'{fileName}': you don't have permission to upload here.");
+            using var createResponse = await _core.Http.PostAsJsonAsync(childrenHref, new { name }, cancellationToken);
+            if (createResponse.StatusCode == HttpStatusCode.Conflict)
+            {
+                throw new DocumentNameTakenException(fileName);
+            }
+
+            if (createResponse.StatusCode == HttpStatusCode.Forbidden)
+            {
+                throw new ApiActionException($"'{fileName}': you don't have permission to upload here.");
+            }
+
+            createResponse.EnsureSuccessStatusCode();
+            // The create response IS the new document — id AND the address of its versions collection. Reading only
+            // the id here is what used to force the next two steps to rebuild paths from it (ADR 0543, issue #416).
+            var createdElement = await createResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            created = createdElement;
+            documentId = createdElement.GetProperty("id").GetGuid();
+            Mark("create_document");
+
+            // The filing comment is the first version's "why this revision" note (ADR 0528) — set on the version,
+            // not posted to the chat feed as it used to be.
+            var versionComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+            using var versionResponse = await _core.Http.PostAsJsonAsync(ApiCore.RequireRel(createdElement, "versions", "The created document"), new { fileExtension = extension, comment = versionComment }, cancellationToken);
+            versionResponse.EnsureSuccessStatusCode();
+            var version = await versionResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            Mark("create_version");
+            uploadUrl = version.GetProperty("uploadUrl").GetString()!;
+            finalizeHref = ApiCore.RequireRel(version, "self", "The pending version");
+            encryptionSource = version;
         }
-
-        createResponse.EnsureSuccessStatusCode();
-        // The create response IS the new document — id AND the address of its versions collection. Reading only
-        // the id here is what used to force the next two steps to rebuild paths from it (ADR 0543, issue #416).
-        var created = await createResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        var documentId = created.GetProperty("id").GetGuid();
-        Mark("create_document");
-
-        // The filing comment is the first version's "why this revision" note (ADR 0528) — set on the version,
-        // not posted to the chat feed as it used to be.
-        var versionComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
-        using var versionResponse = await _core.Http.PostAsJsonAsync(ApiCore.RequireRel(created, "versions", "The created document"), new { fileExtension = extension, comment = versionComment }, cancellationToken);
-        versionResponse.EnsureSuccessStatusCode();
-        var version = await versionResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        Mark("create_version");
-        var uploadUrl = version.GetProperty("uploadUrl").GetString()!;
 
         // Encryption-gated tenants instruct the client to encrypt before the presigned PUT (ADR 0818/B2).
-        var encrypted = UploadEncryption.EncryptIfInstructed(version, bytes);
+        var encrypted = UploadEncryption.EncryptIfInstructed(encryptionSource, bytes);
         using var uploadContent = new ByteArrayContent(encrypted?.Blob ?? bytes);
         uploadContent.Headers.ContentType = new MediaTypeHeaderValue(GuessContentType(fileName));
         using var uploadResponse = await ApiCore.Anonymous.PutAsync(uploadUrl, uploadContent, cancellationToken);
         uploadResponse.EnsureSuccessStatusCode();
         Mark("storage_put");
 
-        // Finalize is a PUT to the version's OWN address, which the create response just advertised as `self`.
+        // Finalize is a PUT to the version's OWN address, which the start response just advertised as `self`.
         // An encrypted upload declares its wrapped DEK here so the server attaches it before anything reads.
         using var finalizeResponse = await _core.Http.PutAsJsonAsync(
-            ApiCore.RequireRel(version, "self", "The pending version"),
+            finalizeHref,
             new { wrappedDek = encrypted?.WrappedDek, kekGeneration = encrypted?.KekGeneration, requireDuplicateConfirmation, allowDuplicate }, cancellationToken);
         finalizeResponse.EnsureSuccessStatusCode();
         var row = await ReadFinalizedRowAsync(finalizeResponse, cancellationToken);
@@ -639,7 +680,7 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
         if (maskId is { } assigned)
         {
             // The create answer is the child row, without the mask rel; the document itself advertises it.
-            var filed = await _core.Http.GetFromJsonAsync<JsonElement>(ApiCore.RequireRel(created, "self", "The created document"), cancellationToken);
+            var filed = await _core.Http.GetFromJsonAsync<JsonElement>(ApiCore.RequireRel(created!.Value, "self", "The created document"), cancellationToken);
             using var maskResponse = await _core.Http.PutAsJsonAsync(ApiCore.RequireRel(filed, "mask", "The filed document"), new { maskId = assigned }, cancellationToken);
             await ApiCore.ThrowIfProblemAsync(maskResponse, "The file was filed, but its kind could not be set.", cancellationToken);
             row = null; // the follow-up mask change dates the finalized row

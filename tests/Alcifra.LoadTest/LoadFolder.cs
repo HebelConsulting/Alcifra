@@ -88,8 +88,14 @@ public static class LoadFolder
 
     private static string AccountFolderName(int accountIndex) => $"Load Uploads {accountIndex:D2}";
 
-    /// <summary>The load folders prepared for this run: the chosen repository and each native account's folder href.</summary>
-    public sealed record LoadFolders(string RepositoryName, IReadOnlyDictionary<int, string> NativeUploadHrefs);
+    /// <summary>
+    /// The load folders prepared for this run: the chosen repository, each native account's folder children
+    /// href, and the combined upload-start href the listing row advertised (ADR 1285).
+    /// </summary>
+    public sealed record LoadFolders(
+        string RepositoryName,
+        IReadOnlyDictionary<int, string> NativeUploadHrefs,
+        IReadOnlyDictionary<int, string> NativeUploadStartHrefs);
 
     /// <summary>
     /// Finds or creates the per-account upload folders and returns each native account's children href (where its
@@ -140,15 +146,21 @@ public static class LoadFolder
         await EnsureMarkerAsync(documents, nativeContainerHref, SharedMarkerStem);
 
         var nativeHrefs = new Dictionary<int, string>();
+        var nativeStartHrefs = new Dictionary<int, string>();
         var webDavCount = webDavAccounts.Distinct().Count();
         var allAccountFolders = nativeAccounts.Concat(webDavAccounts).Distinct().ToList();
         if (allAccountFolders.Count > 0)
         {
-            var (hrefs, created) = await EnsureAccountFoldersAsync(
+            var (hrefs, startHrefs, created) = await EnsureAccountFoldersAsync(
                 documents, nativeContainerHref, Name, allAccountFolders, withMarkers: false);
             foreach (var (accountIndex, href) in hrefs)
             {
                 nativeHrefs[accountIndex] = href;
+            }
+
+            foreach (var (accountIndex, href) in startHrefs)
+            {
+                nativeStartHrefs[accountIndex] = href;
             }
 
             say($"Load folder: native and WebDAV uploads go to '{repository.Name}' / '{Name}' / 'Load Uploads NN' "
@@ -186,7 +198,7 @@ public static class LoadFolder
                     $"The browser upload container '{BrowserContainerName}' advertised no children rel.");
             await EnsureMarkerAsync(documents, browserContainerHref, ContainerMarkerStem);
 
-            var (_, created) = await EnsureAccountFoldersAsync(
+            var (_, _, created) = await EnsureAccountFoldersAsync(
                 documents, browserContainerHref, BrowserContainerName, browserAccounts, withMarkers: true);
             say($"Load folder: browser uploads go to '{repository.Name}' / '{BrowserContainerName}' / 'Load Uploads NN' "
                 + $"({browserCount} account(s), {created} folder(s) created).");
@@ -194,13 +206,14 @@ public static class LoadFolder
 
         say($"Load folder: uploads go to '{repository.Name}' / '{Name}' / 'Load Uploads NN' (native and WebDAV) and "
             + $"'{BrowserContainerName}' / 'Load Uploads NN' (browser); the repository root stays fixed.");
-        return new LoadFolders(repository.Name, nativeHrefs);
+        return new LoadFolders(repository.Name, nativeHrefs, nativeStartHrefs);
     }
 
     // Finds or creates the per-account folders inside one container, refreshes the listing once when any were
-    // created, and returns each account's children href. The browser's marker documents are optional because only
-    // the browser's UI waits on them; native uploads address their folder by rel.
-    private static async Task<(Dictionary<int, string> Hrefs, int Created)> EnsureAccountFoldersAsync(
+    // created, and returns each account's children href and the uploads rel its row advertised. The browser's
+    // marker documents are optional because only the browser's UI waits on them; native uploads address their
+    // folder by rel.
+    private static async Task<(Dictionary<int, string> Hrefs, Dictionary<int, string> StartHrefs, int Created)> EnsureAccountFoldersAsync(
         DocumentsClient documents, string containerHref, string containerName,
         IReadOnlyList<int> accountIndices, bool withMarkers)
     {
@@ -225,6 +238,7 @@ public static class LoadFolder
         }
 
         var hrefs = new Dictionary<int, string>();
+        var startHrefs = new Dictionary<int, string>();
         foreach (var accountIndex in accounts)
         {
             var folderName = AccountFolderName(accountIndex);
@@ -233,6 +247,11 @@ public static class LoadFolder
                     $"The upload folder '{folderName}' was not found under '{containerName}' after ensuring.");
             var folderHref = folder.Href("children")
                 ?? throw new InvalidOperationException($"The upload folder '{folderName}' advertised no children rel.");
+            if (folder.Href("uploads") is { Length: > 0 } startHref)
+            {
+                startHrefs[accountIndex] = startHref;
+            }
+
             if (withMarkers)
             {
                 await EnsureMarkerAsync(documents, folderHref, BrowserMarkerStem(accountIndex));
@@ -241,7 +260,7 @@ public static class LoadFolder
             hrefs[accountIndex] = folderHref;
         }
 
-        return (hrefs, created);
+        return (hrefs, startHrefs, created);
     }
 
     // Finds the folder in a listing, or creates it and returns its row from the refreshed listing.

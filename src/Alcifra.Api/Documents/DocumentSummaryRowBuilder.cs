@@ -127,6 +127,10 @@ public sealed class DocumentSummaryRowBuilder(
             new("chat", $"/api/documents/{d.Id}/chat", "GET"),
             new("versions", $"/api/documents/{d.Id}/versions", "GET"),
             new("children", $"/api/documents/{d.Id}/children", "GET"),
+            // The combined upload start (duplicate probe + child + Pending version + presigned PUT in one
+            // request; ADR 1285). Unconditional like `children`: the endpoint enforces rights and containment
+            // itself, and a client holding a listing row follows this rel rather than composing a path.
+            new("uploads", $"/api/documents/{d.Id}/uploads", "POST"),
             new("mask", $"/api/documents/{d.Id}/mask", "GET"),
             new("index-data", $"/api/documents/{d.Id}/index-data", "GET"),
             new("references", $"/api/documents/{d.Id}/references", "GET"),
