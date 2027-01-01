@@ -6328,7 +6328,7 @@
     <value>Non attestato (questa organizzazione ammette certificati senza attestazione)</value>
   </data>
   <data name="EnrolAttestationRead" xml:space="preserve">
-    <value>L'attestazione della chiave è stata letta dal token e viene inviata con essa.</value>
+    <value>L'attestazione della chiave è stata letta e viene inviata con essa.</value>
   </data>
   <data name="EnrolPhoneKeyNoPresence" xml:space="preserve">
     <value>nessuna presenza utente richiesta</value>
@@ -6340,7 +6340,7 @@
     <value>presenza utente richiesta, valida per {0} s</value>
   </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
-    <value>Il token non offre alcuna attestazione per questa chiave (la chiave potrebbe essere stata importata). È accettata solo dove l’organizzazione ammette certificati senza attestazione.</value>
+    <value>Non è stata letta alcuna attestazione per questa chiave (la chiave di un token potrebbe essere stata importata e la chiave propria di un telefono potrebbe non offrirne alcuna). È accettata solo dove l’organizzazione ammette certificati senza attestazione.</value>
   </data>
   <data name="TenantCertUnattested" xml:space="preserve">
     <value>Ammettere certificati senza attestazione</value>

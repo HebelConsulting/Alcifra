@@ -71,9 +71,11 @@ public class SegmentedContentKeysTests(E2EApiFactory factory)
             // them back when the mask leaves again. The content is unchanged throughout.
             var plainId = await CreateAsync(rig, "Remasked");
             await UploadVersionAsync(rig.Admin, plainId, ".pdf", "plain bytes");
+            // The plain layout's filing year is the CURRENT year: hardcoded, it broke on the first New Year's Day run.
+            var archiveYear = $"/{DateTime.UtcNow.Year}/";
             var archiveUrl = DownloadUrl(await CurrentVersionAsync(rig.Admin, plainId));
             Assert.DoesNotContain($"/{Segment}/", archiveUrl, StringComparison.Ordinal);
-            Assert.Contains("/2026/", archiveUrl, StringComparison.Ordinal);
+            Assert.Contains(archiveYear, archiveUrl, StringComparison.Ordinal);
 
             await TestJson.Put(rig.Admin, $"/api/documents/{plainId}/mask", new { maskId = segmented });
             var moved = await CurrentVersionAsync(rig.Admin, plainId);
@@ -83,7 +85,7 @@ public class SegmentedContentKeysTests(E2EApiFactory factory)
             await TestJson.Put(rig.Admin, $"/api/documents/{plainId}/mask", new { maskId = WellKnownMaskIds.BasicEntry });
             var back = await CurrentVersionAsync(rig.Admin, plainId);
             Assert.DoesNotContain($"/{Segment}/", DownloadUrl(back), StringComparison.Ordinal);
-            Assert.Contains("/2026/", DownloadUrl(back), StringComparison.Ordinal);
+            Assert.Contains(archiveYear, DownloadUrl(back), StringComparison.Ordinal);
             Assert.Equal("plain bytes", Encoding.ASCII.GetString(await ReadAsync(back)));
 
             // THE IMPORTER — the third door the issue names, CHECKED rather than assumed. An import never produces a
@@ -117,7 +119,7 @@ public class SegmentedContentKeysTests(E2EApiFactory factory)
                 .GetProperty("id").GetGuid();
             var importedVersion = await CurrentVersionAsync(rig.Admin, importedDoc);
             Assert.DoesNotContain($"/{Segment}/", DownloadUrl(importedVersion), StringComparison.Ordinal);
-            Assert.Contains("/2026/", DownloadUrl(importedVersion), StringComparison.Ordinal);
+            Assert.Contains(archiveYear, DownloadUrl(importedVersion), StringComparison.Ordinal);
             Assert.Equal("appended over webdav", Encoding.ASCII.GetString(await ReadAsync(importedVersion)));
         }
         finally

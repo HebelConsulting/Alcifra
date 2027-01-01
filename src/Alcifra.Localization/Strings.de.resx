@@ -6328,7 +6328,7 @@
     <value>Nicht bestätigt (diese Organisation lässt Zertifikate ohne Bestätigung zu)</value>
   </data>
   <data name="EnrolAttestationRead" xml:space="preserve">
-    <value>Die Bestätigung des Schlüssels wurde vom Token gelesen und wird mitgesendet.</value>
+    <value>Die Bestätigung des Schlüssels wurde gelesen und wird mitgesendet.</value>
   </data>
   <data name="EnrolPhoneKeyNoPresence" xml:space="preserve">
     <value>keine Benutzerpräsenz erforderlich</value>
@@ -6340,7 +6340,7 @@
     <value>Benutzerpräsenz erforderlich, gültig für {0} s</value>
   </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
-    <value>Das Token liefert für diesen Schlüssel keine Bestätigung (sein Schlüssel wurde möglicherweise importiert). Es wird nur angenommen, wo die Organisation Zertifikate ohne Bestätigung zulässt.</value>
+    <value>Für diesen Schlüssel wurde keine Bestätigung gelesen (ein Tokenschlüssel kann importiert worden sein, und ein eigener Schlüssel des Telefons bietet möglicherweise keine). Er wird nur angenommen, wo die Organisation Zertifikate ohne Bestätigung zulässt.</value>
   </data>
   <data name="TenantCertUnattested" xml:space="preserve">
     <value>Zertifikate ohne Bestätigung erlauben</value>

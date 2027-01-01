@@ -6328,7 +6328,7 @@
     <value>Not attested (this organisation admits certificates without attestation)</value>
   </data>
   <data name="EnrolAttestationRead" xml:space="preserve">
-    <value>The key's attestation was read from the token and is sent with it.</value>
+    <value>The key's attestation was read and is sent with it.</value>
   </data>
   <data name="EnrolPhoneKeyNoPresence" xml:space="preserve">
     <value>no user presence required</value>
@@ -6340,7 +6340,7 @@
     <value>user presence required, valid for {0} s</value>
   </data>
   <data name="EnrolAttestationMissing" xml:space="preserve">
-    <value>The token offers no attestation for this key (its key may have been imported). It is accepted only where the organisation admits certificates without attestation.</value>
+    <value>No attestation was read for this key (a token's key may have been imported, and a phone's own key may offer none). It is accepted only where the organisation admits certificates without attestation.</value>
   </data>
   <data name="TenantCertUnattested" xml:space="preserve">
     <value>Allow certificates without attestation</value>

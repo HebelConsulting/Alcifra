@@ -95,8 +95,8 @@ public static class DemoDataSeeder
 
         // The manual's sealed-audience figures (#2314) are made with INVENTED hardware keys — self-signed
         // certificates belonging to no real device — so the capture's own stack admits hardware without
-        // attestation (ADR 0963's tenant switch). Every other deployment of this seed leaves it off: the kiosk
-        // and the compose stack never configure it, and the capture harness is the only caller that does.
+        // attestation (ADR 0963's tenant switch). The kiosk also configures it (ADR 1290), so a visitor's phone
+        // signing key can enrol; the compose stack never does.
         await AllowUnattestedIfConfiguredAsync(services, dbContext, configuration, demoTenantName);
 
         var archive = await KristallSamples.SeedAsync(services, provisioned, clock.GetUtcNow(), demoAdminPassword,
@@ -142,11 +142,12 @@ public static class DemoDataSeeder
     /// Turns the demo tenant's "certificates without attestation" switch on where the configuration asks for it (#2314).
     /// </summary>
     /// <remarks>
-    /// Only the user-manual capture harness sets <c>Demo:Certificates:UnattestedAllowed</c>: its sealed-audience figures
-    /// enrol invented, self-signed certificates, and a certificate with no attestation is refused at the enrolment door
-    /// and left out of every reader answer unless the tenant admits hardware without one (ADR 0963). Applied in the seed
-    /// so the switch is on before the first enrolment; absent everywhere else — the kiosk and the compose stack keep the
-    /// switch off — and idempotent on an existing volume.
+    /// The user-manual capture harness and the kiosk set <c>Demo:Certificates:UnattestedAllowed</c>: the harness's
+    /// sealed-audience figures enrol invented, self-signed certificates, and the kiosk lets a visitor's phone key enrol
+    /// (ADR 1290) — an iPhone's enclave key carries no attestation (ADR 1129). A certificate with no attestation is
+    /// refused at the enrolment door and left out of every reader answer unless the tenant admits hardware without one
+    /// (ADR 0963). Applied in the seed so the switch is on before the first enrolment; the compose stack leaves it off,
+    /// and it is idempotent on an existing volume.
     /// </remarks>
     private static async Task AllowUnattestedIfConfiguredAsync(
         IServiceProvider services, AlcifraDbContext dbContext, IConfiguration configuration, string demoTenantName)

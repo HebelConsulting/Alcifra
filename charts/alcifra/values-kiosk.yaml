@@ -90,3 +90,7 @@ extraEnv:
     value: "Demo Admin"
   - name: Demo__Administrator__Password
     value: "SimplDemo2026!"
+  # The kiosk's Demo tenant admits unattested certificates (ADR 1290), so a visitor's phone key can enrol: the iPhone's
+  # enclave key carries no attestation (ADR 1129). The live compose stack sets the same key.
+  - name: Demo__Certificates__UnattestedAllowed
+    value: "true"
