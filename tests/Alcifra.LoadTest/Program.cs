@@ -424,8 +424,10 @@ var hostEvidence = HostContentionDetector.ReadFromEnvironment(steadyFrom, steady
 if (hostEvidence.Available)
 {
     Console.WriteLine(hostEvidence.Contended
-        ? $"Host evidence: {hostEvidence.Windows.Count} stall window(s), peak load1 {hostEvidence.PeakLoad1:F2}, max sampler gap {hostEvidence.MaxSamplerGapSeconds:F1} s, max probe {hostEvidence.MaxProbeMs:F0} ms — verdict judged on calm samples"
-        : "Host evidence: no contention window in the steady state");
+        ? $"Host evidence: {hostEvidence.Windows.Count} health-probe stall window(s), peak load1 {hostEvidence.PeakLoad1:F2}, max sampler gap {hostEvidence.MaxSamplerGapSeconds:F1} s, max probe {hostEvidence.MaxProbeMs:F0} ms — verdict judged on calm samples"
+        : hostEvidence.HasHostWideSignals
+            ? $"Host evidence: host-wide load1 {hostEvidence.PeakLoad1:F2} / max sampler gap {hostEvidence.MaxSamplerGapSeconds:F1} s observed, no slow or failed health probe — attribution only, verdict judged on the full steady state"
+            : "Host evidence: no contention window in the steady state");
 }
 
 bool IsCalm(ActionSample sample) =>

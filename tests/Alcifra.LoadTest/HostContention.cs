@@ -11,6 +11,12 @@ public sealed record StallWindow(DateTimeOffset From, DateTimeOffset To);
 /// (sampler gaps, load1 spikes, health probes in the seconds) while the guest itself is idle and steal/iowait
 /// stay zero. Those windows belong to the environment, not to the product, so the verdict is judged on the
 /// calm samples outside them and a contaminated run is INVALID rather than FAIL.
+/// <para>
+/// A stall WINDOW comes only from the runner's health probe — a slow or failed probe is proof that the tested
+/// path was affected (#3134, ADR 1293). Host-wide <c>load1</c> spikes and sampler gaps are kept as ATTRIBUTION
+/// evidence (they explain slow requests that also occurred) but never invalidate a clean run on their own: on
+/// OpenVZ a neighbour's burst raises host-wide load while this container stays healthy.
+/// </para>
 /// </summary>
 public sealed record HostContention(
     bool Available,
@@ -24,6 +30,15 @@ public sealed record HostContention(
     public static readonly HostContention Unavailable = new(false, []);
 
     public bool Contended => Available && Windows.Count > 0;
+
+    /// <summary>
+    /// Whether host-wide signals (load1 ≥ threshold or a sampler gap ≥ threshold) were observed. Attribution
+    /// evidence only: without a slow/failed health probe they do not make the run contended (#3134).
+    /// </summary>
+    public bool HasHostWideSignals =>
+        Available
+        && (PeakLoad1 >= HostContentionDetector.Load1Threshold
+            || MaxSamplerGapSeconds >= HostContentionDetector.SamplerGapSeconds);
 
     /// <summary>Whether an action's [start, end] overlaps a host-contention window.</summary>
     public bool Overlaps(DateTimeOffset from, DateTimeOffset to) =>
@@ -77,7 +92,7 @@ public static class HostContentionDetector
         if (systemSamplesPath is { Length: > 0 } && File.Exists(systemSamplesPath))
         {
             available = true;
-            ReadSystemSamples(systemSamplesPath, steadyFrom, steadyUntil, windows, ref peakLoad, ref maxGap);
+            ReadSystemSamples(systemSamplesPath, steadyFrom, steadyUntil, ref peakLoad, ref maxGap);
         }
 
         if (healthProbePath is { Length: > 0 } && File.Exists(healthProbePath))
@@ -104,7 +119,6 @@ public static class HostContentionDetector
         string path,
         DateTimeOffset steadyFrom,
         DateTimeOffset steadyUntil,
-        List<StallWindow> windows,
         ref double peakLoad,
         ref double maxGap)
     {
@@ -140,11 +154,6 @@ public static class HostContentionDetector
                 peakLoad = Math.Max(peakLoad, load);
             }
 
-            if (load >= Load1Threshold && at >= steadyFrom - Pad && at <= steadyUntil + Pad)
-            {
-                windows.Add(new StallWindow(at - Pad, at + Pad));
-            }
-
             if (i == 0)
             {
                 continue;
@@ -158,7 +167,6 @@ public static class HostContentionDetector
             }
 
             maxGap = Math.Max(maxGap, gap);
-            windows.Add(new StallWindow(previous - Pad, at + Pad));
         }
     }
 

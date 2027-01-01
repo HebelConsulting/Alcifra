@@ -353,8 +353,8 @@ public class LoadTestVerdictTests
             File.WriteAllText(system, string.Join("\n",
                 "timestamp,load1,load5,load15",
                 "2026-12-30T04:40:00Z,0.4,0.4,0.4",
-                "2026-12-30T04:42:00Z,9.5,4.0,3.0",   // load1 >= 8: stall window
-                "2026-12-30T04:45:00Z,0.4,0.4,0.4")); // 3-minute gap: second stall window
+                "2026-12-30T04:42:00Z,9.5,4.0,3.0",   // load1 >= 8: attribution evidence only
+                "2026-12-30T04:45:00Z,0.4,0.4,0.4")); // 3-minute gap: attribution evidence only
             var probe = Path.Combine(dir.FullName, "health-probe.csv");
             File.WriteAllText(probe, string.Join("\n",
                 "timestamp,status,elapsed_ms,error",
@@ -365,16 +365,77 @@ public class LoadTestVerdictTests
 
             Assert.True(evidence.Available);
             Assert.True(evidence.Contended);
+            Assert.True(evidence.HasHostWideSignals);
             Assert.True(evidence.PeakLoad1 >= 9.5);
             Assert.True(evidence.MaxSamplerGapSeconds >= 170);
             Assert.True(evidence.MaxProbeMs >= 1802);
             Assert.Equal(1, evidence.SlowProbes);
-            Assert.True(evidence.Overlaps(from.AddMinutes(2), from.AddMinutes(2).AddSeconds(5)));
+            Assert.True(evidence.Overlaps(from.AddMinutes(3), from.AddMinutes(3).AddSeconds(5)));
+            Assert.False(evidence.Overlaps(from.AddMinutes(2), from.AddMinutes(2).AddSeconds(5)));
             Assert.False(evidence.Overlaps(until.AddMinutes(5), until.AddMinutes(6)));
         }
         finally
         {
             dir.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void Host_wide_load_and_sampler_gaps_without_a_slow_probe_are_NOT_contention()
+    {
+        // The night 2026-12-30 attempt b shape (#3134): a neighbour's burst raised host-wide load1 and paused
+        // the sampler, while every health probe stayed fast. Host-wide evidence alone must not invalidate a
+        // clean run (ADR 1293).
+        var dir = Directory.CreateTempSubdirectory("bench-host-");
+        try
+        {
+            var from = new DateTimeOffset(2026, 12, 30, 4, 40, 0, TimeSpan.Zero);
+            var until = from.AddMinutes(15);
+            var system = Path.Combine(dir.FullName, "samples-system.csv");
+            File.WriteAllText(system, string.Join("\n",
+                "timestamp,load1,load5,load15",
+                "2026-12-30T04:40:00Z,0.4,0.4,0.4",
+                "2026-12-30T04:42:00Z,9.5,4.0,3.0",
+                "2026-12-30T04:45:00Z,0.4,0.4,0.4"));
+            var probe = Path.Combine(dir.FullName, "health-probe.csv");
+            File.WriteAllText(probe, string.Join("\n",
+                "timestamp,status,elapsed_ms,error",
+                "2026-12-30T04:41:00Z,200,82.0,",
+                "2026-12-30T04:43:00Z,200,120.0,"));
+
+            var evidence = HostContentionDetector.Read(system, probe, from, until);
+
+            Assert.True(evidence.Available);
+            Assert.False(evidence.Contended);
+            Assert.True(evidence.HasHostWideSignals);
+            Assert.Empty(evidence.Windows);
+            Assert.True(evidence.PeakLoad1 >= 9.5);
+            Assert.True(evidence.MaxSamplerGapSeconds >= 170);
+            Assert.Equal(0, evidence.SlowProbes);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Host_wide_evidence_alone_does_not_make_a_clean_run_invalid()
+    {
+        var host = new HostContention(
+            true, [], PeakLoad1: 11.94, MaxSamplerGapSeconds: 6.0, MaxProbeMs: 176, SlowProbes: 0);
+        var result = Result(
+            new() { ["upload"] = Ms(800) },
+            new() { ["upload"] = Ms(1600) },
+            calm: new() { ["upload"] = Ms(1600) },
+            calmCounts: new() { ["upload"] = 20 },
+            host: host);
+
+        Assert.Equal("PASS", result.Verdict);
+        Assert.Equal("clean", result.VerdictReason);
+        var markdown = Report.Markdown(result);
+        Assert.StartsWith("# Load test — steady10 — PASS", markdown, StringComparison.Ordinal);
+        Assert.Contains("Host-wide signals were observed", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("This run is INVALID", markdown, StringComparison.Ordinal);
     }
 }

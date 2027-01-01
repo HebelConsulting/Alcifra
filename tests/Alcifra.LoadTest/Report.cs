@@ -150,8 +150,9 @@ public static class Report
                 kind.Baseline.TryGetValue(kv.Key, out var baseline) && Degraded(baseline, kv.Value))));
 
     /// <summary>
-    /// Whether the run is INVALID because of host contention: independent host evidence found a stall window
-    /// overlapping the steady state, or host stalls left too few calm samples to judge the target.
+    /// Whether the run is INVALID because of host contention: a slow or failed health probe (the only kind of
+    /// stall window since ADR 1293) overlapped the steady state, or stall windows left too few calm samples to
+    /// judge the target.
     /// </summary>
     public static bool HostInvalid(ScenarioResult result) =>
         result.GeneratorValid
@@ -203,8 +204,8 @@ public static class Report
         {
             // Host stalls are not the product's failure. State the evidence before any number, so the reader
             // knows why the run is not judged against the target.
-            sb.AppendLine("> **This run is INVALID: host contention.** Independent host evidence (kiosk system");
-            sb.AppendLine($"> sampler and runner health probe) found {r.HostEvidence?.Windows.Count ?? 0} stall window(s) in the steady state");
+            sb.AppendLine("> **This run is INVALID: host contention.** The runner health probe found");
+            sb.AppendLine($"> {r.HostEvidence?.Windows.Count ?? 0} slow or failed probe stall window(s) in the steady state");
             sb.AppendLine(CultureInfo.InvariantCulture,
                 $"> (peak load1 {r.HostEvidence?.PeakLoad1:F2}, max sampler gap {r.HostEvidence?.MaxSamplerGapSeconds:F1} s, max probe {r.HostEvidence?.MaxProbeMs:F0} ms; {r.HostEvidence?.SlowProbes ?? 0} slow probe(s)).");
             // Say what was actually judged: host windows can cover the whole steady state, and then there is no
@@ -220,6 +221,15 @@ public static class Report
             sb.AppendLine("> **Host contention was observed during this run**, but the calm-state samples themselves fail");
             sb.AppendLine("> the verdict — a product regression is judged on the calm samples, so the run is FAIL rather than");
             sb.AppendLine("> INVALID.");
+            sb.AppendLine();
+        }
+        else if (r.HostEvidence is { HasHostWideSignals: true } wide)
+        {
+            // #3134 (ADR 1293): host-wide load1 and sampler gaps are attribution evidence, not stall windows.
+            sb.AppendLine("> **Host-wide signals were observed during this run**");
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"> (peak load1 {wide.PeakLoad1:F2}, max sampler gap {wide.MaxSamplerGapSeconds:F1} s), but no health probe was slow or failed;");
+            sb.AppendLine("> they are recorded as attribution evidence only and do not change the verdict.");
             sb.AppendLine();
         }
 
@@ -369,7 +379,7 @@ public static class Report
         if (showCalm)
         {
             sb.AppendLine();
-            sb.AppendLine("The **Calm p95** column excludes samples overlapping a host-contention window (kiosk system sampler and runner health probe); the verdict is judged on it. A run with host contention and a passing calm verdict is INVALID and retried, while a calm-state degradation is FAIL.");
+            sb.AppendLine("The **Calm p95** column excludes samples overlapping a health-probe stall window (a slow or failed probe); the verdict is judged on it. Host-wide load1 spikes and sampler gaps are attribution evidence only and do not exclude samples (ADR 1293). A run with a probe stall window and a passing calm verdict is INVALID and retried, while a calm-state degradation is FAIL.");
         }
         if (r.Kinds.Values.Any(kind => kind.Baseline.ContainsKey("login")))
         {
