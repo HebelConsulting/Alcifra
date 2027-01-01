@@ -49,6 +49,20 @@ public class HardwareKeyTestTests
     }
 
     [Fact]
+    public async Task The_key_test_shows_the_SAN_email_addresses_in_the_report_and_the_chosen_certificate_step()
+    {
+        using var key = SoftwareKey.Create("p256", "X.509 Certificate for Key Management", ["anna@example.test", "second@example.test"]);
+        var report = await new HardwareKeyTest(new SoftwarePort([key]), _ => Task.FromResult<string?>(Pin), null, "1.2.3").RunAsync();
+
+        var certificate = Assert.Single(Assert.Single(report.Keys).Certificates);
+        Assert.Equal(["anna@example.test", "second@example.test"], certificate.EmailAddresses);
+        var text = KeyTestReportText.Render(report);
+        Assert.Contains("anna@example.test, second@example.test", text, StringComparison.Ordinal);
+        var chosen = report.Steps.Single(s => s.Kind == KeyTestStepKind.ChooseCertificate);
+        Assert.Contains("e-mail anna@example.test, second@example.test", chosen.Finding, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_refused_PIN_fails_the_unlock_step_with_its_exact_code_and_the_PIN_never_reaches_the_report()
     {
         using var key = SoftwareKey.Create("p256", "X.509 Certificate for Key Management");
@@ -256,7 +270,7 @@ public class HardwareKeyTestTests
 
         public X25519PrivateKeyParameters? X25519Key { get; }
 
-        public static SoftwareKey Create(string kind, string label)
+        public static SoftwareKey Create(string kind, string label, IReadOnlyList<string>? emails = null)
         {
             if (kind == "x25519")
             {
@@ -285,6 +299,17 @@ public class HardwareKeyTestTests
                 : new CertificateRequest("CN=Anna Example", (ECDsa)key, HashAlgorithmName.SHA256);
             request.CertificateExtensions.Add(new X509KeyUsageExtension(
                 key is RSA ? X509KeyUsageFlags.KeyEncipherment : X509KeyUsageFlags.KeyAgreement | X509KeyUsageFlags.DigitalSignature, critical: true));
+            if (emails is { Count: > 0 })
+            {
+                var san = new SubjectAlternativeNameBuilder();
+                foreach (var email in emails)
+                {
+                    san.AddEmailAddress(email);
+                }
+
+                request.CertificateExtensions.Add(san.Build());
+            }
+
             using var withKey = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
             var publicOnly = X509CertificateLoader.LoadCertificate(withKey.RawData);
             return new SoftwareKey(new CardCertificates.Found("Software key", "36771502", label, publicOnly, [0x03]), key);

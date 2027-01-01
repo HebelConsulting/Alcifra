@@ -168,7 +168,9 @@ public sealed class HardwareKeyTest(
             }
 
             var keyType = KeyTestCertificate.KeyTypeOf(chosen.Certificate);
-            Record(KeyTestStepKind.ChooseCertificate, KeyTestOutcome.Passed, $"\"{chosen.ObjectLabel}\", {keyType}.", name);
+            var emails = KeyTestCertificate.EmailAddressesOf(chosen.Certificate);
+            var addresses = emails.Count == 0 ? string.Empty : $", e-mail {string.Join(", ", emails)}";
+            Record(KeyTestStepKind.ChooseCertificate, KeyTestOutcome.Passed, $"\"{chosen.ObjectLabel}\", {keyType}{addresses}.", name);
 
             var message = RandomNumberGenerator.GetBytes(32);
             byte[] sealedMessage;

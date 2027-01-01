@@ -75,11 +75,14 @@ public static class KeyTestShot
             "36771502", ["Public key for PIV Authentication", "Public key for Key Management"],
             [new KeyTestCertificate("X.509 Certificate for Key Management", "CN=Anna Example", "CN=Example Issuing CA",
                 "EC P-256", DateTimeOffset.UtcNow.AddMonths(-2), DateTimeOffset.UtcNow.AddYears(2),
-                "3f0c9d2e7a51b8c4d6e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5", Tested: true)]));
+                "3f0c9d2e7a51b8c4d6e9f0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5", Tested: true)
+            {
+                EmailAddresses = ["anna.example@example.org", "anna@example.org"],
+            }]));
         report.Step(KeyTestStepKind.FindLibrary, KeyTestOutcome.Passed, "/opt/homebrew/lib/libykcs11.dylib");
         report.Step(KeyTestStepKind.ListReaders, KeyTestOutcome.Passed, "1 reader(s), 1 with a key in it.");
         report.Step(KeyTestStepKind.ReadKey, KeyTestOutcome.Passed, "1 certificate(s) on the key.", key);
-        report.Step(KeyTestStepKind.ChooseCertificate, KeyTestOutcome.Passed, "\"X.509 Certificate for Key Management\", EC P-256.", key);
+        report.Step(KeyTestStepKind.ChooseCertificate, KeyTestOutcome.Passed, "\"X.509 Certificate for Key Management\", EC P-256, e-mail anna.example@example.org, anna@example.org.", key);
         report.Step(KeyTestStepKind.Seal, KeyTestOutcome.Passed, "Elliptic-curve key agreement, 32 random bytes.", key);
         if (failed)
         {

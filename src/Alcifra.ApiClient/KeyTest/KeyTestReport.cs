@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Alcifra.Presentation;
 
 namespace Alcifra.ApiClient.KeyTest;
 
@@ -185,6 +186,12 @@ public sealed record KeyTestCertificate(
     string ThumbprintSha256,
     bool Tested)
 {
+    /// <summary>
+    /// Every e-mail address in the certificate's subject alternative name (<c>rfc822Name</c> entries, ADR 1292),
+    /// in order and without duplicates; empty when the SAN asserts none. Public certificate data.
+    /// </summary>
+    public IReadOnlyList<string> EmailAddresses { get; init; } = [];
+
     /// <summary>Describes <paramref name="certificate"/> the way the report prints it.</summary>
     public static KeyTestCertificate From(string label, X509Certificate2 certificate, bool tested) => new(
         label,
@@ -194,7 +201,14 @@ public sealed record KeyTestCertificate(
         new DateTimeOffset(certificate.NotBefore.ToUniversalTime(), TimeSpan.Zero),
         new DateTimeOffset(certificate.NotAfter.ToUniversalTime(), TimeSpan.Zero),
         ThumbprintOf(certificate),
-        tested);
+        tested)
+    {
+        EmailAddresses = EmailAddressesOf(certificate),
+    };
+
+    /// <summary>The e-mail addresses in the certificate's SAN, as strict binding reads them (ADR 1292).</summary>
+    public static IReadOnlyList<string> EmailAddressesOf(X509Certificate2 certificate) =>
+        CertificateEmailAddresses.FromSan(certificate);
 
     /// <summary>SHA-256 of the certificate, lower-case hex, as the archive's reader-certificate set carries it.</summary>
     public static string ThumbprintOf(X509Certificate2 certificate) =>

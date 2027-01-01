@@ -1,11 +1,11 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Alcifra.Infrastructure.Certificates;
+namespace Alcifra.Presentation;
 
 /// <summary>
-/// Every e-mail address a certificate asserts — all of its <c>rfc822Name</c> subject alternative names
-/// (ADR 1292).
+/// Every e-mail address a certificate asserts in its subject alternative name, and the effective address strict
+/// binding reads (ADR 1292).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,10 +28,33 @@ public static class CertificateEmailAddresses
     private static readonly Asn1Tag Rfc822Name = new(TagClass.ContextSpecific, 1);
 
     /// <summary>The distinct addresses the certificate asserts, in the order they appear.</summary>
+    /// <remarks>All <c>rfc822Name</c> entries of the SAN; the subject fallback is used only when the SAN carries none.</remarks>
     public static IReadOnlyList<string> Of(X509Certificate2 certificate)
     {
         ArgumentNullException.ThrowIfNull(certificate);
 
+        if (InSan(certificate) is { Count: > 0 } fromSan)
+        {
+            return fromSan;
+        }
+
+        return certificate.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } fallback
+            ? [fallback.Trim()]
+            : [];
+    }
+
+    /// <summary>
+    /// Only the addresses in <c>rfc822Name</c> SAN entries, in order; empty when the SAN names no address. A
+    /// malformed SAN yields an empty list, never a partial reading.
+    /// </summary>
+    public static IReadOnlyList<string> FromSan(X509Certificate2 certificate)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        return InSan(certificate) ?? [];
+    }
+
+    private static List<string>? InSan(X509Certificate2 certificate)
+    {
         foreach (var extension in certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>())
         {
             if (ReadSanAddresses(extension.RawData) is { Count: > 0 } fromSan)
@@ -40,9 +63,7 @@ public static class CertificateEmailAddresses
             }
         }
 
-        return certificate.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } fallback
-            ? [fallback.Trim()]
-            : [];
+        return null;
     }
 
     private static List<string>? ReadSanAddresses(byte[] rawData)

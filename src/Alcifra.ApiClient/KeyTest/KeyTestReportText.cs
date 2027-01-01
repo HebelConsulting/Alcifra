@@ -92,6 +92,7 @@ public static class KeyTestReportText
                 Line(text, $"  Certificate \"{certificate.Label}\"{(certificate.Tested ? " (tested)" : string.Empty)}");
                 Field(text, "    Subject", certificate.Subject);
                 Field(text, "    Issuer", certificate.Issuer);
+                Field(text, "    E-mail (SAN)", certificate.EmailAddresses.Count == 0 ? "none" : string.Join(", ", certificate.EmailAddresses));
                 Field(text, "    Key", certificate.KeyType);
                 Field(text, "    Valid", $"{Stamp(certificate.NotBefore)} to {Stamp(certificate.NotAfter)}");
                 Field(text, "    SHA-256", certificate.ThumbprintSha256);

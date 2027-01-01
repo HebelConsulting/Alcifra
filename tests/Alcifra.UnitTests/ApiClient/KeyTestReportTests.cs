@@ -24,7 +24,8 @@ public sealed class KeyTestReportTests : ApiClientSettingsTest
                      "== Environment ==", "Alcifra Desktop 1.2.3", "Operating system", "Architecture",
                      "/usr/lib/opensc-pkcs11.so", "0.26", "Yubico YubiKey CCID (key present)",
                      "== The key ==", "Yubico", "YubiKey YK5", "5.7", "Serial number", "36771502", "Public key for Key Management",
-                     "CN=Anna Example", "CN=Example CA", "EC P-256", Thumbprint, "(tested)",
+                     "CN=Anna Example", "CN=Example CA", "anna@example.test", "second@example.test",
+                     "EC P-256", Thumbprint, "(tested)",
                      "== The test ==", "Unlock the key with its PIN [YubiKey PIV #36771502]: FAILED", "CKR_PIN_INCORRECT (0x000000A0) in C_Login",
                      "== Archive side ==", "https://archive.example", "0.48.0", "yes, SHA-256 3f0c9d2e7a51b8c4",
                      "Encryption mode", KeyTestReportText.NotAdvertised, "the PIN is asked for every decryption",
@@ -247,7 +248,46 @@ public sealed class KeyTestReportTests : ApiClientSettingsTest
     private static KeyTestKey Key() => new("YubiKey PIV #36771502", "Yubico", "YubiKey YK5", "5.7 (hardware 1.0)", "36771502",
         ["Public key for Key Management"],
         [new KeyTestCertificate("X.509 Certificate for Key Management", "CN=Anna Example", "CN=Example CA", "EC P-256",
-            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(80), Thumbprint, Tested: true)]);
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(80), Thumbprint, Tested: true)
+        {
+            EmailAddresses = ["anna@example.test", "second@example.test"],
+        }]);
+
+    [Fact]
+    public void A_certificates_SAN_email_addresses_are_read_from_the_extension_and_listed_in_the_report()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=Anna Example", key, HashAlgorithmName.SHA256);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddDnsName("example.org");
+        san.AddEmailAddress("anna.example@example.org");
+        san.AddEmailAddress("SECOND@example.org");
+        request.CertificateExtensions.Add(san.Build());
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+
+        var described = KeyTestCertificate.From("Key Management", certificate, tested: true);
+
+        Assert.Equal(["anna.example@example.org", "SECOND@example.org"], described.EmailAddresses);
+        var text = KeyTestReportText.Render(new KeyTestReportBuilder().Key(new KeyTestKey(
+            "key", "vendor", "model", "1", "1", [], [described])).Build());
+        Assert.Contains("anna.example@example.org, SECOND@example.org", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_certificate_without_SAN_email_addresses_says_none_in_the_report()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=No Mail", key, HashAlgorithmName.SHA256);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+
+        var described = KeyTestCertificate.From("Key Management", certificate, tested: true);
+
+        Assert.Empty(described.EmailAddresses);
+        var text = KeyTestReportText.Render(new KeyTestReportBuilder().Key(new KeyTestKey(
+            "key", "vendor", "model", "1", "1", [], [described])).Build());
+        Assert.Contains("E-mail (SAN)", text, StringComparison.Ordinal);
+        Assert.Contains("none", text, StringComparison.Ordinal);
+    }
 
     private static X509Certificate2 Certificate(string kind)
     {

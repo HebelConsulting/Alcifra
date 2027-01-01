@@ -3,6 +3,7 @@ using Alcifra.Infrastructure.Certificates;
 using Microsoft.Extensions.Logging;
 using MimeKit;
 using MimeKit.Cryptography;
+using Alcifra.Presentation;
 
 namespace Alcifra.Infrastructure.Encryption;
 

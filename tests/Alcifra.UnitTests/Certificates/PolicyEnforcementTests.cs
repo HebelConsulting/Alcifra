@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Alcifra.Infrastructure.Certificates;
+using Alcifra.Presentation;
 using Alcifra.Infrastructure.Certificates.Policy;
 
 namespace Alcifra.UnitTests.Certificates;
