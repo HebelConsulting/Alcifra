@@ -78,14 +78,15 @@ public static class PolicyEnforcement
 
         if (policy.EffectiveBinding == CertificateBinding.Strict)
         {
-            // The certificate's OWN idea of its address, read the way the enveloper reads it — so a
-            // certificate that passes here is one the enveloper will address to the same person.
-            var onCertificate = certificate.GetNameInfo(X509NameType.EmailName, forIssuer: false);
-            if (!string.Equals(onCertificate, accountEmail, StringComparison.OrdinalIgnoreCase)
-                && !(identityAliases ?? []).Any(a => string.Equals(onCertificate, a.Trim(), StringComparison.OrdinalIgnoreCase)))
+            // EVERY address the certificate asserts, not only the first (ADR 1292): a holder reachable at
+            // several addresses carries one certificate, and it belongs to the account where ANY asserted
+            // address is the account's own or a confirmed identity alias.
+            var onCertificate = CertificateEmailAddresses.Of(certificate);
+            if (!onCertificate.Any(on => string.Equals(on, accountEmail, StringComparison.OrdinalIgnoreCase)
+                || (identityAliases ?? []).Any(a => string.Equals(on, a.Trim(), StringComparison.OrdinalIgnoreCase))))
             {
                 return "This tenant requires a certificate to carry the e-mail address of the account it is "
-                    + $"enrolled for. This one says '{(onCertificate is { Length: > 0 } ? onCertificate : "(no address)")}' and the account is "
+                    + $"enrolled for. This one says '{(onCertificate.Count > 0 ? string.Join("', '", onCertificate) : "(no address)")}' and the account is "
                     + $"'{accountEmail}'. Enrol a certificate issued to that address; a tenant whose certification "
                     + "authority issues no e-mail addresses can switch this rule off in its certificate policy.";
             }

@@ -1,5 +1,7 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Alcifra.Infrastructure.Certificates;
 using Alcifra.Infrastructure.Certificates.Policy;
 
 namespace Alcifra.UnitTests.Certificates;
@@ -62,6 +64,77 @@ public class PolicyEnforcementTests
         using var certificate = Certificate(email: "Anna@ACME.test");
 
         Assert.Null(Refusal(CertificatePolicy.Unset, certificate));
+    }
+
+    [Fact]
+    public void A_certificate_asserting_several_addresses_satisfies_the_account_rule_when_ANY_matches()
+    {
+        // ADR 1292: a holder reachable at several addresses carries one certificate; strict binding accepts
+        // it where ANY rfc822Name is the account's address, not only the first one .NET would name.
+        using var certificate = CertificateWithEmails("other@acme.test", Holder, "third@acme.test");
+
+        Assert.Null(Refusal(new CertificatePolicy { SanMustMatchAccount = true }, certificate));
+    }
+
+    [Fact]
+    public void A_certificate_asserting_several_addresses_satisfies_strict_binding_through_an_alias_beyond_the_first()
+    {
+        using var certificate = CertificateWithEmails("foreign@elsewhere.test", "alias@acme.test");
+
+        Assert.Null(PolicyEnforcement.Refusal(
+            new CertificatePolicy { SanMustMatchAccount = true }, certificate, Holder,
+            certificate.ExportCertificatePem(), identityAliases: ["alias@acme.test"]));
+    }
+
+    [Fact]
+    public void The_account_match_rule_names_EVERY_address_it_found()
+    {
+        using var certificate = CertificateWithEmails("first@elsewhere.test", "second@elsewhere.test");
+
+        var refusal = Refusal(new CertificatePolicy { SanMustMatchAccount = true }, certificate);
+
+        Assert.Contains("first@elsewhere.test", refusal, StringComparison.Ordinal);
+        Assert.Contains("second@elsewhere.test", refusal, StringComparison.Ordinal);
+        Assert.Contains(Holder, refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_san_email_rule_matches_ANY_asserted_address()
+    {
+        using var certificate = CertificateWithEmails("anna@acme.test", "billing@acme.test");
+        var policy = new CertificatePolicy { Rules = [new CertificateRule("san:email", "^billing@acme\\.test$")] };
+
+        Assert.Null(Refusal(policy, certificate));
+    }
+
+    [Fact]
+    public void A_san_email_rule_reports_EVERY_asserted_address_when_none_match()
+    {
+        using var certificate = CertificateWithEmails("first@acme.test", "second@acme.test");
+        var policy = new CertificatePolicy { Rules = [new CertificateRule("san:email", "^billing@acme\\.test$")] };
+
+        var refusal = Refusal(policy, certificate);
+
+        Assert.Contains("first@acme.test", refusal, StringComparison.Ordinal);
+        Assert.Contains("second@acme.test", refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void E_mail_addresses_are_read_around_other_SAN_kinds()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Reader", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddDnsName("reader.acme.test");
+        san.AddEmailAddress("first@acme.test");
+        san.AddIpAddress(IPAddress.Parse("192.0.2.10"));
+        san.AddEmailAddress("SECOND@acme.test");
+        san.AddEmailAddress("second@ACME.test");
+        request.CertificateExtensions.Add(san.Build());
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+
+        Assert.Equal(["first@acme.test", "SECOND@acme.test"], CertificateEmailAddresses.Of(certificate));
     }
 
     [Fact]
@@ -352,7 +425,11 @@ public class PolicyEnforcementTests
     /// </remarks>
     private static X509Certificate2 Certificate(
         string subject = "CN=anna@acme.test", string? email = Holder, int keyBits = 2048) =>
-        Build(subject, email is { Length: > 0 } ? email : null, keyBits, certificateAuthority: false);
+        Build(subject, email is { Length: > 0 } ? [email] : null, keyBits, certificateAuthority: false);
+
+    /// <summary>A reader certificate asserting every address given, as rfc822Name SAN entries (ADR 1292).</summary>
+    private static X509Certificate2 CertificateWithEmails(params string[] emails) =>
+        Build("CN=Reader", emails, 2048, certificateAuthority: false);
 
     /// <summary>
     /// A certificate that can stand in as a trust ANCHOR — CA basic constraints AND keyCertSign.
@@ -364,9 +441,10 @@ public class PolicyEnforcementTests
     /// KeyEncipherment too, so it also satisfies Encryption Module ADR 0004 when it plays the leaf.
     /// </remarks>
     private static X509Certificate2 CaCertificate(string subject) =>
-        Build(subject, email: null, keyBits: 2048, certificateAuthority: true);
+        Build(subject, emails: null, keyBits: 2048, certificateAuthority: true);
 
-    private static X509Certificate2 Build(string subject, string? email, int keyBits, bool certificateAuthority)
+    private static X509Certificate2 Build(
+        string subject, IReadOnlyList<string>? emails, int keyBits, bool certificateAuthority)
     {
         using var key = RSA.Create(keyBits);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -376,10 +454,14 @@ public class PolicyEnforcementTests
                 : X509KeyUsageFlags.KeyEncipherment,
             critical: false));
 
-        if (email is not null)
+        if (emails is not null)
         {
             var san = new SubjectAlternativeNameBuilder();
-            san.AddEmailAddress(email);
+            foreach (var email in emails)
+            {
+                san.AddEmailAddress(email);
+            }
+
             request.CertificateExtensions.Add(san.Build());
         }
 

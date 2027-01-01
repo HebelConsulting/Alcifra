@@ -1,4 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
+using Alcifra.Infrastructure.Certificates;
 using Microsoft.Extensions.Logging;
 using MimeKit;
 using MimeKit.Cryptography;
@@ -141,11 +142,11 @@ public sealed class SmimeMessageEnveloper(ILogger<SmimeMessageEnveloper> logger)
         var certificates = certificatePems.Select(pem => X509Certificate2.CreateFromPem(pem)).ToList();
         try
         {
-            // One To per DISTINCT address, not one per certificate: a reader holding a card and a laptop
-            // certificate is one person, and listing them twice would say otherwise to their mail client.
+            // One To per DISTINCT address across every certificate (a certificate may assert several,
+            // ADR 1292): a reader holding a card and a laptop certificate is one person, and listing them
+            // twice would say otherwise to their mail client.
             foreach (var recipient in certificates
-                .Select(c => c.GetNameInfo(X509NameType.EmailName, forIssuer: false))
-                .Where(r => r is { Length: > 0 })
+                .SelectMany(CertificateEmailAddresses.Of)
                 .Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 message.To.Add(new MailboxAddress(recipient, recipient));

@@ -28,11 +28,10 @@ public static class CertificateElement
     /// The SAN kinds a rule may address — <c>dns</c> and <c>email</c>, and deliberately not <c>uri</c>.
     /// </summary>
     /// <remarks>
-    /// Bounded by what the framework will parse, not by what X.509 permits.
-    /// <c>X509SubjectAlternativeNameExtension</c> enumerates DNS names and IP addresses and nothing else, so
-    /// an e-mail SAN is read the way this codebase already reads one — <c>GetNameInfo(EmailName)</c>, which
-    /// is what the enveloper uses to address a recipient — and a URI SAN would need hand-rolled ASN.1 over
-    /// the extension's raw data.
+    /// <c>X509SubjectAlternativeNameExtension</c> enumerates DNS names and IP addresses and nothing else. The
+    /// e-mail SANs are decoded from the extension's raw data by <see cref="CertificateEmailAddresses"/> — all
+    /// of them, so a rule sees every address the certificate asserts (ADR 1292) — and a URI SAN would need
+    /// the same kind of decoder.
     /// <para>
     /// Left out rather than hand-rolled: nobody has asked for a rule over a URI SAN, and a parser written
     /// speculatively against a structure this product does not otherwise read is a defect waiting for its
@@ -96,14 +95,10 @@ public static class CertificateElement
 
         if (Split(element, "san:") is { } kind)
         {
-            // The e-mail SAN comes from GetNameInfo rather than the extension, because the framework's SAN
-            // parser does not expose it (see SanKinds) — and this is the same call the enveloper uses to
-            // decide which address a recipient certificate belongs to, so a rule and an envelope agree about
-            // what a certificate's e-mail IS.
+            // Every rfc822Name the certificate asserts (ADR 1292), read through the same helper strict
+            // binding uses — so a rule and binding agree about what a certificate's e-mail addresses ARE.
             return kind == "email"
-                ? certificate.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } email
-                    ? [email]
-                    : []
+                ? CertificateEmailAddresses.Of(certificate)
                 : SubjectAlternativeNames(certificate, kind);
         }
 

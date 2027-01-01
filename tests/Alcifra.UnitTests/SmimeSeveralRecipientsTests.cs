@@ -74,6 +74,32 @@ public class SmimeSeveralRecipientsTests
     }
 
     [Fact]
+    public void The_To_header_names_EVERY_address_a_certificate_asserts()
+    {
+        // ADR 1292: a certificate may assert several rfc822Name SAN entries; the courtesy To header lists all
+        // of them, not only the first one GetNameInfo would name.
+        var enveloper = new SmimeMessageEnveloper(NullLogger<SmimeMessageEnveloper>.Instance);
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Holder", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment, critical: false));
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddEmailAddress("first@acme.test");
+        san.AddEmailAddress("second@acme.test");
+        request.CertificateExtensions.Add(san.Build());
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+
+        var enveloped = enveloper.TryEnvelopeDocument(
+            [1, 2, 3], "text/plain", "x.txt", from: null, [certificate.ExportCertificatePem()]);
+
+        Assert.NotNull(enveloped);
+        var message = MimeKit.MimeMessage.Load(new MemoryStream(enveloped!));
+        Assert.Equal(
+            ["first@acme.test", "second@acme.test"],
+            message.To.Mailboxes.Select(mailbox => mailbox.Address).ToArray());
+    }
+
+    [Fact]
     public void No_certificates_is_refused_rather_than_enveloped_to_nobody()
     {
         // An envelope addressed to nobody would decode, and would be openable by nobody — a document that
