@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Capacity benchmark for the scalability target (ADR 1259, Tranche 0): drive an ISOLATED, representative cell at
 # several steady populations (default 200 / 500 / 1,000 concurrent mixed users) so the capacity model and the
-# Tranche 1-3 effects can be measured. This is NOT the nightly kiosk benchmark (scripts/benchmark-kiosk.sh):
-# that stays at 30/60 users on the demo kiosk; this one is expected to load hundreds of simulated users and
-# must never point at a shared demo.
+# Tranche 1-3 effects can be measured. This is NOT the nightly benchmark (scripts/benchmark-cell.sh, ADR 1289/1291): that measures the isolated NUC cell at
+# 40/80 gating users plus a best-effort 120 probe; this one is expected to load hundreds of simulated users and must never point at a shared demo.
 #
 # It wraps scripts/load-test.sh with --bench-accounts: every simulated user signs in as its own account
-# (bench00..bench<users+2>@<admin's domain>); the target's benchmark repository must exist and the admin named
+# (bench00..bench<users+3>@<admin's domain>); the target's benchmark repository must exist and the admin named
 # by ALCIFRA_LOAD_EMAIL / ALCIFRA_LOAD_PASSWORD must be able to create users and grant on it (the nightly's
 # Benchmark tenant, ADR 1202, is the model). The first level creates missing accounts and grants; the later
 # levels reuse them.
@@ -14,7 +13,7 @@
 # Usage:
 #   ALCIFRA_LOAD_EMAIL=… ALCIFRA_LOAD_PASSWORD=… \
 #     scripts/benchmark-capacity.sh --target https://cell.example --i-know-what-im-doing \
-#       [--users "200 500 1000"] [--minutes 15] [--mix "b,d,m"] [--ramp-seconds 180] [--out DIR] [--label NAME]
+#       [--users "200 500 1000"] [--minutes 15] [--mix "b,d,m,w"] [--ramp-seconds 180] [--out DIR] [--label NAME]
 #
 # The target is deliberately required and every run needs --i-know-what-im-doing: a capacity run at 1,000 users
 # must be an explicit act, not a mistyped host. Progress is appended to <out>/progress.log as each level starts
@@ -36,7 +35,7 @@ OVERRIDE=0
 usage() {
   cat >&2 <<'EOF'
 usage: scripts/benchmark-capacity.sh --target <url> --i-know-what-im-doing
-         [--users "200 500 1000"] [--minutes 15] [--mix "b,d,m"] [--ramp-seconds 180]
+         [--users "200 500 1000"] [--minutes 15] [--mix "b,d,m,w"] [--ramp-seconds 180]
          [--out DIR] [--label NAME] [--scenario steady|upload]
 Requires ALCIFRA_LOAD_EMAIL and ALCIFRA_LOAD_PASSWORD for an administrator of the target's benchmark repository.
 EOF
@@ -119,8 +118,8 @@ from datetime import datetime, timezone
 out, label, target, scenario, minutes, ramp, mix, *levels = sys.argv[1:]
 json.dump(
     {"label": label, "target": target, "scenario": scenario, "minutes": float(minutes), "rampSeconds": float(ramp),
-     "mix": mix or "thirds", "levels": levels, "finishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-     "note": "capacity run (ADR 1259 Tranche 0): isolated cell, dedicated bench accounts; not the nightly kiosk trend"},
+     "mix": mix or "quarters", "levels": levels, "finishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+     "note": "capacity run (ADR 1259 Tranche 0): isolated cell, dedicated bench accounts; not the nightly cell trend"},
     open(f"{out}/capacity.json", "w"), indent=2)
 PY
 

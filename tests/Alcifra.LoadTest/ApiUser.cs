@@ -4,7 +4,8 @@ namespace Alcifra.LoadTest;
 
 /// <summary>
 /// One simulated person on a NATIVE client — the desktop app or the mobile app — doing the same everyday work the
-/// browser user does, through the SAME shared client those two apps are built on (#705, ADR 0917).
+/// browser user does, through the SAME shared client those two apps are built on (#705, ADR 0917). WebDAV is the
+/// fourth access method and lives in <see cref="WebDavUser"/> (ADR 1289).
 /// </summary>
 /// <remarks>
 /// <para>

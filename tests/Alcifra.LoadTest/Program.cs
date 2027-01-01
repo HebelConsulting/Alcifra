@@ -10,10 +10,11 @@ using Alcifra.SelfHosting;
 //                         before it is ever pointed at the kiosk.
 //   --scenario steady|upload   steady = the mixed workload; upload = upload-only calibration (#2916 T4).
 //   --users N             how many concurrent users, across all client kinds.
-//   --mix b,d,m           COUNTS per client kind — browser, desktop, mobile — adding up to --users. Default is
-//                         thirds with the browser taking the remainder (30 → 10/10/10). The native users drive the
-//                         SAME shared client the desktop and mobile apps are built on (ADR 0917) and sign in through
-//                         each app's own OIDC registration.
+//   --mix b,d,m,w         COUNTS per client kind — browser, desktop, mobile, WebDAV — adding up to --users. Default
+//                         is quarters with the earliest kinds taking the remainder (40 → 10/10/10/10). The native
+//                         users drive the SAME shared client the desktop and mobile apps are built on (ADR 0917) and
+//                         sign in through each app's own OIDC registration; the WebDAV user mounts the archive as a
+//                         drive (ADR 1289).
 //   --minutes M           steady-state duration after warm-up.
 //   --ramp-seconds S      spread the steady users' startup over S seconds instead of the built-in 2 s per
 //                         browser / 0.5 s per native user stagger. Use a short ramp only for capacity runs (a
@@ -191,56 +192,102 @@ if (benchAccounts > 0)
 // measures stays fixed, instead of growing by ~477 rows during the run and making every later page walk
 // progressively slower. Each browser AND native account gets its own small folder, so the folder it re-lists
 // after an upload never grows through the run — nor through a same-day rehearsal before the next nightly reset.
+// WebDAV accounts get a folder of their own with one small document they load, modify and PUT back (ADR 1289).
+var baselineAccounts = new Dictionary<string, int> { ["browser"] = 0, ["desktop"] = 1, ["mobile"] = 2, ["webdav"] = 3 };
+var steadyAccounts = new Dictionary<string, List<int>>();
+var nextAccount = 4;
+foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
+{
+    steadyAccounts[kind] = [];
+    for (var i = 0; i < mix[kind]; i++)
+    {
+        steadyAccounts[kind].Add(nextAccount++);
+    }
+}
+
 var browserAccounts = new List<int>();
 var nativeAccounts = new List<int>();
+var webDavAccounts = new List<int>();
 if (mix.GetValueOrDefault("browser") > 0)
 {
-    browserAccounts.Add(0); // the baseline browser user, account 00
+    browserAccounts.Add(baselineAccounts["browser"]); // the baseline browser user, account 00
 }
 
 if (mix.GetValueOrDefault("desktop") > 0)
 {
-    nativeAccounts.Add(1); // the baseline desktop user, account 01
+    nativeAccounts.Add(baselineAccounts["desktop"]); // the baseline desktop user, account 01
 }
 
 if (mix.GetValueOrDefault("mobile") > 0)
 {
-    nativeAccounts.Add(2); // the baseline mobile user, account 02
+    nativeAccounts.Add(baselineAccounts["mobile"]); // the baseline mobile user, account 02
 }
 
-var accountIndex = 0;
+if (mix.GetValueOrDefault("webdav") > 0)
+{
+    webDavAccounts.Add(baselineAccounts["webdav"]); // the baseline WebDAV user, account 03
+}
+
 foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 {
-    for (var i = 0; i < mix[kind]; i++)
+    foreach (var account in steadyAccounts[kind])
     {
-        accountIndex++;
         if (kind == "browser")
         {
-            browserAccounts.Add(accountIndex + 2); // the same account numbering the user loop below assigns
+            browserAccounts.Add(account);
+        }
+        else if (kind == "webdav")
+        {
+            webDavAccounts.Add(account);
         }
         else
         {
-            nativeAccounts.Add(accountIndex + 2);
+            nativeAccounts.Add(account);
         }
     }
 }
 
-var loadFolders = await LoadFolder.EnsureAsync(app.BaseUrl, email, password, browserAccounts, nativeAccounts, Console.WriteLine);
+var loadFolders = await LoadFolder.EnsureAsync(
+    app.BaseUrl, email, password, browserAccounts, nativeAccounts, webDavAccounts, Console.WriteLine);
 var benchmarkRepository = loadFolders.RepositoryName;
+var webDavRepositoryPath = "/" + string.Join("/",
+    new[] { Alcifra.Presentation.WireNames.WebDavSegment, benchmarkRepository }.Select(Uri.EscapeDataString));
+
+// WebDAV authenticates with HTTP Basic against a per-device password; enrol one for each WebDAV account now.
+var webDavPasswords = new Dictionary<int, string>();
+if (webDavAccounts.Count > 0)
+{
+    var webDavEmails = webDavAccounts.Distinct().Order().ToDictionary(account => account, Mail);
+    foreach (var (account, davPassword) in await BenchAccounts.EnrolWebDavAsync(app.BaseUrl, webDavEmails, password, Console.WriteLine))
+    {
+        webDavPasswords[account] = davPassword;
+    }
+}
 
 Console.WriteLine("Measuring the single-user baseline, one user per kind…");
 var baselineLog = new ActionLog();
 var baseline = new Dictionary<string, IReadOnlyDictionary<string, TimeSpan>>();
 foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
 {
-    // A distinct account per baseline kind (0-2; steady users take 3+) — three sequential sign-ins into one
+    // A distinct account per baseline kind (0-3; steady users take 4+) — four sequential sign-ins into one
     // family would be fine, but keeping the pools disjoint is what makes the indices easy to reason about.
-    var baselineAccountIndex = kind switch { "browser" => 0, "desktop" => 1, "mobile" => 2, _ => 0 };
+    var baselineAccountIndex = baselineAccounts[kind];
     var baselineMail = Mail(baselineAccountIndex);
     if (kind == "browser")
     {
         await using var baselineContext = await browser.NewContextAsync();
-        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, baselineMail, password, user: 0, pacing, accountIndex: 0, benchmarkRepository, evidenceDir, uploadOnly);
+        var solo = new BrowserUser(baselineContext, app.BaseUrl, baselineLog, baselineMail, password, user: 0, pacing, accountIndex: baselineAccountIndex, benchmarkRepository, evidenceDir, uploadOnly);
+        if (await solo.LoginAsync())
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                await solo.IterateAsync(i, CancellationToken.None, CancellationToken.None);
+            }
+        }
+    }
+    else if (kind == "webdav")
+    {
+        using var solo = WebDavUserFor(baselineLog, user: 0, baselineMail, baselineAccountIndex);
         if (await solo.LoginAsync())
         {
             for (var i = 0; i < 4; i++)
@@ -283,11 +330,13 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
     for (var i = 0; i < mix[kind]; i++)
     {
         userIndex++;
+        var accountNumber = steadyAccounts[kind][i];
+        var userMail = Mail(accountNumber);
         if (kind == "browser")
         {
             var context = await browser.NewContextAsync();
             contexts.Add(context);
-            var user = new BrowserUser(context, app.BaseUrl, log, Mail(userIndex + 2), password, userIndex, pacing, accountIndex: userIndex + 2, benchmarkRepository, evidenceDir, uploadOnly);
+            var user = new BrowserUser(context, app.BaseUrl, log, userMail, password, userIndex, pacing, accountIndex: accountNumber, benchmarkRepository, evidenceDir, uploadOnly);
             loops.Add(Task.Run(async () =>
             {
                 if (!await user.LoginAsync())
@@ -298,9 +347,22 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
                 await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token, scheduling.Token));
             }));
         }
+        else if (kind == "webdav")
+        {
+            var user = WebDavUserFor(log, userIndex, userMail, accountNumber);
+            loops.Add(Task.Run(async () =>
+            {
+                if (!await user.LoginAsync())
+                {
+                    return;
+                }
+
+                await IterateUntilStoppedAsync(iteration => user.IterateAsync(iteration, stop.Token, scheduling.Token));
+            }));
+        }
         else
         {
-            var user = ApiUserFor(kind, log, userIndex, Mail(userIndex + 2), userIndex + 2);
+            var user = ApiUserFor(kind, log, userIndex, userMail, accountNumber);
             loops.Add(Task.Run(async () =>
             {
                 if (!await user.LoginAsync())
@@ -315,7 +377,7 @@ foreach (var kind in Mix.Kinds.Where(k => mix.GetValueOrDefault(k) > 0))
         // Staggered: sixty clients starting in the same second is a thundering herd, which measures a spike rather
         // than sixty people working. Browsers take longer to bring up than an HTTP session, so the pause matches.
         // --ramp-seconds replaces the per-kind stagger with an even spread over the whole population for
-        // capacity runs; it is opt-in so the published 30/60 benchmark keeps its pacing.
+        // capacity runs; it is opt-in so the published 40/60 benchmark keeps its pacing.
         var rampPause = rampSeconds > 0
             ? TimeSpan.FromMilliseconds(rampSeconds * 1000 / users)
             : TimeSpan.FromMilliseconds(kind == "browser" ? 2000 : 500);
@@ -459,6 +521,17 @@ ApiUser ApiUserFor(string kind, ActionLog actionLog, int user, string mail, int 
             actionLog, kind, user, mail, password, pacing, uploadFolderHref, uploadOnly),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "the only native kinds are desktop and mobile"),
     };
+}
+
+// The WebDAV user signs in with its account's app-specific WebDAV password (enrolled before the baseline) and
+// edits the one document in its own folder.
+WebDavUser WebDavUserFor(ActionLog actionLog, int user, string mail, int accountNumber)
+{
+    var davPassword = webDavPasswords.TryGetValue(accountNumber, out var value)
+        ? value
+        : throw new InvalidOperationException($"No WebDAV device password was enrolled for account {accountNumber}.");
+    return new WebDavUser(app.BaseUrl, mail, davPassword, webDavRepositoryPath,
+        LoadFolder.WebDavDocumentPath(benchmarkRepository, accountNumber), actionLog, user, pacing, uploadOnly);
 }
 
 string? Arg(string name)

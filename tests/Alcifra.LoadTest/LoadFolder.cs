@@ -71,6 +71,21 @@ public static class LoadFolder
     /// <summary>The marker document inside one browser account's upload folder, unique to that account.</summary>
     public static string BrowserMarkerStem(int accountIndex) => $"upload-marker-{accountIndex:D2}";
 
+    /// <summary>The document a WebDAV account loads, modifies and saves back through the gateway (ADR 1289).</summary>
+    public static string WebDavDocumentStem(int accountIndex) => $"dav-edit-{accountIndex:D2}";
+
+    /// <summary>The WebDAV name of that document: stem plus extension, as the gateway builds a file's name.</summary>
+    public static string WebDavDocumentName(int accountIndex) => $"{WebDavDocumentStem(accountIndex)}.txt";
+
+    /// <summary>The WebDAV path of one WebDAV account's folder (URL-escaped segments), relative to the host root.</summary>
+    public static string WebDavFolderPath(string repositoryName, int accountIndex) =>
+        "/" + string.Join("/", new[] { Alcifra.Presentation.WireNames.WebDavSegment, repositoryName, Name, NativeFolderName(accountIndex) }
+            .Select(Uri.EscapeDataString));
+
+    /// <summary>The WebDAV path of the document one WebDAV account edits.</summary>
+    public static string WebDavDocumentPath(string repositoryName, int accountIndex) =>
+        WebDavFolderPath(repositoryName, accountIndex) + "/" + Uri.EscapeDataString(WebDavDocumentName(accountIndex));
+
     private static string AccountFolderName(int accountIndex) => $"Load Uploads {accountIndex:D2}";
 
     /// <summary>The load folders prepared for this run: the chosen repository and each native account's folder href.</summary>
@@ -88,9 +103,13 @@ public static class LoadFolder
     /// The account indices of every native (desktop/mobile) user. Each gets its own small folder inside
     /// <see cref="Name"/>; unlike the browser folder it needs no marker because uploads address it directly.
     /// </param>
+    /// <param name="webDavAccounts">
+    /// The account indices of every WebDAV user (ADR 1289). Each gets its own folder inside <see cref="Name"/> with a
+    /// small text document it loads, modifies and PUTs back through the gateway.
+    /// </param>
     public static async Task<LoadFolders> EnsureAsync(
         string baseUrl, string adminEmail, string adminPassword,
-        IReadOnlyList<int> browserAccounts, IReadOnlyList<int> nativeAccounts, Action<string> say)
+        IReadOnlyList<int> browserAccounts, IReadOnlyList<int> nativeAccounts, IReadOnlyList<int> webDavAccounts, Action<string> say)
     {
         var session = await SignIn.NativeAsync(
             baseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri, adminEmail, adminPassword);
@@ -121,18 +140,41 @@ public static class LoadFolder
         await EnsureMarkerAsync(documents, nativeContainerHref, SharedMarkerStem);
 
         var nativeHrefs = new Dictionary<int, string>();
-        var nativeCount = nativeAccounts.Distinct().Count();
-        if (nativeCount > 0)
+        var webDavCount = webDavAccounts.Distinct().Count();
+        var allAccountFolders = nativeAccounts.Concat(webDavAccounts).Distinct().ToList();
+        if (allAccountFolders.Count > 0)
         {
             var (hrefs, created) = await EnsureAccountFoldersAsync(
-                documents, nativeContainerHref, Name, nativeAccounts, withMarkers: false);
+                documents, nativeContainerHref, Name, allAccountFolders, withMarkers: false);
             foreach (var (accountIndex, href) in hrefs)
             {
                 nativeHrefs[accountIndex] = href;
             }
 
-            say($"Load folder: native uploads go to '{repository.Name}' / '{Name}' / 'Load Uploads NN' "
-                + $"({nativeCount} account(s), {created} folder(s) created).");
+            say($"Load folder: native and WebDAV uploads go to '{repository.Name}' / '{Name}' / 'Load Uploads NN' "
+                + $"({allAccountFolders.Count} account(s), {created} folder(s) created).");
+        }
+
+        var webDavSeeded = 0;
+        foreach (var accountIndex in webDavAccounts.Distinct().Order())
+        {
+            var folderHref = nativeHrefs[accountIndex];
+            var stem = WebDavDocumentStem(accountIndex);
+            var children = (await documents.GetFolderContentsAsync(folderHref)).Children;
+            if (children.Any(c => !c.IsFolder && string.Equals(c.Name, stem, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            await documents.UploadFileAsync(folderHref, WebDavDocumentName(accountIndex),
+                Encoding.UTF8.GetBytes($"WebDAV benchmark document {accountIndex:D2}, edited through the mounted drive ({Guid.NewGuid():N}).\n"));
+            webDavSeeded++;
+        }
+
+        if (webDavCount > 0)
+        {
+            say($"Load folder: {webDavCount} WebDAV account(s) edit 'dav-edit-NN.txt' in their own folder "
+                + $"({webDavSeeded} document(s) created).");
         }
 
         var browserCount = browserAccounts.Distinct().Count();
@@ -150,7 +192,7 @@ public static class LoadFolder
                 + $"({browserCount} account(s), {created} folder(s) created).");
         }
 
-        say($"Load folder: uploads go to '{repository.Name}' / '{Name}' / 'Load Uploads NN' (native) and "
+        say($"Load folder: uploads go to '{repository.Name}' / '{Name}' / 'Load Uploads NN' (native and WebDAV) and "
             + $"'{BrowserContainerName}' / 'Load Uploads NN' (browser); the repository root stays fixed.");
         return new LoadFolders(repository.Name, nativeHrefs);
     }

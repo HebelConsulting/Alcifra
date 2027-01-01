@@ -113,4 +113,48 @@ public static class BenchAccounts
 
     /// <summary>The display name a bench account carries — what the ACL picker lists and matches on.</summary>
     private static string NameOf(int index) => $"Load test {index:D2}";
+
+    /// <summary>
+    /// Gives every WebDAV benchmark account its own protocol device password (ADR 1289): WebDAV authenticates with
+    /// HTTP Basic against a device's password, and the API shows that password only once — at enrolment. Signs in
+    /// once per distinct account (the local calibration run shares one) and enrols a uniquely named device whose
+    /// Files switch is on.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<int, string>> EnrolWebDavAsync(
+        string baseUrl, IReadOnlyDictionary<int, string> emails, string password, Action<string> say)
+    {
+        var byEmail = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var byAccount = new Dictionary<int, string>();
+        foreach (var (accountIndex, mail) in emails)
+        {
+            if (!byEmail.TryGetValue(mail, out var davPassword))
+            {
+                var session = await SignIn.NativeAsync(
+                    baseUrl, Alcifra.Presentation.WireNames.DesktopClientId, SignIn.DesktopRedirectUri, mail, password);
+                var store = new InMemoryTokenSessionStore();
+                store.Set(baseUrl, new TokenSession(session.AccessToken, session.RefreshToken, session.ExpiresAt,
+                    Alcifra.Presentation.WireNames.DesktopClientId));
+                var core = ApiCore.Bound(baseUrl, store)
+                    ?? throw new InvalidOperationException("The store held no session straight after sign-in.");
+                using var response = await core.Http.PostAsJsonAsync(
+                    baseUrl.TrimEnd('/') + "/api/me/devices",
+                    new { name = $"load-webdav-{accountIndex:D2}-{Guid.NewGuid():N}" });
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new InvalidOperationException(
+                        $"Enrolling a WebDAV device for {mail} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+                }
+
+                var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+                davPassword = body.GetProperty("password").GetString()
+                    ?? throw new InvalidOperationException($"Enrolling a WebDAV device for {mail} returned no password.");
+                byEmail[mail] = davPassword;
+            }
+
+            byAccount[accountIndex] = davPassword;
+        }
+
+        say($"Bench accounts: WebDAV device passwords enrolled for {byAccount.Count} account(s).");
+        return byAccount;
+    }
 }

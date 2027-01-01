@@ -44,6 +44,8 @@ metadata:
     app.kubernetes.io/component: reset
 spec:
   schedule: {{ .Values.deps.reset.schedule | quote }}
+  # Suspended on the benchmark cell: its reset is triggered by hand before a window (values-bench.yaml).
+  suspend: {{ .Values.deps.reset.suspend | default false }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

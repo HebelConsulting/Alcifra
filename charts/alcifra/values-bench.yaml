@@ -35,10 +35,13 @@ deps:
   openbao:
     enabled: true
   # The kiosk's daily reset, triggered by hand before each benchmark window rather than by the clock (the VM is
-  # stopped most of the day): `kubectl create job -n alcifra --from=cronjob/alcifra-reset reset-now`.
+  # stopped most of the day): `kubectl create job -n alcifra --from=cronjob/alcifra-reset reset-now`. The CronJob
+  # stays SUSPENDED so the 22:45 kiosk schedule does not wipe the cell in the middle of a rehearsal window (the
+  # 2026-12-31 40/60/80 rehearsal crossed 22:45 UTC and lost its database 18 minutes into steady40).
   reset:
     enabled: true
-    schedule: "45 22 * * *"
+    schedule: "0 1 * * *"
+    suspend: true
 
 # Traefik is k3s's bundled ingress controller; cert-manager issues the Let's Encrypt certificate through it.
 # The sticky cookie keeps a replica's SignalR negotiate and its hub upgrade on the same pod.

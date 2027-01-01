@@ -26,6 +26,25 @@ public sealed partial class ChartFreshInstallTests
     }
 
     [Fact]
+    public void The_benchmark_cell_suspends_the_daily_reset_cronjob()
+    {
+        if (PrivateRepositoryGate.RepoRoot() is not { } root)
+        {
+            return;
+        }
+
+        // The bench overlay keeps the reset CronJob for `kubectl create job --from=cronjob/alcifra-reset`, but it
+        // must not fire on the clock: a rehearsal crossing the kiosk's old 22:45 schedule had its database wiped in
+        // the middle of steady40 (2026-12-31).
+        var values = File.ReadAllText(Path.Combine(root, "charts", "alcifra", "values-bench.yaml"));
+        var reset = ResetBlock().Match(values);
+        Assert.True(reset.Success, "deps.reset not found in charts/alcifra/values-bench.yaml");
+        var body = reset.Groups["body"].Value;
+
+        Assert.Matches(@"(?m)^\s+suspend:\s*true\b", body);
+    }
+
+    [Fact]
     public void The_reset_CronJob_runs_kubectl_directly_because_its_image_has_no_shell()
     {
         if (PrivateRepositoryGate.RepoRoot() is not { } root)

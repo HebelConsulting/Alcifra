@@ -1,7 +1,7 @@
-# The nightly benchmark (owner decisions 2026-12-07): every night, inside the harness's own window, measure the
-# installation at 30 and 60 concurrent users — a third each on the browser, the desktop client and the mobile
-# client — and COMMIT the night's run, so the published report's trend grows from the recorded history
-# (ADR 1138, ADR 1141).
+# The KIOSK benchmark, manual dispatch only since ADR 1289 (owner decision 2026-12-31): the nightly benchmark now
+# runs against the isolated NUC cell (.github/workflows/benchmark-cell-nightly.yml) — loading the public demo
+# nightly no longer makes sense. This workflow stays for an explicit kiosk rehearsal: it measures the installation
+# at 30 and 60 concurrent users and COMMITS the run under docs/benchmark/runs/ (ADR 1138, ADR 1141).
 #
 # It loads the DEDICATED Benchmark tenant (ADR 1202), seeded by tools/kiosk/benchmark-seed.sh at every reset, so
 # the public Demo tenant's data and accounts are never touched. benchmark-kiosk.sh reads the tenant
@@ -27,16 +27,11 @@
 name: Benchmark nightly
 
 on:
-  schedule:
-    # Three attempts at the calmest stretches of the host — see the header and ADR 1284. Off the hour on purpose:
-    # GitHub's scheduler queues on the hour. Attempt b must start by 03:46 so steady60 ends before 04:30.
-    - cron: '15 23 * * *'   # attempt a
-    - cron: '40 3 * * *'    # attempt b (only after a host-INVALID a)
-    - cron: '0 6 * * *'     # attempt c (only after a host-INVALID b)
-  # A REHEARSAL: run by hand against the live kiosk outside the scheduled attempt windows (the guard exists so a
-  # scheduled job that woke late does not load the public demo in office hours — an explicit dispatch IS the
-  # decision to do so). An explicit label keeps the entry from masquerading as a night; without one the dispatch
-  # behaves like a rehearsal on today's date.
+  # Manual dispatch only (ADR 1289): the kiosk is no longer loaded by a schedule; the nightly runs on the NUC cell.
+  # A REHEARSAL: run by hand against the live kiosk outside the quiet attempt windows (the guard exists so a job
+  # that woke late does not load the public demo in office hours — an explicit dispatch IS the decision to do so).
+  # An explicit label keeps the entry from masquerading as a night; without one the dispatch behaves like a
+  # rehearsal on today's date.
   workflow_dispatch:
     inputs:
       label:

@@ -18,10 +18,10 @@
 # traffic somebody else has to explain.
 #
 # Usage:
-#   scripts/load-test.sh --scenario steady --users 30            # against the kiosk, thirds across client kinds
-#   scripts/load-test.sh --scenario steady --users 6 --mix 2,2,2 --local   # self-host one and prove the harness
+#   scripts/load-test.sh --scenario steady --users 40            # against the kiosk, quarters across client kinds
+#   scripts/load-test.sh --scenario steady --users 4 --mix 1,1,1,1 --local   # self-host one and prove the harness
 #   scripts/load-test.sh --scenario steady --target https://…    # needs --i-know-what-im-doing
-#   scripts/load-test.sh --scenario upload --users 6 --mix 0,3,3 --local  # upload-only calibration (#2916 T4)
+#   scripts/load-test.sh --scenario upload --users 6 --mix 0,1,2,3 --local  # upload-only calibration (#2916 T4)
 #
 # Credentials: ALCIFRA_LOAD_EMAIL and ALCIFRA_LOAD_PASSWORD in the environment select the account (the nightly runs
 # the dedicated Benchmark tenant, ADR 1202); without them a kiosk run falls back to the README's demo login.
@@ -146,10 +146,10 @@ if [ "$AGGRESSIVE" = 1 ]; then
 fi
 
 if [ "$BENCH" = 1 ]; then
-  # The pool's shape is the harness's: baseline kinds take indices 0-2, steady users take 3..users+2 — so
-  # users+3 accounts cover the run. The domain is the admin's, exactly as load-test.sh reads the admin itself.
+  # The pool's shape is the harness's: baseline kinds take indices 0-3, steady users take 4..users+3 — so
+  # users+4 accounts cover the run. The domain is the admin's, exactly as load-test.sh reads the admin itself.
   BENCH_TEMPLATE="bench{n}@${EMAIL#*@}"
-  BENCH_COUNT=$((USERS + 3))
+  BENCH_COUNT=$((USERS + 4))
   EXTRA+=(--email-template "$BENCH_TEMPLATE" --bench-accounts "$BENCH_COUNT")
   echo "Dedicated bench accounts: ${BENCH_TEMPLATE//\{n\}/NN} — $BENCH_COUNT ensured by the harness as $EMAIL."
 fi

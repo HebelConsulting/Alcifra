@@ -3,14 +3,15 @@
 # compile-benchmark.sh --run <label> [--out <pdf>] — the published benchmark (#2634) from
 # docs/benchmark/benchmark.typ, compiled from the run's own staged artefacts under docs/benchmark/runs/<label>/.
 #
-# A run is ONE NIGHT: since the nightly benchmark (owner decisions 2026-12-07) a night stages BOTH scenarios
-# (steady30/, steady60/) plus run.json. The older single-scenario shape (summary.json at the run's root) is
-# still read, so the first recorded night keeps compiling.
+# A run is ONE NIGHT: since the nightly benchmark (owner decisions 2026-12-07) a night stages BOTH gating scenarios
+# (steady40/ and steady80/ on the NUC cell since ADR 1291) plus run.json; a best-effort probe (steady120/ since
+# ADR 1291) is recorded beside them and excluded from the published trend and the gates. Older shapes (steady30/ and
+# steady60/; one summary.json at the run's root) are still read, so earlier recorded nights keep compiling.
 #
 # The report also carries the trend over the recorded nights: history.json is GENERATED here from every staged
-# NIGHTLY run's summary.json, so the chart is drawn from the data and never from a retyped number. A rehearsal
-# run (directory name or run.json label contains "rehearsal") is never a published night: it is excluded from
-# the history and refused when named with --run.
+# NIGHTLY run's gating summary.json, so the chart is drawn from the data and never from a retyped number. A
+# rehearsal run (directory name or run.json label contains "rehearsal") is never a published night: it is excluded
+# from the history and refused when named with --run; a best-effort scenario is excluded from the history too.
 #
 # The same PDF serves the manual appendix's source of truth and the WEBSITE (site-bundle.py
 # attach-developers --id benchmark): there is nothing private in it, so one source, one file.
@@ -59,7 +60,7 @@ if [ -z "$run" ]; then
     run="$candidate"
   done < <(ls docs/benchmark/runs 2>/dev/null | sort)
   [ -n "$run" ] || {
-    echo "compile-benchmark: no staged nightly run under docs/benchmark/runs (run scripts/benchmark-kiosk.sh at night first; rehearsals are never published)" >&2
+    echo "compile-benchmark: no staged nightly run under docs/benchmark/runs (the benchmark-cell-nightly workflow stages nightly cell runs there; rehearsals are never published)" >&2
     exit 2
   }
 fi
@@ -122,15 +123,24 @@ def is_rehearsal(night):
 
 entries = []
 rehearsals = 0
+best_effort_excluded = 0
 for night in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
     if is_rehearsal(night):
         rehearsals += 1
         continue
+    try:
+        best_effort = set(json.loads((night / "run.json").read_text()).get("bestEffortScenarios", []))
+    except (OSError, json.JSONDecodeError):
+        best_effort = set()
     summaries = [night / "summary.json"] if (night / "summary.json").is_file() else sorted(night.glob("steady*/summary.json"))
     for path in summaries:
         try:
             summary = json.loads(path.read_text())
         except (OSError, json.JSONDecodeError):
+            continue
+        scenario_name = summary.get("scenario", path.parent.name if path.parent != night else "steady")
+        if scenario_name in best_effort:
+            best_effort_excluded += 1
             continue
         # New shape: kinds map. Old shape: one browser population in the flat maps.
         kinds = summary.get("kinds") or {
@@ -162,7 +172,7 @@ for night in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
         })
 
 target.write_text(json.dumps(entries, indent=1))
-print(f"history: {len(entries)} (night, scenario) point(s) from {runs_dir.name}/; excluded {rehearsals} rehearsal run(s)")
+print(f"history: {len(entries)} (night, scenario) point(s) from {runs_dir.name}/; excluded {rehearsals} rehearsal run(s) and {best_effort_excluded} best-effort scenario(s)")
 PY
 
 mkdir -p "$(dirname "$out")"

@@ -1,0 +1,188 @@
+# The nightly benchmark (ADR 1289, owner decision 2026-12-31; ADR 1291): every night at 04:00 UTC the isolated
+# k3s + Helm cell on the NUC (docs/deploy/bench-vm.md) measures the GATING steady40 and steady80 — a quarter each on
+# the browser, the desktop client, the mobile client and WebDAV — and commits the run under
+# docs/benchmark/runs/<date>-cell/. After both passed it also runs a BEST-EFFORT steady120 probe whose verdict is
+# recorded but never gates the night (skipped when a gating scenario fails).
+# Starting at 04:00 UTC lets development use the NUC RunnerPool nearly through the night and still finishes before
+# 07:00 local (05:00 UTC in winter, 06:00 UTC in summer); the kiosk benchmark is manual dispatch only since ADR 1289.
+#
+# The cell needs the NUC host's memory for its 12 vCPU / 48 GiB VM: scripts/benchmark-cell.sh pauses the RunnerPool
+# first (no new runners, busy VMs finish and retire), runs the window, and stops the VM and resumes the pool on its
+# EXIT trap. The always-run cleanup step below calls bench-vm.sh stop again, so a cancelled or timed-out job cannot
+# leave the pool paused or the VM running.
+#
+# The run uses the latest public release (or the version input) and the harness's default quarters mix. A rehearsal
+# (label containing "rehearsal", or the rehearsal input) is excluded from the published trend by compile-benchmark.sh.
+# Like the kiosk workflow it only runs on the private repository; the Mac runner is pinned to macos-m4, the Mac that
+# carries the ssh `pve` configuration the cell scripts use.
+name: Benchmark cell nightly
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "Record label (default: <UTC date>-cell). Use e.g. 2026-12-31-cell-80-rehearsal."
+        required: false
+        default: ""
+      users:
+        description: "Space-separated GATING populations (default: 40 80)"
+        required: false
+        default: "40 80"
+      probe_users:
+        description: "Space-separated best-effort probe populations (default: 120; 'none' to skip) — never gates the night"
+        required: false
+        default: "120"
+      version:
+        description: "Release version to deploy (default: latest public release; leading v accepted)"
+        required: false
+        default: ""
+      rehearsal:
+        description: "Mark as a rehearsal (never enters the published trend)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write   # the night's own commit
+
+concurrency:
+  group: benchmark-cell-nightly
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    # Private repository only, like every scheduled job here (the public mirror has no NUC cell).
+    if: ${{ vars.REPO_ROLE == 'private' }}
+    runs-on: [self-hosted, macOS, macos-m4]
+    # The 40 + 80 gating states and the best-effort 120 probe take ~70 minutes plus resets, the deploy and the log
+    # collection; two hours leaves room for a dispatcher's extra populations and a slow RunnerPool drain.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve the run
+        id: run
+        run: |
+          set -euo pipefail
+          label="${{ inputs.label }}"
+          [ -n "$label" ] || label="$(date -u +%F)-cell"
+          users="${{ inputs.users }}"
+          [ -n "$users" ] || users="40 80"
+          probe_users="${{ inputs.probe_users }}"
+          [ -n "$probe_users" ] || probe_users="120"
+          case "$probe_users" in none|off|-) probe_users="" ;; esac
+          version="${{ inputs.version }}"
+          if [ -n "$version" ]; then version="${version#v}"; fi
+          rehearsal="${{ inputs.rehearsal }}"
+          case "$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')" in
+            *rehearsal*) rehearsal=true ;;
+          esac
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "users=$users" >> "$GITHUB_OUTPUT"
+          echo "probe_users=$probe_users" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "rehearsal=$rehearsal" >> "$GITHUB_OUTPUT"
+          echo "Run $label: users [$users], probe [${probe_users:-none}], version ${version:-latest release}, rehearsal $rehearsal"
+
+      - name: Build the harness
+        run: dotnet build tests/Alcifra.LoadTest -c Release
+
+      # benchmark-cell.sh carries the harness's exit status (0 PASS, 1 degraded, 2 usage/infrastructure, 3 INVALID)
+      # and its cleanup stops the VM and resumes the RunnerPool. Capture the status so the record, the logs and the
+      # cleanup run first; the last step turns it into the job's verdict.
+      - name: Measure the cell
+        id: measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=(--label "${{ steps.run.outputs.label }}" --users "${{ steps.run.outputs.users }}" --probe-users "${{ steps.run.outputs.probe_users }}")
+          if [ -n "${{ steps.run.outputs.version }}" ]; then args+=(--version "${{ steps.run.outputs.version }}"); fi
+          rc=0
+          caffeinate -dimsu scripts/benchmark-cell.sh "${args[@]}" || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "cell harness exit $rc"
+
+      # Stage only the durable record under docs/benchmark/runs/<label>/: run.json and each scenario's verdict
+      # and summary. The raw samples, CSV, progress log and pod logs stay in loadtest-results and are uploaded as
+      # this run's artifact — they are hundreds of megabytes a night and never belong in git.
+      - name: Stage the record
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          label="${{ steps.run.outputs.label }}"
+          src="loadtest-results/cell-$label"
+          if [ ! -d "$src" ] || [ ! -f "$src/run.json" ]; then
+            echo "no cell record was produced (the run did not get past start/deploy); nothing to stage"
+            exit 0
+          fi
+          dst="docs/benchmark/runs/$label"
+          mkdir -p "$dst"
+          cp "$src/run.json" "$dst/run.json"
+          for scenario in $(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1])).get("scenarios", [])))' "$src/run.json"); do
+            [ -d "$src/$scenario" ] || continue
+            mkdir -p "$dst/$scenario"
+            for file in verdict.md summary.json; do
+              if [ -f "$src/$scenario/$file" ]; then cp "$src/$scenario/$file" "$dst/$scenario/$file"; fi
+            done
+          done
+          find "$dst" -maxdepth 2 -type f -print | sort
+
+      - name: Commit the record
+        # Only main pushes the record; a dispatch from a branch measures and commits nothing (manual.yml's rule).
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          label="${{ steps.run.outputs.label }}"
+          dst="docs/benchmark/runs/$label"
+          [ -d "$dst" ] || { echo "nothing staged to commit"; exit 0; }
+          git add "$dst"
+          if git diff --cached --quiet; then
+            echo "The cell night staged nothing new."
+            exit 0
+          fi
+          git -c user.name="Florian Hebel" -c user.email="fhebel@users.noreply.github.com" \
+            commit -m "docs(benchmark): record the cell night's run [skip ci]"
+          pushed=0
+          for attempt in 1 2 3 4 5 6; do
+            if git push origin HEAD:main; then
+              pushed=1
+              break
+            fi
+            echo "main moved under the push (attempt $attempt); rebasing onto it and retrying..."
+            sleep $((attempt * 10))
+            if ! git pull --rebase origin main; then
+              git rebase --abort 2>/dev/null || true
+            fi
+          done
+          if [ "$pushed" != 1 ]; then
+            echo "::error::The cell night's record could not be pushed after 6 attempts; the artifact carries it."
+            exit 1
+          fi
+
+      - name: Keep the run's logs and samples as the run's artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-cell-${{ github.run_id }}
+          path: |
+            loadtest-results/cell-${{ steps.run.outputs.label }}
+            docs/benchmark/runs/${{ steps.run.outputs.label }}
+          if-no-files-found: ignore
+          retention-days: 90
+
+      # The script's EXIT trap already does this on the ordinary paths; repeating it unconditionally covers a
+      # cancelled or killed measure step, so the RunnerPool is never left paused nor VM 230 left running all day.
+      - name: Ensure the cell is stopped and the RunnerPool resumed
+        if: ${{ always() }}
+        run: tools/nuc-bench/bench-vm.sh stop 2>&1 || true
+
+      - name: The cell night's verdict
+        if: ${{ always() }}
+        run: |
+          rc="${{ steps.measure.outputs.rc }}"
+          if [ -n "$rc" ]; then exit "$rc"; fi
+          echo "::error::The measure step did not report an exit code"
+          exit 1

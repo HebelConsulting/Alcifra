@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# benchmark-kiosk.sh — one NIGHT of the published benchmark (#2634, ADR 1138; nightly and mixed clients, owner
+# benchmark-kiosk.sh — one manual kiosk REHEARSAL of the benchmark (#2634, ADR 1138; mixed clients, owner
 # decisions 2026-12-07): the 30-user and the 60-user scenario, back to back, staged under
 # docs/benchmark/runs/<label>/ so the report and its trend are compiled from the runs' OWN artefacts.
 #
@@ -9,8 +9,8 @@
 # and passed to the harness in the environment. benchmark-seed.sh recreates the tenant and a small fixed corpus
 # on every reset; visitors' Demo data is untouched.
 #
-# It wraps scripts/load-test.sh — the harness of ADR 0700. Each scenario mixes the client kinds a third each
-# (browser / desktop / mobile); the harness signs the native users in through the real desktop and mobile OIDC
+# It wraps scripts/load-test.sh — the harness of ADR 0700. Each scenario mixes the client kinds in quarters (ADR 1289)
+# (browser / desktop / mobile / WebDAV); the harness signs the native users in through the real desktop and mobile OIDC
 # registrations, so their sessions renew like the apps' do.
 #
 # THREE QUIET ATTEMPTS A NIGHT (ADR 1284, 2026-12-30): the kiosk resets at 22:45 UTC (it used to be 04:00) and
@@ -119,7 +119,7 @@ run_dir="docs/benchmark/runs/$label"
 mkdir -p "$run_dir"
 
 # 30 and 60 the same night, in one report (owner decision 2026-12-07): ten users were not significant, and the
-# population is two thirds native. Both runs stage whatever they produced — a DEGRADED (1) or INVALID (3) run's
+# population is mostly native. Both runs stage whatever they produced — a DEGRADED (1) or INVALID (3) run's
 # artefacts are evidence too (set -e once deleted them, 2026-12-07), and compiling them is the caller's gate.
 worst=0
 staged=()
@@ -179,7 +179,7 @@ from datetime import datetime, timezone
 run_dir, label, version, scenarios, attempt = sys.argv[1:6]
 json.dump(
     {"label": label, "target": "https://demo.alcifra.dev", "scenarios": json.loads(scenarios),
-     "mix": {"browser": "one third", "desktop": "one third", "mobile": "one third"},
+     "mix": {"browser": "one quarter", "desktop": "one quarter", "mobile": "one quarter", "webdav": "one quarter"},
      "serverVersion": version, "publishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
      "attempt": attempt,
      "note": "load only (owner decision 2026-12-06): no resource-exhaustion run; mixed clients (2026-12-07)"},

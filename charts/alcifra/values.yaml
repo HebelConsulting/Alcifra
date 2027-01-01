@@ -230,6 +230,7 @@ deps:
   reset:
     enabled: false
     schedule: "0 1 * * *"   # daily 01:00 UTC
+    suspend: false          # the benchmark cell suspends it (manual reset only, values-bench.yaml)
     kubectlImage: rancher/kubectl:v1.31.0
 
 # Postgres role bootstrap against an EXTERNAL managed database (ADR 0677, the AWS install) — the same
