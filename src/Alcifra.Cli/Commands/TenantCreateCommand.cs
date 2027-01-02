@@ -38,17 +38,61 @@ public sealed class TenantCreateCommand(ILogger<TenantCreateCommand> logger) : A
         [Description("The PUBLIC recovery certificate (PEM) for offline exports, set at birth (ADR 0960/1142). The setup mints the pair beside the installation and sends only the certificate; a tenant administrator can replace it later.")]
         public string? RecoveryCertificate { get; init; }
 
-        public override ValidationResult Validate() => this switch
+        [CommandOption("--admin-domain-receiving")]
+        [Description("Declare the administrator's e-mail domain as a verified RECEIVING domain too, so mail to it is accepted once DNS points here (ADR 1294). Off by default: identity-only.")]
+        public bool AdministratorDomainReceives { get; init; }
+
+        [CommandOption("--additional-admin <EMAIL=NAME>")]
+        [Description("Create a further tenant administrator with the same initial password, repeatable (ADR 1294). Example: --additional-admin 'florian.hebel@example.com=Florian Hebel'.")]
+        public string[] AdditionalAdministrators { get; init; } = [];
+
+        [CommandOption("--additional-admin-alias-domain <DOMAIN>")]
+        [Description("Declare an identity-only verified domain at birth and give every further administrator a confirmed alias <local part>@<domain> there, repeatable (ADR 1015/1294).")]
+        public string[] AdditionalAdministratorAliasDomains { get; init; } = [];
+
+        public override ValidationResult Validate()
         {
-            _ when base.Validate() is { Successful: false } failed => failed,
-            { Name: null or "" } => ValidationResult.Error("Missing required option --name."),
-            { AdministratorEmail: null or "" } => ValidationResult.Error("Missing required option --admin-email."),
-            { AdministratorDisplayName: null or "" } => ValidationResult.Error("Missing required option --admin-name."),
-            { RepositoryName: null or "" } => ValidationResult.Error("Missing required option --repository."),
-            { RecoveryCertificate: { Length: > 0 } file } when !File.Exists(file) =>
-                ValidationResult.Error($"No file at {file}."),
-            _ => ValidationResult.Success(),
-        };
+            if (base.Validate() is { Successful: false } failed)
+            {
+                return failed;
+            }
+
+            if (this is { Name: null or "" })
+            {
+                return ValidationResult.Error("Missing required option --name.");
+            }
+
+            if (this is { AdministratorEmail: null or "" })
+            {
+                return ValidationResult.Error("Missing required option --admin-email.");
+            }
+
+            if (this is { AdministratorDisplayName: null or "" })
+            {
+                return ValidationResult.Error("Missing required option --admin-name.");
+            }
+
+            if (this is { RepositoryName: null or "" })
+            {
+                return ValidationResult.Error("Missing required option --repository.");
+            }
+
+            if (this is { RecoveryCertificate: { Length: > 0 } file } && !File.Exists(file))
+            {
+                return ValidationResult.Error($"No file at {file}.");
+            }
+
+            foreach (var entry in AdditionalAdministrators)
+            {
+                var separator = entry.IndexOf('=');
+                if (separator <= 0 || separator == entry.Length - 1 || !entry[..separator].Contains('@'))
+                {
+                    return ValidationResult.Error($"--additional-admin takes EMAIL=NAME; '{entry}' is not that.");
+                }
+            }
+
+            return ValidationResult.Success();
+        }
     }
 
     protected override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -79,6 +123,17 @@ public sealed class TenantCreateCommand(ILogger<TenantCreateCommand> logger) : A
                 recoveryCertificatePem = settings.RecoveryCertificate is { Length: > 0 } file
                     ? await File.ReadAllTextAsync(file, cancellationToken)
                     : null,
+                administratorDomainReceives = settings.AdministratorDomainReceives,
+                additionalAdministrators = settings.AdditionalAdministrators.Select(entry =>
+                {
+                    var separator = entry.IndexOf('=');
+                    return new
+                    {
+                        email = entry[..separator].Trim(),
+                        displayName = entry[(separator + 1)..].Trim(),
+                    };
+                }).ToArray(),
+                additionalAdministratorAliasDomains = settings.AdditionalAdministratorAliasDomains,
             }, cancellationToken);
 
         var administrator = created.GetProperty("tenantAdministrator");

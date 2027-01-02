@@ -26,6 +26,8 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private int _tenantWormLockModeIndex;
     [ObservableProperty] private bool _tenantRequireMfa;
     [ObservableProperty] private bool _tenantAllowPasskeyLogin;
+    // Account-domain policy (ADR 1294): off by default — sign-in addresses live on verified identity domains.
+    [ObservableProperty] private bool _tenantAllowExternalAccountDomains;
     [ObservableProperty] private bool _tenantRequireDispositionReview;
     [ObservableProperty] private bool _tenantRestrictTagsToCatalog;
     // Data-classification clearance enforcement (ADR "Sensitivity clearance enforcement").
@@ -174,6 +176,7 @@ public sealed partial class MainWindowViewModel
         TenantWormLockModeIndex = s.WormLockMode;
         TenantRequireMfa = s.RequireMfa;
         TenantAllowPasskeyLogin = s.AllowPasskeyLogin;
+        TenantAllowExternalAccountDomains = s.AllowExternalAccountDomains;
         TenantRequireDispositionReview = s.RequireDispositionReview;
         TenantRestrictTagsToCatalog = s.RestrictTagsToCatalog;
         TenantEnforceClearance = s.EnforceClearance;

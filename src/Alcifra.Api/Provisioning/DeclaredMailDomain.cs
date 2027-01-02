@@ -39,7 +39,8 @@ public static class DeclaredMailDomain
         DateTimeOffset now,
         ILogger? logger = null,
         CancellationToken cancellationToken = default,
-        bool receiving = true)
+        bool receiving = true,
+        bool throwOnReceivingConflict = false)
     {
         var trimmed = (domain ?? string.Empty).Trim().TrimEnd('.');
         if (string.IsNullOrEmpty(trimmed))
@@ -60,17 +61,62 @@ public static class DeclaredMailDomain
         // IgnoreQueryFilters: provisioning runs at startup with no current tenant, so the tenant filter would
         // match nothing and this would re-add the row on every boot.
         var normalized = trimmed.ToUpperInvariant();
-        if (await dbContext.TenantMailDomains.IgnoreQueryFilters(["TenantFilter"])
-                .AnyAsync(d => d.TenantId == tenantId && d.NormalizedDomain == normalized, cancellationToken))
+        var existing = await dbContext.TenantMailDomains.IgnoreQueryFilters(["TenantFilter"])
+            .FirstOrDefaultAsync(d => d.TenantId == tenantId && d.NormalizedDomain == normalized, cancellationToken);
+        if (existing is not null)
         {
-            return false; // already ours: nothing to do, and re-adding would violate the per-tenant unique index
+            // The declaration may have grown since the row was created (ADR 1294: a tenant's own domain is also
+            // declared receiving by configuration). Add roles and verification; never take a role away — an
+            // administrator's removal of receiving is theirs, and the next boot must not undo it silently.
+            var changed = false;
+            if (!existing.IsIdentity)
+            {
+                existing.IsIdentity = true;
+                changed = true;
+            }
+
+            if (existing.VerifiedAt is null)
+            {
+                existing.VerifiedAt = now;
+                existing.VerificationToken = null;
+                changed = true;
+            }
+
+            if (receiving && !existing.IsReceiving)
+            {
+                if (await ReceivingElsewhereAsync(dbContext, normalized, existing.Id, cancellationToken))
+                {
+                    logger?.LogWarning(
+                        "Configured mail domain '{Domain}' is already receiving for a different tenant and was "
+                        + "NOT made receiving for {TenantId}; no mail will be accepted for it here.", trimmed, tenantId);
+                    if (throwOnReceivingConflict)
+                    {
+                        throw new Alcifra.Api.Errors.Exceptions.MailRouting.MailDomainAlreadyClaimedException(trimmed);
+                    }
+
+                    return false;
+                }
+
+                existing.IsReceiving = true;
+                changed = true;
+            }
+
+            if (!changed)
+            {
+                return false; // already ours in the declared shape: nothing to do
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            logger?.LogInformation(
+                "Configured mail domain {Domain} for tenant {TenantId} brought up to date ({Roles}).",
+                trimmed, tenantId, Roles(existing.IsIdentity, existing.IsReceiving));
+            return false;
         }
 
         // A RECEIVING domain is unique across the installation, so that check is global — a domain another tenant
         // already receives for must not be claimed here, and finding out by way of a constraint violation would take
         // the whole startup down. An identity-only domain routes nothing and may sit on several tenants (ADR 1015).
-        if (receiving && await dbContext.TenantMailDomains.IgnoreQueryFilters(["TenantFilter"])
-                .AnyAsync(d => d.NormalizedDomain == normalized && d.IsReceiving, cancellationToken))
+        if (receiving && await ReceivingElsewhereAsync(dbContext, normalized, exceptId: null, cancellationToken))
         {
             // The dangerous silence. The operator declared a domain, another tenant already holds it, and
             // without this the stack starts, looks healthy, and refuses every message for a reason nothing
@@ -78,6 +124,11 @@ public static class DeclaredMailDomain
             logger?.LogWarning(
                 "Configured mail domain '{Domain}' is already registered to a different tenant and was NOT "
                 + "claimed for {TenantId}; no mail will be accepted for it here.", trimmed, tenantId);
+            if (throwOnReceivingConflict)
+            {
+                throw new Alcifra.Api.Errors.Exceptions.MailRouting.MailDomainAlreadyClaimedException(trimmed);
+            }
+
             return false;
         }
 
@@ -102,4 +153,16 @@ public static class DeclaredMailDomain
 
         return true;
     }
+
+    private static Task<bool> ReceivingElsewhereAsync(
+        AlcifraDbContext dbContext, string normalized, Guid? exceptId, CancellationToken cancellationToken) =>
+        dbContext.TenantMailDomains.IgnoreQueryFilters(["TenantFilter"])
+            .AnyAsync(d => d.NormalizedDomain == normalized && d.IsReceiving && d.Id != exceptId, cancellationToken);
+
+    private static string Roles(bool isIdentity, bool isReceiving) => (isIdentity, isReceiving) switch
+    {
+        (true, true) => "identity and receiving",
+        (true, false) => "identity only",
+        _ => "receiving only",
+    };
 }

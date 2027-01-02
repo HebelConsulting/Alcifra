@@ -1731,6 +1731,12 @@
   <data name="TenantAllowPasskeyInfo" xml:space="preserve">
     <value>Wenn aktiviert, kann sich ein Benutzer dieses Mandanten, der einen Passkey registriert hat, allein damit anmelden — ohne Passwort. Ein Passkey mit Benutzerverifizierung ist phishing-resistente Mehrfaktor-Authentifizierung und erfüllt damit auch die obige Zwei-Faktor-Pflicht.</value>
   </data>
+  <data name="TenantAllowExternalAccountDomains" xml:space="preserve">
+    <value>Externe Kontodomains erlauben</value>
+  </data>
+  <data name="TenantAllowExternalAccountDomainsInfo" xml:space="preserve">
+    <value>Wenn aktiviert, können sich Benutzer mit jeder wohlgeformten E-Mail-Adresse anmelden, etwa auf einer Domain ihrer eigenen Organisation. Wenn deaktiviert, muss die Anmeldeadresse auf einer der verifizierten Identitätsdomains dieses Mandanten liegen. Identitäts-Aliase erfordern immer eine verifizierte Identitätsdomain.</value>
+  </data>
   <data name="TenantRequireDisposition" xml:space="preserve">
     <value>Aufbewahrungs-Aussonderungsprüfung erzwingen</value>
   </data>
@@ -4625,6 +4631,9 @@
   </data>
   <data name="ApiErrMailDomainNotVerified" xml:space="preserve">
     <value>Der TXT-Eintrag wurde noch nicht gefunden. Veröffentlichen Sie ihn in der DNS-Zone der Domäne und prüfen Sie erneut — ein neuer Eintrag kann etwas dauern.</value>
+  </data>
+  <data name="ApiErrUserEmailDomainNotIdentity" xml:space="preserve">
+    <value>Diese E-Mail-Adresse liegt auf keiner der verifizierten Identitätsdomains dieses Mandanten. Registrieren und verifizieren Sie die Domain zuerst als Identitätsdomain oder erlauben Sie externe Kontodomains für diesen Mandanten.</value>
   </data>
   <data name="CalendarUtc" xml:space="preserve">
     <value>UTC</value>

@@ -50,6 +50,9 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         // predates it. AllowExternalLinks stays false by design, so the caps only matter once someone opts in —
         // the DEMO tenant is the one exception, switched on by DemoDataSeeder so the kiosk can show the feature.
         builder.Property(t => t.ExternalLinkMaxDays).HasDefaultValue(180);
+        // Account addresses live on verified identity domains unless a tenant explicitly admits outside domains
+        // (ADR 1294). Store default false so every existing tenant keeps the strict default.
+        builder.Property(t => t.AllowExternalAccountDomains).HasDefaultValue(false);
         builder.Property(t => t.ExternalLinkDefaultAccesses).HasDefaultValue(5);
 
         // WORM Object Lock retention mode (ADR "WORM / immutable document versions"). Store default Governance

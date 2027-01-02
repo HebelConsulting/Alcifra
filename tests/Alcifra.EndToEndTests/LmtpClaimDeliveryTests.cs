@@ -47,8 +47,10 @@ public class LmtpClaimDeliveryTests
                 // Delivery accepts only a VERIFIED domain (#667). These fixtures stand in for a
                 // domain the operator declared, which arrives verified — the DNS challenge is the
                 // route for one an administrator adds in the UI, and is exercised by
-                // TenantMailDomainsTests rather than by every delivery test.
+                // TenantMailDomainsTests rather than by every delivery test. Receiving only: the
+                // tenant's other test users sit on outside domains (ADR 1294).
                 VerifiedAt = DateTimeOffset.UtcNow,
+                IsIdentity = false,
             });
             await db.SaveChangesAsync();
         }

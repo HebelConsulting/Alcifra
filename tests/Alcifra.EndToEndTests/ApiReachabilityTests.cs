@@ -464,7 +464,7 @@ public class ApiReachabilityTests(E2EApiFactory factory)
         var group = (await TestJson.Post(admin, "/api/groups", new { name = $"Reach {Guid.NewGuid():N}"[..14] })).GetProperty("id").GetGuid();
         (await admin.PostAsJsonAsync($"/api/groups/{group}/members", new { userId })).EnsureSuccessStatusCode();
         var leaver = (await TestJson.Post(admin, "/api/users",
-            new { email = $"reach-leaver-{Guid.NewGuid():N}@e2e.local", displayName = "Leaver", password = "e2e-seeded-reader-1234" })).GetProperty("id").GetGuid();
+            new { email = $"reach-leaver-{Guid.NewGuid():N}@{identity.GetProperty("domain").GetString()}", displayName = "Leaver", password = "e2e-seeded-reader-1234" })).GetProperty("id").GetGuid();
         (await admin.DeleteAsync($"/api/users/{leaver}")).EnsureSuccessStatusCode();
         using (var head = new HttpRequestMessage(HttpMethod.Head, $"/api/documents/{deleted}"))
         {

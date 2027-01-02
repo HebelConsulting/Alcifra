@@ -87,6 +87,10 @@ internal sealed class LegacySchemaContext(
         // migration fixtures write Tenant rows at revisions that predate it.
         modelBuilder.Entity<Tenant>().Ignore(t => t.CertificateSoftwareCompositeOnly);
 
+        // External account domains (ADR 1294): additive too; fixtures at earlier revisions write a Tenant row
+        // without it (42703 caught on the E2E leg).
+        modelBuilder.Entity<Tenant>().Ignore(t => t.AllowExternalAccountDomains);
+
         // Chat message edit history (#2952, ADR 1251): edited-at and concurrency token are additive on ChatMessages,
         // and the revision table is new; fixtures at an earlier revision write neither.
         modelBuilder.Entity<Domain.Documents.ChatMessage>()

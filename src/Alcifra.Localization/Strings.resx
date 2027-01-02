@@ -1731,6 +1731,12 @@
   <data name="TenantAllowPasskeyInfo" xml:space="preserve">
     <value>When on, a user in this tenant who has registered a passkey can sign in with it alone — no password. A passkey with user verification is phishing-resistant multi-factor, so it also satisfies the require-two-factor policy above.</value>
   </data>
+  <data name="TenantAllowExternalAccountDomains" xml:space="preserve">
+    <value>Allow external account domains</value>
+  </data>
+  <data name="TenantAllowExternalAccountDomainsInfo" xml:space="preserve">
+    <value>When on, users may sign in with any well-formed e-mail address, such as one at their own organisation's domain. When off, a sign-in address must sit on one of this tenant's verified identity domains. Identity aliases always require a verified identity domain.</value>
+  </data>
   <data name="TenantRequireDisposition" xml:space="preserve">
     <value>Require retention disposition review</value>
   </data>
@@ -4625,6 +4631,9 @@
   </data>
   <data name="ApiErrMailDomainNotVerified" xml:space="preserve">
     <value>The TXT record was not found yet. Publish it in the domain's DNS zone and check again — a new record can take a while to appear.</value>
+  </data>
+  <data name="ApiErrUserEmailDomainNotIdentity" xml:space="preserve">
+    <value>That e-mail address is not on one of this tenant's verified identity domains. Register and verify the domain as an identity domain first, or allow external account domains for this tenant.</value>
   </data>
   <data name="CalendarUtc" xml:space="preserve">
     <value>UTC</value>

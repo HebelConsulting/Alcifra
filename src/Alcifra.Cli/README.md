@@ -30,6 +30,7 @@ configured from a terminal or a script:
 |---|---|
 | `login`, `whoami` | Sign in (interactively, or as a service account) and show who you are acting as |
 | `tenant create`, `tenant standard-repository` | Provision a tenant with its first administrator; choose where Alcifra files what it brings |
+| `tenant account-domains show`, `set` | Whether sign-in addresses must sit on the tenant's verified identity domains (the default) or may use any well-formed domain (ADR 1294) |
 | `tenant recovery-certificate show`, `set`, `replace` | The tenant's recovery certificate (ADR 0960): every offline export is also sealed to it, so an archive stays readable after its cards expire. Only the PUBLIC certificate is uploaded; `set` refuses where one is set, `replace` where none is. Without one, every offline export is refused (`RECOVERY_CERTIFICATE_REQUIRED`). `show --pem` prints the certificate for a script |
 | `tenant offline-cache show`, `set` | What the tenant allows offline copies: desktop and phone apps' offline cache (what it may keep, how it unlocks and refreshes, how long it may stay unlocked) and offline write-back (`--write-back true|false`, allowed by default). It binds the apps, which honour it; a device cannot be forced |
 | `tenant push-server show`, `set`, `clear` | The tenant's own phone push server (ADR 1133): the address its phones are told to connect to, overriding the installation's default. `show` also reports the address actually offered — the tenant's, else the installation's, else the deployment configuration's |

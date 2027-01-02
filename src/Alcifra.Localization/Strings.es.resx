@@ -1731,6 +1731,12 @@
   <data name="TenantAllowPasskeyInfo" xml:space="preserve">
     <value>Cuando está activo, un usuario de este inquilino que haya registrado una passkey puede iniciar sesión solo con ella — sin contraseña. Una passkey con verificación de usuario es multifactor resistente al phishing, por lo que también satisface la política de dos factores anterior.</value>
   </data>
+  <data name="TenantAllowExternalAccountDomains" xml:space="preserve">
+    <value>Permitir dominios de cuenta externos</value>
+  </data>
+  <data name="TenantAllowExternalAccountDomainsInfo" xml:space="preserve">
+    <value>Cuando está activo, los usuarios pueden iniciar sesión con cualquier dirección de correo bien formada, por ejemplo de un dominio de su propia organización. Cuando está desactivado, la dirección de acceso debe pertenecer a uno de los dominios de identidad verificados de este inquilino. Los alias de identidad siempre requieren un dominio de identidad verificado.</value>
+  </data>
   <data name="TenantRequireDisposition" xml:space="preserve">
     <value>Requerir revisión de disposición de retención</value>
   </data>
@@ -4625,6 +4631,9 @@
   </data>
   <data name="ApiErrMailDomainNotVerified" xml:space="preserve">
     <value>Todavía no se ha encontrado el registro TXT. Publíquelo en la zona DNS del dominio y vuelva a comprobar: un registro nuevo puede tardar.</value>
+  </data>
+  <data name="ApiErrUserEmailDomainNotIdentity" xml:space="preserve">
+    <value>Esta dirección de correo no pertenece a ninguno de los dominios de identidad verificados de este inquilino. Registre y verifique primero el dominio como dominio de identidad o permita dominios de cuenta externos para este inquilino.</value>
   </data>
   <data name="CalendarUtc" xml:space="preserve">
     <value>UTC</value>

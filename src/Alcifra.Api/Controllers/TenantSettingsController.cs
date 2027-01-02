@@ -87,6 +87,9 @@ public class TenantSettingsController : ControllerBase
         public WormLockMode WormLockMode { get; set; }
         public bool RequireMfa { get; set; }
         public bool AllowPasskeyLogin { get; set; }
+        // Account-domain policy (ADR 1294): off = a sign-in address must sit on a verified identity domain;
+        // on = an account may sign in with any well-formed address (hosting companies, private addresses).
+        public bool AllowExternalAccountDomains { get; set; }
         public bool RequireDispositionReview { get; set; }
         // What a NEW user's IMAP "show all documents" preference is seeded from (#793): not a permission —
         // the projection grants nothing the ACL does not — just the tenant's starting position for a
@@ -186,6 +189,10 @@ public class TenantSettingsController : ControllerBase
         public bool AllowPasskeyLogin { get; set; }
         // Data-classification clearance enforcement (ADR "Sensitivity clearance enforcement").
         public bool EnforceClearance { get; set; }
+        // Account-domain policy (ADR 1294). Nullable so a client that predates the setting keeps its value
+        // rather than silently switching it off; clients that know it send the explicit boolean.
+        [System.Xml.Serialization.XmlElement(IsNullable = true)]
+        public bool? AllowExternalAccountDomains { get; set; }
     }
 
     public class UpdateRecordsSettingsRequest
@@ -440,6 +447,7 @@ public class TenantSettingsController : ControllerBase
             tenant.RequireMfa = request.RequireMfa;
             tenant.AllowPasskeyLogin = request.AllowPasskeyLogin;
             tenant.EnforceClearance = request.EnforceClearance;
+            tenant.AllowExternalAccountDomains = request.AllowExternalAccountDomains ?? tenant.AllowExternalAccountDomains;
             return Task.CompletedTask;
         }, cancellationToken);
 
@@ -603,14 +611,14 @@ public class TenantSettingsController : ControllerBase
     // (only whether one is set is captured, so the secret can never leak into the audit log).
     private sealed record SettingsSnapshot(
         string Name, string DefaultOcrLanguages, int AuditRetentionDays, int CheckoutTtlDays, int CheckoutWarningDays,
-        WormLockMode WormLockMode, bool RequireMfa, bool AllowPasskeyLogin, bool RequireDispositionReview,
-        bool RestrictTagsToCatalog, bool EnforceClearance,
+        WormLockMode WormLockMode, bool RequireMfa, bool AllowPasskeyLogin, bool AllowExternalAccountDomains,
+        bool RequireDispositionReview, bool RestrictTagsToCatalog, bool EnforceClearance,
         long? StorageQuotaBytes, int IncompleteUploadCleanupDays, string? AuditWebhookUrl, bool HasWebhookSecret,
         Guid? StandardRepositoryId, string? PushServerUrl)
     {
         public static SettingsSnapshot From(Tenant t) => new(
             t.Name, t.DefaultOcrLanguages, t.AuditRetentionDays, t.CheckoutTtlDays, t.CheckoutWarningDays,
-            t.WormLockMode, t.RequireMfa, t.AllowPasskeyLogin, t.RequireDispositionReview,
+            t.WormLockMode, t.RequireMfa, t.AllowPasskeyLogin, t.AllowExternalAccountDomains, t.RequireDispositionReview,
             t.RestrictTagsToCatalog, t.EnforceClearance,
             t.StorageQuotaBytes, t.IncompleteUploadCleanupDays, t.AuditWebhookUrl, t.AuditWebhookSecret is not null,
             t.StandardRepositoryId, t.PushServerUrl);
@@ -638,6 +646,7 @@ public class TenantSettingsController : ControllerBase
             Scalar("WORM lock mode", a.WormLockMode, b.WormLockMode);
             Text("Require MFA", OnOff(a.RequireMfa), OnOff(b.RequireMfa));
             Text("Allow passkey login", OnOff(a.AllowPasskeyLogin), OnOff(b.AllowPasskeyLogin));
+            Text("Allow external account domains", OnOff(a.AllowExternalAccountDomains), OnOff(b.AllowExternalAccountDomains));
             Text("Restrict tags to catalog", OnOff(a.RestrictTagsToCatalog), OnOff(b.RestrictTagsToCatalog));
             Text("Require disposition review", OnOff(a.RequireDispositionReview), OnOff(b.RequireDispositionReview));
             Text("Enforce clearance", OnOff(a.EnforceClearance), OnOff(b.EnforceClearance));
@@ -886,6 +895,7 @@ public class TenantSettingsController : ControllerBase
             WormLockMode = tenant.WormLockMode,
             RequireMfa = tenant.RequireMfa,
             AllowPasskeyLogin = tenant.AllowPasskeyLogin,
+            AllowExternalAccountDomains = tenant.AllowExternalAccountDomains,
             RestrictTagsToCatalog = tenant.RestrictTagsToCatalog,
             RequireDispositionReview = tenant.RequireDispositionReview,
             ImapShowAllDocumentsDefault = tenant.ImapShowAllDocumentsDefault,

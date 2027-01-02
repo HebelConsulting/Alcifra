@@ -62,6 +62,7 @@ public partial class ServiceWriteScopeTests
         ["DemoSeedItems.cs"] = Provisioning,
         ["KristallSamples.cs"] = Provisioning,
         ["CryptoDemoSeeder.cs"] = Provisioning,
+        ["SeedPeople.cs"] = Provisioning,
         ["KristallActivity.cs"] = Provisioning,
         ["FlightSchoolDemoSetup.cs"] = Provisioning,
         ["ModuleDemoSetup.cs"] = Provisioning,

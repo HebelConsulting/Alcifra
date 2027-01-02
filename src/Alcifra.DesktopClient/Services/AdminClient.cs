@@ -228,7 +228,7 @@ public sealed class AdminClient(ApiCore core)
 
     // ---- Tenant-admin settings (ADR "Tenant-admin settings tab") -----------------------------------
 
-    public sealed record TenantSettingsInfo(Guid Id, string Name, string Status, DateTimeOffset CreatedAt, string DefaultOcrLanguages, int AuditRetentionDays, int CheckoutTtlDays, int CheckoutWarningDays, int WormLockMode, bool RequireMfa, bool AllowPasskeyLogin, bool RequireDispositionReview, bool RestrictTagsToCatalog, bool EnforceClearance, bool ImapShowAllDocumentsDefault, bool ImapServerAvailable, bool AllowExternalLinks, int ExternalLinkMaxDays, int ExternalLinkDefaultAccesses, bool ShowExternalLinkUrl, long? StorageQuotaBytes, long StorageUsedBytes, int IncompleteUploadCleanupDays, string? AuditWebhookUrl, bool AuditWebhookConfigured, int AuditWebhookConsecutiveFailures, DateTimeOffset? AuditWebhookLastSuccessAt, DateTimeOffset? AuditWebhookLastFailureAt, DateTimeOffset? AuditWebhookNextAttemptAt, string? AuditWebhookLastError,
+    public sealed record TenantSettingsInfo(Guid Id, string Name, string Status, DateTimeOffset CreatedAt, string DefaultOcrLanguages, int AuditRetentionDays, int CheckoutTtlDays, int CheckoutWarningDays, int WormLockMode, bool RequireMfa, bool AllowPasskeyLogin, bool AllowExternalAccountDomains, bool RequireDispositionReview, bool RestrictTagsToCatalog, bool EnforceClearance, bool ImapShowAllDocumentsDefault, bool ImapServerAvailable, bool AllowExternalLinks, int ExternalLinkMaxDays, int ExternalLinkDefaultAccesses, bool ShowExternalLinkUrl, long? StorageQuotaBytes, long StorageUsedBytes, int IncompleteUploadCleanupDays, string? AuditWebhookUrl, bool AuditWebhookConfigured, int AuditWebhookConsecutiveFailures, DateTimeOffset? AuditWebhookLastSuccessAt, DateTimeOffset? AuditWebhookLastFailureAt, DateTimeOffset? AuditWebhookNextAttemptAt, string? AuditWebhookLastError,
         // Outbound mail (#1337). No password: the server reports only whether one is stored.
         string? SmtpHost, int SmtpPort, bool SmtpUseStartTls, string? SmtpUser, bool SmtpPasswordSet,
         string? SmtpFromAddress, string? SmtpFromName,
@@ -775,6 +775,7 @@ public sealed class AdminClient(ApiCore core)
         j.TryGetProperty("wormLockMode", out var w) ? w.GetInt32() : 0,
         j.TryGetProperty("requireMfa", out var m) && m.ValueKind == JsonValueKind.True,
         j.TryGetProperty("allowPasskeyLogin", out var pk) && pk.ValueKind == JsonValueKind.True,
+        j.TryGetProperty("allowExternalAccountDomains", out var aed) && aed.ValueKind == JsonValueKind.True,
         j.TryGetProperty("requireDispositionReview", out var dr) && dr.ValueKind == JsonValueKind.True,
         j.TryGetProperty("restrictTagsToCatalog", out var rt) && rt.ValueKind == JsonValueKind.True,
         j.TryGetProperty("enforceClearance", out var ec) && ec.ValueKind == JsonValueKind.True,

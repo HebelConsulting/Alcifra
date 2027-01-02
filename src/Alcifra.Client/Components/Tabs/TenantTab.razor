@@ -100,6 +100,11 @@
                        Label="@Strings.Get("TenantAllowPasskey")" />
             <InfoButton Text="@(Strings.Get("TenantAllowPasskeyInfo"))" />
         </div>
+        <div class="wb-setting-row mb-3">
+            <MudSwitch T="bool" @bind-Value="_tenantEdit.AllowExternalAccountDomains" Disabled="@(!Editing("security"))" Color="Color.Primary" Class="flex-grow-1"
+                       Label="@Strings.Get("TenantAllowExternalAccountDomains")" />
+            <InfoButton Text="@(Strings.Get("TenantAllowExternalAccountDomainsInfo"))" />
+        </div>
         <div class="wb-setting-row mb-4">
             <MudSwitch T="bool" @bind-Value="_tenantEdit.EnforceClearance" Disabled="@(!Editing("security"))" Color="Color.Primary" Class="flex-grow-1"
                        Label="@Strings.Get("TenantEnforceClearance")" />
@@ -551,7 +556,7 @@
     private void SyncTenantEditFromTenant()
     {
         if (_tenant is null) return;
-        _tenantEdit = new TenantSettingsEdit { Name = _tenant.Name, AuditRetentionDays = _tenant.AuditRetentionDays, CheckoutTtlDays = _tenant.CheckoutTtlDays, CheckoutWarningDays = _tenant.CheckoutWarningDays, WormLockMode = _tenant.WormLockMode, RequireMfa = _tenant.RequireMfa, AllowPasskeyLogin = _tenant.AllowPasskeyLogin, RequireDispositionReview = _tenant.RequireDispositionReview, RestrictTagsToCatalog = _tenant.RestrictTagsToCatalog, EnforceClearance = _tenant.EnforceClearance, ImapShowAllDocumentsDefault = _tenant.ImapShowAllDocumentsDefault, AllowExternalLinks = _tenant.AllowExternalLinks, ShowExternalLinkUrl = _tenant.ShowExternalLinkUrl, ExternalLinkMaxDays = _tenant.ExternalLinkMaxDays, ExternalLinkDefaultAccesses = _tenant.ExternalLinkDefaultAccesses, StorageQuotaMb = _tenant.StorageQuotaBytes is { } b ? (int)(b / (1024 * 1024)) : null, IncompleteUploadCleanupDays = _tenant.IncompleteUploadCleanupDays, AuditWebhookUrl = _tenant.AuditWebhookUrl, AuditWebhookSecret = null, SmtpHost = _tenant.SmtpHost, SmtpPort = _tenant.SmtpPort == 0 ? 587 : _tenant.SmtpPort, SmtpUseStartTls = _tenant.SmtpUseStartTls, SmtpUser = _tenant.SmtpUser, SmtpPassword = null, SmtpFromAddress = _tenant.SmtpFromAddress, SmtpFromName = _tenant.SmtpFromName, PushServer = _tenant.PushServer ?? string.Empty, StandardRepositoryId = _tenant.StandardRepositoryId };
+        _tenantEdit = new TenantSettingsEdit { Name = _tenant.Name, AuditRetentionDays = _tenant.AuditRetentionDays, CheckoutTtlDays = _tenant.CheckoutTtlDays, CheckoutWarningDays = _tenant.CheckoutWarningDays, WormLockMode = _tenant.WormLockMode, RequireMfa = _tenant.RequireMfa, AllowPasskeyLogin = _tenant.AllowPasskeyLogin, AllowExternalAccountDomains = _tenant.AllowExternalAccountDomains, RequireDispositionReview = _tenant.RequireDispositionReview, RestrictTagsToCatalog = _tenant.RestrictTagsToCatalog, EnforceClearance = _tenant.EnforceClearance, ImapShowAllDocumentsDefault = _tenant.ImapShowAllDocumentsDefault, AllowExternalLinks = _tenant.AllowExternalLinks, ShowExternalLinkUrl = _tenant.ShowExternalLinkUrl, ExternalLinkMaxDays = _tenant.ExternalLinkMaxDays, ExternalLinkDefaultAccesses = _tenant.ExternalLinkDefaultAccesses, StorageQuotaMb = _tenant.StorageQuotaBytes is { } b ? (int)(b / (1024 * 1024)) : null, IncompleteUploadCleanupDays = _tenant.IncompleteUploadCleanupDays, AuditWebhookUrl = _tenant.AuditWebhookUrl, AuditWebhookSecret = null, SmtpHost = _tenant.SmtpHost, SmtpPort = _tenant.SmtpPort == 0 ? 587 : _tenant.SmtpPort, SmtpUseStartTls = _tenant.SmtpUseStartTls, SmtpUser = _tenant.SmtpUser, SmtpPassword = null, SmtpFromAddress = _tenant.SmtpFromAddress, SmtpFromName = _tenant.SmtpFromName, PushServer = _tenant.PushServer ?? string.Empty, StandardRepositoryId = _tenant.StandardRepositoryId };
         _tenantEditOcr = new HashSet<string>(_tenant.DefaultOcrLanguages.Split('+', StringSplitOptions.RemoveEmptyEntries));
     }
 
@@ -613,7 +618,7 @@
                 defaultOcrLanguages = string.Join('+', _ocrCatalog.Select(l => l.Code).Where(c => _tenantEditOcr.Contains(c))),
                 restrictTagsToCatalog = _tenantEdit.RestrictTagsToCatalog,
             },
-            "security" => new { requireMfa = _tenantEdit.RequireMfa, allowPasskeyLogin = _tenantEdit.AllowPasskeyLogin, enforceClearance = _tenantEdit.EnforceClearance },
+            "security" => new { requireMfa = _tenantEdit.RequireMfa, allowPasskeyLogin = _tenantEdit.AllowPasskeyLogin, enforceClearance = _tenantEdit.EnforceClearance, allowExternalAccountDomains = _tenantEdit.AllowExternalAccountDomains },
             "records" => new { auditRetentionDays = _tenantEdit.AuditRetentionDays, wormLockMode = _tenantEdit.WormLockMode, requireDispositionReview = _tenantEdit.RequireDispositionReview },
             "checkout" => new { checkoutTtlDays = _tenantEdit.CheckoutTtlDays, checkoutWarningDays = _tenantEdit.CheckoutWarningDays },
             "storage" => new
@@ -881,6 +886,7 @@
         public int WormLockMode { get; set; }
         public bool RequireMfa { get; set; }
         public bool AllowPasskeyLogin { get; set; }
+        public bool AllowExternalAccountDomains { get; set; }
         public bool RequireDispositionReview { get; set; }
         public bool RestrictTagsToCatalog { get; set; }
         public bool EnforceClearance { get; set; }
@@ -927,6 +933,7 @@
         public int WormLockMode { get; set; }
         public bool RequireMfa { get; set; }
         public bool AllowPasskeyLogin { get; set; }
+        public bool AllowExternalAccountDomains { get; set; }
         public bool RequireDispositionReview { get; set; }
         public bool RestrictTagsToCatalog { get; set; }
         public bool EnforceClearance { get; set; }

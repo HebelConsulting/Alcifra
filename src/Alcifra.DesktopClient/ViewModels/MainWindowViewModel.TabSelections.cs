@@ -307,7 +307,7 @@ public sealed partial class MainWindowViewModel
                     : string.Join('+', _tenantStagedOcrCodes),
                 restrictTagsToCatalog = TenantRestrictTagsToCatalog,
             },
-            "security" => new { requireMfa = TenantRequireMfa, allowPasskeyLogin = TenantAllowPasskeyLogin, enforceClearance = TenantEnforceClearance },
+            "security" => new { requireMfa = TenantRequireMfa, allowPasskeyLogin = TenantAllowPasskeyLogin, enforceClearance = TenantEnforceClearance, allowExternalAccountDomains = TenantAllowExternalAccountDomains },
             "records" => new { auditRetentionDays = TenantAuditRetentionDays, wormLockMode = TenantWormLockModeIndex, requireDispositionReview = TenantRequireDispositionReview },
             "checkout" => new { checkoutTtlDays = TenantCheckoutTtlDays, checkoutWarningDays = TenantCheckoutWarningDays },
             "storage" => new

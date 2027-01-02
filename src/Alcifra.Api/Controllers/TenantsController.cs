@@ -102,6 +102,33 @@ public class TenantsController : ControllerBase
         /// tenant settings door.
         /// </summary>
         public string? RecoveryCertificatePem { get; set; }
+
+        /// <summary>
+        /// Declares the administrator's e-mail domain as a verified RECEIVING domain as well as an identity domain
+        /// (ADR 1294), so a configuration-seeded tenant can receive mail on its own domain without a DNS challenge.
+        /// Off by default: the domain is identity-only, and another tenant may hold it too.
+        /// </summary>
+        [System.Xml.Serialization.XmlElement(IsNullable = true)]
+        public bool? AdministratorDomainReceives { get; set; }
+
+        /// <summary>
+        /// Further tenant administrators created with the same initial password as the first (ADR 1294). Each
+        /// administrator's own e-mail domain is declared as a verified identity domain for the tenant.
+        /// </summary>
+        public List<AdditionalTenantAdministratorRequest> AdditionalAdministrators { get; set; } = [];
+
+        /// <summary>
+        /// Identity-only verified domains to declare at birth; every further administrator gets a confirmed
+        /// alias `<local part>@<domain>` on each (ADR 1015/1294).
+        /// </summary>
+        public List<string> AdditionalAdministratorAliasDomains { get; set; } = [];
+    }
+
+    public class AdditionalTenantAdministratorRequest
+    {
+        public string Email { get; set; } = string.Empty;
+
+        public string DisplayName { get; set; } = string.Empty;
     }
 
     public class TenantAdministratorResource
@@ -128,6 +155,8 @@ public class TenantsController : ControllerBase
         public string Name { get; set; } = string.Empty;
 
         public TenantAdministratorResource TenantAdministrator { get; set; } = new();
+
+        public List<TenantAdministratorResource> AdditionalAdministrators { get; set; } = [];
 
         public CreatedRepositoryResource Repository { get; set; } = new();
     }
@@ -160,7 +189,11 @@ public class TenantsController : ControllerBase
             request.RepositoryName,
             administratorPassword: request.AdministratorPassword,
             cancellationToken: cancellationToken,
-            recoveryCertificatePem: request.RecoveryCertificatePem);
+            recoveryCertificatePem: request.RecoveryCertificatePem,
+            additionalAdministrators: [.. (request.AdditionalAdministrators ?? []).Select(a =>
+                new AdditionalTenantAdministrator((a.Email ?? string.Empty).Trim(), (a.DisplayName ?? string.Empty).Trim()))],
+            administratorDomainReceives: request.AdministratorDomainReceives ?? false,
+            additionalAdministratorAliasDomains: request.AdditionalAdministratorAliasDomains ?? []);
 
         // Alcifra's own manual, filed into the new tenant's standard repository at its founding (ADR 0891) — after
         // the provisioning commit, in a scope of its own whose tenant is the new one. A refusal is logged, never thrown.
@@ -179,6 +212,12 @@ public class TenantsController : ControllerBase
                 Email = provisioned.AdministratorEmail,
                 Password = provisioned.AdministratorPassword,
             },
+            AdditionalAdministrators = [.. provisioned.AdditionalAdministrators.Select(a => new TenantAdministratorResource
+            {
+                Id = a.Id,
+                Email = a.Email,
+                Password = provisioned.AdministratorPassword,
+            })],
             Repository = new CreatedRepositoryResource
             {
                 Id = provisioned.RepositoryId,

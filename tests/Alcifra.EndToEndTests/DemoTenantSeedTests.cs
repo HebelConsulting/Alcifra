@@ -44,6 +44,7 @@ public class DemoTenantSeedTests(E2EApiFactory factory)
             ["Demo:Administrator:Email"] = $"admin@{domain}",
             ["Demo:Administrator:Password"] = Password,
             ["Demo:RepositoryName"] = "Demo Repository",
+            ["Demo:IdentityDomains"] = $"personal-{run}.e2e.local",
         }).Build();
 
         using (var scope = factory.Services.CreateScope())
@@ -105,9 +106,27 @@ public class DemoTenantSeedTests(E2EApiFactory factory)
             var basicEntry = await db.MaskVersions.SingleAsync(v => v.MaskId == WellKnownMaskIds.BasicEntry && v.IsCurrent);
             Assert.Equal((7, 10), (basicEntry.ReviewSlaDays, basicEntry.RetentionYears));
 
-            // The advertised logins: Anna works in Accounting with Lukas, Tom only reads, like Sofia.
+            // The advertised logins: Anna works in Accounting with Lukas, Tom only reads, like Sofia; and the four
+            // seeded tenant administrators are present too (ADR 1294).
             var users = await db.Users.ToDictionaryAsync(u => u.Email.Split('@')[0], u => u);
-            Assert.Equal(new[] { "admin", "anna", "lukas", "sofia", "tom" }, users.Keys.Order().ToArray());
+            Assert.Equal(
+                new[] { "admin", "alexandros.papadopoulos", "anna", "florian.hebel", "lukas", "mihaela.hebel", "sofia", "thomas.amrein", "tom" },
+                users.Keys.Order().ToArray());
+            Assert.All(
+                new[] { "florian.hebel", "mihaela.hebel", "alexandros.papadopoulos", "thomas.amrein" },
+                local => Assert.True(users[local].IsTenantAdmin));
+
+            // The administrator's domain is declared verified identity AND receiving (ADR 1294); the configured
+            // personal domain is identity-only, and each seeded person carries a confirmed alias on it.
+            var demoDomains = await db.TenantMailDomains.ToDictionaryAsync(d => d.Domain, d => d);
+            Assert.True(demoDomains[domain].IsIdentity && demoDomains[domain].IsReceiving);
+            Assert.NotNull(demoDomains[domain].VerifiedAt);
+            var personalDomain = $"personal-{run}.e2e.local";
+            Assert.True(demoDomains[personalDomain].IsIdentity);
+            Assert.False(demoDomains[personalDomain].IsReceiving);
+            var personalAlias = $"florian.hebel@{personalDomain}".ToUpperInvariant();
+            Assert.True(await db.UserIdentityAliases.AnyAsync(a =>
+                a.UserId == users["florian.hebel"].Id && a.NormalizedAddress == personalAlias));
             Assert.Equal(("Anna Meyer", "Tom Fischer"), (users["anna"].DisplayName, users["tom"].DisplayName));
             Assert.All(new[] { "anna", "tom" }, u => Assert.EndsWith($"@{domain}", users[u].Email));
 

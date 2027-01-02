@@ -47,12 +47,13 @@ public class WebTenantSettingsTests
                 .Filter(new() { HasTextRegex = new Regex($"^{Regex.Escape(group)}(Edit)?$") })).ToBeVisibleAsync();
         }
 
-        // Each explainable setting carries an info button (hover tooltip) — twenty-two: the seventeen from the
+        // Each explainable setting carries an info button (hover tooltip) — twenty-three: the seventeen from the
         // regrouping, the Mail group's IMAP seed default (#793), the standard repository (ADR 0892), the
-        // offline-cache policy (#1742), the offline write-back switch (ADR 1230) and the phone push server
-        // (#2619). The webhook secret + delivery-health buttons render only in edit mode / when a webhook is
-        // configured, and the count still DEPENDS on external links being on for the demo tenant (ADR 0214).
-        await Expect(view.GetByRole(AriaRole.Button, new() { Name = "Explanation" })).ToHaveCountAsync(22);
+        // offline-cache policy (#1742), the offline write-back switch (ADR 1230), the phone push server (#2619)
+        // and the per-tenant external account-domain switch (ADR 1294). The webhook secret + delivery-health
+        // buttons render only in edit mode / when a webhook is configured, and the count still DEPENDS on
+        // external links being on for the demo tenant (ADR 0214).
+        await Expect(view.GetByRole(AriaRole.Button, new() { Name = "Explanation" })).ToHaveCountAsync(23);
 
         // The storage-usage line (ADR "Per-tenant storage quota") shows how much is used vs the limit.
         await Expect(view.GetByText("Used:")).ToBeVisibleAsync();

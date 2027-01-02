@@ -173,6 +173,14 @@ public class Tenant : IConcurrencyTracked
     public bool AllowExternalLinks { get; set; }
 
     /// <summary>
+    /// Whether a user's sign-in address may live on a domain this tenant has not declared as a verified identity
+    /// domain (ADR 1294). Off by default: an account address must sit on one of the tenant's verified identity
+    /// domains. A hosting company running one tenant for many organisations turns this on so its users can sign in
+    /// with their own outside addresses; identity aliases still require a verified identity domain either way.
+    /// </summary>
+    public bool AllowExternalAccountDomains { get; set; }
+
+    /// <summary>
     /// What a NEW user's IMAP "show all documents" preference is seeded from (#793, ADR 0710). Defaults to
     /// TRUE — a mail client showing only .eml files in a document archive looks broken rather than filtered,
     /// and the projection grants nothing: every listed item still passes the caller's effective-rights check,

@@ -39,12 +39,15 @@ public class WebFolderSubscriptionTests
         var follow = page.Locator("[data-pane='chat']").GetByRole(AriaRole.Button, new() { Name = "Follow folder" });
         await Expect(follow).ToBeVisibleAsync();
 
+        // Wait for the bell's state, not the transient snackbar: the snackbar appears inside the toggle before
+        // Blazor has finished the handler, so a second click right after it can race the toggle guard (and the
+        // toast itself can be gone before a loaded runner samples it).
         await follow.ClickAsync();
-        await Expect(page.GetByText("Following this folder and everything in it.")).ToBeVisibleAsync();
+        await Expect(follow).ToHaveAttributeAsync("aria-pressed", "true");
         Assert.True(await SubscribedAsync());
 
         await follow.ClickAsync();
-        await Expect(page.GetByText("Unfollowed folder.")).ToBeVisibleAsync();
+        await Expect(follow).ToHaveAttributeAsync("aria-pressed", "false");
         Assert.False(await SubscribedAsync());
     }
 }

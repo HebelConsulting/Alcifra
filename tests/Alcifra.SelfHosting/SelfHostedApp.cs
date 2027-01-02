@@ -404,6 +404,10 @@ public sealed class SelfHostedApp : IAsyncDisposable
             ["Demo__Administrator__Password"] = AdminPassword,
             ["Demo__Administrator__DisplayName"] = AdminDisplayName,
             ["Demo__RepositoryName"] = "Demo Repository",
+            // The UI suites and the manual capture create users on arbitrary test domains in the shared Demo
+            // tenant; the explicit external-account-domains switch (ADR 1294) admits them here. The kiosk does
+            // not set it, so the public Demo stays strict.
+            ["Demo__AllowExternalAccountDomains"] = "true",
         };
         // Deterministic capture (ADR 0510): a fixed demo clock only when the caller asked for one.
         if (!string.IsNullOrWhiteSpace(_ocrUrl))

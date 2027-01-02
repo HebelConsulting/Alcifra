@@ -23,6 +23,7 @@
             {
                 <MudTooltip Text="@(FolderSubscribed ? Strings.Get("UnfollowFolder") : Strings.Get("FollowFolder"))">
                     <MudIconButton Size="Size.Small" aria-label="Follow folder"
+                                   aria-pressed="@(FolderSubscribed ? "true" : "false")"
                                    Icon="@(FolderSubscribed ? Icons.Material.Filled.Notifications : Icons.Material.Outlined.NotificationsNone)"
                                    Color="@(FolderSubscribed ? Color.Primary : Color.Default)"
                                    OnClick="@(() => ToggleFolderSubscription.InvokeAsync())" />

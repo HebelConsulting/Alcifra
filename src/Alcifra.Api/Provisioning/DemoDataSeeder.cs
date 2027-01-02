@@ -49,8 +49,18 @@ public static class DemoDataSeeder
         // while auth keeps the real clock. Production/kiosk leave Demo:Clock unset, so this is System there too.
         var clock = services.GetRequiredKeyedService<TimeProvider>("demo-clock");
 
-        if (await dbContext.Tenants.AnyAsync(t => t.Name == demoTenantName && t.Status == TenantStatus.Active))
+        if (await dbContext.Tenants.FirstOrDefaultAsync(t => t.Name == demoTenantName && t.Status == TenantStatus.Active) is { } existing)
         {
+            services.GetRequiredService<CurrentTenantAccessor>().TenantId = existing.Id;
+            var now = clock.GetUtcNow();
+            // Identity domains and the seeded personal administrators are idempotent on a kept volume too, so a
+            // local database predating this seed gains them without a wipe (ADR 1294).
+            await DeclareIdentityDomainsAsync(dbContext, configuration, existing.Id, demoAdminEmail, now);
+            await SeedPeople.EnsureAdministratorsAsync(services, dbContext, existing, KristallSamples.MailDomain(demoAdminEmail),
+                demoAdminPassword, now, slug => DemoId.For(existing.Id, slug));
+            await AddPersonalAliasesAsync(dbContext, configuration, existing.Id, demoAdminEmail, now,
+                slug => DemoId.For(existing.Id, slug));
+
             // The one heal that runs on an EXISTING demo volume (#574's lesson): the founding-admin bundle
             // gains rights over time, and a tenant provisioned before one existed strands its admin without
             // it — CanManageMailRouting (#703) arrived after every long-lived dev volume did. Grant-if-absent
@@ -58,7 +68,7 @@ public static class DemoDataSeeder
             // apart from "never had it" for a bool, so on the DEMO tenant the seed's answer wins.
             var normalized = demoAdminEmail.ToUpperInvariant();
             var admin = await dbContext.Users.IgnoreQueryFilters(["TenantFilter"])
-                .Where(u => dbContext.Tenants.Any(t => t.Id == u.TenantId && t.Name == demoTenantName))
+                .Where(u => u.TenantId == existing.Id)
                 .SingleOrDefaultAsync(u => u.NormalizedEmail == normalized);
             if (admin is { CanManageMailRouting: false })
             {
@@ -66,6 +76,8 @@ public static class DemoDataSeeder
                 await dbContext.SaveChangesAsync();
             }
 
+            await TenantSeedSwitches.AllowExternalAccountDomainsIfConfiguredAsync(
+                dbContext, configuration, existing.Id, "Demo:AllowExternalAccountDomains");
             await DemoEmailHeal.HealUnclassifiedEmailsAsync(services, dbContext, demoTenantName, CancellationToken.None);
             await AllowUnattestedIfConfiguredAsync(services, dbContext, configuration, demoTenantName);
             return;
@@ -86,12 +98,17 @@ public static class DemoDataSeeder
             // createdAt (#832): the Tenant tab renders Created, and a real-clock stamp made every reseed —
             // and every manual capture — show the boot minute there.
             createdAt: clock.GetUtcNow(),
-            recoveryCertificatePem: ConfiguredRecoveryCertificate.Read(services, "Demo"));
+            recoveryCertificatePem: ConfiguredRecoveryCertificate.Read(services, "Demo"),
+            additionalAdministrators: SeedPeople.AdditionalAdministrators(KristallSamples.MailDomain(demoAdminEmail)));
 
         // The archive reads masks/field definitions and relies on SaveChanges' required-field validation, all
         // tenant-filtered — so set the tenant on the accessor the DbContext reads from (nothing did, since this
         // isn't a request). Provisioning above runs before this with no tenant set, like the platform-admin path.
         services.GetRequiredService<CurrentTenantAccessor>().TenantId = provisioned.TenantId;
+
+        await DeclareIdentityDomainsAsync(dbContext, configuration, provisioned.TenantId, demoAdminEmail, clock.GetUtcNow());
+        await TenantSeedSwitches.AllowExternalAccountDomainsIfConfiguredAsync(
+            dbContext, configuration, provisioned.TenantId, "Demo:AllowExternalAccountDomains");
 
         // The manual's sealed-audience figures (#2314) are made with INVENTED hardware keys — self-signed
         // certificates belonging to no real device — so the capture's own stack admits hardware without
@@ -106,6 +123,20 @@ public static class DemoDataSeeder
                 LinkTokenSeed: "simplarchive-demo-seewelle-service-agreement-v1"));
         await SeedAdvertisedColleaguesAsync(archive, demoAdminPassword, provisioned.AdministratorEmail);
         await SeedRawDisclosureContactAsync(archive.Seed);
+
+        // The seeded personal administrators' confirmed aliases (ADR 1294) and the known demo password for their
+        // IMAP/DAV devices, like every other seeded login.
+        var demoDomain = KristallSamples.MailDomain(demoAdminEmail);
+        var personalEmails = SeedPeople.Administrators
+            .Select(p => p.Email(demoDomain).ToUpperInvariant())
+            .ToArray();
+        var personalAdmins = await dbContext.Users
+            .Where(u => u.TenantId == provisioned.TenantId && personalEmails.Contains(u.NormalizedEmail))
+            .Select(u => u.Id)
+            .ToListAsync();
+        await DemoSeedItems.EnableDavAndImapAsync(dbContext, new PasswordHasher<User>(), demoAdminPassword, [.. personalAdmins], clock.GetUtcNow());
+        await AddPersonalAliasesAsync(dbContext, configuration, provisioned.TenantId, demoAdminEmail, clock.GetUtcNow(),
+            slug => DemoId.For(provisioned.TenantId, slug));
 
         // The machine principal a migration reads this tenant WITH (ADR 0585). Seeded from configuration for the
         // same reason as the interop tenant's: a service-account secret is shown once and stored hashed, so a
@@ -136,6 +167,46 @@ public static class DemoDataSeeder
         // LicensingDemo:ServiceAccount:* is configured, which only that module's local demo does.
         await LicensingDemoSetup.AddIfConfiguredAsync(services, dbContext, configuration, provisioned.TenantId,
             provisioned.AdministratorId, clock.GetUtcNow());
+    }
+
+    /// <summary>
+    /// Declares the Demo tenant's configured extra identity domains (personal alias domains, the Flight School
+    /// domain) and keeps the administrator's own domain receiving (ADR 1294).
+    /// </summary>
+    private static async Task DeclareIdentityDomainsAsync(
+        AlcifraDbContext dbContext, IConfiguration configuration, Guid tenantId, string adminEmail, DateTimeOffset now)
+    {
+        var adminDomain = KristallSamples.MailDomain(adminEmail);
+        await DeclaredMailDomain.EnsureAsync(dbContext, tenantId, adminDomain, now, receiving: true);
+        foreach (var domain in SeedPeople.Domains(configuration["Demo:IdentityDomains"]))
+        {
+            await DeclaredMailDomain.EnsureAsync(dbContext, tenantId, domain, now, receiving: false);
+        }
+    }
+
+    /// <summary>Confirmed aliases for the seeded personal administrators on the Demo tenant's configured identity domains.</summary>
+    private static async Task AddPersonalAliasesAsync(
+        AlcifraDbContext dbContext, IConfiguration configuration, Guid tenantId, string adminEmail,
+        DateTimeOffset now, Func<string, Guid> idFor)
+    {
+        var domains = SeedPeople.Domains(configuration["Demo:IdentityDomains"]);
+        if (domains.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var person in SeedPeople.Administrators)
+        {
+            var email = person.Email(KristallSamples.MailDomain(adminEmail));
+            var user = await dbContext.Users.IgnoreQueryFilters(["TenantFilter"])
+                .SingleOrDefaultAsync(u => u.TenantId == tenantId && u.NormalizedEmail == email.ToUpperInvariant());
+            if (user is null)
+            {
+                continue;
+            }
+
+            await SeedPeople.AddAliasesAsync(dbContext, tenantId, user, domains.Select(person.Email), now, idFor);
+        }
     }
 
     /// <summary>

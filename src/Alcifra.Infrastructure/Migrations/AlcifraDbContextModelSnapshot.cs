@@ -3480,6 +3480,11 @@ namespace Alcifra.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AllowExternalAccountDomains")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("AllowExternalLinks")
                         .HasColumnType("boolean");
 

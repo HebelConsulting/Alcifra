@@ -18,6 +18,12 @@ namespace Alcifra.Api.Provisioning;
 /// The outcome of provisioning a tenant — includes the administrator's initial password, which is only
 /// ever available here (it's stored hashed and never retrievable again).
 /// </summary>
+/// <summary>A further tenant administrator created with the tenant at birth (ADR 1294).</summary>
+public sealed record AdditionalTenantAdministrator(string Email, string DisplayName);
+
+/// <summary>A further administrator as provisioned — its id, address and display name.</summary>
+public sealed record ProvisionedAdministrator(Guid Id, string Email, string DisplayName);
+
 public sealed record ProvisionedTenant(
     Guid TenantId,
     string TenantName,
@@ -25,7 +31,8 @@ public sealed record ProvisionedTenant(
     string AdministratorEmail,
     string AdministratorPassword,
     Guid RepositoryId,
-    string RepositoryName);
+    string RepositoryName,
+    IReadOnlyList<ProvisionedAdministrator> AdditionalAdministrators);
 
 /// <summary>
 /// Provisions a new tenant: the Tenant, its 3 well-known masks, a full-rights TenantAdministrator User, and
@@ -47,7 +54,10 @@ public interface ITenantProvisioningService
         CancellationToken cancellationToken = default,
         Func<string, Guid>? idFor = null,
         DateTimeOffset? createdAt = null,
-        string? recoveryCertificatePem = null);
+        string? recoveryCertificatePem = null,
+        IReadOnlyList<AdditionalTenantAdministrator>? additionalAdministrators = null,
+        bool administratorDomainReceives = false,
+        IReadOnlyList<string>? additionalAdministratorAliasDomains = null);
 }
 
 public sealed class TenantProvisioningService : ITenantProvisioningService
@@ -88,7 +98,10 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
         CancellationToken cancellationToken = default,
         Func<string, Guid>? idFor = null,
         DateTimeOffset? createdAt = null,
-        string? recoveryCertificatePem = null)
+        string? recoveryCertificatePem = null,
+        IReadOnlyList<AdditionalTenantAdministrator>? additionalAdministrators = null,
+        bool administratorDomainReceives = false,
+        IReadOnlyList<string>? additionalAdministratorAliasDomains = null)
     {
         // createdAt rides along with idFor (#832, same reason as #781's ids): the demo tenant is torn down
         // and reseeded nightly, and a real-clock Created stamp made every reseed — and every manual capture —
@@ -171,6 +184,47 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
         // The default sensitivity labels (ADR "Configurable sensitivity labels + upload defaults").
         await _sensitivityLabelSeeder.EnsureDefaultLabelsAsync(tenant.Id, cancellationToken);
 
+        // The founder's e-mail domain is declared as a verified identity domain at birth (ADR 1294): the account
+        // address lives on it, and an administrator need not prove with DNS what the provisioning operator already
+        // asserted. `tenant create --admin-domain-receiving` declares it receiving too; every further
+        // administrator's domain and the alias domains are declared the same way, identity-only.
+        var additional = additionalAdministrators ?? [];
+        var administratorDomain = MailDomainOf(administratorEmail);
+        await DeclaredMailDomain.EnsureAsync(
+            _dbContext, tenant.Id, administratorDomain, at, _logger, cancellationToken,
+            receiving: administratorDomainReceives, throwOnReceivingConflict: true);
+
+        var aliasDomains = new List<string>();
+        foreach (var queryDomain in (additionalAdministratorAliasDomains ?? []).Select(d => (d ?? string.Empty).Trim().TrimEnd('.')))
+        {
+            if (queryDomain.Length == 0
+                || aliasDomains.Contains(queryDomain, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!Documents.MailDomainName.IsWellFormed(queryDomain))
+            {
+                throw new Alcifra.Api.Errors.Exceptions.MailRouting.InvalidMailDomainException(queryDomain);
+            }
+
+            await DeclaredMailDomain.EnsureAsync(
+                _dbContext, tenant.Id, queryDomain, at, _logger, cancellationToken, receiving: false);
+            aliasDomains.Add(queryDomain);
+        }
+
+        var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { administratorEmail };
+        foreach (var extra in additional)
+        {
+            if (!seenEmails.Add(extra.Email))
+            {
+                throw new AdministratorEmailConflictException();
+            }
+
+            await DeclaredMailDomain.EnsureAsync(
+                _dbContext, tenant.Id, MailDomainOf(extra.Email), at, _logger, cancellationToken, receiving: false);
+        }
+
         var administrator = new User
         {
             Id = idFor?.Invoke("user/admin") ?? Guid.NewGuid(),
@@ -193,9 +247,33 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
             throw new Errors.Exceptions.Principals.PasswordRefusedException(refusal);
         }
 
-        administrator.PasswordHash = _passwordHasher.HashPassword(administrator, password);
-
         _dbContext.Users.Add(administrator);
+
+        var furtherAdministrators = new List<User>();
+        foreach (var extra in additional)
+        {
+            var user = new User
+            {
+                Id = idFor?.Invoke($"user/{EmailLocalPart(extra.Email)}") ?? Guid.NewGuid(),
+                TenantId = tenant.Id,
+                Email = extra.Email,
+                DisplayName = extra.DisplayName,
+                IsActive = true,
+                ImapShowAllDocuments = tenant.ImapShowAllDocumentsDefault,
+                CreatedAt = at,
+            };
+            TenantAdministratorRights.GrantAll(user);
+            furtherAdministrators.Add(user);
+        }
+
+        // ONE assignment for every administrator (the founder and the further ones alike): the policy check above
+        // is counted against the assignment site, and each password gets its own salt through HashPassword.
+        foreach (var user in furtherAdministrators.Prepend(administrator))
+        {
+            user.PasswordHash = _passwordHasher.HashPassword(user, password);
+        }
+
+        _dbContext.Users.AddRange(furtherAdministrators);
 
         try
         {
@@ -208,11 +286,50 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
             throw new AdministratorEmailConflictException();
         }
 
-        // The tenant administrator is a user like any other, so their personal space is provisioned at creation
+        // Every administrator is a user like any other, so their personal space is provisioned at creation
         // rather than on first sign-in (#634) — the first level is closed now, and My Documents is the only home
         // for their own content.
         await _personalSpaces.EnsureAsync(administrator.Id, tenant.Id, cancellationToken,
             idFor is null ? null : slug => idFor($"personal/admin/{slug}"), createdAt);
+        foreach (var user in furtherAdministrators)
+        {
+            var localPart = EmailLocalPart(user.Email);
+            await _personalSpaces.EnsureAsync(user.Id, tenant.Id, cancellationToken,
+                idFor is null ? null : slug => idFor($"personal/extra/{localPart}/{slug}"), createdAt);
+        }
+
+        // Confirmed aliases for further administrators on the alias domains named at birth (ADR 1015/1294): the
+        // addresses a person's certificates were issued for, while the account signs in at the tenant's own domain.
+        if (furtherAdministrators.Count > 0 && aliasDomains.Count > 0)
+        {
+            var addresses = new HashSet<string>(seenEmails, StringComparer.OrdinalIgnoreCase);
+            var aliases = new List<UserIdentityAlias>();
+            foreach (var user in furtherAdministrators)
+            {
+                var localPart = EmailLocalPart(user.Email);
+                foreach (var aliasDomain in aliasDomains)
+                {
+                    var address = $"{localPart}@{aliasDomain}";
+                    if (!addresses.Add(address))
+                    {
+                        continue;
+                    }
+
+                    aliases.Add(new UserIdentityAlias
+                    {
+                        Id = idFor?.Invoke($"alias/{address}") ?? Guid.NewGuid(),
+                        TenantId = tenant.Id,
+                        UserId = user.Id,
+                        Address = address,
+                        NormalizedAddress = address.ToUpperInvariant(),
+                        ConfirmedAt = at,
+                        CreatedAt = at,
+                    });
+                }
+            }
+
+            _dbContext.UserIdentityAliases.AddRange(aliases);
+        }
 
         var repository = new Document
         {
@@ -254,6 +371,24 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
             CanManagePermissions = true,
             CreatedAt = at,
         });
+        foreach (var user in furtherAdministrators)
+        {
+            _dbContext.AclEntries.Add(new AclEntry
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenant.Id,
+                DocumentId = repository.Id,
+                UserId = user.Id,
+                CanSee = true,
+                CanReadContent = true,
+                CanEditContent = true,
+                CanEditIndexData = true,
+                CanDelete = true,
+                CanCreateSubItems = true,
+                CanManagePermissions = true,
+                CreatedAt = at,
+            });
+        }
 
         // No app-level pre-check needed for the repository's own name: it's a brand-new tenant, so no
         // sibling can exist yet to conflict with.
@@ -275,6 +410,25 @@ public sealed class TenantProvisioningService : ITenantProvisioningService
             administrator.Email,
             password,
             repository.Id,
-            repository.Name);
+            repository.Name,
+            [.. furtherAdministrators.Select(u => new ProvisionedAdministrator(u.Id, u.Email, u.DisplayName))]);
+    }
+
+    private static string MailDomainOf(string email)
+    {
+        var at = email.LastIndexOf('@');
+        var domain = at >= 0 && at < email.Length - 1 ? email[(at + 1)..].Trim().TrimEnd('.') : string.Empty;
+        if (at <= 0 || !Documents.MailDomainName.IsWellFormed(domain))
+        {
+            throw new Errors.Exceptions.Principals.InvalidUserEmailException(email);
+        }
+
+        return domain;
+    }
+
+    private static string EmailLocalPart(string email)
+    {
+        var at = email.IndexOf('@');
+        return at > 0 ? email[..at] : email;
     }
 }

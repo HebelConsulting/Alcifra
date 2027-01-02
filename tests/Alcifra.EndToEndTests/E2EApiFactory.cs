@@ -157,7 +157,7 @@ public sealed partial class E2EApiFactory : WebApplicationFactory<Program>, IAsy
     /// 0862 is WHERE the plaintext appeared, which is invisible in the bytes.
     /// </remarks>
     public int DecryptedEnvelopeCalls => Volatile.Read(ref _decryptedEnvelopeCalls);
-    public const string CryptoAdminEmail = "crypt@crypto.e2e.local";
+    public const string CryptoAdminEmail = "admin@crypto.e2e.local";
     public const string CryptoPassword = "CryptoDemo-1234!";
 
     /// <summary>The demo login the sign-in page shows here (ADR 1075). Shown only: nothing signs in with it.</summary>
@@ -419,6 +419,9 @@ public sealed partial class E2EApiFactory : WebApplicationFactory<Program>, IAsy
         Environment.SetEnvironmentVariable("CryptoDemo__AliasDomains", CryptoFormerDomain);
         // And one account's own further address (ADR 1041), the address its holder's own hardware key was issued for.
         Environment.SetEnvironmentVariable("CryptoDemo__Aliases__florian", CryptoOwnAddress);
+        // Unrelated E2E tests seed their own users on outside domains into the seeded Crypto tenant (as they do into
+        // the Demo tenant through Demo__AllowExternalAccountDomains); the kiosk leaves both switches off.
+        Environment.SetEnvironmentVariable("CryptoDemo__AllowExternalAccountDomains", "true");
 
         // Stage the TestModule into a Modules directory so the REAL loader brings it up through the real
         // seams (ADR 0737's activation circle, ModuleControllerTests). Deliberately present for EVERY E2E

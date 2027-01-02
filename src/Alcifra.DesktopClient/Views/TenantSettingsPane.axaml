@@ -84,6 +84,11 @@
                                 ToolTip.Tip="{loc:Tr TenantAllowPasskeyInfo}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="4">
+                        <CheckBox IsChecked="{Binding TenantAllowExternalAccountDomains}" IsEnabled="{Binding IsEditingTenantSecurity}" Content="{loc:Tr TenantAllowExternalAccountDomains}" />
+                        <i:Icon Value="mdi-information-outline" FontSize="14" Foreground="{DynamicResource WbFaint}" VerticalAlignment="Center" Cursor="Help"
+                                ToolTip.Tip="{loc:Tr TenantAllowExternalAccountDomainsInfo}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
                         <CheckBox IsChecked="{Binding TenantEnforceClearance}" IsEnabled="{Binding IsEditingTenantSecurity}" Content="{loc:Tr TenantEnforceClearance}" />
                         <i:Icon Value="mdi-information-outline" FontSize="14" Foreground="{DynamicResource WbFaint}" VerticalAlignment="Center" Cursor="Help"
                                 ToolTip.Tip="{loc:Tr MwEnforceClearanceTip}" />

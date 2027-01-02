@@ -1731,6 +1731,12 @@
   <data name="TenantAllowPasskeyInfo" xml:space="preserve">
     <value>Se attivo, un utente di questo tenant che ha registrato una passkey può accedere solo con quella — senza password. Una passkey con verifica utente è multi-fattore resistente al phishing, quindi soddisfa anche il criterio di due fattori sopra.</value>
   </data>
+  <data name="TenantAllowExternalAccountDomains" xml:space="preserve">
+    <value>Consenti domini di account esterni</value>
+  </data>
+  <data name="TenantAllowExternalAccountDomainsInfo" xml:space="preserve">
+    <value>Se attivo, gli utenti possono accedere con qualsiasi indirizzo e-mail ben formato, ad esempio su un dominio della propria organizzazione. Se disattivo, l'indirizzo di accesso deve appartenere a uno dei domini di identità verificati di questo tenant. Gli alias di identità richiedono sempre un dominio di identità verificato.</value>
+  </data>
   <data name="TenantRequireDisposition" xml:space="preserve">
     <value>Richiedi revisione dello smaltimento di conservazione</value>
   </data>
@@ -4625,6 +4631,9 @@
   </data>
   <data name="ApiErrMailDomainNotVerified" xml:space="preserve">
     <value>Il record TXT non è ancora stato trovato. Pubblicalo nella zona DNS del dominio e riprova — un nuovo record può richiedere tempo.</value>
+  </data>
+  <data name="ApiErrUserEmailDomainNotIdentity" xml:space="preserve">
+    <value>Questo indirizzo e-mail non appartiene a nessun dominio di identità verificato di questo tenant. Registrate e verificate prima il dominio come dominio di identità oppure consentite domini di account esterni per questo tenant.</value>
   </data>
   <data name="CalendarUtc" xml:space="preserve">
     <value>UTC</value>

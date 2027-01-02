@@ -508,6 +508,14 @@ public static class CliApp
                     recovery.AddCommand<RecoveryCertificateReplaceCommand>("replace")
                         .WithDescription("Replace it; archives made so far stay sealed to the previous one.");
                 });
+                tenant.AddBranch("account-domains", domains =>
+                {
+                    domains.SetDescription("Whether account addresses may use outside domains (ADR 1294). Off by default: a sign-in address must sit on a verified identity domain.");
+                    domains.AddCommand<TenantAccountDomainsShowCommand>("show")
+                        .WithDescription("Show the tenant's account-domain policy.");
+                    domains.AddCommand<TenantAccountDomainsSetCommand>("set")
+                        .WithDescription("Set it: on allows outside e-mail domains, off requires a verified identity domain.");
+                });
                 tenant.AddBranch("migration", migration =>
                 {
                     migration.SetDescription("Whether this tenant accepts source-exporter migration operations (ADR 1231, slice 3); audited and off until enabled.");

@@ -32,6 +32,8 @@ public static class ApiErrorKeys
         "INVALID_MAIL_DOMAIN" => "ApiErrInvalidMailDomain",
         "MAIL_DOMAIN_ALREADY_CLAIMED" => "ApiErrMailDomainAlreadyClaimed",
         "MAIL_DOMAIN_NOT_VERIFIED" => "ApiErrMailDomainNotVerified",
+        // A sign-in address outside the tenant's verified identity domains, when external account domains are off (ADR 1294).
+        "USER_EMAIL_DOMAIN_NOT_IDENTITY" => "ApiErrUserEmailDomainNotIdentity",
         "PROTOCOL_DEVICE_NAME_TAKEN" => "ApiErrDeviceNameTaken",
         "PROTOCOL_DEVICE_NAME_INVALID" => "ApiErrDeviceNameInvalid",
         "PROTOCOL_DEVICE_NOT_EDITABLE" => "ApiErrDeviceNotEditable",

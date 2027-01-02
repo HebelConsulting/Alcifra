@@ -23,7 +23,7 @@ public class ImapEnvelopeTests
 
     public ImapEnvelopeTests(E2EApiFactory factory) => _factory = factory;
 
-    // The CryptoDemo seed derives florian/thomas from the admin's domain (ADR 0813).
+    // The CryptoDemo seed derives the seeded people from the admin's domain (ADR 0813/1294).
     private static string CryptoUserEmail(string localPart) =>
         $"{localPart}@{E2EApiFactory.CryptoAdminEmail.Split('@')[1]}";
 
@@ -47,10 +47,10 @@ public class ImapEnvelopeTests
     [Fact]
     public async Task A_recipient_without_a_certificate_gets_plaintext_in_the_listed_tenant()
     {
-        // thomas is in the LISTED tenant but deliberately NOT registered — the stub answers 404, which is
+        // thomas.amrein is in the LISTED tenant but deliberately NOT registered — the stub answers 404, which is
         // the contract, not a failure. Running him through the listed tenant is what keeps this test
         // meaningful: an unlisted tenant would be served plaintext for the wrong reason.
-        var email = CryptoUserEmail("thomas");
+        var email = CryptoUserEmail("thomas.amrein");
 
         // The seeded documents are Kristall Holding AG's archive (core #2590), filed the same way in every demo tenant;
         // the Seewelle contract folder holds the agreement a mail client fetches immediately.
