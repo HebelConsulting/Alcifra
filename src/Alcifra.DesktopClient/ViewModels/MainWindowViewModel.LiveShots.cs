@@ -194,10 +194,16 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>Whether the office preview has arrived, drawn by quick look rather than the server or a suite.</summary>
+    /// <remarks>
+    /// The chat pane is part of the figure (the automatic filing entry), and <c>LoadDetailAsync</c> loads comments
+    /// AFTER the preview — without this check the capture could pass on the quick-look pages and photograph an
+    /// empty chat on one run and the arrived entry on the next (the nondeterminism the manual gate caught).
+    /// </remarks>
     internal bool LiveShotOfficePreviewArrived =>
         DetailTitle == LiveShotOfficePreviewDocument
         && Preview.HasPreviewPages
-        && Preview.PreviewSource == OfficePreviewSource.QuickLook;
+        && Preview.PreviewSource == OfficePreviewSource.QuickLook
+        && Comments.Count > 0;
 
     // ---- The sealed document's two dialogs (#2314) ----------------------------------------------------
     //
