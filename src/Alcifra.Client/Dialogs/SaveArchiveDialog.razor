@@ -12,9 +12,24 @@
    the user was looking at. *@
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">@Strings.Get("CtxSaveArchive").TrimEnd('…')</MudText>
+        <MudText Typo="Typo.h6">@(ForExport ? Strings.Get("HomeExport").TrimEnd('…') : Strings.Get("CtxSaveArchive").TrimEnd('…'))</MudText>
     </TitleContent>
     <DialogContent>
+        @if (ForExport)
+        {
+            @* Export adds the two choices a plain archive does not have (#3155): which versions travel and
+               whether ACL grants ride along. The tree and filter below are the Save archive ones, on purpose. *@
+            <div style="min-width: 440px; margin-bottom: 8px;">
+                <MudRadioGroup @bind-Value="_versions">
+                    <MudRadio Value="@("all")" Dense="true">@Strings.Get("ExportAllVersions")</MudRadio>
+                    <MudRadio Value="@("active")" Dense="true">@Strings.Get("ExportActiveVersion")</MudRadio>
+                </MudRadioGroup>
+                <MudCheckBox @bind-Value="_includePermissions" Dense="true" Label="@Strings.Get("ExportIncludePerms")" />
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="SelectAllSharedRepositories"
+                           Disabled="@(!_roots.Any(root => root.Value is { IsPersonal: false }))"
+                           title="@Strings.Get("ExportSelectAllRepositoriesHint")">@Strings.Get("ExportSelectAllRepositories")</MudButton>
+            </div>
+        }
         @* The optional filter (#2633): the shared grammar, validated live by the SAME parser the server refuses with —
            an invalid filter disables Save instead of failing after a request. *@
         <div style="min-width: 440px; margin-bottom: 8px;">
@@ -75,7 +90,7 @@
             @(CheckedCount == 0 ? Strings.Get("SaveArchiveHint") : string.Format(Strings.Get("SaveArchiveSelected"), CheckedCount))
         </MudText>
         <MudButton OnClick="Cancel">@Strings.Get("Cancel")</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(BuildSelection() is null)" OnClick="Save">@Strings.Get("Save")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(BuildSelection() is null)" OnClick="Save">@(ForExport ? Strings.Get("ExportTitle") : Strings.Get("Save"))</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -85,6 +100,10 @@
     [Parameter] public Guid RaisedId { get; set; }
 
     [Parameter] public string RaisedName { get; set; } = string.Empty;
+
+    /// <summary>Export mode (#3155): the same tree and filter, loading every tenant repository through the
+    /// CanExport-gated `scope=export` listings, and returning the export options beside the selection.</summary>
+    [Parameter] public bool ForExport { get; set; }
 
     /// <summary>The raised row's advertised rels (<c>document</c>/<c>self</c>, <c>parent</c>) — how the save resolves the
     /// document and its own <c>offlineArchive</c> rel without composing a path.</summary>
@@ -105,6 +124,8 @@
     private int CheckedCount => Checked().Count;
 
     private string _filterText = string.Empty;
+    private string _versions = "all";
+    private bool _includePermissions;
 
     /// <summary>The shared parser's refusal, or null when the text is empty or valid.</summary>
     private string? FilterProblem =>
@@ -182,13 +203,14 @@
 
     // A repository or folder row; a tick takes everything beneath it. CheckedReadOnly marks a descendant held by
     // a ticked ancestor (#2895): shown ticked and read-only so the subtree visibly travels.
-    private sealed class ArcNode(Guid id, string name, bool hasSubfolders, string? childrenHref, string? documentHref)
+    private sealed class ArcNode(Guid id, string name, bool hasSubfolders, string? childrenHref, string? documentHref, bool isPersonal = false)
     {
         public Guid Id { get; } = id;
         public string Name { get; } = name;
         public bool HasSubfolders { get; } = hasSubfolders;
         public string? ChildrenHref { get; } = childrenHref;
         public string? DocumentHref { get; } = documentHref;
+        public bool IsPersonal { get; } = isPersonal;
         public bool Checked { get; set; }
         public bool CheckedReadOnly { get; set; }
     }
@@ -199,6 +221,10 @@
         {
             var shared = new List<ArcNode>();
             var url = await ApiRoot.RequireAsync("repositories");
+            if (ForExport)
+            {
+                url += $"{(url.Contains('?') ? "&" : "?")}scope=export";
+            }
             while (url is not null)
             {
                 var page = await Http.GetFromJsonAsync<RepositoryListResponse>(url);
@@ -216,7 +242,7 @@
             var personalNode = personal is null
                 ? null
                 : new ArcNode(personal.Id, personal.Name, true, Links.Href(personal.Links, "children"),
-                    Links.Href(personal.Links, "document") ?? Links.Href(personal.Links, "self"));
+                    Links.Href(personal.Links, "document") ?? Links.Href(personal.Links, "self"), isPersonal: true);
 
             // Composed by the shared rule rather than restated here (ADR 0689); the personal space's root is TICKABLE
             // in this dialog even though it is not a filing target (#634 answers a different question).
@@ -264,6 +290,12 @@
         var children = new List<TreeItemData<ArcNode>>();
         while (url is not null)
         {
+            // The export picker drills every repository, not only those the caller's ACLs show (#3155).
+            if (ForExport && !url.Contains("scope=export", StringComparison.OrdinalIgnoreCase))
+            {
+                url += $"{(url.Contains('?') ? "&" : "?")}scope=export";
+            }
+
             var page = await Http.GetFromJsonAsync<DocumentChildrenResponse>(url);
             foreach (var c in (page?.Children ?? []).Where(c => c.IsFolder ?? !c.HasVersions))
             {
@@ -283,6 +315,19 @@
         }
         _loaded[node.Id] = children;
         return children;
+    }
+
+    // The export picker's shortcut (#3155): tick every shared repository in one go; the personal space stays its
+    // own tick because it is the caller's own content, not a shared repository.
+    private void SelectAllSharedRepositories()
+    {
+        foreach (var root in _roots)
+        {
+            if (root.Value is { IsPersonal: false } node)
+            {
+                SetChecked(node, true);
+            }
+        }
     }
 
     // A tick on a parent takes its loaded descendants with it and holds them read-only while the parent stays
@@ -371,7 +416,9 @@
             ? null
             : DocumentFilterText.Format(tree);
         return new SaveArchiveSelection(primary.Id, primary.Name, primary.DocumentHref!,
-            [.. checkedNodes.Where(n => n.Id != primary.Id).Select(n => n.Id)], filter);
+            [.. checkedNodes.Where(n => n.Id != primary.Id).Select(n => n.Id)], filter,
+            ActiveOnly: ForExport && _versions == "active",
+            IncludePermissions: ForExport && _includePermissions);
     }
 
     // The raised node's path, root first: the row advertises its own address and, when it has a parent, a `parent`

@@ -9230,4 +9230,10 @@
   <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
     <value>Per sincronizzare serve una connessione all'installazione.</value>
   </data>
+  <data name="ExportSelectAllRepositories" xml:space="preserve">
+    <value>Seleziona tutti i repository</value>
+  </data>
+  <data name="ExportSelectAllRepositoriesHint" xml:space="preserve">
+    <value>Seleziona ogni repository condiviso in questo elenco (lo spazio personale resta una selezione a sé).</value>
+  </data>
 </root>

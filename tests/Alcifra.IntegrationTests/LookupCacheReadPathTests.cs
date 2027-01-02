@@ -281,7 +281,7 @@ public class LookupCacheReadPathTests(ITestOutputHelper output)
 
         using var trace = RequestPhaseTrace.BeginScope();
         var result = await childrenController.ListChildren(
-            scenario.FolderId, null, null, null, "name", null, null, null, null, null, CancellationToken.None);
+            scenario.FolderId, null, null, null, "name", null, null, null, null, null, null, CancellationToken.None);
 
         var body = Assert.IsType<DocumentChildrenController.DocumentChildrenResource>(Assert.IsType<OkObjectResult>(result).Value);
         Assert.Equal("Child", Assert.Single(body.Children).Name);
@@ -318,7 +318,7 @@ public class LookupCacheReadPathTests(ITestOutputHelper output)
         var (_, childrenController, _) = BuildControllers(db, tenant, user, scenario);
         using var trace = RequestPhaseTrace.BeginScope();
         var result = await childrenController.ListChildren(
-            scenario.FolderId, null, null, null, null, null, null, null, null, null, CancellationToken.None);
+            scenario.FolderId, null, null, null, null, null, null, null, null, null, null, CancellationToken.None);
         var body = Assert.IsType<DocumentChildrenController.DocumentChildrenResource>(Assert.IsType<OkObjectResult>(result).Value);
         var child = Assert.Single(body.Children);
         Assert.Equal(scenario.ChildId, child.Id);

@@ -14,6 +14,17 @@
         <TextBlock DockPanel.Dock="Top" Text="{loc:Tr SaveArchiveHint}" TextWrapping="Wrap"
                    Foreground="{DynamicResource WbMuted}" Margin="0,0,0,10" />
 
+        <!-- Export mode (#3155): the Save archive tree and filters plus the export's own version and ACL choices. -->
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10" IsVisible="{Binding IsExport}">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <RadioButton GroupName="ExportVersions" Content="{loc:Tr ExportAllVersions}" IsChecked="{Binding AllVersions, Mode=TwoWay}" />
+                <RadioButton GroupName="ExportVersions" Content="{loc:Tr ExportActiveVersion}" IsChecked="{Binding ActiveOnly, Mode=TwoWay}" />
+            </StackPanel>
+            <CheckBox Content="{loc:Tr ExportIncludePerms}" IsChecked="{Binding IncludePermissions, Mode=TwoWay}" />
+            <Button Content="{loc:Tr ExportSelectAllRepositories}" Click="OnSelectAll"
+                    IsEnabled="{Binding CanSelectAllSharedRepositories}" ToolTip.Tip="{loc:Tr ExportSelectAllRepositoriesHint}" />
+        </StackPanel>
+
         <!-- The optional filter (#2633): the shared grammar, validated live by the SAME parser the server refuses
              with — an invalid filter disables Save instead of failing after a request. -->
         <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,10">

@@ -122,6 +122,10 @@ public class RootController : ControllerBase
                 // (or a deployment older than the door) advertises nothing, and a conforming client hides the
                 // affordance instead of offering an act that will refuse (ADR 0543/0719).
                 new Link("offlineArchive", "/api/documents/{id}/offline-archive", "GET"),
+                // The plain repository export (#3155), templated for the same reason: the export picker lists every
+                // active repository through the CanExport-gated `scope=export` listing, whose repositories the
+                // caller's ACLs may hide — so the export must be reachable without reading the document resource.
+                new Link("export", "/api/documents/{id}/export", "GET"),
                 new Link("documentsBulk", "/api/documents/bulk", "GET"),
                 new Link("duplicates", "/api/duplicates", "GET"),
                 new Link("tasks", "/api/tasks", "GET"),

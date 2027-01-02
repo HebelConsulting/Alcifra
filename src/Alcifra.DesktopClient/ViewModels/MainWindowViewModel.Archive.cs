@@ -122,6 +122,35 @@ public sealed partial class MainWindowViewModel
     public SaveArchiveViewModel? CreateSaveArchivePicker(Guid raisedId, string raisedName, LinkMap? raisedLinks) =>
         _api is null ? null : new SaveArchiveViewModel(_api, raisedId, raisedName, raisedLinks);
 
+    /// <summary>The export picker (#3155): the Save archive tree and filters in export mode, pre-ticking the
+    /// open folder when there is one.</summary>
+    public SaveArchiveViewModel? CreateExportPicker() =>
+        _api is null ? null : new SaveArchiveViewModel(_api, _currentFolderId ?? Guid.Empty,
+            _currentFolderId is null ? string.Empty : ExportRootName, _currentFolderLinks, forExport: true);
+
+    /// <summary>The export picker raised on a particular tree node (#3155).</summary>
+    public SaveArchiveViewModel? CreateExportPicker(Guid raisedId, string raisedName, LinkMap? raisedLinks) =>
+        _api is null ? null : new SaveArchiveViewModel(_api, raisedId, raisedName, raisedLinks, forExport: true);
+
+    /// <summary>Fetches the export archive for the picker's selection (#3155): follows the primary document's own
+    /// <c>export</c> rel and rides the options as a query — following, not composing (ADR 0557).</summary>
+    public async Task<byte[]> ExportRepositoryBytesAsync(SaveArchiveSelection selection, CancellationToken cancellationToken = default)
+    {
+        if (_api is null)
+        {
+            throw new InvalidOperationException("No session to export from.");
+        }
+
+        var exportTemplate = await _api.Core.RootHrefAsync("export", cancellationToken);
+        var exportHref = exportTemplate.Replace("{id}", selection.PrimaryId.ToString("D"), StringComparison.Ordinal);
+        var options = new RepositoryArchiveClient.RepositoryExportOptions(
+            selection.ActiveOnly, null, null, null, null, null,
+            IncludePermissions: selection.IncludePermissions,
+            Filter: selection.Filter,
+            Anchors: [.. selection.AdditionalIds.Where(id => id != selection.PrimaryId)]);
+        return await _api.RepositoryArchive.ExportRepositoryAsync(exportHref, options, cancellationToken);
+    }
+
     /// <summary>
     /// Asks the archive door whether this subtree can be saved BEFORE the picker asks which folders to include
     /// (owner, 2026-12-30): a tenant with no recovery certificate refused only after the selection was made. HEAD

@@ -57,7 +57,10 @@ public sealed class RepositoryImporter
     /// space's first level would not hold them (#630). Reported rather than silent: a migration that moves a
     /// user's folder without saying so is indistinguishable from data loss to the user whose folder moved.
     /// </param>
-    public sealed record ImportResult(Guid RootDocumentId, string RootName, int Documents, int Versions, int Comments, int Skipped, int Relocated = 0);
+    public sealed record ImportResult(Guid RootDocumentId, string RootName, int Documents, int Versions, int Comments, int Skipped, int Relocated = 0, IReadOnlyList<ImportRoot>? Roots = null);
+
+    /// <summary>One root an archive imported (#3155): its new document id and its archived name.</summary>
+    public sealed record ImportRoot(Guid DocumentId, string Name);
 
     // targetFolderId == null → the archive root becomes a new repository (a root document); otherwise the root is
     // grafted as a child of that folder. updateExisting: on a re-import (a document matched by its origin key),
@@ -135,8 +138,52 @@ public sealed class RepositoryImporter
         var newDocs = documents.Where(d => !existingByOrigin.ContainsKey(d.Id)).ToList();
         var updatedDocs = updateExisting ? documents.Where(d => existingByOrigin.ContainsKey(d.Id)).ToList() : [];
 
-        var rootDoc = documents.SingleOrDefault(d => d.Id == manifest.Root.DocumentId)
-            ?? throw InvalidArchiveException.MissingRoot();
+        // Every anchor the archive names (#3155), primary first; an older single-root archive has no `roots`.
+        var declaredRoots = new List<ManifestRoot>();
+        var seenRootIds = new HashSet<Guid>();
+        foreach (var declared in (manifest.Roots is { Count: > 0 } listed ? listed : [manifest.Root]).Prepend(manifest.Root))
+        {
+            if (seenRootIds.Add(declared.DocumentId))
+            {
+                declaredRoots.Add(declared);
+            }
+        }
+
+        var rootsById = new Dictionary<Guid, ArchiveDocument>();
+        foreach (var declared in declaredRoots)
+        {
+            rootsById[declared.DocumentId] = documents.SingleOrDefault(d => d.Id == declared.DocumentId)
+                ?? throw InvalidArchiveException.MissingRoot();
+        }
+
+        var rootDoc = rootsById[manifest.Root.DocumentId];
+
+        // Anchors nested inside another anchor stay in the outer subtree (#3155): only the top-most anchors become
+        // new repositories (or grafted roots under the target folder).
+        bool HasAnchorAncestor(ArchiveDocument doc)
+        {
+            var cursor = doc.ParentId;
+            var hops = 0;
+            while (cursor is { } parentId && hops++ <= documents.Count)
+            {
+                if (rootsById.ContainsKey(parentId))
+                {
+                    return true;
+                }
+
+                cursor = documents.FirstOrDefault(d => d.Id == parentId)?.ParentId;
+            }
+
+            return false;
+        }
+
+        var topRootDocs = declaredRoots.Select(r => rootsById[r.DocumentId]).Where(d => !HasAnchorAncestor(d)).ToList();
+        if (topRootDocs.Count == 0)
+        {
+            topRootDocs = [rootDoc];
+        }
+
+        var topRootIds = topRootDocs.Select(d => d.Id).ToHashSet();
 
         // Merge planning (ADR "Merge-into-existing import"): when merging into a target folder, an archive folder
         // whose name matches an existing folder under its (resolved) parent is reused rather than created — an
@@ -155,10 +202,20 @@ public sealed class RepositoryImporter
         if (merge && targetFolderId is { } mergeTarget)
         {
             var walk = new Queue<(ArchiveDocument Doc, Guid ParentTarget)>();
-            walk.Enqueue((rootDoc, mergeTarget));
+            foreach (var eachRoot in topRootDocs)
+            {
+                walk.Enqueue((eachRoot, mergeTarget));
+            }
+
+            var walked = new HashSet<Guid>();
             while (walk.Count > 0)
             {
                 var (doc, parentTarget) = walk.Dequeue();
+                if (!walked.Add(doc.Id))
+                {
+                    continue;
+                }
+
                 Guid? resolvedTarget = null;
                 if (existingByOrigin.TryGetValue(doc.Id, out var originMatch))
                 {
@@ -219,7 +276,7 @@ public sealed class RepositoryImporter
         var toCreate = createdDocs.ToList();
         while (toCreate.Count > 0)
         {
-            var ready = toCreate.Where(d => d.Id == rootDoc.Id || (d.ParentId is { } p && docMap.ContainsKey(p))).ToList();
+            var ready = toCreate.Where(d => topRootIds.Contains(d.Id) || (d.ParentId is { } p && docMap.ContainsKey(p))).ToList();
             if (ready.Count == 0)
             {
                 break;
@@ -227,7 +284,7 @@ public sealed class RepositoryImporter
 
             foreach (var doc in ready)
             {
-                var parentTargetId = doc.Id == rootDoc.Id ? targetFolderId : doc.ParentId is { } parent ? docMap[parent] : null;
+                var parentTargetId = topRootIds.Contains(doc.Id) ? targetFolderId : doc.ParentId is { } parent ? docMap[parent] : null;
                 Guid? personalOwnerUserId = doc.PersonalOfUserId is { } archiveOwnerId
                     && userMap.TryGetValue(archiveOwnerId, out var owner)
                     && owner.UserId is { } ownerId
@@ -469,7 +526,8 @@ public sealed class RepositoryImporter
                 relocated, PersonalFolders.MyDocuments);
         }
 
-        return new ImportResult(docMap[rootDoc.Id], rootDoc.Name, docMap.Count, versions.Count(v => createdIds.Contains(v.DocumentId)), messageMap.Count, existingByOrigin.Count, relocated);
+        var importedRoots = topRootDocs.Select(d => new ImportRoot(docMap[d.Id], d.Name)).ToList();
+        return new ImportResult(docMap[rootDoc.Id], rootDoc.Name, docMap.Count, versions.Count(v => createdIds.Contains(v.DocumentId)), messageMap.Count, existingByOrigin.Count, relocated, importedRoots);
     }
 
 

@@ -87,6 +87,24 @@ public sealed class AlcifraApi(HttpClient http)
     }
 
     /// <summary>
+    /// Streams a download straight to a file — an export archive can be large, so it is never held whole in
+    /// memory (#2612). A refusal is read as Problem Details and thrown before anything is written.
+    /// </summary>
+    public async Task<long> DownloadToFileAsync(string path, string destinationPath, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new CliException(Describe(response.StatusCode, body, path));
+        }
+
+        await using var file = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        await response.Content.CopyToAsync(file, cancellationToken);
+        return file.Length;
+    }
+
+    /// <summary>
     /// A <c>GET</c> that also hands back the resource's <c>ETag</c> — for a caller about to mutate it.
     /// </summary>
     /// <remarks>

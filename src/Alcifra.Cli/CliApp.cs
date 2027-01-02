@@ -316,6 +316,8 @@ public static class CliApp
                     .WithDescription("List the repositories, or a document's children: id, folder or document, type, name.");
                 document.AddCommand<DocumentArchiveCommand>("archive")
                     .WithDescription("Write a subtree as a sealed offline archive (.alcifra), sealed to you, the named members and the recovery certificate.");
+                document.AddCommand<DocumentExportCommand>("export")
+                    .WithDescription("Write repositories/folders as an importable export (.zip), with the Save archive filter, multiple anchors or --all-repositories.");
                 document.AddBranch("fields", fields =>
                 {
                     fields.SetDescription("An existing document's fields, a module's documents among them (#2258).");

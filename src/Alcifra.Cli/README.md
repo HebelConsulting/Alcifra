@@ -41,6 +41,7 @@ configured from a terminal or a script:
 | `module upload` | Upload a file through a module's upload link, such as a package or an app for its feed, found on the installation's root |
 | `edition publish` | Publish a white-label edition's release to the vendor with its push key; safe to run again until sealed |
 | `repository create` | Create a repository, or find the one of that name; prints its id |
+| `document export <id> --out <file.zip>` | Export one or more repositories/folders as an importable `.zip` (ADR 0347, ADR 1295): repeat `--anchor <id>`, refine with the Save archive `--filter`, choose `--active` versions and `--include-permissions`; `--all-repositories` exports every active shared repository. Needs `CanExport` |
 | `user create` | Create a user, or find the one with that e-mail; prints the id. The password is read from stdin only |
 | `user alias list`, `add`, `remove` | A user's identity aliases (ADR 1015): further addresses they are known by, on a verified identity domain. An alias does not sign in; Strict certificate binding accepts a certificate naming one |
 | `mail-domain list`, `add`, `roles` | The tenant's domains and their roles: identity (account addresses and aliases live there), receiving (mail is filed), or both. `add` prints the DNS record that proves ownership |

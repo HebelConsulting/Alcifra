@@ -40,6 +40,11 @@ public sealed class RepositoryImportWriter(
     public async Task<string> UniqueChildNameAsync(Guid? parentId, string desired, CancellationToken cancellationToken)
     {
         var siblings = await dbContext.Documents.Where(d => d.ParentId == parentId).Select(d => d.Name).ToListAsync(cancellationToken);
+        // Siblings created earlier in THIS round are not in the database yet; including them keeps two same-named
+        // roots of a multi-root archive (or any same-round siblings) from colliding at SaveChanges (#3155).
+        siblings.AddRange(dbContext.Documents.Local
+            .Where(d => d.ParentId == parentId && dbContext.Entry(d).State == EntityState.Added)
+            .Select(d => d.Name));
         return UniqueName(desired, siblings);
     }
 

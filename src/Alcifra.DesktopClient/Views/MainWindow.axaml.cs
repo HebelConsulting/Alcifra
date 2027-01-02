@@ -513,7 +513,9 @@ public partial class MainWindow : Window
         }
     });
 
-    // Export the selected repository/folder + subtree to a .zip (ADR "Repository export"). Tenant-admin-only.
+    // Export the ticked repositories/folders to a .zip (#3155): the Save archive picker in export mode — its tree,
+    // filter and saved filters plus all versions/active and include permissions. Raised on the right-clicked tree
+    // node where the context menu started it; from the ribbon it starts on the open folder when there is one.
     internal void OnExport(object? sender, RoutedEventArgs e) => Safe.Fire(async () =>
     {
         if (DataContext is not MainWindowViewModel vm)
@@ -521,28 +523,36 @@ public partial class MainWindow : Window
             return;
         }
 
-        var options = await new ExportDialog(vm.ExportRootName).ShowDialog<RepositoryArchiveClient.RepositoryExportOptions?>(this);
-        if (options is null || vm.ExportRepositoryBytesAsync(options) is not { } bytesTask)
+        var picker = sender is MenuItem && _treeContextNode is { } node
+            ? vm.CreateExportPicker(node.Id, node.Name, node.Links)
+            : vm.CreateExportPicker();
+        if (picker is null)
+        {
+            return;
+        }
+
+        if (await new SaveArchiveDialog { DataContext = picker }.ShowDialog<SaveArchiveSelection?>(this) is not { } selection)
         {
             return;
         }
 
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Export repository",
-            SuggestedFileName = $"{vm.ExportRootName}-export-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip",
+            Title = Strings.Get("ExportTitle"),
+            SuggestedFileName = $"{selection.PrimaryName}-export-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip",
+            DefaultExtension = "zip",
+            FileTypeChoices = [new FilePickerFileType("ZIP archive") { Patterns = ["*.zip"] }],
         });
-        if (file is null)
+        if (file?.TryGetLocalPath() is not { } path)
         {
             return;
         }
 
         try
         {
-            var bytes = await bytesTask;
-            await using var stream = await file.OpenWriteAsync();
-            await stream.WriteAsync(bytes);
-            vm.Status = $"Exported to {file.Path.LocalPath}.";
+            var bytes = await vm.ExportRepositoryBytesAsync(selection);
+            await File.WriteAllBytesAsync(path, bytes);
+            vm.Status = string.Format(Strings.Get("StExportReady")) + $" {path}";
         }
         catch (Exception ex)
         {

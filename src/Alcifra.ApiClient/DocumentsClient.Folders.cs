@@ -28,7 +28,8 @@ public sealed partial class DocumentsClient
         string? Type = null,
         string? Tags = null,
         string? Owner = null,
-        int? Limit = null)
+        int? Limit = null,
+        string? Scope = null)
     {
         /// <summary>The query string for an advertised <c>children</c> href, always asking for the 200-row threshold page.</summary>
         public string ToQueryString()
@@ -53,6 +54,7 @@ public sealed partial class DocumentsClient
             Add("type", Type);
             Add("tags", Tags);
             Add("owner", Owner);
+            Add("scope", Scope);
             return string.Join('&', parts);
         }
     }
@@ -102,6 +104,21 @@ public sealed partial class DocumentsClient
     public async Task<IReadOnlyList<Node>> GetFolderChildrenAsync(string childrenHref, CancellationToken cancellationToken = default)
     {
         var loader = await OpenChildrenAsync(childrenHref, new ChildrenQuery(FoldersOnly: true), cancellationToken);
+        while (loader.HasMore)
+        {
+            await loader.LoadMoreAsync(cancellationToken);
+        }
+
+        return loader.Items;
+    }
+
+    /// <summary>
+    /// Every folder row of a parent for the export picker (#3155), through the CanExport-gated `scope=export`
+    /// projection so a caller may explore repositories their ACLs hide.
+    /// </summary>
+    public async Task<IReadOnlyList<Node>> GetFolderChildrenForExportAsync(string childrenHref, CancellationToken cancellationToken = default)
+    {
+        var loader = await OpenChildrenAsync(childrenHref, new ChildrenQuery(FoldersOnly: true, Scope: "export"), cancellationToken);
         while (loader.HasMore)
         {
             await loader.LoadMoreAsync(cancellationToken);

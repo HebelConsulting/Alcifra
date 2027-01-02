@@ -16,7 +16,7 @@ namespace Alcifra.DesktopClient.ViewModels;
 /// path) — and the primary's own document address, from the node's advertised rels (ADR 0543).</summary>
 /// <param name="Filter">The optional filter in the shared grammar (#2633): refines what inside the ticked subtrees
 /// travels; the folders themselves always do. Null saves everything.</param>
-public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds, string? Filter = null);
+public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds, string? Filter = null, bool ActiveOnly = false, bool IncludePermissions = false);
 
 /// <summary>
 /// The save-archive picker (#2633, owner decision 2026-12-06): the workbench's filing roots as a checkbox tree, the
@@ -43,12 +43,55 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
     private readonly List<Guid> _reveal = [];
     private Task? _loading;
 
-    public SaveArchiveViewModel(AlcifraApiClient api, Guid raisedId, string raisedName, LinkMap? raisedLinks)
+    public SaveArchiveViewModel(AlcifraApiClient api, Guid raisedId, string raisedName, LinkMap? raisedLinks, bool forExport = false)
     {
-        (_api, _raisedId, _raisedName, _raisedLinks) = (api, raisedId, raisedName, raisedLinks);
+        (_api, _raisedId, _raisedName, _raisedLinks, ForExport) = (api, raisedId, raisedName, raisedLinks, forExport);
     }
 
-    public string Title => Strings.Get("CtxSaveArchive").TrimEnd('…');
+    /// <summary>Export mode (#3155): the same tree, filter and saved filters, loading every tenant repository
+    /// through the CanExport-gated `scope=export` listings and offering the export's own options.</summary>
+    public bool ForExport { get; }
+
+    public bool IsExport => ForExport;
+
+    public string Title => ForExport ? Strings.Get("HomeExport").TrimEnd('…') : Strings.Get("CtxSaveArchive").TrimEnd('…');
+
+    private bool _activeOnly;
+
+    /// <summary>Export mode: only the active version of each document travels (else all versions).</summary>
+    public bool ActiveOnly
+    {
+        get => _activeOnly;
+        set
+        {
+            if (SetProperty(ref _activeOnly, value))
+            {
+                OnPropertyChanged(nameof(AllVersions));
+            }
+        }
+    }
+
+    /// <summary>The radio partner of <see cref="ActiveOnly"/>; writing true clears it.</summary>
+    public bool AllVersions
+    {
+        get => !_activeOnly;
+        set
+        {
+            if (value)
+            {
+                ActiveOnly = false;
+            }
+        }
+    }
+
+    private bool _includePermissions;
+
+    /// <summary>Export mode: carry the documents' own ACL grants in the archive.</summary>
+    public bool IncludePermissions
+    {
+        get => _includePermissions;
+        set => SetProperty(ref _includePermissions, value);
+    }
 
     public ObservableCollection<TreeNodeViewModel> Roots { get; } = [];
 
@@ -200,7 +243,9 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
                 ? DocumentFilterText.Format(tree)
                 : null;
         return new SaveArchiveSelection(primary.Id, primary.Name, primary.DocumentSelfHref,
-            [.. CheckedNodes.Skip(1).Select(node => node.Id)], filter);
+            [.. CheckedNodes.Skip(1).Select(node => node.Id)], filter,
+            ActiveOnly: ForExport && ActiveOnly,
+            IncludePermissions: ForExport && IncludePermissions);
     }
 
     /// <summary>Fills the roots and reveals the raised node, once — the dialog fills itself when it opens.</summary>
@@ -211,7 +256,9 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
         try
         {
             var personal = await _api.Profile.GetPersonalRepositoryAsync();
-            var shared = await _api.Documents.GetRepositoriesAsync();
+            var shared = ForExport
+                ? await _api.Documents.GetRepositoriesForExportAsync()
+                : await _api.Documents.GetRepositoriesAsync();
             foreach (var root in FilingRoots.Compose(personal, shared, r => r.Name))
             {
                 // The personal space's root expands although the picker never offered it as a target (ADR 0689):
@@ -223,7 +270,11 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
                 Roots.Add(node);
             }
 
-            await ResolveRevealAsync();
+            if (_raisedId != Guid.Empty)
+            {
+                await ResolveRevealAsync();
+            }
+
             if (_reveal.Count > 0 && Roots.FirstOrDefault(root => root.Id == _reveal[0]) is { } top)
             {
                 await RevealAsync(top, 0);
@@ -243,11 +294,29 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(CanSelectAllSharedRepositories));
+    }
+
+    /// <summary>Whether the picker lists any shared repository to tick in one go.</summary>
+    public bool CanSelectAllSharedRepositories => Roots.Any(root => !root.IsPersonal);
+
+    /// <summary>The export picker's shortcut (#3155): tick every shared repository; the personal space stays its
+    /// own tick because it is the caller's own content, not a shared repository.</summary>
+    public void SelectAllSharedRepositories()
+    {
+        foreach (var root in Roots.Where(root => !root.IsPersonal))
+        {
+            root.IsChecked = true;
+        }
+
+        OnPropertyChanged(nameof(CanSave));
     }
 
     private async Task<IEnumerable<TreeNodeViewModel>> ChildrenAsync(TreeNodeViewModel node)
     {
-        var children = await _api.Documents.GetFolderChildrenAsync(node.Href("children"));
+        var children = ForExport
+            ? await _api.Documents.GetFolderChildrenForExportAsync(node.Href("children"))
+            : await _api.Documents.GetFolderChildrenAsync(node.Href("children"));
         return [.. children
             .Where(child => child.IsFolder) // folders only, by mask (#1708) — an archive root is a folder
             .Select(child =>
@@ -310,6 +379,10 @@ public sealed partial class SaveArchiveViewModel : ObservableObject
     {
         _reveal.Clear();
         _reveal.Add(_raisedId);
+        if (_raisedId == Guid.Empty)
+        {
+            return;
+        }
 
         var links = _raisedLinks;
         if (links is null || !links.Has("parent"))

@@ -40,4 +40,12 @@ public partial class SaveArchiveDialog : Window
 
     private void OnSave(object? sender, RoutedEventArgs e) =>
         Close(DataContext is SaveArchiveViewModel vm ? vm.BuildSelection() : null);
+
+    private void OnSelectAll(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is SaveArchiveViewModel vm)
+        {
+            vm.SelectAllSharedRepositories();
+        }
+    }
 }

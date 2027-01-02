@@ -13,7 +13,7 @@ namespace Alcifra.Client.Services;
 /// </summary>
 /// <param name="Filter">The optional filter in the shared grammar (#2633), already normalised by the dialog's parser;
 /// null saves everything inside the ticked subtrees.</param>
-public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds, string? Filter = null);
+public sealed record SaveArchiveSelection(Guid PrimaryId, string PrimaryName, string PrimaryDocumentHref, IReadOnlyList<Guid> AdditionalIds, string? Filter = null, bool ActiveOnly = false, bool IncludePermissions = false);
 
 /// <summary>
 /// Saves the ticked subtrees as ONE signed <c>.alcifra</c> (ADR 0961/1136, #2633): follows the primary's

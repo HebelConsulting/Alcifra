@@ -9230,4 +9230,10 @@ Sie wurde über {0} als {1} übermittelt.</value>
   <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
     <value>Für die Synchronisierung ist eine Verbindung zur Installation nötig.</value>
   </data>
+  <data name="ExportSelectAllRepositories" xml:space="preserve">
+    <value>Alle Repositories auswählen</value>
+  </data>
+  <data name="ExportSelectAllRepositoriesHint" xml:space="preserve">
+    <value>Markiert jedes freigegebene Repository in dieser Liste (der persönliche Bereich bleibt eine eigene Auswahl).</value>
+  </data>
 </root>

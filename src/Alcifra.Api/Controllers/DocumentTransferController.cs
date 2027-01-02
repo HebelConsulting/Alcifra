@@ -78,6 +78,7 @@ public class DocumentTransferController : ControllerBase
         [FromQuery] string? versions,
         [FromQuery] string? createdBy,
         [FromQuery] string? filter,
+        [FromQuery(Name = "anchor")] Guid[]? anchor,
         [FromQuery] bool includePermissions,
         CancellationToken cancellationToken)
     {
@@ -96,6 +97,17 @@ public class DocumentTransferController : ControllerBase
         {
             return NotFound();
         }
+
+        // Further roots in the same archive (#3155): every one must exist and is gated exactly like the primary.
+        var additional = (anchor ?? []).Where(id => id != documentId).Distinct().ToList();
+        if (additional.Count > 0
+            && await _dbContext.Documents.CountAsync(d => additional.Contains(d.Id), cancellationToken) != additional.Count)
+        {
+            return NotFound();
+        }
+
+        var rootIds = new List<Guid> { documentId };
+        rootIds.AddRange(additional);
 
         var selection = string.Equals(versions, "active", StringComparison.OrdinalIgnoreCase)
             ? Documents.ExportVersionSelection.ActiveOnly
@@ -122,12 +134,13 @@ public class DocumentTransferController : ControllerBase
             bodyControl.AllowSynchronousIO = true;
         }
 
-        await _exporter.ExportAsync(documentId, filters, includePermissions, Response.Body, cancellationToken);
+        await _exporter.ExportAsync(rootIds, filters, includePermissions, Response.Body, audience: null, cancellationToken);
         return new EmptyResult();
     }
 
     [HttpHead("export")]
-    public async Task<IActionResult> ExportHead(Guid documentId, [FromQuery(Name = "filter")] string? filter, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportHead(Guid documentId, [FromQuery(Name = "filter")] string? filter,
+        [FromQuery(Name = "anchor")] Guid[]? anchor, CancellationToken cancellationToken)
     {
         _ = Documents.DocumentFilterQuery.Parse(filter);
         if (!await _access.HasExportRightAsync(cancellationToken))
@@ -137,7 +150,11 @@ public class DocumentTransferController : ControllerBase
 
         await _strictEnvelopes.RefuseIfStrictAsync("a repository export", cancellationToken);
 
-        return await _dbContext.Documents.AnyAsync(d => d.Id == documentId, cancellationToken) ? NoContent() : NotFound();
+        var rootIds = new List<Guid> { documentId };
+        rootIds.AddRange((anchor ?? []).Where(id => id != documentId && !rootIds.Contains(id)));
+        return await _dbContext.Documents.CountAsync(d => rootIds.Contains(d.Id), cancellationToken) == rootIds.Count
+            ? NoContent()
+            : NotFound();
     }
 
     // Imports an export archive (ADR "Repository import") grafted as a new sub-tree under this folder. Requires
@@ -186,6 +203,13 @@ public class DocumentTransferController : ControllerBase
         {
             rootId = result.RootDocumentId,
             rootName = result.RootName,
+            roots = (result.Roots ?? [new Documents.RepositoryImporter.ImportRoot(result.RootDocumentId, result.RootName)])
+                .Select(root => new
+                {
+                    id = root.DocumentId,
+                    name = root.Name,
+                    links = new[] { new Link("self", Url.Action(nameof(DocumentsController.Get), "Documents", new { documentId = root.DocumentId })!, "GET") },
+                }),
             documents = result.Documents,
             versions = result.Versions,
             comments = result.Comments,

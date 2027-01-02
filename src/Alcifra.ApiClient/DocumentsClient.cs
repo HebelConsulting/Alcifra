@@ -76,6 +76,15 @@ public sealed partial class DocumentsClient(ApiCore core, Func<RemindersClient> 
     public async Task<List<Node>> GetRepositoriesAsync(CancellationToken cancellationToken = default) =>
         await _core.LoadPagedAsync(await _core.RootHrefAsync("repositories", cancellationToken), "repositories", ParseNode, cancellationToken);
 
+    /// <summary>
+    /// Every active shared repository, for the export picker (#3155): `scope=export` is the server's
+    /// CanExport-gated listing that includes repositories the caller's ACLs would otherwise hide.
+    /// </summary>
+    public async Task<List<Node>> GetRepositoriesForExportAsync(CancellationToken cancellationToken = default) =>
+        await _core.LoadPagedAsync(
+            AppendQuery(await _core.RootHrefAsync("repositories", cancellationToken), "scope=export"),
+            "repositories", ParseNode, cancellationToken);
+
     // The item's ancestor folder ids, repository-root first down to its immediate parent (issue #340) — used to
     // reveal a search hit in the lazy tree. Empty for an item filed at a repository root.
     public async Task<List<Guid>> GetAncestorsAsync(string ancestorsHref, CancellationToken cancellationToken = default) =>

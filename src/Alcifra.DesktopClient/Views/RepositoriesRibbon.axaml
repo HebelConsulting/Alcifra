@@ -32,8 +32,9 @@
             <!-- Tree group: folder/structure + repository export/import (act on the selected folder/repository subtree). -->
             <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,12,4">
                 <Button AutomationProperties.AutomationId="tour:action-new-folder" IsEnabled="{Binding CanCreateFolder}" Click="OnNewFolder" ToolTip.Tip="{loc:Tr NewFolder}"><i:Icon Value="mdi-folder-plus" FontSize="18" /></Button>
-                <!-- Requires CanExport (ADR "Dedicated CanExport/CanImport rights"); enabled once a folder is open. -->
-                <Button IsVisible="{Binding HasExportRight}" IsEnabled="{Binding CanExport}" Click="OnExport" ToolTip.Tip="{loc:Tr RibbonExport}"><i:Icon Value="mdi-archive-arrow-down-outline" FontSize="18" /></Button>
+                <!-- Requires CanExport (ADR "Dedicated CanExport/CanImport rights"); opens the export picker even
+                     with no folder open, so every repository of the tenant can be exported (#3155). -->
+                <Button IsVisible="{Binding HasExportRight}" IsEnabled="{Binding HasExportRight}" Click="OnExport" ToolTip.Tip="{loc:Tr RibbonExport}"><i:Icon Value="mdi-archive-arrow-down-outline" FontSize="18" /></Button>
                 <!-- Requires CanImport (ADR "Dedicated CanExport/CanImport rights"): import an archive under the current folder, or as a new repository. -->
                 <Button IsVisible="{Binding HasImportRight}" Click="OnImport" ToolTip.Tip="{loc:Tr RibbonImport}"><i:Icon Value="mdi-archive-arrow-up-outline" FontSize="18" /></Button>
             </StackPanel>

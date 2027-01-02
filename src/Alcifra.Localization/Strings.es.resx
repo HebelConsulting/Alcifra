@@ -9230,4 +9230,10 @@ Se envió a través de {0}, como {1}.</value>
   <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
     <value>Para sincronizar hace falta conexión con la instalación.</value>
   </data>
+  <data name="ExportSelectAllRepositories" xml:space="preserve">
+    <value>Seleccionar todos los repositorios</value>
+  </data>
+  <data name="ExportSelectAllRepositoriesHint" xml:space="preserve">
+    <value>Selecciona todos los repositorios compartidos de esta lista (el espacio personal sigue siendo una selección aparte).</value>
+  </data>
 </root>

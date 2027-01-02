@@ -9230,4 +9230,10 @@ It was submitted through {0}, as {1}.</value>
   <data name="MobOfflineSyncNeedsConnection" xml:space="preserve">
     <value>Connect to the installation to sync offline changes.</value>
   </data>
+  <data name="ExportSelectAllRepositories" xml:space="preserve">
+    <value>Select all repositories</value>
+  </data>
+  <data name="ExportSelectAllRepositoriesHint" xml:space="preserve">
+    <value>Select every shared repository in this list (the personal space stays its own tick).</value>
+  </data>
 </root>

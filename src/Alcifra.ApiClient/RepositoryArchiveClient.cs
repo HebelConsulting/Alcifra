@@ -18,7 +18,12 @@ public sealed class RepositoryArchiveClient(ApiCore core)
 {
     private readonly ApiCore _core = core;
 
-    public sealed record RepositoryExportOptions(bool ActiveOnly, DateOnly? DocumentDateFrom, DateOnly? DocumentDateTo, DateTimeOffset? FiledFrom, DateTimeOffset? FiledTo, string? CreatedBy, bool IncludePermissions = false);
+    /// <summary>
+    /// What an export takes (#3155): the unified <paramref name="Filter"/> (the Save archive grammar) and
+    /// <paramref name="Anchors"/> (further roots in the same archive) are the current options; the legacy date /
+    /// creator bounds stay on the record so older callers keep compiling and the server keeps accepting them.
+    /// </summary>
+    public sealed record RepositoryExportOptions(bool ActiveOnly, DateOnly? DocumentDateFrom, DateOnly? DocumentDateTo, DateTimeOffset? FiledFrom, DateTimeOffset? FiledTo, string? CreatedBy, bool IncludePermissions = false, string? Filter = null, IReadOnlyList<Guid>? Anchors = null);
 
     public sealed record ImportResultInfo(Guid RootId, string RootName, int Documents, int Versions, int Skipped);
 
@@ -31,6 +36,12 @@ public sealed class RepositoryArchiveClient(ApiCore core)
         if (options.FiledFrom is { } ff) query.Add($"filedFrom={Uri.EscapeDataString(ff.UtcDateTime.ToString("o"))}");
         if (options.FiledTo is { } ft) query.Add($"filedTo={Uri.EscapeDataString(ft.UtcDateTime.ToString("o"))}");
         if (!string.IsNullOrWhiteSpace(options.CreatedBy)) query.Add($"createdBy={Uri.EscapeDataString(options.CreatedBy.Trim())}");
+        if (options.Filter is { Length: > 0 } filter) query.Add($"filter={Uri.EscapeDataString(filter)}");
+        foreach (var anchor in options.Anchors ?? [])
+        {
+            query.Add($"anchor={anchor:D}");
+        }
+
         if (options.IncludePermissions) query.Add("includePermissions=true");
 
         // Not GetByteArrayAsync: it discards a refusal's problem body, and the strict tier's 409 (ADR 0829) is a

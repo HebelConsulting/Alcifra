@@ -2,7 +2,8 @@ namespace Alcifra.Api.Documents;
 
 /// <summary>The repository-import archive records (ADR 0527), shared by <see cref="RepositoryImporter"/> and the
 /// granular source-exporter migration operations (ADR 1231, slice 3) so one domain implementation serves both.</summary>
-internal sealed record ArchiveManifest(int FormatVersion, ManifestSource Source, ManifestRoot Root);
+// `Roots` (#3155) lists every anchor of a multi-root archive, primary first; older archives carry only `Root`.
+internal sealed record ArchiveManifest(int FormatVersion, ManifestSource Source, ManifestRoot Root, IReadOnlyList<ManifestRoot>? Roots = null);
 internal sealed record ManifestSource(Guid TenantId, string TenantName);
 internal sealed record ManifestRoot(Guid DocumentId, string Name);
 internal sealed record ArchiveAcl(Guid DocumentId, Guid? UserId, Guid? GroupId, Guid? ServiceAccountId, bool CanSee, bool CanReadContent, bool CanEditContent, bool CanEditIndexData, bool CanDelete, bool CanCreateSubItems, bool CanMove, bool CanManagePermissions, bool CanAnnotate);

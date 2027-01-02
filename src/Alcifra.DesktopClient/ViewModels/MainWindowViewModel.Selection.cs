@@ -92,14 +92,6 @@ public partial class MainWindowViewModel
     // The open folder's name for the import target label — null at the repository-list root (a new repository).
     public string? CurrentFolderName => _currentFolderId is null || Breadcrumbs.Count == 0 ? null : Breadcrumbs[^1].Label;
 
-    public Task<byte[]>? ExportRepositoryBytesAsync(RepositoryArchiveClient.RepositoryExportOptions options) =>
-        _currentFolderLinks is { } links && _api is { } api ? ExportRepositoryCoreAsync(api, links, options) : null;
-
-    // The export rel lives on the document RESOURCE, not the listing row — one fetch of the folder's own
-    // resource, then the follow (ADR 0559).
-    private static async Task<byte[]> ExportRepositoryCoreAsync(AlcifraApiClient api, LinkMap folderLinks, RepositoryArchiveClient.RepositoryExportOptions options) =>
-        await api.RepositoryArchive.ExportRepositoryAsync(await api.Documents.RelViaSelfAsync(folderLinks.Href("self")!, "export"), options);
-
     // Imports an archive (ADR "Repository import") under the current folder, or as a new repository when at the
     // repository-list root, then rebuilds the tree so the imported content shows. Returns null if not signed in.
     public async Task<RepositoryArchiveClient.ImportResultInfo?> ImportAndReloadAsync(byte[] zip, bool updateExisting, bool includePermissions, bool merge, string leafConflict = "rename")

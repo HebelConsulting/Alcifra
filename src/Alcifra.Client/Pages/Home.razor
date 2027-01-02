@@ -474,7 +474,7 @@
                     }
                     @if (_canExport)
                     {
-                        <MudButton Class="wb-rib-btn" Size="Size.Small" Disabled="@(_selectedFolder is null)" OnClick="OpenExportDialogAsync" title="@Strings.Get("HomeExport")" aria-label="@Strings.Get("HomeExport")">
+                        <MudButton Class="wb-rib-btn" Size="Size.Small" OnClick="OpenExportDialogAsync" title="@Strings.Get("HomeExport")" aria-label="@Strings.Get("HomeExport")">
                             <MudIcon Icon="@Icons.Material.Filled.Archive" Size="Size.Small" /><span class="wb-rib-label">@Strings.Get("HomeExport")</span>
                         </MudButton>
                     }
@@ -1309,40 +1309,22 @@
     // authenticated client and handed to the browser via the blob-download helper.
     private async Task OpenExportDialogAsync()
     {
-        if (_selectedFolder is null)
-        {
-            return;
-        }
-
+        // The Save archive picker, in export mode (#3155): its tree, filter and saved filters, plus the export's
+        // own version / permissions choices. With a folder open that node starts ticked; with none, Select all
+        // repositories or a tick in the tree starts the selection.
         var root = _selectedFolder;
-        var dialog = await DialogService.ShowAsync<ExportDialog>(Strings.Get("SaRightExport"), new DialogParameters { ["RootName"] = root.Name });
-        if ((await dialog.Result) is not { Canceled: false, Data: ExportDialog.ExportOptions options })
+        var parameters = new DialogParameters
         {
-            return;
-        }
-
-        try
+            ["RaisedId"] = root?.Id ?? Guid.Empty,
+            ["RaisedName"] = root?.DisplayName ?? string.Empty,
+            ["RaisedLinks"] = root?.Links,
+            ["ForExport"] = true,
+        };
+        var dialog = await DialogService.ShowAsync<SaveArchiveDialog>(Strings.Get("HomeExport").TrimEnd('…'), parameters);
+        if ((await dialog.Result) is { Canceled: false, Data: SaveArchiveSelection selection })
         {
-            var query = new List<string> { $"versions={options.Versions}" };
-            if (options.DocumentDateFrom is { } df) query.Add($"documentDateFrom={df:yyyy-MM-dd}");
-            if (options.DocumentDateTo is { } dt) query.Add($"documentDateTo={dt:yyyy-MM-dd}");
-            if (options.FiledFrom is { } ff) query.Add($"filedFrom={Uri.EscapeDataString(ff.ToUniversalTime().ToString("o"))}");
-            if (options.FiledTo is { } ft) query.Add($"filedTo={Uri.EscapeDataString(ft.Date.AddDays(1).ToUniversalTime().ToString("o"))}");
-            if (options.CreatedBy is { } cb) query.Add($"createdBy={Uri.EscapeDataString(cb)}");
-            if (options.IncludePermissions) query.Add("includePermissions=true");
-
             Snackbar.Add(Strings.Get("StPreparingExport"), Severity.Info);
-            // The tree row advertises browsing, not exporting, so the resource is fetched once and its own
-            // `export` rel followed; the options append as a QUERY, which is following, not composing (ADR 0557).
-            var bytes = await Http.GetBytesOrRefusalAsync(await Browse.FetchRelAsync(root.Id, "export") + "?" + string.Join("&", query));
-            using var stream = new MemoryStream(bytes);
-            using var streamRef = new DotNetStreamReference(stream);
-            await JS.InvokeVoidAsync("downloadFileFromStream", $"{root.Name}-export-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip", streamRef);
-            Snackbar.Add(Strings.Get("StExportReady"), Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add(string.Format(Strings.Get("StErrExport"), ex.Message), Severity.Error);
+            await RepositoryExportDownload.SaveAsync(Http, ApiRoot, JS, Snackbar, selection);
         }
     }
 

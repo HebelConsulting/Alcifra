@@ -102,8 +102,16 @@ public partial class RepositoriesController : ControllerBase
     // already O(all root documents); this only changes the response contract to expose a cursor instead
     // of returning everything at once.
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string? cursor, [FromQuery] int? limit, CancellationToken cancellationToken)
+    public async Task<IActionResult> List([FromQuery] string? cursor, [FromQuery] int? limit, [FromQuery] string? scope, CancellationToken cancellationToken)
     {
+        // The export picker (#3155): CanExport is a tenant-wide gate, so that caller may choose any active
+        // repository regardless of its ACL. Every other caller keeps the per-item CanSee filtering.
+        var exportScope = string.Equals(scope, "export", StringComparison.OrdinalIgnoreCase);
+        if (exportScope && !await _access.HasExportRightAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
         var pageSize = PageSize.Resolve(limit);
 
         // Once for the page, never once per row (#673): the rules are a tenant-wide fact and every row asks the
@@ -159,9 +167,10 @@ public partial class RepositoriesController : ControllerBase
 
         foreach (var candidate in candidates)
         {
+            var visibleRow = exportScope || candidateRights[candidate.Id].CanSee;
             if (visible.Count >= pageSize)
             {
-                if (candidateRights[candidate.Id].CanSee)
+                if (visibleRow)
                 {
                     hasMore = true;
                     break;
@@ -173,7 +182,7 @@ public partial class RepositoriesController : ControllerBase
                 continue;
             }
 
-            if (candidateRights[candidate.Id].CanSee)
+            if (visibleRow)
             {
                 // "New subfolder" on a repository root (#634). It belongs on the ROW because that is where both
                 // clients' top-level tree nodes get their links (ADR 0555/0557) — a rel that lived only on the
@@ -208,14 +217,14 @@ public partial class RepositoriesController : ControllerBase
         // `import`: the CanImport system right is already in the client's hands from whoami.
         var links = new List<Link>
         {
-            new("self", Url.Action(nameof(List), new { cursor, limit = pageSize })!, "GET"),
+            new("self", Url.Action(nameof(List), new { cursor, limit = pageSize, scope = exportScope ? "export" : null })!, "GET"),
             new("import", Url.Action(nameof(Import))!, "POST"),
         };
 
         if (hasMore && lastExaminedCreatedAt is { } lastCreatedAt && lastExaminedId is { } lastId)
         {
             var nextCursor = Cursor.Encode(lastCreatedAt, lastId);
-            links.Add(new Link("next", Url.Action(nameof(List), new { cursor = nextCursor, limit = pageSize })!, "GET"));
+            links.Add(new Link("next", Url.Action(nameof(List), new { cursor = nextCursor, limit = pageSize, scope = exportScope ? "export" : null })!, "GET"));
         }
 
         return Ok(new RepositoryListResource
@@ -841,17 +850,35 @@ public partial class RepositoriesController : ControllerBase
 
         await _audit.RecordAsync(AuditActions.DocumentImported, "Document", result.RootDocumentId, result.RootName, $"{result.Documents} documents, {result.Versions} versions, {result.Skipped} already imported", cancellationToken: cancellationToken);
 
+        var roots = result.Roots ?? [new Documents.RepositoryImporter.ImportRoot(result.RootDocumentId, result.RootName)];
+        var rows = new List<RepositoryResource>();
+        foreach (var root in roots)
+        {
+            if (await BuildRepositoryRowAsync(root.DocumentId, cancellationToken) is { } built)
+            {
+                rows.Add(built);
+            }
+        }
+
         return Ok(new
         {
             rootId = result.RootDocumentId,
             rootName = result.RootName,
+            roots = roots.Select(root => new
+            {
+                id = root.DocumentId,
+                name = root.Name,
+                links = new[] { new Link("self", $"/api/repositories/{root.DocumentId}", "GET") },
+            }),
             documents = result.Documents,
             versions = result.Versions,
             comments = result.Comments,
             skipped = result.Skipped,
             links = new[] { new Link("self", $"/api/repositories/{result.RootDocumentId}", "GET") },
-            // The created repository's full listing row alongside the import counts (ADR 1280, issue #3085).
-            row = await BuildRepositoryRowAsync(result.RootDocumentId, cancellationToken),
+            // The created repository's full listing row alongside the import counts (ADR 1280, issue #3085);
+            // a multi-root archive creates several, so `rows` names every one.
+            row = rows.FirstOrDefault(),
+            rows,
         });
     }
 

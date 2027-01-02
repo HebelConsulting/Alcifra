@@ -99,7 +99,7 @@
                     <MenuItem.Icon><i:Icon Value="mdi-bell-outline" /></MenuItem.Icon>
                 </MenuItem>
                 <Separator />
-                <MenuItem Header="{loc:Tr HomeExport}" Click="OnExport" IsVisible="{Binding CanExport}">
+                <MenuItem Header="{loc:Tr HomeExport}" Click="OnExport" IsVisible="{Binding HasExportRight}">
                     <MenuItem.Icon><i:Icon Value="mdi-archive-arrow-down-outline" /></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="{loc:Tr RibbonRefresh}" Click="OnTreeRefresh">

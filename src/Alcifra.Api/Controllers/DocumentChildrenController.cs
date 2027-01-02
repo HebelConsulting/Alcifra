@@ -100,8 +100,17 @@ public partial class DocumentChildrenController : ControllerBase
     public async Task<IActionResult> ListChildren(Guid documentId, [FromQuery] string? cursor, [FromQuery] int? limit,
         [FromQuery] bool? foldersOnly, [FromQuery] string? sort, [FromQuery] string? order,
         [FromQuery] string? name, [FromQuery] string? type, [FromQuery] string? tags, [FromQuery] string? owner,
+        [FromQuery] string? scope,
         CancellationToken cancellationToken)
     {
+        // The export picker (#3155): a CanExport caller may drill every active repository regardless of ACLs,
+        // because CanExport is the tenant-wide gate the export itself enforces.
+        var exportScope = string.Equals(scope, "export", StringComparison.OrdinalIgnoreCase);
+        if (exportScope && !await _access.HasExportRightAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
         // Fetch the listed folder's persisted contents sort order (ADR "Per-folder contents sort order") — also
         // serves as the existence check (null = no such document).
         // Also reads what the `create-child` rel below needs — the folder's own mask, and whether it is a
@@ -132,7 +141,7 @@ public partial class DocumentChildrenController : ControllerBase
 
         var folderSortOrder = folder.ContentsSortOrder;
 
-        if (!await _access.CanSeeAsync(documentId, cancellationToken))
+        if (!exportScope && !await _access.CanSeeAsync(documentId, cancellationToken))
         {
             return Forbid();
         }
@@ -142,8 +151,13 @@ public partial class DocumentChildrenController : ControllerBase
 
         // Clearance enforcement (ADR "Sensitivity clearance enforcement"): drop children labelled above the
         // caller's clearance so they're hidden from listings entirely. No-op unless the tenant enforces it.
-        var clearance = await _clearanceScope.ResolveAsync(cancellationToken);
-        var query = clearance.Filter(_dbContext.Documents.Where(d => d.ParentId == documentId));
+        // The export picker lists the whole tenant tree: export is already the broader gate (#3155).
+        var query = _dbContext.Documents.Where(d => d.ParentId == documentId);
+        if (!exportScope)
+        {
+            var clearance = await _clearanceScope.ResolveAsync(cancellationToken);
+            query = clearance.Filter(query);
+        }
 
         var nameFilter = CleanFilter(name);
         var typeFilter = CleanFilter(type);
@@ -290,7 +304,7 @@ public partial class DocumentChildrenController : ControllerBase
                 for (var i = 0; i < batch.Count; i++)
                 {
                     var row = batch[i];
-                    if (!batchRights.TryGetValue(row.Id, out var r) || !r.CanSee)
+                    if (!batchRights.TryGetValue(row.Id, out var r) || (!exportScope && !r.CanSee))
                     {
                         continue;
                     }
@@ -334,7 +348,7 @@ public partial class DocumentChildrenController : ControllerBase
                 var batchRights = await _access.GetCallerRightsForManyAsync([.. batch.Select(b => b.Id)], cancellationToken);
                 foreach (var row in batch)
                 {
-                    if (!batchRights.TryGetValue(row.Id, out var r) || !r.CanSee)
+                    if (!batchRights.TryGetValue(row.Id, out var r) || (!exportScope && !r.CanSee))
                     {
                         continue;
                     }
@@ -376,6 +390,7 @@ public partial class DocumentChildrenController : ControllerBase
             type = typeFilter,
             tags = tagsFilter,
             owner = ownerFilter,
+            scope = exportScope ? "export" : null,
         })!;
 
         var links = new List<Link>
@@ -458,14 +473,20 @@ public partial class DocumentChildrenController : ControllerBase
     // Standing convention: every GET action gets a companion HEAD action — a separate action, not
     // relying on ASP.NET Core to strip GET's body automatically.
     [HttpHead("children")]
-    public async Task<IActionResult> HeadChildren(Guid documentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> HeadChildren(Guid documentId, [FromQuery] string? scope, CancellationToken cancellationToken)
     {
+        var exportScope = string.Equals(scope, "export", StringComparison.OrdinalIgnoreCase);
+        if (exportScope && !await _access.HasExportRightAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
         if (!await _dbContext.Documents.AnyAsync(d => d.Id == documentId, cancellationToken))
         {
             return NotFound();
         }
 
-        if (!await _access.CanSeeAsync(documentId, cancellationToken))
+        if (!exportScope && !await _access.CanSeeAsync(documentId, cancellationToken))
         {
             return Forbid();
         }
