@@ -1,6 +1,6 @@
 # Alcifra autofill — browser extension (Chrome/Edge)
 
-Fills logins from a Alcifra password store and offers to keep a submitted one. The password never leaves the
+Fills logins from an Alcifra password store and offers to keep a submitted one. The password never leaves the
 machine except into the page you chose: names are in the clear (ADR 0964), the secret is read from the store with your
 hardware key and its PIN.
 
